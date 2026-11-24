@@ -30,7 +30,7 @@ export interface HeaderBarProps {
 // Renders the sticky header; the right-hand area (location switcher, profile menu) comes from the app.
 export function HeaderBar({ sidebarId, sidebarExpanded, onToggleSidebar, title, subtitle, breadcrumbs, children }: HeaderBarProps) {
   return (
-    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-shell-line/80 bg-shell/90 px-3 backdrop-blur-[16px] sm:px-6 dark:border-slate-800 dark:bg-slate-950/90">
+    <header data-header="app" className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-shell-line/80 bg-shell/90 px-3 backdrop-blur-[16px] sm:px-6 dark:border-slate-800 dark:bg-slate-950/90">
       <div className="flex min-w-0 items-center gap-2 sm:gap-4">
         <button
           type="button"

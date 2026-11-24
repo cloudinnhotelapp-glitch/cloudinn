@@ -111,7 +111,9 @@ test.describe.serial('Room reservation grid', () => {
     // The popup shows the stay, both rooms with the actual rate read-only, and checks the details before saving.
     const popup = page.getByRole('dialog', { name: 'Reservation details' });
     await expect(popup.getByTestId('reservation-details-stay')).toHaveText(`${fmt(targetDay(10))} – ${fmt(targetDay(12))} · 2 nights · 2 rooms`);
-    await expect(popup.getByLabel('Reservation no.')).toHaveValue('Assigned when saved');
+    // Reservation no.: blank for the next automatic number, or the hotel's own (owner request 2026-11-19).
+    await expect(popup.getByLabel('Reservation no.')).toHaveValue('');
+    await expect(popup.getByLabel('Reservation no.')).toHaveAttribute('placeholder', 'Automatic');
     const rates = popup.getByRole('table', { name: 'Rooms and rates' });
     await expect(rates.getByRole('row')).toHaveCount(3);
     await expect(popup.getByLabel('Actual rate for room 101')).toHaveValue('3000.00');
@@ -127,6 +129,11 @@ test.describe.serial('Room reservation grid', () => {
     await popup.getByLabel(/^No\. of adults/).fill('2');
     await popup.getByLabel('Instructions').fill('Late arrival');
     await popup.getByLabel('Reservation via').selectOption('PHONE');
+    // An invalid typed number is caught before saving; then the hotel's own number is used.
+    await popup.getByLabel('Reservation no.').fill('BK 12');
+    await popup.getByRole('button', { name: 'Save reservation' }).click();
+    await expect(popup.getByText('The reservation number can use letters, digits, and - / _ . only (at most 30), starting with a letter or digit.')).toBeVisible();
+    await popup.getByLabel('Reservation no.').fill(`bk-${runId}`);
     await popup.getByLabel('Given rate for room 101').fill('2500');
     await expect(popup.getByTestId('reservation-details-charges')).toHaveText('₹11,000.00');
     await popup.getByLabel(/^Advance/).fill('1000');
@@ -138,7 +145,7 @@ test.describe.serial('Room reservation grid', () => {
     await page.screenshot({ path: testInfo.outputPath('room-reservation-popup.png'), fullPage: true });
     await popup.getByRole('button', { name: 'Save reservation' }).click();
     await expect(popup).toBeHidden();
-    await expect(page.getByText(/Reservation .+-R\d{6} created\./)).toBeVisible();
+    await expect(page.getByText(`Reservation BK-${runId.toUpperCase()} created.`)).toBeVisible();
     await expect(page.getByTestId('room-reservation-selection')).toHaveCount(0);
 
     // The booked days now show as reserved and open the reservation, which holds the details and the given rate.
@@ -150,7 +157,7 @@ test.describe.serial('Room reservation grid', () => {
     await page.screenshot({ path: testInfo.outputPath('room-reservation-booked.png'), fullPage: true });
     await booked.click();
     await expect(page).toHaveURL(/\/reservations\/[0-9a-f-]{36}$/);
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('-R');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(`BK-${runId.toUpperCase()}`);
     await expect(page.getByText(`Grid Guest ${runId}`).first()).toBeVisible();
     await expect(page.getByText('Late arrival').first()).toBeVisible();
     await expect(page.getByText('₹2,500.00').first()).toBeVisible();
@@ -199,9 +206,13 @@ test.describe.serial('Room reservation grid', () => {
     await expect(popup.getByRole('table', { name: 'Rooms and rates' }).getByRole('row')).toHaveCount(3);
     await popup.getByLabel(/^Name/).fill(`Group Leader ${runId}`);
     await popup.getByLabel(/^No\. of adults/).fill('4');
+    // The mobile number is required (owner request 2026-11-19).
+    await popup.getByRole('button', { name: 'Save group reservation' }).click();
+    await expect(popup.getByText('Enter the guest’s mobile number.')).toBeVisible();
+    await popup.getByLabel(/^Mobile no\./).fill('+91 98450 66666');
     await popup.getByRole('button', { name: 'Save group reservation' }).click();
     await expect(popup).toBeHidden();
-    await expect(page.getByText(/Group reservation .+-R\d{6} created\./)).toBeVisible();
+    await expect(page.getByText(/Group reservation .+-R[1-9]\d* created\./)).toBeVisible();
     await expect(grid.getByRole('link', { name: new RegExp(`^${cellName('102', targetDay(21))}: Reserved, `) })).toBeVisible();
     await expect(grid.getByRole('link', { name: new RegExp(`^${cellName('103', targetDay(20))}: Reserved, `) })).toBeVisible();
   });

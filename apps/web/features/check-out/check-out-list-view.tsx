@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import { PagedRows } from '@/components/ui/paged-rows';
 import { useState, type FormEvent } from 'react';
+import { useNotify } from '@/components/ui/notifications';
 import type { InHouseStay } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { searchInputClass } from '@/components/ui/fields';
@@ -13,7 +14,9 @@ import { Icon } from '@/components/ui/icons';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
+import { DataTransferButtons } from '@/features/data-transfer/data-transfer-buttons';
 import { formatDateTimeIn, formatDay, formatGuests } from '@/features/reservations/reservation-format';
+import { DeleteBookingDialog, type DeleteTarget } from '@/features/reservations/reservation-dialogs';
 import { useApiQuery } from '@/hooks/use-api-query';
 
 // Badge for how a stay stands against its expected checkout.
@@ -29,6 +32,8 @@ export function CheckOutListView() {
   const allowed = can('stays.checkInOut');
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
+  const notify = useNotify();
   const stays = useApiQuery<InHouseStay[]>(info && allowed ? '/check-out/stays' : null, { search });
   const timezone = info?.locations.find((l) => l.id === info.activeLocationId)?.timezone ?? 'UTC';
 
@@ -43,9 +48,16 @@ export function CheckOutListView() {
 
   return (
     <section className="flex flex-col gap-5">
-      <div>
-        <h1 className="ui-page-title">Check-out</h1>
-        <p className="text-sm text-slate-500">Guests in house now. Each room is checked out on its own, with its own bill; the room then goes to housekeeping.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="ui-page-title">Check-out</h1>
+        </div>
+        {/* Export the guests in house, for Admins and Managers (owner request 2026-11-19); past stays are imported on the Walk-in Check-ins list. */}
+        {can('data.transfer') && (
+          <div className="flex flex-wrap gap-2">
+            <DataTransferButtons kind="in-house" exportOnly />
+          </div>
+        )}
       </div>
       <section aria-label="Guests in house" className="ui-list-panel">
         <div className="flex flex-wrap items-center gap-2">
@@ -118,6 +130,26 @@ export function CheckOutListView() {
                               <Icon name="departures" className="h-[18px] w-[18px]" />
                               Check out
                             </Link>
+                            {can('reservations.delete') && (
+                              <button
+                                type="button"
+                                aria-label={`Delete ${stay.walkIn ? 'walk-in' : 'reservation'} ${stay.reservationNumber}`}
+                                title="Delete"
+                                onClick={() =>
+                                  setDeleting({
+                                    id: stay.reservationId,
+                                    reservationNumber: stay.reservationNumber,
+                                    guestName: stay.guest.fullName,
+                                    rooms: (stays.data ?? []).filter((s) => s.reservationId === stay.reservationId).map((s) => s.roomNumber),
+                                    inHouse: true,
+                                    walkIn: stay.walkIn,
+                                  })
+                                }
+                                className="ml-2 inline-flex cursor-pointer items-center rounded-xl border border-red-200 bg-white p-1.5 text-red-600 hover:bg-red-50 dark:border-red-900 dark:bg-transparent dark:hover:bg-red-950"
+                              >
+                                <Icon name="trash" className="h-[18px] w-[18px]" />
+                              </button>
+                            )}
                           </td>
                         </tr>
                       );
@@ -129,6 +161,14 @@ export function CheckOutListView() {
           </PagedRows>
         )}
       </section>
+      <DeleteBookingDialog
+        target={deleting}
+        onClose={() => setDeleting(null)}
+        onDone={(t) => {
+          notify(`${t.walkIn ? 'Walk-in' : 'Reservation'} ${t.reservationNumber} deleted.`);
+          stays.reload();
+        }}
+      />
     </section>
   );
 }

@@ -74,6 +74,7 @@ export class CalendarService {
         ...scope,
         roomId: { in: rooms.map((room) => room.id) },
         status: { in: statuses },
+        reservation: { deletedAt: null },
         startDate: { lt: dateOnly(to) },
         // Booked into the range, still in house (an overdue guest), or checked out during or after the range start.
         OR: [{ endDate: { gt: dateOnly(from) } }, { status: 'CHECKED_IN' }, { stay: { checkedOutAt: { gte: dateOnly(addDays(from, -1)) } } }],

@@ -119,7 +119,6 @@ function AvailabilityStatus({ today }: { today: string }) {
       <AvailabilityTabs current="status" />
       <div>
         <h1 className="ui-page-title">Room Availability Status</h1>
-        <p className="text-sm text-slate-500">Every room of this location by day. Bookings are checked again when a reservation is saved.</p>
       </div>
 
       <div className="ui-list-panel">

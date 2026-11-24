@@ -8,6 +8,7 @@ export const PERMISSIONS = [
   'property.view',
   'property.manage', // Add, edit, activate, and deactivate floors, room types, and rooms
   'property.delete', // Delete them (Super Admin only)
+  'location.manage', // Edit the active location's details: name, address, phone, tax rate, check-in/out times, ID rule, feedback link (owner request 2026-11-24)
   'roomStatus.view',
   'calendar.view', // (Phase 6)
   'guests.manage', // Phase 6.1
@@ -16,10 +17,12 @@ export const PERMISSIONS = [
   'guestDocuments.delete', // Phase 6.2
   'reservations.manage', // Phase 6.3 (list, view, create, edit, availability)
   'reservations.cancel', // Phase 6.3 (cancel with a reason; also marks no-shows)
+  'reservations.delete', // Delete a reservation, walk-in, or stay from the lists with a reason (owner request 2026-11-20)
   'stays.checkInOut', // Phase 6.5 (check-in, GRC) and Phase 6.6 (checkout)
   'checkIn.overrideIdDocument', // Phase 6.6 (check in without the ID upload a property requires; reason required, audited)
   'checkout.allowOutstanding', // Phase 6.6 (check out with an unpaid balance; reason required, audited)
   'billing.manage', // Phase 6.6 (bills, additional charges at checkout, later payments on a bill)
+  'billing.editCharges', // Edit and void Food & Services charges of a guest in house (owner request 2026-11-20)
   'billing.rateOverride', // Phase 6.3 (agreed rate differing from the room's standard rate) and Phase 7
   'payments.record', // Phase 6.3 (advance payments), Phase 6.5 (at check-in), Phase 6.6 (at checkout and on bills)
   'payments.reverse', // (Phase 7)
@@ -38,6 +41,9 @@ export const PERMISSIONS = [
   'salary.manage', // Salary settings and calculations; private
   'staff.manage', // Create and manage Staff and Receptionist accounts of one's own locations
   'reports.view', // Reports of the active location: occupancy, revenue, payments, bills (owner request 2026-11-16)
+  'data.transfer', // Import and export guests and rooms as CSV files, including old data (owner request 2026-11-19)
+  'inventory.view', // See the inventory of the active location and its stock history (owner request 2026-11-20)
+  'inventory.manage', // Add and edit inventory items and adjust their stock (owner request 2026-11-20)
 ] as const;
 
 // One permission name.
@@ -52,6 +58,10 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   // role holds "property.delete", so business delete routes always answer 403.
   'property.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'property.delete': [],
+  // Owner request (2026-11-24): business users edit their location's details from Settings. Admins only, because the tax
+  // rate and check-in/out times change every bill and booking of the location; the code, time zone, currency, and
+  // attendance area stay with the Super Admin.
+  'location.manage': ['ADMIN'],
   'roomStatus.view': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'calendar.view': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'guests.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
@@ -62,6 +72,8 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   'guestDocuments.delete': ['ADMIN', 'MANAGER'],
   'reservations.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'reservations.cancel': ['ADMIN', 'MANAGER'],
+  // Owner request (2026-11-20): delete bookings from the lists; Admins only, like other deletions (ads), with a reason, audited.
+  'reservations.delete': ['ADMIN'],
   'stays.checkInOut': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   // Phase 6.6 owner decisions: only Admins and Managers may override a property's ID-upload requirement or let a guest
   // leave with an unpaid balance; both need a reason and are audited.
@@ -69,6 +81,9 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   'checkout.allowOutstanding': ['ADMIN', 'MANAGER'],
   'billing.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'billing.rateOverride': ['ADMIN', 'MANAGER'],
+  // Food & Services (owner request 2026-11-20): every front-desk role adds charges to a room ("billing.manage"); editing
+  // and voiding them is for Admins and Managers, like other corrections.
+  'billing.editCharges': ['ADMIN', 'MANAGER'],
   'payments.record': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'payments.reverse': ['ADMIN', 'MANAGER'],
   'housekeeping.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
@@ -94,6 +109,12 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   'staff.manage': ['ADMIN', 'MANAGER'],
   // Basic reports of the active location for Admins and Managers (owner request 2026-11-16).
   'reports.view': ['ADMIN', 'MANAGER'],
+  // Bulk import and export of guests and rooms for Admins and Managers (owner request 2026-11-19).
+  'data.transfer': ['ADMIN', 'MANAGER'],
+  // Inventory (owner request 2026-11-20): every front-desk role sees the stock; Admins and Managers add and edit items and
+  // adjust stock. Recording what a guest used is part of check-in/out ("stays.checkInOut").
+  'inventory.view': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
+  'inventory.manage': ['ADMIN', 'MANAGER'],
 };
 
 // The roles whose attendance is kept: they punch in and out, and appear in attendance, shift, and salary lists.

@@ -68,7 +68,6 @@ export function AddBusinessUserDialog({ open, defaultBusinessId, onClose, onCrea
     <ConfirmDialog
       open={open}
       title="Add business user"
-      description="Set the initial password and share it with the user through a safe channel. They can sign in straight away and change it later if they wish."
       confirmLabel="Create user"
       onClose={onClose}
       onConfirm={save}

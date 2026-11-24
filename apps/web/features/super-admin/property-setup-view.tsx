@@ -178,7 +178,6 @@ function PropertySetupHeading() {
   return (
     <div>
       <h1 className="ui-page-title">Property Setup</h1>
-      <p className="text-sm text-slate-500">Floors, room types, and rooms are managed here only. Business users see them read-only.</p>
     </div>
   );
 }

@@ -114,6 +114,7 @@ test.describe.serial('Room Availability Status', () => {
     await expect(page.getByRole('checkbox', { name: 'Room 101' })).toBeChecked();
     await page.getByRole('radio', { name: 'New guest' }).click();
     await page.getByLabel('Full name').fill(`Arun Pillai ${runId}`);
+    await page.getByLabel('Mobile number').fill('+91 98450 70006');
     await page.getByRole('button', { name: 'Create reservation' }).click();
     await expect(page).toHaveURL(/\/reservations\/[0-9a-f-]{36}$/);
     reservationUrl = new URL(page.url()).pathname;
@@ -141,7 +142,7 @@ test.describe.serial('Room Availability Status', () => {
     expect(free.rooms.length).toBeGreaterThan(0);
     const room = free.rooms[0]!;
     await api(page, 'POST', '/check-in/walk-in', {
-      guest: { fullName: `Meera Nair ${runId}`, idDocumentType: 'PASSPORT', idDocumentNumber: `AV${runId}` },
+      guest: { fullName: `Meera Nair ${runId}`, phone: '+91 98450 70001', idDocumentType: 'PASSPORT', idDocumentNumber: `AV${runId}` },
       checkOutDate: day(1),
       adults: 1,
       room: { roomId: room.id },

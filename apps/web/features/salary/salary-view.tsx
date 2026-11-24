@@ -85,13 +85,6 @@ function Salary({ currentMonth }: { currentMonth: string }) {
     <section className="flex flex-col gap-5">
       <div>
         <h1 className="ui-page-title">Staff Salary Details</h1>
-        <p className="text-sm text-slate-500">
-          Calculated from attendance{data ? ` · staff of ${data.location.name}` : ''}. Salaries are set in{' '}
-          <Link href={SETTINGS_HREF} className="font-semibold text-emerald-700 underline dark:text-emerald-300">
-            Staff Settings → Basic Salary
-          </Link>
-          .
-        </p>
       </div>
 
       <SettingsPanel title="Salary Details">

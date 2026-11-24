@@ -1,30 +1,29 @@
 // Sign-in page layout shared by the role selection, the three role logins, and the Super Admin login. It reproduces the
 // reference app's login page (values read from its published login component): no app header, footer, or sidebar; a
-// slate-100 page; one large white card (90vw up to 1280px, 85vh, 40px radius, deep soft shadow) split into a teal brand
+// slate-100 page; one white card (88vw up to 1024px, 64vh up to 600px, 36px radius, deep soft shadow) split into a teal brand
 // panel (left half, wide screens only) and a centred 448px form column. The "theme-auth" scope makes brand-* teal.
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { CloudInnLogo, CloudInnWordmark, PRODUCT_NAME } from '@/components/brand/cloudinn-brand';
 import { Icon } from '@/components/ui/icons';
 
-// The brand panel (reference: p-12, teal-900 → teal-800 → slate-900 gradient, texture, two soft glows, 48px logo tile,
-// 48px black headline with an amber → yellow gradient on the key words, teal-200 paragraph, uppercase copyright line).
+// The brand panel (reference: p-12, 48px logo tile, 48px black headline with an amber → yellow gradient on the key
+// words, teal-200 paragraph, uppercase copyright line) on plain #2d7d62, the login background (owner request
+// 2026-11-19 "change login page background to #2d7d62"; it was a teal-900 → slate-900 gradient with texture and glows).
 function BrandPanel({ footnote, homeHref }: { footnote: string; homeHref: string }) {
   return (
-    <aside className="brand-texture relative z-10 hidden w-1/2 shrink-0 flex-col justify-between overflow-hidden bg-gradient-to-br from-teal-900 via-teal-800 to-slate-900 p-12 lg:flex">
-      <span aria-hidden="true" className="pointer-events-none absolute right-[-10%] top-[-10%] h-[300px] w-[300px] rounded-full bg-teal-400/10 blur-[80px]" />
-      <span aria-hidden="true" className="pointer-events-none absolute bottom-[-10%] left-[-10%] h-[200px] w-[200px] rounded-full bg-amber-400/10 blur-[60px]" />
+    <aside className="relative z-10 hidden w-1/2 shrink-0 flex-col justify-between overflow-hidden bg-(--login-background) p-10 lg:flex">
       <Link href={homeHref} aria-label={`${PRODUCT_NAME} home`} className="z-10 flex w-fit items-center gap-3 no-underline">
         <CloudInnLogo inverted className="h-12 w-12 rounded-2xl! border border-white/20 p-1.5 shadow-xl" />
         <CloudInnWordmark inverted className="text-2xl" />
       </Link>
       <div className="relative z-10">
-        <p className="m-0 mb-6 text-5xl font-black leading-tight text-white">
+        <p className="m-0 mb-5 text-4xl font-black leading-tight text-white">
           Run every{' '}
           <span className="bg-gradient-to-r from-amber-400 to-yellow-300 bg-clip-text text-transparent">front desk</span> with{' '}
           <span className="bg-gradient-to-r from-amber-400 to-yellow-300 bg-clip-text text-transparent">confidence.</span>
         </p>
-        <p className="m-0 max-w-md text-lg leading-relaxed text-teal-200/80">
+        <p className="m-0 max-w-md text-base leading-relaxed text-teal-200/80">
           Rooms, locations, and your team in one secure workspace, so every shift starts with the right information.
         </p>
       </div>
@@ -33,7 +32,7 @@ function BrandPanel({ footnote, homeHref }: { footnote: string; homeHref: string
           <Icon name="shield" className="h-5 w-5" />
           {footnote}
         </p>
-        <p className="m-0 text-[10px] font-bold uppercase tracking-widest text-teal-400/60">
+        <p className="m-0 text-[10px] font-bold uppercase tracking-widest text-white/60">
           © {PRODUCT_NAME} · Hotel operations platform. Authorised staff only.
         </p>
       </div>
@@ -53,7 +52,9 @@ export interface AuthLayoutProps {
 export function AuthLayout({ footnote, homeHref = '/login', children }: AuthLayoutProps) {
   return (
     <div className="theme-auth flex min-h-screen w-full items-center justify-center bg-slate-100 p-4 font-sans lg:px-4 lg:py-8">
-      <div className="relative flex w-full max-w-7xl flex-col overflow-hidden rounded-3xl bg-white shadow-[0_50px_100px_-20px_rgba(0,0,0,0.15)] lg:h-[85vh] lg:min-h-[620px] lg:w-[90vw] lg:flex-row lg:rounded-[40px]">
+      {/* Smaller card (owner request 2026-11-24 "reduce width and height of outer box"): up to 1024px wide (was 1280px)
+          and 64% of the screen height, at most 600px (was 85%; 75%/720px on the first pass, reduced again the same day). */}
+      <div className="relative flex w-full max-w-5xl flex-col overflow-hidden rounded-3xl bg-white shadow-[0_50px_100px_-20px_rgba(0,0,0,0.15)] lg:h-[64vh] lg:max-h-[600px] lg:min-h-[520px] lg:w-[88vw] lg:flex-row lg:rounded-[36px]">
         <BrandPanel footnote={footnote} homeHref={homeHref} />
         <div className="flex flex-1 flex-col items-center overflow-y-auto px-6 py-10 sm:px-10">
           <div className="my-auto flex w-full max-w-md flex-col">

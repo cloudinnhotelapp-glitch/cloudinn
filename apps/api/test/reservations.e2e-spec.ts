@@ -107,7 +107,7 @@ describe('Reservations (e2e)', () => {
       })
       .expect(201);
     const body = response.body;
-    expect(body.reservationNumber).toMatch(/^L1[A-Z0-9]{8}-R\d{6}$/);
+    expect(body.reservationNumber).toMatch(/^L1[A-Z0-9]{8}-R[1-9]\d*$/);
     expect(body).toMatchObject({ status: 'CONFIRMED', checkInTime: '14:00', checkOutTime: '11:00', adults: 3, children: 1, source: 'PHONE', notes: 'Late arrival' });
     expect(body.rooms.map((r: { roomNumber: string; amount: string }) => [r.roomNumber, r.amount])).toEqual([
       ['101', '7000.00'],
@@ -122,7 +122,51 @@ describe('Reservations (e2e)', () => {
 
     // A second booking gets the next number.
     const next = await as('MANAGER').post('/reservations', booking(await guest(), [roomA], 20, 21)).expect(201);
-    expect(Number(next.body.reservationNumber.slice(-6))).toBe(Number(body.reservationNumber.slice(-6)) + 1);
+    const counter = (number: string) => Number(number.split('-R').pop());
+    expect(counter(next.body.reservationNumber)).toBe(counter(body.reservationNumber) + 1);
+  });
+
+  // Proves the hotel can type its own reservation number (owner request 2026-11-19): stored in upper case, unique per
+  // location, refused when invalid or in the automatic style, and a blank number still gets the next automatic one.
+  it('accepts a reservation number typed by the hotel', async () => {
+    const own = `ota-${uniqueSuffix()}`.slice(0, 30);
+    const made = await as('RECEPTIONIST').post('/reservations', booking(await guest(), [roomA], 200, 201, { reservationNumber: ` ${own} ` })).expect(201);
+    expect(made.body.reservationNumber).toBe(own.toUpperCase());
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: made.body.id, action: 'reservation.created' } });
+    expect(audit.metadata).toMatchObject({ reservationNumber: own.toUpperCase(), numberEnteredManually: true });
+
+    // Already used at this location: refused with a clear message, and nothing is booked.
+    const taken = await as('ADMIN').post('/reservations', booking(await guest(), [roomB], 200, 201, { reservationNumber: own })).expect(409);
+    expect(taken.body.message).toBe(`Reservation number ${own.toUpperCase()} is already used at this location. Enter another number or leave it blank.`);
+    // Another business may use the same number.
+    const foreignRoom = other.locations[0]!.roomIds[0]!;
+    await as(otherAdmin).post('/reservations', booking(other.guestId, [foreignRoom], 200, 201, { reservationNumber: own })).expect(201);
+
+    // Invalid characters, too long, or in the automatic style: refused.
+    const code = (await prisma.location.findUniqueOrThrow({ where: { id: tenant.locations[0]!.id } })).code;
+    for (const reservationNumber of ['AB 12', '#123', '-12', 'X'.repeat(31), `${code}-R000999`, `${code.toLowerCase()}-r12`]) {
+      await as('ADMIN').post('/reservations', booking(await guest(), [roomB], 202, 203, { reservationNumber })).expect(400);
+    }
+
+    // Blank: the next automatic number.
+    const auto = await as('ADMIN').post('/reservations', booking(await guest(), [roomB], 202, 203, { reservationNumber: '  ' })).expect(201);
+    expect(auto.body.reservationNumber).toMatch(new RegExp(`^${code.toUpperCase()}-R[1-9]\\d*$`));
+    // The unpadded automatic style ("CODE-R1") is reserved too.
+    await as('ADMIN').post('/reservations', booking(await guest(), [roomB], 204, 205, { reservationNumber: `${code}-R1` })).expect(400);
+  });
+
+  // Proves automatic numbers have no leading zeros ("CODE-R1"), and sorting by number orders them by value, so R10
+  // comes before R9 (owner request 2026-11-20).
+  it('numbers reservations without leading zeros and sorts them by value', async () => {
+    const tag = `NS${uniqueSuffix()}`.toUpperCase().slice(0, 20);
+    for (const [n, day] of [[9, 206], [10, 208], [2, 210]] as const) {
+      await as('ADMIN').post('/reservations', booking(await guest(), [roomB], day, day + 1, { reservationNumber: `${tag}-${n}` })).expect(201);
+    }
+    const list = await as('ADMIN').get('/reservations').query({ search: tag, sort: 'number' }).expect(200);
+    expect(list.body.items.map((r: { reservationNumber: string }) => r.reservationNumber)).toEqual([`${tag}-10`, `${tag}-9`, `${tag}-2`]);
+    expect(list.body.total).toBe(3);
+    const page2 = await as('ADMIN').get('/reservations').query({ search: tag, sort: 'number', page: 2, pageSize: 2 }).expect(200);
+    expect(page2.body.items.map((r: { reservationNumber: string }) => r.reservationNumber)).toEqual([`${tag}-2`]);
   });
 
   // Proves a new guest can be created with the booking, and a refused booking leaves no guest behind.
@@ -136,9 +180,12 @@ describe('Reservations (e2e)', () => {
 
     // Same email again: the guest rule refuses it, and nothing is created.
     const before = await prisma.reservation.count({ where: { businessId: tenant.businessId } });
-    await as('RECEPTIONIST').post('/reservations', { ...booking('', [roomA], 40, 41), guestId: undefined, guest: { fullName: `Copy ${tag}`, email: `walk.${tag}@mail.test` } }).expect(409);
+    await as('RECEPTIONIST').post('/reservations', { ...booking('', [roomA], 40, 41), guestId: undefined, guest: { fullName: `Copy ${tag}`, phone: '+91 90000 22222', email: `walk.${tag}@mail.test` } }).expect(409);
     // Room taken: the new guest of the refused booking is not kept either.
-    await as('RECEPTIONIST').post('/reservations', { ...booking('', [roomB], 30, 31), guestId: undefined, guest: { fullName: `Orphan ${tag}` } }).expect(409);
+    await as('RECEPTIONIST').post('/reservations', { ...booking('', [roomB], 30, 31), guestId: undefined, guest: { fullName: `Orphan ${tag}`, phone: '+91 90000 33333' } }).expect(409);
+    // A new guest needs a mobile number (owner request 2026-11-19): refused before anything is saved.
+    const noMobile = await as('RECEPTIONIST').post('/reservations', { ...booking('', [roomA], 40, 41), guestId: undefined, guest: { fullName: `Copy ${tag}` } }).expect(400);
+    expect(JSON.stringify(noMobile.body.message)).toContain('Enter the guest’s mobile number.');
     expect(await prisma.reservation.count({ where: { businessId: tenant.businessId } })).toBe(before);
     expect(await prisma.guest.count({ where: { businessId: tenant.businessId, fullName: { in: [`Copy ${tag}`, `Orphan ${tag}`] } } })).toBe(0);
   });

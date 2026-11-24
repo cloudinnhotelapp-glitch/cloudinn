@@ -97,7 +97,6 @@ function Calendar({ today }: { today: string }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="ui-page-title">Calendar</h1>
-          <p className="text-sm text-slate-500">Reservations and stays by room. Open a bar for the reservation; choose a free day to start a new reservation.</p>
         </div>
         {canBook && (
           <Link href="/reservations/new" className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white no-underline transition-colors hover:bg-brand-600">

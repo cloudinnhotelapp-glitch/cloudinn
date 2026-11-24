@@ -2,13 +2,15 @@
 // location of the business sees the same guest list. Dates are ISO strings, exactly as they arrive in JSON.
 
 // Identity document kinds, mirrored from the database enum GuestDocumentType.
-export const GUEST_DOCUMENT_TYPES = ['PASSPORT', 'NATIONAL_ID', 'DRIVING_LICENSE', 'VISA', 'OTHER'] as const;
+// Aadhaar is listed first (owner request 2026-11-19 "include adhar").
+export const GUEST_DOCUMENT_TYPES = ['AADHAAR', 'PASSPORT', 'NATIONAL_ID', 'DRIVING_LICENSE', 'VISA', 'OTHER'] as const;
 
 // One identity document kind.
 export type GuestDocumentType = (typeof GUEST_DOCUMENT_TYPES)[number];
 
 // Display labels for identity document kinds.
 export const GUEST_DOCUMENT_TYPE_LABELS: Readonly<Record<GuestDocumentType, string>> = {
+  AADHAAR: 'Aadhaar',
   PASSPORT: 'Passport',
   NATIONAL_ID: 'National ID',
   DRIVING_LICENSE: 'Driving licence',

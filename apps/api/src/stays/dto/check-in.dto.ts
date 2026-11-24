@@ -3,7 +3,7 @@
 // from the client: room details, rates, taxes, availability, and payment status are always decided on the server.
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 import { PAYMENT_METHODS, RESERVATION_LIMITS, type PaymentMethod } from '@hms/shared';
 import { DATE_PATTERN, TIME_PATTERN } from '../../availability/dto/availability.dto.js';
 import { trimOrNull } from '../../businesses/dto/business.dto.js';
@@ -147,7 +147,27 @@ export class ReservationCheckInDto extends CheckInCommonDto {
   rooms?: CheckInRoomDto[];
 }
 
-// Walk-in check-in: one room from today (hotel date) until the check-out date, for an existing or a new guest.
+// One room of a group walk-in check-in: the room, extra beds, an optional agreed rate, and the guests staying in it.
+export class GroupWalkInRoomDto extends ReservationRoomInputDto {
+  @ApiProperty({ minimum: 1, maximum: RESERVATION_LIMITS.maxAdults })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1, { message: 'Each room of a group needs at least 1 adult.' })
+  @Max(RESERVATION_LIMITS.maxAdults)
+  adults!: number;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: RESERVATION_LIMITS.maxChildren, default: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(RESERVATION_LIMITS.maxChildren)
+  children?: number;
+}
+
+// Walk-in check-in from today (hotel date) until the check-out date, for an existing or a new guest: either one room
+// ("room" with "adults"/"children"), or a group (owner request 2026-11-19 "walk-in check-ins include single room check-in
+// and group check-in"): "rooms" with two or more rooms, each with its own guests, under one group leader (the guest).
 export class WalkInCheckInDto extends CheckInCommonDto {
   @ApiPropertyOptional({ format: 'uuid', description: 'Existing guest (or send "guest" to create one)' })
   @IsOptional()
@@ -164,14 +184,15 @@ export class WalkInCheckInDto extends CheckInCommonDto {
   @Matches(DATE_PATTERN, { message: 'checkOutDate must be a date (YYYY-MM-DD)' })
   checkOutDate!: string;
 
-  @ApiProperty({ minimum: 1, maximum: RESERVATION_LIMITS.maxAdults })
+  @ApiPropertyOptional({ minimum: 1, maximum: RESERVATION_LIMITS.maxAdults, description: 'Single room: the adults (a group gives them per room)' })
+  @ValidateIf((dto: WalkInCheckInDto) => dto.rooms === undefined)
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(RESERVATION_LIMITS.maxAdults)
-  adults!: number;
+  adults?: number;
 
-  @ApiPropertyOptional({ minimum: 0, maximum: RESERVATION_LIMITS.maxChildren, default: 0 })
+  @ApiPropertyOptional({ minimum: 0, maximum: RESERVATION_LIMITS.maxChildren, default: 0, description: 'Single room: the children' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -179,10 +200,20 @@ export class WalkInCheckInDto extends CheckInCommonDto {
   @Max(RESERVATION_LIMITS.maxChildren)
   children?: number;
 
-  @ApiProperty({ type: ReservationRoomInputDto, description: 'The room (from the availability search), extra beds, and an optional agreed rate' })
+  @ApiPropertyOptional({ type: ReservationRoomInputDto, description: 'Single room: the room (from the availability search), extra beds, and an optional agreed rate' })
+  @IsOptional()
   @ValidateNested()
   @Type(() => ReservationRoomInputDto)
-  room!: ReservationRoomInputDto;
+  room?: ReservationRoomInputDto;
+
+  @ApiPropertyOptional({ type: [GroupWalkInRoomDto], description: 'Group: two or more rooms, each with its guests (instead of "room")' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(2, { message: 'A group check-in needs at least two rooms.' })
+  @ArrayMaxSize(RESERVATION_LIMITS.maxRooms)
+  @ValidateNested({ each: true })
+  @Type(() => GroupWalkInRoomDto)
+  rooms?: GroupWalkInRoomDto[];
 }
 
 // Search for reservations to check in.

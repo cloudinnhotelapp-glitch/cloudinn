@@ -106,6 +106,7 @@ test.describe('Server rendering and route protection', () => {
       ['/room-status', ['data-testid="room-tile-101"']],
       ['/housekeeping', ['Housekeeping counts']],
       ['/guests', ['Guests']],
+      ['/inventory', ['Inventory']],
     ] as const) {
       const response = await context.request.get(route, { maxRedirects: 0 });
       expect(response.status(), route).toBe(200);
@@ -130,11 +131,54 @@ test.describe('Server rendering and route protection', () => {
     });
     page.on('pageerror', (error) => errors.push(error.message));
     await signIn(page, hotel.users.ADMIN, hotel.locations[0]!.name);
-    for (const route of ['/dashboard', '/room-status', '/guests', '/housekeeping', '/check-out', '/reservations', '/walk-ins', '/settings', '/room-reservation', '/reports']) {
+    for (const route of ['/dashboard', '/room-status', '/guests', '/housekeeping', '/check-out', '/reservations', '/walk-ins', '/settings', '/room-reservation', '/reports', '/inventory']) {
       await page.goto(route);
       await expect(page.getByTestId('page-title')).toBeVisible();
       await page.waitForLoadState('networkidle');
     }
     expect(errors).toEqual([]);
+  });
+
+  // Proves timestamps print the same on the server and in a browser with another locale and time zone (owner report
+  // 2026-11-19: the Super Admin dashboard's Recent Activity said "11:58" from the server and "11:58 am" in the browser,
+  // a hydration error).
+  test('prints timestamps the same in any browser locale and time zone', async ({ browser }) => {
+    const { consoleAdmin, hotel } = fixture();
+    for (const [locale, timezoneId] of [['en-IN', 'America/New_York'], ['en-US', 'Asia/Tokyo']] as const) {
+      const context = await browser.newContext({ baseURL: 'http://localhost:3000', locale, timezoneId });
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error' || /hydrat/i.test(message.text())) errors.push(message.text());
+      });
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.goto('/super-admin/login');
+      await page.getByLabel('Email').fill(consoleAdmin.email);
+      await page.getByLabel('Password', { exact: true }).fill(consoleAdmin.password);
+      await page.getByRole('button', { name: 'Log in' }).click();
+      await expect(page).toHaveURL(/\/super-admin$/);
+      for (const route of ['/super-admin', '/super-admin/audit-logs', '/super-admin/businesses']) {
+        await page.goto(route);
+        await page.waitForLoadState('networkidle');
+      }
+      // Recent Activity shows India time in the fixed format, whatever the browser's own settings.
+      await page.goto('/super-admin');
+      await expect(page.getByRole('region', { name: 'Recent Activity' }).locator('li span.shrink-0.text-xs').first()).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} (am|pm)$/);
+      await page.waitForLoadState('networkidle');
+      await context.close();
+
+      const business = await browser.newContext({ baseURL: 'http://localhost:3000', locale, timezoneId });
+      const hotelPage = await business.newPage();
+      hotelPage.on('console', (message) => {
+        if (message.type() === 'error' || /hydrat/i.test(message.text())) errors.push(message.text());
+      });
+      hotelPage.on('pageerror', (error) => errors.push(error.message));
+      await signIn(hotelPage, hotel.users.ADMIN, hotel.locations[0]!.name);
+      await hotelPage.goto('/guests');
+      await expect(hotelPage.getByTestId('page-title')).toBeVisible();
+      await hotelPage.waitForLoadState('networkidle');
+      await business.close();
+      expect(errors, `${locale} ${timezoneId}`).toEqual([]);
+    }
   });
 });

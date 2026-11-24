@@ -106,9 +106,6 @@ export function HousekeepingView() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="ui-page-title">Housekeeping</h1>
-          <p className="text-sm text-slate-500">
-            Cleaning tasks of this location. Checkout adds one for the room automatically; assign it to a staff member, who sees it in the Staff app. Done tasks make an empty room clean and available again.
-          </p>
         </div>
         <Button onClick={() => setAdding(true)}>
           <Icon name="plus" className="h-[18px] w-[18px]" />

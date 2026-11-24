@@ -74,6 +74,12 @@ export function BillView() {
               <p className="m-0">{b.property.locationName}</p>
               {b.property.address && <p className="m-0 text-slate-500">{b.property.address}</p>}
               {b.property.phone && <p className="m-0 text-slate-500">{b.property.phone}</p>}
+              {/* The location's tax number (owner request 2026-11-24): "GSTIN" for Indian rupee locations. */}
+              {b.property.taxNumber && (
+                <p className="m-0 text-slate-500" data-testid="bill-tax-number">
+                  {b.currencyCode === 'INR' ? 'GSTIN' : 'Tax No.'}: <span className="font-semibold text-slate-700">{b.property.taxNumber}</span>
+                </p>
+              )}
             </div>
             <div className="text-right">
               <p className="m-0 text-xs font-semibold uppercase tracking-wide text-slate-500">Bill</p>

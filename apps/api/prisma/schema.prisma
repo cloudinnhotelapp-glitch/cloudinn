@@ -113,6 +113,25 @@ enum ChargeType {
   EXTRA_BED
   TAX
   ADDITIONAL
+  /// Food & Services charges added during the stay (owner request 2026-11-20).
+  RESTAURANT
+  FOOD
+  SERVICE
+}
+
+/// Kind of Food & Services charge added to a stay (owner request 2026-11-20).
+enum StayServiceChargeType {
+  RESTAURANT_BILL
+  FOOD_ORDER
+  SERVICE
+}
+
+/// State of a Food & Services charge: unpaid on the room until checkout puts it on the bill; a voided charge stays
+/// recorded with its reason and is never billed.
+enum StayServiceChargeStatus {
+  UNPAID
+  BILLED
+  VOIDED
 }
 
 /// How a payment was received (recorded only; there is no payment gateway).
@@ -128,6 +147,22 @@ enum PaymentMethod {
 enum PaymentEntryType {
   PAYMENT
   REVERSAL
+}
+
+/// Kind of inventory item (owner request 2026-11-20): consumables are used up by guests and taken out of stock when their
+/// use is recorded; reusable items (towels, linen) are never taken out of stock by a stay.
+enum InventoryItemType {
+  CONSUMABLE
+  REUSABLE
+}
+
+/// Why an inventory stock count changed.
+enum InventoryMovementKind {
+  INITIAL_STOCK
+  ADJUSTMENT
+  EDIT
+  CONSUMPTION
+  CONSUMPTION_REMOVED
 }
 
 /// Progress of a housekeeping task.
@@ -160,6 +195,8 @@ enum NumberSequenceKind {
 
 /// Type of identity document a guest provides.
 enum GuestDocumentType {
+  /// Aadhaar card (India), added 2026-11-19.
+  AADHAAR
   PASSPORT
   NATIONAL_ID
   DRIVING_LICENSE
@@ -171,6 +208,13 @@ enum GuestDocumentType {
 enum ThemePreference {
   LIGHT
   DARK
+}
+
+/// Interface style a business user chose (owner request 2026-11-20): MODERN (the CloudInn design) or CLASSIC (a plain,
+/// compact internal-software look). No value means Modern. A display preference only.
+enum UiStyle {
+  MODERN
+  CLASSIC
 }
 
 /// How a salary is reduced for unpaid absent days.
@@ -336,6 +380,8 @@ model Location {
   currencyCode                 String                   @db.Char(3)
   /// Configurable tax rate applied to taxable charges, as a percentage (0 to 100).
   taxRatePercent               Decimal                  @default(0) @db.Decimal(5, 2)
+  /// The location's tax registration number (for example a GSTIN), printed on bills; empty = not printed (owner request 2026-11-24).
+  taxNumber                    String?                  @db.VarChar(30)
   /// Standard check-in time of the property ("HH:mm", hotel time); the default expected arrival (Phase 6.6).
   standardCheckInTime          String                   @default("14:00") @db.VarChar(5)
   /// Standard check-out time of the property ("HH:mm", hotel time); the default expected departure (Phase 6.6).
@@ -392,6 +438,10 @@ model Location {
   attendanceRecords     AttendanceRecord[]
   attendanceCorrections AttendanceCorrection[]
   salaryStatements      SalaryStatement[]
+  inventoryItems        InventoryItem[]
+  stayServiceCharges    StayServiceCharge[]
+  inventoryMovements    InventoryMovement[]
+  stayConsumptions      StayConsumption[]
 
   @@unique([id, businessId])
   @@unique([businessId, name])
@@ -440,6 +490,8 @@ model BusinessUser {
   archivedAt         DateTime?          @db.Timestamptz(3)
   /// The user's chosen colour theme; a display preference only, never used for authorization.
   themePreference    ThemePreference?
+  /// The user's chosen interface style (Modern or Classic); a display preference only, never used for authorization.
+  uiStyle            UiStyle?
   createdAt          DateTime           @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
 
@@ -449,6 +501,7 @@ model BusinessUser {
   uploadedGuestDocuments GuestDocument[]
   createdReservations    Reservation[]            @relation("ReservationCreatedBy")
   cancelledReservations  Reservation[]            @relation("ReservationCancelledBy")
+  deletedReservations    Reservation[]            @relation("ReservationDeletedBy")
   checkedInStays         Stay[]                   @relation("StayCheckedInBy")
   addedExtraBeds         StayExtraBed[]           @relation("StayExtraBedAddedBy")
   shiftedRooms           StayRoomShift[]          @relation("StayRoomShiftBy")
@@ -465,6 +518,11 @@ model BusinessUser {
   attendanceRecords      AttendanceRecord[]       @relation("AttendanceStaff")
   closedAttendance       AttendanceRecord[]       @relation("AttendanceClosedBy")
   favourites             UserFavourite[]
+  inventoryMovements     InventoryMovement[]      @relation("InventoryMovementBy")
+  recordedConsumptions   StayConsumption[]        @relation("StayConsumptionRecordedBy")
+  createdServiceCharges  StayServiceCharge[]      @relation("StayServiceChargeCreatedBy")
+  updatedServiceCharges  StayServiceCharge[]      @relation("StayServiceChargeUpdatedBy")
+  voidedServiceCharges   StayServiceCharge[]      @relation("StayServiceChargeVoidedBy")
   advertisements         Advertisement[]
   adWhatsAppSends        AdWhatsAppSend[]
   salary                 StaffSalary?             @relation("SalaryOfStaff")
@@ -702,11 +760,17 @@ model Reservation {
   createdByUserId    String            @db.Uuid
   createdAt          DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime          @updatedAt @db.Timestamptz(3)
+  /// Set when an Admin deletes the reservation from the lists (owner request 2026-11-20). Payments and audit entries are
+  /// append-only, so the rows stay; a deleted reservation is left out of every list, count, and report.
+  deletedAt          DateTime?         @db.Timestamptz(3)
+  deletedByUserId    String?           @db.Uuid
+  deletionReason     String?           @db.VarChar(500)
 
   location    Location          @relation(fields: [locationId, businessId], references: [id, businessId])
   guest       Guest             @relation(fields: [guestId, businessId], references: [id, businessId])
   createdBy   BusinessUser      @relation("ReservationCreatedBy", fields: [createdByUserId, businessId], references: [id, businessId])
   cancelledBy BusinessUser?     @relation("ReservationCancelledBy", fields: [cancelledByUserId], references: [id])
+  deletedBy   BusinessUser?     @relation("ReservationDeletedBy", fields: [deletedByUserId], references: [id])
   rooms       ReservationRoom[]
   payments    Payment[]
 
@@ -715,6 +779,7 @@ model Reservation {
   @@index([locationId, checkInDate])
   @@index([locationId, checkOutDate])
   @@index([locationId, status])
+  @@index([locationId, deletedAt])
   @@index([guestId])
   @@map("reservations")
 }
@@ -770,15 +835,18 @@ model Stay {
   createdAt            DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime   @updatedAt @db.Timestamptz(3)
 
-  location          Location               @relation(fields: [locationId, businessId], references: [id, businessId])
-  reservationRoom   ReservationRoom        @relation(fields: [reservationRoomId, locationId], references: [id, locationId])
-  checkedInBy       BusinessUser           @relation("StayCheckedInBy", fields: [checkedInByUserId, businessId], references: [id, businessId])
-  checkedOutBy      BusinessUser?          @relation("StayCheckedOutBy", fields: [checkedOutByUserId], references: [id])
-  registrationCard  GuestRegistrationCard?
-  bill              Bill?
-  housekeepingTasks HousekeepingTask[]
-  addedExtraBeds    StayExtraBed[]
-  roomShifts        StayRoomShift[]
+  location           Location               @relation(fields: [locationId, businessId], references: [id, businessId])
+  reservationRoom    ReservationRoom        @relation(fields: [reservationRoomId, locationId], references: [id, locationId])
+  checkedInBy        BusinessUser           @relation("StayCheckedInBy", fields: [checkedInByUserId, businessId], references: [id, businessId])
+  checkedOutBy       BusinessUser?          @relation("StayCheckedOutBy", fields: [checkedOutByUserId], references: [id])
+  registrationCard   GuestRegistrationCard?
+  bill               Bill?
+  housekeepingTasks  HousekeepingTask[]
+  addedExtraBeds     StayExtraBed[]
+  roomShifts         StayRoomShift[]
+  consumptions       StayConsumption[]
+  serviceCharges     StayServiceCharge[]
+  inventoryMovements InventoryMovement[]
 
   @@unique([id, locationId])
   @@unique([reservationRoomId, locationId])
@@ -913,12 +981,13 @@ model Bill {
   createdAt         DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime   @updatedAt @db.Timestamptz(3)
 
-  location    Location            @relation(fields: [locationId, businessId], references: [id, businessId])
-  stay        Stay                @relation(fields: [stayId, locationId], references: [id, locationId])
-  finalizedBy BusinessUser?       @relation(fields: [finalizedByUserId], references: [id])
-  charges     Charge[]
-  payments    Payment[]
-  allocations PaymentAllocation[]
+  location       Location            @relation(fields: [locationId, businessId], references: [id, businessId])
+  stay           Stay                @relation(fields: [stayId, locationId], references: [id, locationId])
+  finalizedBy    BusinessUser?       @relation(fields: [finalizedByUserId], references: [id])
+  charges        Charge[]
+  payments       Payment[]
+  allocations    PaymentAllocation[]
+  serviceCharges StayServiceCharge[]
 
   @@unique([id, locationId])
   @@unique([stayId, locationId])
@@ -1503,4 +1572,128 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+// ───────────────────────────── Inventory ─────────────────────────────
+
+/// Stores one inventory item of a location with its current stock count (owner request 2026-11-20). Kept simple: no
+/// categories, units, or suppliers. "minimumStock" (optional) marks the item as low on stock at or below that count.
+model InventoryItem {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  businessId   String            @db.Uuid
+  locationId   String            @db.Uuid
+  name         String            @db.VarChar(100)
+  stockCount   Int               @default(0)
+  itemType     InventoryItemType
+  minimumStock Int?
+  createdAt    DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime          @updatedAt @db.Timestamptz(3)
+
+  location     Location            @relation(fields: [locationId, businessId], references: [id, businessId])
+  movements    InventoryMovement[]
+  consumptions StayConsumption[]
+
+  @@unique([id, locationId])
+  @@unique([locationId, name])
+  @@map("inventory_items")
+}
+
+/// Stores one change of an item's stock count (append-only history): added, adjusted by hand, edited, used by a guest,
+/// or a recorded use taken back.
+model InventoryMovement {
+  id            String                @id @default(uuid(7)) @db.Uuid
+  businessId    String                @db.Uuid
+  locationId    String                @db.Uuid
+  itemId        String                @db.Uuid
+  kind          InventoryMovementKind
+  previousStock Int
+  change        Int
+  newStock      Int
+  reason        String?               @db.VarChar(500)
+  /// The stay whose guest used the item, and its room number at the time (consumption only).
+  stayId        String?               @db.Uuid
+  roomNumber    String?               @db.VarChar(20)
+  userId        String                @db.Uuid
+  createdAt     DateTime              @default(now()) @db.Timestamptz(3)
+
+  location Location      @relation(fields: [locationId, businessId], references: [id, businessId])
+  item     InventoryItem @relation(fields: [itemId, locationId], references: [id, locationId])
+  stay     Stay?         @relation(fields: [stayId], references: [id])
+  user     BusinessUser  @relation("InventoryMovementBy", fields: [userId, businessId], references: [id, businessId])
+
+  @@index([itemId, createdAt])
+  @@index([locationId, createdAt])
+  @@map("inventory_movements")
+}
+
+/// Stores the quantity of a consumable item a guest actually used during a stay. Recording it takes the quantity out of
+/// stock at once; checkout only finalizes the stay's records (they can no longer be removed). Nothing is deducted for a
+/// stay without records.
+model StayConsumption {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  businessId       String    @db.Uuid
+  locationId       String    @db.Uuid
+  stayId           String    @db.Uuid
+  itemId           String    @db.Uuid
+  quantity         Int
+  recordedByUserId String    @db.Uuid
+  /// Set by checkout.
+  finalizedAt      DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+
+  location   Location      @relation(fields: [locationId, businessId], references: [id, businessId])
+  stay       Stay          @relation(fields: [stayId, locationId], references: [id, locationId])
+  item       InventoryItem @relation(fields: [itemId, locationId], references: [id, locationId])
+  recordedBy BusinessUser  @relation("StayConsumptionRecordedBy", fields: [recordedByUserId, businessId], references: [id, businessId])
+
+  @@index([stayId])
+  @@index([itemId])
+  @@map("stay_consumptions")
+}
+
+// ───────────────────────────── Food & Services ─────────────────────────────
+
+/// Stores one Food & Services charge added to a guest's stay (owner request 2026-11-20): an external restaurant bill, a
+/// food order, or another service. While the guest is in house it is UNPAID and shown on the room's running bill; checkout
+/// puts it on the stay's bill as an ordinary charge line (status BILLED, billId set), so payments, balance, and the final
+/// bill all use the existing billing. A charge is never deleted: it is voided with a reason.
+/// - amount = quantity × unitAmount (before tax); tax is the external restaurant's own tax (0 otherwise); total = amount + tax.
+/// - isTaxable: the hotel's tax applies (food orders and services); an external restaurant bill already carries its tax.
+model StayServiceCharge {
+  id              String                  @id @default(uuid(7)) @db.Uuid
+  businessId      String                  @db.Uuid
+  locationId      String                  @db.Uuid
+  stayId          String                  @db.Uuid
+  type            StayServiceChargeType
+  status          StayServiceChargeStatus @default(UNPAID)
+  restaurantName  String?                 @db.VarChar(120)
+  billNumber      String?                 @db.VarChar(40)
+  billDate        DateTime?               @db.Date
+  description     String                  @db.VarChar(200)
+  quantity        Int                     @default(1)
+  unitAmount      Decimal                 @db.Decimal(12, 2)
+  amount          Decimal                 @db.Decimal(12, 2)
+  tax             Decimal                 @default(0) @db.Decimal(12, 2)
+  total           Decimal                 @db.Decimal(12, 2)
+  isTaxable       Boolean
+  notes           String?                 @db.VarChar(500)
+  /// The stay's bill, once checkout has billed the charge.
+  billId          String?                 @db.Uuid
+  voidedAt        DateTime?               @db.Timestamptz(3)
+  voidReason      String?                 @db.VarChar(500)
+  voidedByUserId  String?                 @db.Uuid
+  createdByUserId String                  @db.Uuid
+  updatedByUserId String?                 @db.Uuid
+  createdAt       DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime                @updatedAt @db.Timestamptz(3)
+
+  location  Location      @relation(fields: [locationId, businessId], references: [id, businessId])
+  stay      Stay          @relation(fields: [stayId, locationId], references: [id, locationId])
+  bill      Bill?         @relation(fields: [billId], references: [id])
+  createdBy BusinessUser  @relation("StayServiceChargeCreatedBy", fields: [createdByUserId, businessId], references: [id, businessId])
+  updatedBy BusinessUser? @relation("StayServiceChargeUpdatedBy", fields: [updatedByUserId], references: [id])
+  voidedBy  BusinessUser? @relation("StayServiceChargeVoidedBy", fields: [voidedByUserId], references: [id])
+
+  @@index([stayId, status])
+  @@map("stay_service_charges")
 }

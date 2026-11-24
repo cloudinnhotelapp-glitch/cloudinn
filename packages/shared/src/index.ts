@@ -16,3 +16,6 @@ export * from './whatsapp.js';
 export * from './staff.js';
 export * from './housekeeping.js';
 export * from './reports.js';
+export * from './data-transfer.js';
+export * from './inventory.js';
+export * from './services.js';

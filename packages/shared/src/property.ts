@@ -1,5 +1,6 @@
 // Response shapes for floors, room types, rooms, the room status board, and the business dashboard.
 // Money values are decimal strings and dates are ISO strings, exactly as they arrive in JSON.
+import type { BookingSource } from './reservations.js';
 
 // Room states, mirrored from the database enums (kept separate from each other on purpose).
 export type RoomOperationalStatus = 'ACTIVE' | 'OUT_OF_SERVICE' | 'INACTIVE';
@@ -79,6 +80,9 @@ export interface RoomBoardRow {
     checkOutTime: string;
     arrivingToday: boolean;
     roomsInReservation: number;
+    /** This room's agreed (given) rate per night, and how the booking came in (Classic room cards, owner request 2026-11-20). */
+    nightlyRate: string;
+    source: BookingSource | null;
   } | null;
   /** Departure date of the booking covering today, if any. */
   expectedCheckOut: string | null;
@@ -125,3 +129,37 @@ export interface BusinessDashboard {
   currentReservations: number;
   pendingHousekeepingTasks: number;
 }
+
+// The active location's details as a business Admin sees and edits them in Settings (owner request 2026-11-24). The code,
+// time zone, and currency are shown for reference only; they, the status, and the attendance area stay with the Super Admin.
+export interface BusinessLocationSettings {
+  id: string;
+  name: string;
+  code: string;
+  address: string | null;
+  phone: string | null;
+  timezone: string;
+  currencyCode: string;
+  // Decimal string, for example "12.00".
+  taxRatePercent: string;
+  // Tax registration number (for example a GSTIN), printed on bills; null = not printed.
+  taxNumber: string | null;
+  standardCheckInTime: string;
+  standardCheckOutTime: string;
+  requireIdDocumentUpload: boolean;
+  guestFeedbackUrl: string | null;
+  updatedAt: string;
+}
+
+// The fields a business Admin may change (everything else is refused by the API).
+export const BUSINESS_LOCATION_EDITABLE_FIELDS = [
+  'name',
+  'address',
+  'phone',
+  'taxRatePercent',
+  'taxNumber',
+  'standardCheckInTime',
+  'standardCheckOutTime',
+  'requireIdDocumentUpload',
+  'guestFeedbackUrl',
+] as const;

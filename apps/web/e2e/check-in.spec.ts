@@ -50,7 +50,7 @@ test.describe.serial('Check-in', () => {
     await page.goto('/reservations/new');
     await page.getByRole('radio', { name: 'New guest' }).click();
     await page.getByLabel('Full name').fill(guestName);
-    await page.getByLabel('Phone').fill('+91 98470 55555');
+    await page.getByLabel('Mobile number').fill('+91 98470 55555');
     await page.getByRole('button', { name: 'Pick available rooms' }).click();
     const picked = page.getByRole('table', { name: 'Room availability' }).getByRole('checkbox', { checked: true });
     await expect(picked).toHaveCount(1);
@@ -61,8 +61,9 @@ test.describe.serial('Check-in', () => {
     await expect(page.getByRole('link', { name: 'Check in', exact: true })).toBeVisible();
 
     // The Check-in page offers both options and lists the arrival.
-    // Check-in is no menu item; the page is still there for the room cards, reservations, and favourites.
-    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Check-in', exact: true })).toHaveCount(0);
+    // No menu entry opens this page (the menu's "Check-in" is the check-ins list); the page is still there for the room
+    // cards, reservations, and favourites.
+    await expect(page.getByRole('navigation', { name: 'Main' }).locator('a[href="/check-in"]')).toHaveCount(0);
     await page.goto('/check-in');
     await expect(page.getByRole('heading', { name: 'Check-in', level: 1 })).toBeVisible();
     await expect(page.getByTestId('page-title')).toHaveText('Check-in');
@@ -131,6 +132,34 @@ test.describe.serial('Check-in', () => {
     await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('grc.png'), fullPage: true });
 
+    // "Send on WhatsApp" (owner request 2026-11-20): the check-in details and the bill, to the guest's number.
+    await page.getByRole('button', { name: 'Send on WhatsApp' }).click();
+    const whatsapp = page.getByRole('dialog', { name: `Send to ${guestName} on WhatsApp` });
+    const number = whatsapp.getByLabel('Guest’s WhatsApp number');
+    await expect(number).toHaveValue('+91 98470 55555');
+    await expect(whatsapp).toContainText('To +919847055555');
+    const message = whatsapp.getByTestId('grc-whatsapp-message');
+    await expect(message).toContainText(`Hello ${guestName}`);
+    await expect(message).toContainText(`Reservation: ${reservationNumber}`);
+    await expect(message).toContainText(`Room: ${checkedInRoom} · Deluxe`);
+    await expect(message).toContainText('Paid so far: ₹1,000.00 (Card ₹1,000.00)');
+    await expect(message).toContainText('Outstanding balance: ₹');
+    // A number without the country code cannot be used.
+    await number.fill('98470 55555');
+    await expect(whatsapp).toContainText('Add the country code');
+    await expect(whatsapp.getByRole('button', { name: 'Open WhatsApp' })).toBeDisabled();
+    await number.fill('+91 98470 55555');
+    await page.screenshot({ path: testInfo.outputPath('grc-whatsapp.png') });
+    // WhatsApp opens in a new tab with the message (the WhatsApp site is not contacted in the test).
+    await page.context().route('https://wa.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>WhatsApp</p>' }));
+    const [tab] = await Promise.all([page.waitForEvent('popup'), whatsapp.getByRole('button', { name: 'Open WhatsApp' }).click()]);
+    await tab.waitForLoadState();
+    const link = new URL(tab.url());
+    expect(link.origin + link.pathname).toBe('https://wa.me/919847055555');
+    expect(link.searchParams.get('text')).toContain('Outstanding balance: ₹');
+    await tab.close();
+    await expect(whatsapp).toBeHidden();
+
     // The reservation now shows the stay; the room is occupied on the status board.
     await page.getByRole('link', { name: `Reservation ${reservationNumber}` }).click();
     await expect(page.getByRole('region', { name: 'Rooms' })).toContainText('In house');
@@ -169,7 +198,7 @@ test.describe.serial('Check-in', () => {
     await page.getByRole('button', { name: 'New guest' }).click();
     const add = page.getByRole('dialog', { name: 'Add guest' });
     await add.getByLabel('Full name').fill(walkInName);
-    await add.getByLabel('Phone').fill('+91 98470 66666');
+    await add.getByLabel('Mobile number').fill('+91 98470 66666');
     await add.getByLabel('ID type').selectOption('NATIONAL_ID');
     await add.getByLabel('ID number').fill(`N${runId}2`);
     await add.getByLabel('ID files').setInputFiles({ name: 'national-id.png', mimeType: 'image/png', buffer: PNG });
@@ -194,13 +223,20 @@ test.describe.serial('Check-in', () => {
 
     // The walk-in is listed on Walk-in Check-ins, not on Reservations (owner request 2026-11-12).
     const nav = page.getByRole('navigation', { name: 'Main' });
-    await nav.getByRole('link', { name: 'Walk-in Check-ins', exact: true }).click();
+    await nav.getByRole('link', { name: 'Check-in', exact: true }).click();
     await expect(page).toHaveURL(/\/walk-ins$/);
-    await expect(page.getByRole('heading', { name: 'Walk-in Check-ins', level: 1 })).toBeVisible();
-    await expect(page.getByTestId('page-title')).toHaveText('Walk-in Check-ins');
-    await page.getByLabel('Search reservations').filter({ visible: true }).fill(walkInName);
+    await expect(page.getByRole('heading', { name: 'Check-in', level: 1 })).toBeVisible();
+    await expect(page.getByTestId('page-title')).toHaveText('Check-in');
+    // The menu name fits the sidebar in full, also when active (owner request 2026-11-20: it was cut off).
+    const label = nav.getByRole('link', { name: 'Check-in', exact: true }).locator('span').filter({ hasText: 'Check-in' });
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.getByLabel('Search walk-ins').filter({ visible: true }).fill(walkInName);
     await page.getByRole('button', { name: 'Search', exact: true }).filter({ visible: true }).click();
     await expect(page.getByRole('cell', { name: walkInName }).filter({ visible: true })).toBeVisible();
+    // This room takes no extra beds, so the row menu offers no Add extra bed (owner request 2026-11-17).
+    await page.getByRole('button', { name: /^Actions for walk-in / }).filter({ visible: true }).click();
+    await expect(page.getByRole('menu', { name: /^Actions for walk-in / }).getByRole('menuitem')).toHaveText([/View stay$/, /Check out$/, /Record payment$/]);
+    await page.keyboard.press('Escape');
     await nav.getByRole('link', { name: 'Reservations', exact: true }).click();
     await expect(page).toHaveURL(/\/reservations$/);
     await page.getByLabel('Search reservations').filter({ visible: true }).fill(walkInName);
@@ -224,4 +260,91 @@ test.describe.serial('Check-in', () => {
     }
     await phone.close();
   });
+});
+
+// Proves a group walk-in check-in (owner request 2026-11-19 "walk-in check-ins include single room check-in and group
+// check-in"): two or more rooms ticked with their own guests, one group leader, a GRC per room, all rooms occupied.
+test('checks in a group of walk-in guests in several rooms', async ({ browser }, testInfo) => {
+  const { groupCheckIn } = fixture();
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await signIn(page, groupCheckIn.users.RECEPTIONIST);
+  const leader = `Group Leader ${runId}`;
+
+  // Reached from the Single/Group Check-in list: "New check-in", then the Group switch (owner request 2026-11-20: the
+  // list has one button).
+  await page.goto('/walk-ins');
+  await expect(page.getByRole('link', { name: 'Group check-in', exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'New check-in', exact: true }).click();
+  await expect(page).toHaveURL(/\/check-in\/walk-in$/);
+  await page.getByRole('radio', { name: 'Group' }).click();
+  await expect(page.getByRole('heading', { name: 'Group check-in', level: 1 })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Group' })).toHaveAttribute('aria-checked', 'true');
+  // A group sets its guests per room, so the single-room Adults field is not shown.
+  await expect(page.getByLabel('Adults', { exact: true })).toHaveCount(0);
+
+  // The rooms are a grid of tiles with a tick box and the room type under each (owner request 2026-11-20); the ticked
+  // rooms' guests and rates are set in the "Selected rooms" table.
+  const grid = page.getByRole('list', { name: 'Rooms' });
+  await expect(grid.getByRole('checkbox')).toHaveCount(3);
+  await expect(grid.getByTestId('group-room-101')).toContainText(/101\s*Deluxe/);
+  await expect(page.getByRole('table', { name: 'Selected rooms' })).toHaveCount(0);
+  // One room is not a group.
+  await grid.getByRole('checkbox', { name: 'Room 101' }).check();
+  const free = page.getByRole('table', { name: 'Selected rooms' });
+  await expect(free.getByRole('row')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Review check-in' }).click();
+  await expect(page.getByText('Tick at least two rooms for a group check-in.')).toBeVisible();
+  await expect(page.getByText('Choose the group leader or add a new guest.')).toBeVisible();
+
+  // Clicking the coloured tile ticks the room too.
+  await grid.getByTestId('group-room-102').getByText('102', { exact: true }).click();
+  await expect(grid.getByRole('checkbox', { name: 'Room 102' })).toBeChecked();
+  await free.getByLabel('Adults in room 101').fill('2');
+  await free.getByLabel('Adults in room 102').fill('1');
+  await free.getByLabel('Children in room 102').fill('1');
+  await expect(page.getByTestId('group-selection')).toHaveText('2 rooms · 3 adults, 1 child');
+  // Too many guests for room 102 (it sleeps 2) is caught before review.
+  await free.getByLabel('Adults in room 102').fill('2');
+  await page.getByRole('button', { name: 'Review check-in' }).click();
+  await expect(page.getByText('Room 102 sleeps at most 2 with 0 extra bed(s).')).toBeVisible();
+  await free.getByLabel('Adults in room 102').fill('1');
+
+  await page.getByRole('button', { name: 'New guest' }).click();
+  const add = page.getByRole('dialog', { name: 'Add guest' });
+  await add.getByLabel('Full name').fill(leader);
+  await add.getByLabel('Mobile number').fill('+91 98470 88888');
+  await add.getByLabel('ID type').selectOption('AADHAAR');
+  await add.getByLabel('ID number').fill(`4${String(Date.now()).slice(-11)}`);
+  await add.getByLabel('ID files').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PNG });
+  await add.getByRole('button', { name: 'Add guest' }).click();
+  await expect(add).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Group leader and ID' })).toContainText(leader);
+
+  await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
+  await page.screenshot({ path: testInfo.outputPath('group-check-in.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Review check-in' }).click();
+  const review = page.getByRole('dialog', { name: 'Confirm group check-in' });
+  await expect(review).toContainText(leader);
+  await expect(review.getByTestId('group-review-rooms')).toHaveText('101 (2 adults) · 102 (1 adult, 1 child)');
+  await review.getByRole('button', { name: 'Confirm check-in' }).click();
+
+  // One GRC per room, both under the group leader.
+  await expect(page).toHaveURL(/\/registration-cards\/[0-9a-f-]{36}$/);
+  const cards = page.getByRole('article', { name: /Registration card/ });
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toContainText(leader);
+  await expect(cards.nth(0)).toContainText('101');
+  await expect(cards.nth(1)).toContainText('102');
+
+  // Both rooms are occupied now: still on the grid, in red and not tickable; only room 103 can be ticked.
+  await page.goto('/check-in/walk-in?mode=group');
+  const after = page.getByRole('list', { name: 'Rooms' });
+  await expect(after.getByRole('checkbox')).toHaveCount(3);
+  await expect(after.getByRole('checkbox', { name: 'Room 101' })).toBeDisabled();
+  await expect(after.getByRole('checkbox', { name: 'Room 102' })).toBeDisabled();
+  await expect(after.getByRole('checkbox', { name: 'Room 103' })).toBeEnabled();
+  await expect(after.getByTestId('group-room-101').getByText('101', { exact: true })).toHaveClass(/bg-red-600/);
+  await expect(after.getByTestId('group-room-103').getByText('103', { exact: true })).toHaveClass(/bg-emerald-600/);
+  await page.screenshot({ path: testInfo.outputPath('group-room-grid.png') });
+  await page.close();
 });

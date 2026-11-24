@@ -79,7 +79,7 @@ function ManageDialog({ data, onClose, onSaved }: { data: FavouritesResponse; on
 
   const iconButton = 'flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800';
   return (
-    <ConfirmDialog open title="Manage favourites" description="Pin the pages you use most. Only pages your role can open are listed." confirmLabel="Save favourites" size="lg" onConfirm={save} onClose={onClose}>
+    <ConfirmDialog open title="Manage favourites" confirmLabel="Save favourites" size="lg" onConfirm={save} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <section aria-label="Your favourites" className="flex flex-col gap-2">
           <h3 className="ui-section-title m-0">Your favourites</h3>

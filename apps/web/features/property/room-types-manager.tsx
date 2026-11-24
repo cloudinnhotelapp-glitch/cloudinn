@@ -199,7 +199,6 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
       <ConfirmDialog
         open={editing !== null}
         title={editing?.type ? `Edit ${editing.type.name}` : 'Add room type'}
-        description="These values are copied into new rooms of this type. Existing rooms keep their own rates."
         confirmLabel={editing?.type ? 'Save room type' : 'Add room type'}
         onClose={() => setEditing(null)}
         onConfirm={save}

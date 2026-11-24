@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { SidebarShell, type ShellNavGroup, type ShellNavItem } from '@/components/layout/sidebar-shell';
 import { initials, titleCase } from '@/lib/format';
 import { useBusinessSession } from '../business-session';
-import { NAV_GROUPS } from './nav-config';
+import { classicNavGroups, NAV_GROUPS } from './nav-config';
 
 // Props: sidebar state from the frame, whether app pages are reachable, and the logout state.
 export interface SidebarProps {
@@ -26,9 +26,11 @@ function isActive(pathname: string, href: string, exact = false): boolean {
 
 // Renders the business sidebar; groups the user holds no permission for are left out entirely.
 export function Sidebar({ collapsed, isDesktop, mobileOpen, onCloseMobile, onToggle, ready, onLogout, loggingOut }: SidebarProps) {
-  const { info, can, darkTheme, toggleTheme } = useBusinessSession();
+  const { info, can, darkTheme, toggleTheme, uiStyle } = useBusinessSession();
   const pathname = usePathname();
-  const groups: ShellNavGroup[] = NAV_GROUPS.map((group) => ({
+  // The Classic Theme groups the same entries under headings (owner request 2026-11-20).
+  const classic = uiStyle === 'CLASSIC';
+  const groups: ShellNavGroup[] = (classic ? classicNavGroups() : NAV_GROUPS).map((group) => ({
     title: group.title,
     items: group.items
       .filter((item) => can(item.permission))
@@ -46,6 +48,7 @@ export function Sidebar({ collapsed, isDesktop, mobileOpen, onCloseMobile, onTog
       navLabel="Main"
       homeHref="/dashboard"
       groups={groups}
+      groupTitles={classic}
       accountItems={
         !info
           ? []

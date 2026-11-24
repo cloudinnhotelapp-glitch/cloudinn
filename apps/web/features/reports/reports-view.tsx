@@ -40,7 +40,7 @@ function Stat({ icon, label, value, hint, tone }: { icon: IconName; label: strin
   return (
     <div className="ui-card flex min-w-0 flex-col gap-2 p-4">
       <span className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${tone}`}>
+        <span className={`ui-icon-chip grid h-8 w-8 shrink-0 place-items-center rounded-xl ${tone}`}>
           <Icon name={icon} className="h-5 w-5" />
         </span>
         <span className="truncate">{label}</span>

@@ -1,9 +1,23 @@
 // Small display helpers shared by the console pages.
 
-// Formats an ISO timestamp in the viewer's local time, or "—" when there is none.
+// Time zone for console timestamps. Pages are rendered on the server first (which runs in UTC in production and may
+// use another locale) and then in the browser; both must print exactly the same text or React reports a hydration
+// error (owner report 2026-11-19), so the locale and time zone are fixed rather than taken from the machine.
+export const DISPLAY_TIME_ZONE = 'Asia/Kolkata';
+const DATE_TIME = new Intl.DateTimeFormat('en-GB', {
+  timeZone: DISPLAY_TIME_ZONE,
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true,
+});
+
+// Formats an ISO timestamp as, for example, "19 Nov 2026, 11:58 am" (India time), or "—" when there is none.
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
-  return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return DATE_TIME.format(new Date(iso));
 }
 
 // Returns up to two initials for an avatar, for example "Priya Sharma" -> "PS".

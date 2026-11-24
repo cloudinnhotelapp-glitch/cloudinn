@@ -46,7 +46,6 @@ export function LocationsListView() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="ui-page-title">Locations</h1>
-          <p className="text-sm text-slate-500">Hotel properties across all businesses.</p>
         </div>
         <Button onClick={() => setChoosing(true)}>
             <Icon name="plus" className="h-5 w-5" />
@@ -173,7 +172,6 @@ export function LocationsListView() {
       <ConfirmDialog
         open={choosing}
         title="Add a location"
-        description="Locations belong to one business. Choose the business first."
         confirmLabel="Continue"
         onClose={() => {
           setChoosing(false);

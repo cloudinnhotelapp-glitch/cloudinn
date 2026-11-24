@@ -1,6 +1,7 @@
 // Root layout that wraps every page with the HTML shell, the theme font, global styles, and page metadata.
 import type { Metadata } from 'next';
 import { Google_Sans } from 'next/font/google';
+import { EXTENSION_ATTRIBUTE_SCRIPT } from '@/lib/extension-attributes';
 import { ZOOM_BOOT_SCRIPT } from '@/lib/zoom';
 import './globals.css';
 
@@ -22,6 +23,8 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       <head>
         {/* Applies the zoom chosen in the header before the first paint (see lib/zoom.ts). */}
         <script dangerouslySetInnerHTML={{ __html: ZOOM_BOOT_SCRIPT }} />
+        {/* Removes marker attributes that form-filling browser extensions add before React loads (see lib/extension-attributes.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: EXTENSION_ATTRIBUTE_SCRIPT }} />
       </head>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>

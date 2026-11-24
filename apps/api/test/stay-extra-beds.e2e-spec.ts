@@ -3,7 +3,7 @@
 // their own night, stays no longer in house, permissions, validation, and business isolation.
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { SESSION_COOKIES, type BusinessRole, type CheckOutPreview, type RoomBoardRow, type StayExtraBedResult } from '@hms/shared';
+import { SESSION_COOKIES, type BusinessRole, type CheckOutPreview, type ReservationDetail, type ReservationListItem, type RoomBoardRow, type StayExtraBedResult } from '@hms/shared';
 import { todayInTimeZone } from '../src/common/time/location-date.js';
 import { addDays } from '../src/reservations/reservation-rules.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
@@ -74,6 +74,14 @@ describe('Extra beds after check-in (e2e)', () => {
 
     const board = (await as(reception).get('/rooms/status-board').expect(200)).body as { rows: RoomBoardRow[] };
     expect(board.rows.find((row) => row.id === roomId)!.stay).toMatchObject({ extraBeds: 2, maxExtraBeds: 2, extraBedRate: '500.00' });
+
+    // The reservation page shows the same figures for the in-house room (owner request 2026-11-17: add beds from there).
+    const { reservationRoom } = await prisma.stay.findUniqueOrThrow({ where: { id: stayId }, select: { reservationRoom: { select: { reservationId: true } } } });
+    const detail = (await as(reception).get(`/reservations/${reservationRoom.reservationId}`).expect(200)).body as ReservationDetail;
+    expect(detail.rooms[0]).toMatchObject({ roomNumber: '101', maxExtraBeds: 2, extraBeds: 0, stay: { id: stayId, status: 'IN_HOUSE', extraBeds: 2, extraBedRate: '500.00' } });
+    // So does the Walk-in Check-ins list, whose row menu adds beds and checks out.
+    const walkIns = (await as(reception).get('/reservations').query({ kind: 'WALK_IN', search: detail.reservationNumber }).expect(200)).body as { items: ReservationListItem[] };
+    expect(walkIns.items.map((item) => item.rooms)).toEqual([[{ roomNumber: '101', roomTypeName: 'Deluxe', maxExtraBeds: 2, stay: { id: stayId, status: 'IN_HOUSE', extraBeds: 2, extraBedRate: '500.00' } }]]);
 
     // Checkout today: the added beds are charged for one night (they were added tonight), each addition on its own line.
     const preview = (await as(reception).get(`/check-out/stays/${stayId}`).expect(200)).body as CheckOutPreview;

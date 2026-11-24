@@ -81,6 +81,10 @@ test.describe.serial('Room Dashboard', () => {
     await expect(selected).toContainText(/Room charges \(1 night\)/);
     await expect(page.getByRole('table', { name: 'Free rooms' })).toHaveCount(0);
     await expect(page.getByRole('combobox', { name: 'Floor' })).toHaveCount(0);
+    // The chosen room comes first on the page (owner request 2026-11-20): step 1 Room, then step 2 Stay.
+    const steps = page.getByRole('heading', { level: 2 });
+    await expect(steps.nth(0)).toHaveText('1Room');
+    await expect(steps.nth(1)).toHaveText('2Stay');
     await page.screenshot({ path: testInfo.outputPath('walk-in-from-dashboard.png'), fullPage: true });
     // "Change room" brings the list back with the room still chosen.
     await page.getByRole('button', { name: 'Change room' }).click();
@@ -91,7 +95,7 @@ test.describe.serial('Room Dashboard', () => {
     await page.getByRole('button', { name: 'New guest' }).click();
     const add = page.getByRole('dialog', { name: 'Add guest' });
     await add.getByLabel('Full name').fill(guestName);
-    await add.getByLabel('Phone').fill('+91 98470 77777');
+    await add.getByLabel('Mobile number').fill('+91 98470 77777');
     await add.getByLabel('ID type').selectOption('PASSPORT');
     await add.getByLabel('ID number').fill(`R${runId}7`);
     await add.getByLabel('ID files').setInputFiles({ name: 'passport.png', mimeType: 'image/png', buffer: PNG });
@@ -127,22 +131,30 @@ test.describe.serial('Room Dashboard', () => {
     await consolePage.getByRole('button', { name: 'Log in' }).click();
     await expect(consolePage).toHaveURL(/\/super-admin$/);
     await api(consolePage, 'PATCH', `/super-admin/locations/${fixture().hotel.locations[1]!.id}`, { guestFeedbackUrl: `https://feedback.example.com/${runId}` }, 'hms_sa_csrf');
-    // The room takes one extra bed (for the "add an extra bed after check-in" step below).
+    // The room first takes no extra beds (for the "add an extra bed after check-in" steps below).
     const boardRows = (await api<{ rows: { id: string; roomNumber: string }[] }>(page, 'GET', '/rooms/status-board')).rows;
     const roomId = boardRows.find((row) => row.roomNumber === room)!.id;
-    await api(consolePage, 'PATCH', `/super-admin/locations/${fixture().hotel.locations[1]!.id}/rooms/${roomId}`, { maxExtraBeds: 1 }, 'hms_sa_csrf');
+    const setMaxBeds = (maxExtraBeds: number) => api(consolePage, 'PATCH', `/super-admin/locations/${fixture().hotel.locations[1]!.id}/rooms/${roomId}`, { maxExtraBeds }, 'hms_sa_csrf');
+    await setMaxBeds(0);
+
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await tile.getByRole('button', { name: `Details of room ${room}` }).click();
+    // A room without extra beds says so and where to allow them (owner request 2026-11-17), instead of hiding the section.
+    const beds = details.getByRole('region', { name: 'Extra beds' });
+    await expect(beds).toContainText('This room takes no extra beds. To allow them, set the room’s “Max extra beds” in Property Setup → Rooms.');
+    await expect(beds.getByRole('button')).toHaveCount(0);
+    await details.getByRole('button', { name: 'Close' }).click();
+    await setMaxBeds(2);
     await consolePage.close();
 
     await page.getByRole('button', { name: 'Refresh' }).click();
     await tile.getByRole('button', { name: `Details of room ${room}` }).click();
 
     // An extra bed is added to the occupied room (owner request 2026-11-12); it is charged from tonight at checkout.
-    const beds = details.getByRole('region', { name: 'Extra beds' });
-    await expect(beds).toContainText('0 of 1 in the room');
+    await expect(beds).toContainText('0 of 2 in the room');
     await beds.getByRole('button', { name: 'Add extra bed' }).click();
     await expect(page.getByText(`1 extra bed added to room ${room}. Charged from tonight.`)).toBeVisible();
-    await expect(beds).toContainText('1 of 1 in the room');
-    await expect(beds).toContainText('This room already has the most extra beds it takes.');
+    await expect(beds).toContainText('1 of 2 in the room');
     await details.getByRole('button', { name: 'Prepare message' }).click();
     await expect(details.getByTestId('whatsapp-message')).toContainText(`Hello ${guestName}, thank you for staying with`);
     await expect(details.getByTestId('whatsapp-message')).toContainText(`https://feedback.example.com/${runId}`);
@@ -151,11 +163,48 @@ test.describe.serial('Room Dashboard', () => {
     expect(href).toMatch(/^https:\/\/wa\.me\/919847077777\?text=/);
     expect(decodeURIComponent(href!.split('?text=')[1]!)).toContain(guestName);
 
-    await details.getByRole('link', { name: 'Check out' }).click();
+    // The second bed is added from the Walk-in Check-ins list (owner request 2026-11-17: the list speaks of the stay and
+    // its menu offers View stay, Add extra bed, Check out, and Record payment).
+    await details.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Check-in', exact: true }).click();
+    await expect(page).toHaveURL(/\/walk-ins$/);
+    await page.getByLabel('Search walk-ins').filter({ visible: true }).fill(guestName);
+    await page.getByRole('button', { name: 'Search', exact: true }).filter({ visible: true }).click();
+    const list = page.getByRole('table').filter({ visible: true });
+    await expect(list.getByRole('row')).toHaveCount(2);
+    for (const header of ['Booking no.', 'Total', 'Paid / Balance']) await expect(list.getByRole('columnheader', { name: header, exact: true })).toBeVisible();
+    for (const header of ['Reservation', 'Estimated total', 'Advance', 'Source']) await expect(list.getByRole('columnheader', { name: header, exact: true })).toHaveCount(0);
+    await expect(list).toContainText('Final at checkout');
+    await expect(list).toContainText('₹0.00 paid');
+    await expect(list).toContainText(/Balance ₹[\d,]+\.\d\d/);
+    await list.getByRole('button', { name: /^Actions for walk-in / }).click();
+    const menu = page.getByRole('menu', { name: /^Actions for walk-in / });
+    await expect(menu.getByRole('menuitem')).toHaveText([/View stay$/, /Add extra bed$/, /Check out$/, /Record payment$/]);
+    await menu.getByRole('menuitem', { name: 'Add extra bed' }).click();
+    const addBeds = page.getByRole('dialog', { name: `Add extra bed to room ${room}` });
+    await expect(addBeds).toContainText(`Room ${room} has 1 of 2 extra beds. Added beds are charged at checkout from tonight`);
+    await expect(addBeds.getByLabel('Beds to add').locator('option')).toHaveText(['1']);
+    await addBeds.getByRole('button', { name: 'Add extra bed' }).click();
+    await expect(addBeds).toBeHidden();
+    // The Dashboard's notice for the first bed may still be showing; this is the newest one.
+    await expect(page.getByText(`1 extra bed added to room ${room}. Charged from tonight.`).last()).toBeVisible();
+
+    // The stay's page (the reservation page) shows both beds and also offers Add extra bed, now at the room's maximum.
+    await list.getByRole('button', { name: /^Actions for walk-in / }).click();
+    await menu.getByRole('menuitem', { name: 'View stay' }).click();
+    await expect(page).toHaveURL(/\/reservations\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('region', { name: 'Rooms' })).toContainText('Now 2 in the room (2 added during the stay)');
+    await page.getByRole('button', { name: `Add extra bed to room ${room}` }).click();
+    await expect(addBeds).toContainText(`Room ${room} has 2 of 2 extra beds.`);
+    await expect(addBeds).toContainText('This room already has the most extra beds it takes.');
+    await expect(addBeds.getByRole('button', { name: 'Add extra bed' })).toBeDisabled();
+    await addBeds.getByRole('button', { name: 'Cancel' }).click();
+
+    await page.getByRole('link', { name: `Check out room ${room}` }).click();
     await expect(page).toHaveURL(/\/check-out\/stays\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { name: `Check out room ${room}`, level: 1 })).toBeVisible();
-    // The bed added tonight is on the bill as its own line.
-    await expect(page.getByText(/Extra bed × 1, added \d{1,2} \w{3} \(1 night\)/)).toBeVisible();
+    // Each bed added tonight is on the bill as its own line.
+    await expect(page.getByText(/Extra bed × 1, added \d{1,2} \w{3} \(1 night\)/)).toHaveCount(2);
     await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
     await page.getByLabel('Reason for leaving the balance unpaid').fill('Company pays the bill');
     await page.getByRole('button', { name: 'Review checkout' }).click();
@@ -172,7 +221,7 @@ test.describe.serial('Room Dashboard', () => {
   test('opens a reserved room arriving today and filters by counter', async () => {
     const free = (await api<{ rooms: { id: string; roomNumber: string; housekeepingStatus: string }[] }>(page, 'GET', `/availability/rooms?checkInDate=${day(0)}&checkOutDate=${day(1)}&vacantNow=true&availableOnly=true`)).rooms.filter((r) => r.housekeepingStatus === 'CLEAN');
     const target = free[0]!;
-    const guest = await api<{ id: string }>(page, 'POST', '/guests', { fullName: `Kiran Rao ${runId}`, idDocumentType: 'NATIONAL_ID', idDocumentNumber: `K${runId}9` });
+    const guest = await api<{ id: string }>(page, 'POST', '/guests', { fullName: `Kiran Rao ${runId}`, phone: '+91 98450 70003', idDocumentType: 'NATIONAL_ID', idDocumentNumber: `K${runId}9` });
     const made = await api<{ id: string; reservationNumber: string }>(page, 'POST', '/reservations', { guestId: guest.id, checkInDate: day(0), checkOutDate: day(1), adults: 1, rooms: [{ roomId: target.id }] });
 
     await page.getByRole('button', { name: 'Refresh' }).click();

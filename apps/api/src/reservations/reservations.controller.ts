@@ -2,8 +2,8 @@
 // Permissions (docs/permissions.md): list, view, availability, create, edit, and room reassignment need "reservations.manage" (Admin,
 // Manager, Receptionist); cancel and no-show need "reservations.cancel" (Admin, Manager); advance payments need
 // "payments.record" (all three); an agreed rate different from the standard rate needs "billing.rateOverride" (Admin,
-// Manager), which the service checks.
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+// Manager), which the service checks; deleting from the lists needs "reservations.delete" (Admin).
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { SESSION_COOKIES, type Paginated, type ReservationDetail, type ReservationListItem, type RoomAvailability } from '@hms/shared';
@@ -16,6 +16,7 @@ import { locationScope } from '../common/tenancy/tenant-scope.js';
 import {
   AvailabilityQueryDto,
   CancelReservationDto,
+  DeleteReservationDto,
   CreateReservationDto,
   ListReservationsQueryDto,
   NoShowDto,
@@ -127,6 +128,20 @@ export class ReservationsController {
     @Req() req: Request,
   ): Promise<ReservationDetail> {
     return this.reservations.cancel(access(auth), id, body, businessUserActor(auth, getClientMeta(req)));
+  }
+
+  // Deletes a reservation, walk-in, or stay from the lists with a reason (owner request 2026-11-20); its rooms are freed.
+  @Delete(':reservationId')
+  @HttpCode(204)
+  @RequirePermissions('reservations.manage', 'reservations.delete')
+  @ApiOperation({ summary: 'Delete a reservation from the lists' })
+  remove(
+    @CurrentBusinessUser() auth: BusinessAuthContext,
+    @Param('reservationId', ParseUUIDPipe) id: string,
+    @Body() body: DeleteReservationDto,
+    @Req() req: Request,
+  ): Promise<void> {
+    return this.reservations.remove(access(auth), id, body, businessUserActor(auth, getClientMeta(req)));
   }
 
   // Marks a confirmed reservation as a no-show (on or after its check-in date).

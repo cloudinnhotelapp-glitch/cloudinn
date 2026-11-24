@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: 'Staff attendance login · CloudInn' 
 export default function StaffLoginPage() {
   return (
     <AuthLayout footnote="Staff attendance sign-in" homeHref="/login">
-      <AuthHeading title="Staff login" subtitle="Sign in to record your attendance." />
+      <AuthHeading title="Staff login" />
       <StaffLoginForm />
     </AuthLayout>
   );

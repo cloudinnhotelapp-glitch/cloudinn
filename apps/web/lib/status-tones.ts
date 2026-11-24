@@ -46,6 +46,10 @@ const STATUS_TONES: Record<string, Tone> = {
   PAID: 'emerald',
   PARTIALLY_PAID: 'amber',
   UNPAID: 'red',
+  // Inventory stock (owner request 2026-11-20).
+  IN_STOCK: 'emerald',
+  LOW_STOCK: 'amber',
+  OUT_OF_STOCK: 'red',
 };
 
 // Returns the tone for a status (case-insensitive; spaces and dashes count as underscores); unknown statuses are slate.

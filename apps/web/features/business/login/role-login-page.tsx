@@ -16,7 +16,7 @@ export function RoleLoginPage({ slug }: { slug: RoleOption['slug'] }) {
       <AuthTopLink href="/login" icon="arrowLeft">
         Back to role selection
       </AuthTopLink>
-      <AuthHeading title={option.title} subtitle={option.welcome} />
+      <AuthHeading title={option.title} />
       <Suspense fallback={<LoadingState />}>
         <BusinessLoginForm option={option} />
       </Suspense>

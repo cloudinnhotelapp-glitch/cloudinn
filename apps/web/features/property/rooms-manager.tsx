@@ -12,6 +12,7 @@ import { compactInputClass, Field, inputClass, searchInputClass } from '@/compon
 import { useNotify } from '@/components/ui/notifications';
 import { Pagination } from '@/components/ui/pagination';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
+import { DataTransferButtons } from '@/features/data-transfer/data-transfer-buttons';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { titleCase } from '@/lib/format';
@@ -51,7 +52,7 @@ function toForm(room: RoomDetail | null): RoomForm {
 }
 
 // Loads rooms, floors, and room types, and renders the filters, table, and add/edit dialog.
-export function RoomsManager({ apiBase, canManage, canDelete = canManage, editButton = false }: PropertyManagerProps) {
+export function RoomsManager({ apiBase, canManage, canDelete = canManage, editButton = false, canTransfer = false }: PropertyManagerProps & { canTransfer?: boolean }) {
   const notify = useNotify();
   const [floorFilter, setFloorFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
@@ -172,6 +173,17 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
             </option>
           ))}
         </select>
+        {/* Export and Import (CSV, including old data) for business Admins and Managers (owner request 2026-11-19). */}
+        {canTransfer && (
+          <DataTransferButtons
+            kind="rooms"
+            onImported={() => {
+              rooms.reload();
+              floors.reload();
+              types.reload();
+            }}
+          />
+        )}
         {canManage && (
           <Button
             onClick={() => {
@@ -283,7 +295,6 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
       <ConfirmDialog
         open={editing !== null}
         title={editing?.room ? `Edit room ${editing.room.roomNumber}` : 'Add room'}
-        description={editing?.room ? 'Rate changes are recorded in the audit log.' : 'Leave capacity and rates empty to use the room type’s defaults.'}
         confirmLabel={editing?.room ? 'Save room' : 'Add room'}
         onClose={() => setEditing(null)}
         onConfirm={save}

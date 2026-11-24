@@ -3,6 +3,11 @@
 // name, or phone; filter by status, stay dates, and room type; sort; paginate; and view, edit, record an advance, or
 // cancel from the row menu (each offered only when the role and status allow it; the API checks again). No guest ID
 // details are shown here.
+//
+// The walk-in list speaks of stays, not bookings (owner request 2026-11-17, "walkin checkin and reservations are little
+// confusing"): a walk-in is saved as a reservation, but its guest is already in the room, so the list shows "Booking no.",
+// "Total" and "Paid / Balance" instead of "Reservation", "Estimated total" and "Advance", leaves out the Source column
+// (always "Walk-in"), and its row menu offers View stay, Add extra bed, Check out, and Record payment.
 'use client';
 
 import Link from 'next/link';
@@ -24,9 +29,11 @@ import { RowActions, type RowAction } from '@/components/ui/row-actions';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
+import { DataTransferButtons } from '@/features/data-transfer/data-transfer-buttons';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { advanceBadge, formatDay, formatGuests, formatMoney, nightsBetween } from './reservation-format';
-import { CancelReservationDialog, PaymentDialog, type ReservationSummary } from './reservation-dialogs';
+import { AddExtraBedsDialog, extraBedsAddedMessage, type ExtraBedTarget } from './add-extra-beds-dialog';
+import { CancelReservationDialog, DeleteBookingDialog, PaymentDialog, type DeleteTarget, type ReservationSummary } from './reservation-dialogs';
 
 // Builds the popup summary from a list row.
 function summaryFromRow(r: ReservationListItem): ReservationSummary {
@@ -48,8 +55,8 @@ function summaryFromRow(r: ReservationListItem): ReservationSummary {
 
 // What each page shows.
 const KINDS = {
-  BOOKED: { id: 'reservation', title: 'Reservations', subtitle: 'Bookings made with Room Reservation, Group Reservation, or the reservation form, for your current location.', empty: 'No reservations yet. Create the first one to get started.' },
-  WALK_IN: { id: 'walk-in', title: 'Walk-in Check-ins', subtitle: 'Guests checked in without a reservation, for your current location.', empty: 'No walk-in check-ins yet.' },
+  BOOKED: { id: 'reservation', title: 'Reservations', empty: 'No reservations yet. Create the first one to get started.' },
+  WALK_IN: { id: 'walk-in', title: 'Check-in', empty: 'No walk-in check-ins yet.' },
 } as const;
 
 // Loads one page of reservations and renders the toolbar, table, and popups.
@@ -69,6 +76,9 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
   const [pageSize, setPageSize] = useState<number>(20);
   const [cancelling, setCancelling] = useState<ReservationSummary | null>(null);
   const [paying, setPaying] = useState<ReservationSummary | null>(null);
+  const [addingBeds, setAddingBeds] = useState<ExtraBedTarget | null>(null);
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
+  const walkIn = kind === 'WALK_IN';
   const reservations = useApiQuery<Paginated<ReservationListItem>>(allowed ? '/reservations' : null, { kind, search, status, from, to, roomTypeId, sort, page, pageSize });
   const roomTypes = useApiQuery<RoomTypeDetail[]>(allowed ? '/room-types' : null);
 
@@ -95,19 +105,22 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="ui-page-title">{page_.title}</h1>
-          <p className="text-sm text-slate-500">{page_.subtitle}</p>
         </div>
-        <Link href={kind === 'WALK_IN' ? '/check-in/walk-in' : '/reservations/new'} className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white no-underline transition-colors hover:bg-brand-600">
-          <Icon name="plus" className="h-5 w-5" />
-          {kind === 'WALK_IN' ? 'New walk-in check-in' : 'New reservation'}
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Export every check-in and import past stays from the old system, for Admins and Managers (owner request 2026-11-19). */}
+          {walkIn && can('data.transfer') && <DataTransferButtons kind="stays" onImported={reservations.reload} />}
+          <Link href={kind === 'WALK_IN' ? '/check-in/walk-in' : '/room-reservation'} className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white no-underline transition-colors hover:bg-brand-600">
+            <Icon name="plus" className="h-5 w-5" />
+            {kind === 'WALK_IN' ? 'New check-in' : 'New reservation'}
+          </Link>
+        </div>
       </div>
 
       <div className="ui-list-panel">
         <div className="flex flex-wrap items-center gap-2">
           <form onSubmit={applySearch} role="search" className="flex min-w-[16rem] flex-1 gap-2">
             <label htmlFor={`${page_.id}-search`} className="sr-only">
-              Search reservations
+              {walkIn ? 'Search walk-ins' : 'Search reservations'}
             </label>
             <div className="relative flex min-w-0 flex-1 items-center sm:max-w-[280px]">
               <Icon name="search" className="pointer-events-none absolute left-3 h-[18px] w-[18px] text-slate-400" />
@@ -168,7 +181,7 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
               <option value="newest">Newest first</option>
               <option value="checkInAsc">Check-in (soonest)</option>
               <option value="checkInDesc">Check-in (latest)</option>
-              <option value="number">Reservation number</option>
+              <option value="number">{walkIn ? 'Booking number' : 'Reservation number'}</option>
             </select>
           </div>
         </div>
@@ -176,22 +189,22 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
         {reservations.error ? <ErrorState error={reservations.error} onRetry={reservations.reload} /> : null}
         {reservations.loading && !reservations.data ? <LoadingState /> : null}
         {reservations.data && reservations.data.items.length === 0 && (
-          <EmptyState message={filtered ? 'No reservations match these filters.' : page_.empty} />
+          <EmptyState message={filtered ? (walkIn ? 'No walk-ins match these filters.' : 'No reservations match these filters.') : page_.empty} />
         )}
         {reservations.data && reservations.data.items.length > 0 && (
           <div className="ui-table-wrap">
             <table className="ui-table">
               <thead>
                 <tr>
-                  <th>Reservation</th>
+                  <th>{walkIn ? 'Booking no.' : 'Reservation'}</th>
                   <th>Guest</th>
                   <th>Rooms</th>
                   <th>Stay</th>
                   <th>Guests</th>
                   <th>Status</th>
-                  <th>Source</th>
-                  <th className="text-right">Estimated total</th>
-                  <th>Advance</th>
+                  {!walkIn && <th>Source</th>}
+                  <th className="text-right">{walkIn ? 'Total' : 'Estimated total'}</th>
+                  <th>{walkIn ? 'Paid / Balance' : 'Advance'}</th>
                   <th className="text-right">Actions</th>
                 </tr>
               </thead>
@@ -199,12 +212,41 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
                 {reservations.data.items.map((r) => {
                   const summary = summaryFromRow(r);
                   const confirmed = r.status === 'CONFIRMED';
-                  const actions: RowAction[] = [{ label: 'View reservation', icon: 'eye', tone: 'blue', href: `/reservations/${r.id}` }];
+                  const actions: RowAction[] = [{ label: walkIn ? 'View stay' : 'View reservation', icon: 'eye', tone: 'blue', href: `/reservations/${r.id}` }];
+                  // Walk-ins: extra beds and checkout for each room whose guest is still in it.
+                  if (walkIn && can('stays.checkInOut')) {
+                    for (const room of r.rooms) {
+                      const stay = room.stay;
+                      if (stay?.status !== 'IN_HOUSE') continue;
+                      const which = r.rooms.length > 1 ? ` (room ${room.roomNumber})` : '';
+                      if (room.maxExtraBeds > 0) {
+                        actions.push({
+                          label: `Add extra bed${which}`,
+                          icon: 'bed',
+                          tone: 'emerald',
+                          onSelect: () => setAddingBeds({ stayId: stay.id, roomNumber: room.roomNumber, extraBeds: stay.extraBeds, maxExtraBeds: room.maxExtraBeds, extraBedRate: stay.extraBedRate, currencyCode: r.estimate.currencyCode }),
+                        });
+                      }
+                      actions.push({ label: `Check out${which}`, icon: 'departures', tone: 'amber', href: `/check-out/stays/${stay.id}` });
+                    }
+                  }
                   if (confirmed) actions.push({ label: 'Edit reservation', icon: 'edit', tone: 'emerald', href: `/reservations/${r.id}/edit` });
                   if ((confirmed || r.status === 'CHECKED_IN') && can('payments.record')) {
                     actions.push({ label: 'Record payment', icon: 'plus', tone: 'purple', onSelect: () => setPaying(summary) });
                   }
                   if (confirmed && can('reservations.cancel')) actions.push({ label: 'Cancel reservation', icon: 'close', tone: 'red', onSelect: () => setCancelling(summary) });
+                  // Admins delete a booking from the lists (owner request 2026-11-20).
+                  if (can('reservations.delete')) {
+                    const target: DeleteTarget = {
+                      id: r.id,
+                      reservationNumber: r.reservationNumber,
+                      guestName: r.guest.fullName,
+                      rooms: r.rooms.map((room) => room.roomNumber),
+                      inHouse: r.rooms.some((room) => room.stay?.status === 'IN_HOUSE'),
+                      walkIn,
+                    };
+                    actions.push({ label: walkIn ? 'Delete walk-in' : 'Delete reservation', icon: 'trash', tone: 'red', onSelect: () => setDeleting(target) });
+                  }
                   const badge = advanceBadge(r.estimate.advanceStatus);
                   return (
                     <tr key={r.id}>
@@ -231,16 +273,29 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
                       <td>
                         <StatusBadge status={r.status} label={RESERVATION_STATUS_LABELS[r.status]} />
                       </td>
-                      <td className="whitespace-nowrap">{r.source ? BOOKING_SOURCE_LABELS[r.source] : '—'}</td>
-                      <td className="whitespace-nowrap text-right tabular-nums">{formatMoney(r.estimate.total, r.estimate.currencyCode)}</td>
-                      <td className="whitespace-nowrap">
-                        <StatusBadge status={badge.status} label={badge.label} />
-                        {r.estimate.advanceStatus !== 'NONE' && (
-                          <div className="mt-1 text-xs tabular-nums text-slate-500">{formatMoney(r.estimate.paid, r.estimate.currencyCode)}</div>
-                        )}
+                      {!walkIn && <td className="whitespace-nowrap">{r.source ? BOOKING_SOURCE_LABELS[r.source] : '—'}</td>}
+                      <td className="whitespace-nowrap text-right tabular-nums">
+                        {formatMoney(r.estimate.total, r.estimate.currencyCode)}
+                        {/* Extra beds and other extras are added to the bill at checkout. */}
+                        {walkIn && r.status === 'CHECKED_IN' && <div className="text-xs text-slate-500">Final at checkout</div>}
                       </td>
+                      {walkIn ? (
+                        <td className="whitespace-nowrap tabular-nums">
+                          <div>{formatMoney(r.estimate.paid, r.estimate.currencyCode)} paid</div>
+                          <div className={`text-xs ${Number(r.estimate.outstanding) > 0 ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-slate-500'}`}>
+                            Balance {formatMoney(r.estimate.outstanding, r.estimate.currencyCode)}
+                          </div>
+                        </td>
+                      ) : (
+                        <td className="whitespace-nowrap">
+                          <StatusBadge status={badge.status} label={badge.label} />
+                          {r.estimate.advanceStatus !== 'NONE' && (
+                            <div className="mt-1 text-xs tabular-nums text-slate-500">{formatMoney(r.estimate.paid, r.estimate.currencyCode)}</div>
+                          )}
+                        </td>
+                      )}
                       <td className="text-right">
-                        <RowActions label={`Actions for reservation ${r.reservationNumber}`} actions={actions} />
+                        <RowActions label={walkIn ? `Actions for walk-in ${r.reservationNumber}` : `Actions for reservation ${r.reservationNumber}`} actions={actions} />
                       </td>
                     </tr>
                   );
@@ -268,6 +323,22 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
         onClose={() => setCancelling(null)}
         onDone={(r) => {
           notify(`Reservation ${r.reservationNumber} cancelled.`);
+          reservations.reload();
+        }}
+      />
+      <DeleteBookingDialog
+        target={deleting}
+        onClose={() => setDeleting(null)}
+        onDone={(t) => {
+          notify(`${t.walkIn ? 'Walk-in' : 'Reservation'} ${t.reservationNumber} deleted.`);
+          reservations.reload();
+        }}
+      />
+      <AddExtraBedsDialog
+        target={addingBeds}
+        onClose={() => setAddingBeds(null)}
+        onDone={(result) => {
+          notify(extraBedsAddedMessage(result));
           reservations.reload();
         }}
       />

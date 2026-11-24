@@ -11,12 +11,15 @@
 // Actions are shown only to roles that may use them; the server checks every action again, and refuses outdated ones
 // (for example a room that another user has just checked in). The board refreshes every 30 seconds, when the window
 // regains focus, and after every action taken here.
+// Classic Theme (owner requests 2026-11-20): coloured circle counters and one card per room in the owner's reference style
+// (status-coloured border; GRC, guest, check-in, days, given rent, source; room type; a room-number button that checks a
+// guest in or opens the room's details popup with every action).
 'use client';
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ROOM_BOARD_STATUSES, type RoomAvailability, type RoomBoardRow, type RoomBoardStatus, type RoomStatusBoard, type StayExtraBedResult, type StayRoomShiftResult, type WhatsAppFeedback } from '@hms/shared';
+import { BOOKING_SOURCE_LABELS, ROOM_BOARD_STATUSES, type RoomAvailability, type RoomBoardRow, type RoomBoardStatus, type RoomStatusBoard, type StayExtraBedResult, type StayRoomShiftResult, type WhatsAppFeedback } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { compactInputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon, type IconName } from '@/components/ui/icons';
@@ -48,10 +51,11 @@ interface Abilities {
 }
 
 // The Room Dashboard.
-export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board' }: { title?: string; idPrefix?: string } = {}) {
+export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', embedded = false }: { title?: string; idPrefix?: string; embedded?: boolean } = {}) {
   const searchParams = useSearchParams();
   const notify = useNotify();
-  const { info, can, switchLocation } = useBusinessSession();
+  const { info, can, switchLocation, uiStyle } = useBusinessSession();
+  const classic = uiStyle === 'CLASSIC';
   const [floorId, setFloorId] = useState('');
   const [roomTypeId, setRoomTypeId] = useState('');
   const [status, setStatus] = useState<RoomBoardStatus | ''>(initialStatus(searchParams.get('status')));
@@ -141,18 +145,29 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board' }:
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="mr-auto">
-          <h1 className="ui-page-title">{title}</h1>
-          <p className="m-0 text-sm text-slate-500">
-            {locationName ? `${locationName} · ` : ''}
-            {board.data ? `Today: ${formatDay(board.data.date)}. Choose a room to check a guest in or out, or to see its details.` : 'Loading rooms…'}
-          </p>
+          {embedded ? <h2 className="ui-section-title m-0">{title}</h2> : <h1 className="ui-page-title">{title}</h1>}
+          {/* Embedded in the Classic dashboard, whose heading already names the location and the day. */}
+          {!embedded && (
+            <p className="m-0 text-sm text-slate-500">
+              {locationName ? `${locationName} · ` : ''}
+              {board.data ? `Today: ${formatDay(board.data.date)}` : 'Loading rooms…'}
+            </p>
+          )}
         </div>
         <Button variant="secondary" onClick={reload} busy={board.loading && !!board.data}>
           Refresh
         </Button>
       </div>
 
-      {counts && (
+      {counts && classic && (
+        <ul aria-label="Status counts" className="classic-counters m-0 grid list-none grid-cols-4 gap-3 p-0 sm:grid-cols-7">
+          <ClassicCounter label="Total rooms" colour={CLASSIC_COLOURS.TOTAL} count={total} pressed={status === ''} onClick={() => setStatus('')} />
+          {CLASSIC_ORDER.map((value) => (
+            <ClassicCounter key={value} label={BOARD_STATUS_STYLES[value].label} colour={CLASSIC_COLOURS[value]} count={counts[value]} pressed={status === value} onClick={() => setStatus(status === value ? '' : value)} />
+          ))}
+        </ul>
+      )}
+      {counts && !classic && (
         <ul aria-label="Status counts" className="m-0 grid list-none grid-cols-2 gap-4 p-0 sm:grid-cols-4 lg:grid-cols-7">
           <Counter label="Total rooms" count={total} look={COUNTER_TILES.TOTAL} pressed={status === ''} onClick={() => setStatus('')} />
           {ROOM_BOARD_STATUSES.map((value) => (
@@ -227,7 +242,11 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board' }:
         {board.error ? <ErrorState error={board.error} onRetry={reload} /> : null}
         {board.loading && !board.data ? <LoadingState /> : null}
         {board.data && board.data.rows.length === 0 && <EmptyState message="No rooms match these filters." />}
-        {groups.map((group) => (
+        {classic && board.data && board.data.rows.length > 0 && (
+          <ClassicRoomCards rows={board.data.rows} timezone={board.data.timezone} abilities={abilities} onOpen={setSelected} />
+        )}
+        {!classic &&
+          groups.map((group) => (
           <section key={group.name} aria-label={group.name} className="flex flex-col gap-2">
             <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-slate-500">{group.name}</h2>
             <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
@@ -251,6 +270,123 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board' }:
         }}
       />
     </section>
+  );
+}
+
+// Colours of the Classic room board (owner screenshot 2026-11-20): one solid colour per status for its counter circle,
+// card border, and room-number button (white text on each passes the contrast rule for large bold text).
+const CLASSIC_COLOURS: Record<RoomBoardStatus | 'TOTAL', string> = {
+  TOTAL: '#0f8fa3',
+  AVAILABLE: '#006400',
+  RESERVED: '#2e3192',
+  OCCUPIED: '#dc143c',
+  NEEDS_CLEANING: '#d96f00',
+  OUT_OF_SERVICE: '#6b6b6b',
+  INACTIVE: '#64748b',
+};
+
+// Counter order of the Classic board (as in the owner's screenshot: total, occupied, vacant, blocked, housekeeping,
+// maintenance), then inactive rooms.
+const CLASSIC_ORDER: RoomBoardStatus[] = ['OCCUPIED', 'AVAILABLE', 'RESERVED', 'NEEDS_CLEANING', 'OUT_OF_SERVICE', 'INACTIVE'];
+
+// One counter of the Classic Theme: the number in a coloured circle with the status underneath; it filters the rooms.
+function ClassicCounter({ label, colour, count, pressed, onClick }: { label: string; colour: string; count: number; pressed: boolean; onClick: () => void }) {
+  return (
+    <li>
+      <button type="button" onClick={onClick} aria-pressed={pressed} aria-label={`${count} ${label}`} className="classic-counter">
+        <span aria-hidden="true" className="classic-counter-circle" style={{ backgroundColor: colour }}>
+          {count}
+        </span>
+        <span className="classic-counter-label">{label}</span>
+      </button>
+    </li>
+  );
+}
+
+// Nights between two "YYYY-MM-DD" dates.
+function nightsOf(start: string, end: string): number {
+  return Math.max(0, Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000));
+}
+
+// The rooms of the Classic Theme as cards (owner screenshot 2026-11-20): three to four per row.
+function ClassicRoomCards({ rows, timezone, abilities, onOpen }: { rows: RoomBoardRow[]; timezone: string; abilities: Abilities; onOpen: (row: RoomBoardRow) => void }) {
+  return (
+    <ul aria-label="Rooms" className="m-0 grid list-none grid-cols-1 gap-5 pb-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+      {rows.map((row) => (
+        <ClassicRoomCard key={row.id} row={row} timezone={timezone} abilities={abilities} onOpen={() => onOpen(row)} />
+      ))}
+    </ul>
+  );
+}
+
+// One Classic room card: a border in the status colour; the GRC or booking number, guest, check-in, days, given rent, and
+// source (or what the status needs); the room type; and a full-width room-number button in the status colour. The button
+// checks a guest into a free room, and opens the room's details (check-out, Food & Services, GRC, cleaning) otherwise.
+function ClassicRoomCard({ row, timezone, abilities, onOpen }: { row: RoomBoardRow; timezone: string; abilities: Abilities; onOpen: () => void }) {
+  const style = BOARD_STATUS_STYLES[row.boardStatus];
+  const colour = CLASSIC_COLOURS[row.boardStatus];
+  const r = row.currentReservation;
+  const currency = row.money?.currencyCode ?? 'INR';
+  const lines: { label?: string; value: string; strong?: boolean }[] = [];
+  if (row.boardStatus === 'OCCUPIED' && r) {
+    lines.push({ value: row.stay?.grcNumber ? `GRC No: ${row.stay.grcNumber}` : `Reservation ${r.reservationNumber}`, strong: true });
+    lines.push({ label: 'Name', value: r.guestName });
+    if (row.stay) lines.push({ label: 'Check-in', value: formatDateTimeIn(row.stay.checkedInAt, timezone) });
+    lines.push({ label: 'Days', value: String(nightsOf(r.startDate, row.stay?.expectedCheckOutDate ?? r.endDate)) });
+    lines.push({ label: 'Given rent', value: formatMoney(r.nightlyRate, currency) });
+    lines.push({ label: 'Via', value: r.source ? BOOKING_SOURCE_LABELS[r.source] : 'Direct' });
+    if (row.stay?.overdue) lines.push({ value: 'Checkout overdue', strong: true });
+  } else if (row.boardStatus === 'RESERVED' && r) {
+    lines.push({ value: `Reservation ${r.reservationNumber}`, strong: true });
+    lines.push({ label: 'Name', value: r.guestName });
+    lines.push({ label: 'Arrival', value: `${formatDay(r.startDate)}${r.checkInTime ? `, ${r.checkInTime}` : ''}` });
+    lines.push({ label: 'Days', value: String(nightsOf(r.startDate, r.endDate)) });
+    lines.push({ label: 'Given rent', value: formatMoney(r.nightlyRate, currency) });
+    lines.push({ label: 'Via', value: r.source ? BOOKING_SOURCE_LABELS[r.source] : 'Direct' });
+  } else if (row.boardStatus === 'NEEDS_CLEANING') {
+    lines.push({ value: 'Needs cleaning', strong: true });
+    if (row.housekeeping) lines.push({ label: 'Since', value: formatDateTimeIn(row.housekeeping.createdAt, timezone) });
+    if (row.housekeeping?.assignedStaffName) lines.push({ label: 'Assigned to', value: row.housekeeping.assignedStaffName });
+  } else if (row.boardStatus === 'AVAILABLE') {
+    lines.push({ value: 'Available', strong: true });
+    lines.push({ value: 'Ready for a guest' });
+  } else {
+    lines.push({ value: style.label, strong: true });
+    lines.push({ value: row.notes ?? 'Not available for guests.' });
+  }
+  const checkIn = row.boardStatus === 'AVAILABLE' && abilities.walkIn;
+  const buttonClass = 'classic-room-button';
+  return (
+    <li className="classic-room-card" style={{ borderColor: colour }} data-testid={`room-card-${row.roomNumber}`}>
+      <div className="classic-room-body">
+        <span className="sr-only">
+          Room {row.roomNumber}, {style.label}
+        </span>
+        {lines.map((line, index) => (
+          <p key={index} className={line.strong ? 'classic-room-title' : 'classic-room-line'}>
+            {line.label ? `${line.label}: ` : ''}
+            {line.value}
+          </p>
+        ))}
+        <p className="classic-room-type">{row.roomType.name}</p>
+      </div>
+      <div className="classic-room-footer">
+        {checkIn ? (
+          <Link href={`/check-in/walk-in?roomId=${row.id}`} aria-label={`Room ${row.roomNumber}, ${style.label}: check in a guest`} className={buttonClass} style={{ backgroundColor: colour }}>
+            {row.roomNumber}
+          </Link>
+        ) : (
+          <button type="button" onClick={onOpen} aria-label={`Room ${row.roomNumber}, ${style.label}: details`} className={buttonClass} style={{ backgroundColor: colour }}>
+            {row.roomNumber}
+          </button>
+        )}
+        {checkIn && (
+          <button type="button" onClick={onOpen} aria-label={`Details of room ${row.roomNumber}`} className="classic-room-details">
+            Details
+          </button>
+        )}
+      </div>
+    </li>
   );
 }
 
@@ -485,7 +621,7 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
   const style = row ? BOARD_STATUS_STYLES[row.boardStatus] : null;
   const r = row?.currentReservation;
   const money = row?.money;
-  const linkClass = 'inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 no-underline hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
+  const linkClass = 'inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold no-underline border border-[#0f172a] bg-[#0f172a] text-white hover:bg-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600';
   const primaryClass = 'inline-flex items-center gap-1.5 rounded-xl bg-brand-500 px-3 py-2 text-sm font-semibold text-white no-underline hover:bg-brand-600';
   return (
     <dialog
@@ -577,6 +713,8 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
               <Alert tone="warning">This room cannot be checked in or booked while it is {style.label.toLowerCase()}. Its status is set by the platform administrator.</Alert>
             ) : null}
             {row.boardStatus === 'NEEDS_CLEANING' && !abilities.clean && <p className="m-0 text-slate-500">You cannot mark rooms cleaned.</p>}
+            {/* Extra beds first, the most common change to an occupied room (owner request 2026-11-17). */}
+            {row.boardStatus === 'OCCUPIED' && row.stay && abilities.checkInOut && <ExtraBedSection row={row} onAdded={onChanged} />}
             {row.boardStatus === 'OCCUPIED' && row.stay && abilities.checkInOut && abilities.reservations && (
               <ShiftRoomSection
                 row={row}
@@ -587,7 +725,6 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
                 }}
               />
             )}
-            {row.boardStatus === 'OCCUPIED' && row.stay && abilities.checkInOut && row.stay.maxExtraBeds > 0 && <ExtraBedSection row={row} onAdded={onChanged} />}
             {row.boardStatus === 'OCCUPIED' && row.stay && abilities.checkInOut && <FeedbackSection row={row} />}
           </div>
           <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 p-4 dark:border-slate-800">
@@ -609,6 +746,11 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
             {row.boardStatus === 'RESERVED' && r && abilities.checkInOut && (
               <Link onClick={onClose} href={`/check-in/reservations/${r.reservationId}`} className={primaryClass}>
                 Check in
+              </Link>
+            )}
+            {row.boardStatus === 'OCCUPIED' && row.stay && abilities.checkInOut && (
+              <Link onClick={onClose} href={`/check-out/stays/${row.stay.id}#food-services`} className={linkClass}>
+                Food &amp; Services
               </Link>
             )}
             {row.boardStatus === 'OCCUPIED' && row.stay && abilities.checkInOut && (
@@ -757,10 +899,15 @@ function ExtraBedSection({ row, onAdded }: { row: RoomBoardRow; onAdded: () => v
         <Icon name="bed" className="h-4 w-4" />
         Extra beds
       </h3>
-      <p className="m-0 mb-3 text-xs text-slate-500">
-        {stay.extraBeds} of {stay.maxExtraBeds} in the room. Added beds are charged at checkout from tonight, {price} per bed per night.
-      </p>
-      {left === 0 ? (
+      {stay.maxExtraBeds === 0 ? (
+        // Said rather than hidden, so staff know why there is no button (owner request 2026-11-17).
+        <p className="m-0 text-sm text-slate-600 dark:text-slate-300">{'This room takes no extra beds. To allow them, set the room’s “Max extra beds” in Property Setup → Rooms.'}</p>
+      ) : (
+        <p className="m-0 mb-3 text-xs text-slate-500">
+          {stay.extraBeds} of {stay.maxExtraBeds} in the room. Added beds are charged at checkout from tonight, {price} per bed per night.
+        </p>
+      )}
+      {stay.maxExtraBeds === 0 ? null : left === 0 ? (
         <p className="m-0 text-sm text-slate-600 dark:text-slate-300">This room already has the most extra beds it takes.</p>
       ) : (
         <div className="flex flex-wrap items-end gap-2">

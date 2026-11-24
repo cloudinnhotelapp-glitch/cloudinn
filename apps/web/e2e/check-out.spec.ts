@@ -43,7 +43,7 @@ async function walkIn(page: Page, name: string, payments: object): Promise<strin
   expect(free.rooms.length).toBeGreaterThan(0);
   const room = free.rooms[0]!;
   await api(page, 'POST', '/check-in/walk-in', {
-    guest: { fullName: name, idDocumentType: 'PASSPORT', idDocumentNumber: `W${runId}${name.length}` },
+    guest: { fullName: name, phone: '+91 98450 70002', idDocumentType: 'PASSPORT', idDocumentNumber: `W${runId}${name.length}` },
     checkOutDate: day(1),
     adults: 1,
     room: { roomId: room.id },

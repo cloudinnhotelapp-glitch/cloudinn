@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Super Admin login · CloudInn' };
 export default function SuperAdminLoginPage() {
   return (
     <AuthLayout footnote="Platform administration" homeHref="/super-admin/login">
-      <AuthHeading title="Super Admin" subtitle="Platform console login" />
+      <AuthHeading title="Super Admin" />
       <Suspense fallback={<LoadingState />}>
         <SuperAdminLoginForm />
       </Suspense>

@@ -73,7 +73,6 @@ export function MyAttendance({ timezone, embedded = false }: { timezone: string;
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           {embedded ? <h2 className="ui-page-title">My Attendance</h2> : <h1 className="ui-page-title">My Attendance</h1>}
-          <p className="text-sm text-slate-500">Your work hours and attendance.</p>
         </div>
         <Button variant="secondary" className="min-h-11" onClick={() => setRequesting(selected ?? today)}>
           Request correction
@@ -255,7 +254,7 @@ function CorrectionDialog({ date: initialDate, max, onClose, onSaved }: { date: 
   }
 
   return (
-    <ConfirmDialog open title="Request a correction" description="A Manager or Admin reviews your request. Your attendance does not change until it is approved." confirmLabel="Send request" onConfirm={save} onClose={onClose}>
+    <ConfirmDialog open title="Request a correction" confirmLabel="Send request" onConfirm={save} onClose={onClose}>
       <div className="flex flex-col gap-3">
         <Field id="correction-date" label="Date">
           <input id="correction-date" type="date" max={max} className={inputClass} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />

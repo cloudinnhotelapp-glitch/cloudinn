@@ -90,7 +90,14 @@ export interface ReservationListItem {
   reservationNumber: string;
   status: ReservationStatus;
   guest: { id: string; fullName: string; phone: string | null };
-  rooms: { roomNumber: string; roomTypeName: string }[];
+  rooms: {
+    roomNumber: string;
+    roomTypeName: string;
+    /** Extra beds the room takes at most. */
+    maxExtraBeds: number;
+    /** The room's stay once checked in, with the extra beds in the room now and the price for adding more. */
+    stay: { id: string; status: 'IN_HOUSE' | 'CHECKED_OUT'; extraBeds: number; extraBedRate: string } | null;
+  }[];
   checkInDate: string;
   checkOutDate: string;
   checkInTime: string | null;
@@ -129,6 +136,10 @@ export interface ReservationRoomDetail {
     checkedInAt: string;
     checkedOutAt: string | null;
     grcNumber: string | null;
+    /** Extra beds in the room now: those given at check-in plus those added during the stay. */
+    extraBeds: number;
+    /** Price per bed and night for beds added now (the agreed extra-bed rate, or the room's current one). */
+    extraBedRate: string;
     /** The room's bill, once checked out (Phase 6.6). */
     bill: { id: string; billNumber: string | null; total: string; balance: string } | null;
   } | null;

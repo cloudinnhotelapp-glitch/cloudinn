@@ -89,7 +89,7 @@ export function BusinessListView() {
             <option value="ACTIVE">Active</option>
             <option value="SUSPENDED">Suspended</option>
           </select>
-          <button type="submit" className="inline-flex items-center rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+          <button type="submit" className="inline-flex items-center rounded-full px-4 py-2 text-sm font-semibold transition-colors border border-[#0f172a] bg-[#0f172a] text-white hover:bg-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600">
             Search
           </button>
         </form>

@@ -37,7 +37,6 @@ export function AdsView() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="ui-page-title">Ads</h1>
-          <p className="text-sm text-slate-500">Advertisements of {info.business.name}.</p>
         </div>
         {canManage && (
           <Button className="min-h-11" onClick={() => setAdding(true)}>
@@ -183,7 +182,7 @@ function AddAdDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   }
 
   return (
-    <ConfirmDialog open title="Add advertisement" description="Upload a JPG or PNG image of up to 5 MB." confirmLabel="Save advertisement" size="lg" onConfirm={save} onClose={onClose}>
+    <ConfirmDialog open title="Add advertisement" confirmLabel="Save advertisement" size="lg" onConfirm={save} onClose={onClose}>
       <div className="flex flex-col gap-3">
         <Field id="ad-image" label="Image" error={fileError || undefined}>
           <input id="ad-image" type="file" accept="image/jpeg,image/png" className={inputClass} onChange={(e) => choose(e.target.files?.[0])} />

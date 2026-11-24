@@ -56,6 +56,8 @@ export interface LocationDetail {
   timezone: string;
   currencyCode: string;
   taxRatePercent: string;
+  /** Tax registration number (for example a GSTIN), printed on bills; null = not printed. */
+  taxNumber: string | null;
   /** Property settings (Phase 6.6). */
   standardCheckInTime: string;
   standardCheckOutTime: string;

@@ -16,6 +16,7 @@ import { useBusinessSession } from '@/features/business/business-session';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { formatDateTime } from '@/lib/format';
 import { advanceBadge, formatDateTimeIn, formatDay, formatGuests, formatMoney } from './reservation-format';
+import { AddExtraBedsDialog, extraBedsAddedMessage, type ExtraBedTarget } from './add-extra-beds-dialog';
 import { ChangeRoomDialog, ReleaseRoomDialog } from './change-room-dialog';
 import { CancelReservationDialog, NoShowDialog, PaymentDialog, summaryOf, type ReservationSummary } from './reservation-dialogs';
 
@@ -29,6 +30,7 @@ export function ReservationDetailView() {
   const [dialog, setDialog] = useState<{ kind: 'cancel' | 'noShow' | 'payment'; summary: ReservationSummary } | null>(null);
   const [changing, setChanging] = useState<ReservationRoomDetail | null>(null);
   const [releasing, setReleasing] = useState<ReservationRoomDetail | null>(null);
+  const [addingBeds, setAddingBeds] = useState<ExtraBedTarget | null>(null);
 
   if (!info) return <LoadingState />;
   if (!allowed) return <EmptyState message="You do not have access to reservations." />;
@@ -89,7 +91,7 @@ export function ReservationDetailView() {
             </Link>
           )}
           {r.rooms.some((room) => room.stay) && can('stays.checkInOut') && (
-            <Link href={`/registration-cards/${r.id}`} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 no-underline hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+            <Link href={`/registration-cards/${r.id}`} className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold no-underline border border-[#0f172a] bg-[#0f172a] text-white hover:bg-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600">
               <Icon name="file" className="h-5 w-5" />
               Registration cards
             </Link>
@@ -169,6 +171,12 @@ export function ReservationDetailView() {
                   <td>
                     {room.extraBeds}
                     {room.extraBeds > 0 ? ` × ${money(room.extraBedRate)}` : ''}
+                    {/* Beds added after check-in (charged at checkout from the night they were added). */}
+                    {room.stay && room.stay.extraBeds > room.extraBeds && (
+                      <div className="text-xs text-slate-500">
+                        Now {room.stay.extraBeds} in the room ({room.stay.extraBeds - room.extraBeds} added during the stay)
+                      </div>
+                    )}
                   </td>
                   <td className="text-right tabular-nums">
                     {money(room.nightlyRate)}
@@ -204,11 +212,18 @@ export function ReservationDetailView() {
                           <Link
                             href={`/check-out/stays/${room.stay.id}`}
                             aria-label={`Check out room ${room.roomNumber}`}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 no-underline hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-semibold no-underline border border-[#0f172a] bg-[#0f172a] text-white hover:bg-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600"
                           >
                             <Icon name="departures" className="h-[18px] w-[18px]" />
                             Check out
                           </Link>
+                        )}
+                        {/* Extra beds after check-in (owner request 2026-11-17), for rooms that take them. */}
+                        {room.stay?.status === 'IN_HOUSE' && can('stays.checkInOut') && room.maxExtraBeds > 0 && (
+                          <Button size="sm" variant="secondary" onClick={() => setAddingBeds({ stayId: room.stay!.id, roomNumber: room.roomNumber, extraBeds: room.stay!.extraBeds, maxExtraBeds: room.maxExtraBeds, extraBedRate: room.stay!.extraBedRate, currencyCode: r.estimate.currencyCode })} aria-label={`Add extra bed to room ${room.roomNumber}`}>
+                            <Icon name="bed" className="h-[18px] w-[18px]" />
+                            Add extra bed
+                          </Button>
                         )}
                         {canChange(room) && (
                           <Button size="sm" variant="secondary" onClick={() => setChanging(room)} aria-label={`Change room ${room.roomNumber}`}>
@@ -232,6 +247,14 @@ export function ReservationDetailView() {
       </section>
       <ChangeRoomDialog reservation={r} room={changing} onClose={() => setChanging(null)} onDone={done('Room changed on {n}.')} />
       <ReleaseRoomDialog reservation={r} room={releasing} onClose={() => setReleasing(null)} onDone={done('Room released on {n}.')} />
+      <AddExtraBedsDialog
+        target={addingBeds}
+        onClose={() => setAddingBeds(null)}
+        onDone={(result) => {
+          notify(extraBedsAddedMessage(result));
+          reload();
+        }}
+      />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section aria-label="Charges" className="ui-card p-5">

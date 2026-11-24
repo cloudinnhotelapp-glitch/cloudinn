@@ -33,7 +33,7 @@ export function PropertyPage({ section }: { section: PropertySection }) {
   const lists: Record<PropertySection, ReactNode> = {
     floors: <FloorsManager apiBase="" canManage={canManage} canDelete={canDelete} editButton />,
     'room-types': <RoomTypesManager apiBase="" canManage={canManage} canDelete={canDelete} editButton />,
-    rooms: <RoomsManager apiBase="" canManage={canManage} canDelete={canDelete} editButton />,
+    rooms: <RoomsManager apiBase="" canManage={canManage} canDelete={canDelete} canTransfer={can('data.transfer')} editButton />,
   };
   return (
     <div className="flex flex-col gap-4">

@@ -44,20 +44,20 @@ export class ReportsService {
       this.prisma.room.count({ where: { ...scope, operationalStatus: { not: 'INACTIVE' } } }),
       // Booked rooms with at least one night in the range.
       this.prisma.reservationRoom.findMany({
-        where: { ...scope, status: booked, startDate: { lt: afterLast }, endDate: { gt: first } },
+        where: { ...scope, status: booked, startDate: { lt: afterLast }, endDate: { gt: first }, reservation: { deletedAt: null } },
         select: { startDate: true, endDate: true, nightlyRate: true, extraBeds: true, extraBedRate: true, room: { select: { roomType: { select: { name: true } } } } },
       }),
       // Bookings arriving or due to leave in the range.
       this.prisma.reservation.findMany({
-        where: { ...scope, OR: [{ checkInDate: { gte: first, lt: afterLast } }, { checkOutDate: { gte: first, lt: afterLast } }] },
+        where: { ...scope, deletedAt: null, OR: [{ checkInDate: { gte: first, lt: afterLast } }, { checkOutDate: { gte: first, lt: afterLast } }] },
         select: { status: true, checkInDate: true, checkOutDate: true, adults: true, children: true },
       }),
       this.prisma.payment.findMany({
-        where: { ...scope, receivedAt: { gte: startMoment, lt: endMoment } },
+        where: { ...scope, receivedAt: { gte: startMoment, lt: endMoment }, reservation: { deletedAt: null } },
         select: { entryType: true, method: true, amount: true, receivedAt: true },
       }),
-      this.prisma.bill.aggregate({ where: { ...scope, status: 'FINALIZED', finalizedAt: { gte: startMoment, lt: endMoment } }, _count: { _all: true }, _sum: { grandTotal: true } }),
-      this.prisma.bill.aggregate({ where: { ...scope, status: 'FINALIZED', balanceDue: { gt: 0 } }, _count: { _all: true }, _sum: { balanceDue: true } }),
+      this.prisma.bill.aggregate({ where: { ...scope, status: 'FINALIZED', finalizedAt: { gte: startMoment, lt: endMoment }, stay: { reservationRoom: { reservation: { deletedAt: null } } } }, _count: { _all: true }, _sum: { grandTotal: true } }),
+      this.prisma.bill.aggregate({ where: { ...scope, status: 'FINALIZED', balanceDue: { gt: 0 }, stay: { reservationRoom: { reservation: { deletedAt: null } } } }, _count: { _all: true }, _sum: { balanceDue: true } }),
     ]);
 
     const daily = new Map<string, ReportDay & { paymentCents: number }>();

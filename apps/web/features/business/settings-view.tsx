@@ -1,6 +1,7 @@
 // Business Settings page (/settings), opened from the Settings item at the bottom of the sidebar (owner decision
 // 2026-11-16). It gathers what used to be separate sidebar items: Property Setup (Floors, Room Types, and Rooms, for users
-// who may view the property) and Change Password (every business user).
+// who may view the property), Location Details (Admins: the active location's name, address, tax rate, and check-in and
+// check-out times; owner request 2026-11-24), and Change Password (every business user).
 'use client';
 
 import Link from 'next/link';
@@ -9,6 +10,7 @@ import { PastelTile, type PastelTone } from '@/components/ui/pastel-tile';
 import type { IconName } from '@/components/ui/icons';
 import { BusinessChangePasswordForm } from './business-change-password-form';
 import { useBusinessSession } from './business-session';
+import { LocationSettingsForm } from './location-settings-form';
 
 // The Property Setup tabs, each opened from its own tile.
 const PROPERTY_LINKS: { label: string; href: string; icon: IconName; tone: PastelTone }[] = [
@@ -18,15 +20,12 @@ const PROPERTY_LINKS: { label: string; href: string; icon: IconName; tone: Paste
 ];
 
 // One titled card of the Settings page.
-function SettingsCard({ id, title, description, children }: { id: string; title: string; description: string; children: ReactNode }) {
+function SettingsCard({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-      <div>
-        <h2 id={id} className="m-0 text-base font-extrabold text-slate-800 dark:text-white">
-          {title}
-        </h2>
-        <p className="m-0 mt-0.5 text-sm text-slate-500">{description}</p>
-      </div>
+      <h2 id={id} className="m-0 text-base font-extrabold text-slate-800 dark:text-white">
+        {title}
+      </h2>
       {children}
     </section>
   );
@@ -39,7 +38,7 @@ export function SettingsView() {
     <div className="flex flex-col gap-5">
       <h1 className="ui-page-title">Settings</h1>
       {can('property.view') && (
-        <SettingsCard id="settings-property" title="Property Setup" description="Floors, room types, and rooms of this location.">
+        <SettingsCard id="settings-property" title="Property Setup">
           <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-3">
             {PROPERTY_LINKS.map((item) => (
               <li key={item.href}>
@@ -51,7 +50,12 @@ export function SettingsView() {
           </ul>
         </SettingsCard>
       )}
-      <SettingsCard id="settings-password" title="Change Password" description="Optional: choose a new password whenever you like. You stay signed in here; other devices are signed out.">
+      {can('location.manage') && (
+        <SettingsCard id="settings-location" title="Location Details">
+          <LocationSettingsForm />
+        </SettingsCard>
+      )}
+      <SettingsCard id="settings-password" title="Change Password">
         <BusinessChangePasswordForm embedded />
       </SettingsCard>
     </div>

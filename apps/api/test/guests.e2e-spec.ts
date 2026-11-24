@@ -9,6 +9,9 @@ import { createTenant, uniqueSuffix, type TestTenant } from './support/fixtures.
 import { captureSession, sessionHeaders, type SessionCookies } from './support/http.js';
 import { createTestApp } from './support/test-app.js';
 
+// Every new guest needs a mobile number (owner request 2026-11-19).
+const MOBILE = '+91 98450 00000';
+
 describe('Guests (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -93,8 +96,8 @@ describe('Guests (e2e)', () => {
     const tag = uniqueSuffix();
     const names = ['Charlie', 'Alpha', 'Bravo'].map((n) => `${n} ${tag}`);
     await as('ADMIN').post('/guests', { fullName: names[0], phone: `+44 7700 ${tag.replace(/\D/g, '').padEnd(6, '1').slice(0, 6)}` }).expect(201);
-    await as('ADMIN').post('/guests', { fullName: names[1], idDocumentType: 'NATIONAL_ID', idDocumentNumber: `ID${tag}` }).expect(201);
-    await as('ADMIN').post('/guests', { fullName: names[2], email: `bravo.${tag}@mail.test` }).expect(201);
+    await as('ADMIN').post('/guests', { fullName: names[1], phone: MOBILE, idDocumentType: 'NATIONAL_ID', idDocumentNumber: `ID${tag}` }).expect(201);
+    await as('ADMIN').post('/guests', { fullName: names[2], phone: MOBILE, email: `bravo.${tag}@mail.test` }).expect(201);
 
     const byName = await as('ADMIN').get(`/guests?search=${tag}&sort=name`).expect(200);
     expect(byName.body.items.map((g: { fullName: string }) => g.fullName)).toEqual([names[1], names[2], names[0]]);
@@ -116,44 +119,89 @@ describe('Guests (e2e)', () => {
   // Proves invalid input is refused with 400 and nothing is saved.
   it('refuses invalid guest details', async () => {
     const cases: object[] = [
-      { fullName: 'A' },
-      { fullName: 'Valid Name', email: 'not-an-email' },
+      { fullName: 'A', phone: MOBILE },
+      // The mobile number is required (owner request 2026-11-19).
+      { fullName: 'Valid Name' },
+      { fullName: 'Valid Name', phone: '' },
+      { fullName: 'Valid Name', phone: '   ' },
+      { fullName: 'Valid Name', phone: null },
+      { fullName: 'Valid Name', phone: MOBILE, email: 'not-an-email' },
       { fullName: 'Valid Name', phone: 'call me' },
-      { fullName: 'Valid Name', dateOfBirth: '2999-01-01' },
-      { fullName: 'Valid Name', dateOfBirth: '1990-02-30' },
-      { fullName: 'Valid Name', idDocumentType: 'PASSPORT' },
-      { fullName: 'Valid Name', idDocumentNumber: 'X1234567' },
-      { fullName: 'Valid Name', idDocumentType: 'LIBRARY_CARD', idDocumentNumber: 'X1234567' },
-      { fullName: 'Valid Name', businessId: other.businessId },
+      { fullName: 'Valid Name', phone: MOBILE, dateOfBirth: '2999-01-01' },
+      { fullName: 'Valid Name', phone: MOBILE, dateOfBirth: '1990-02-30' },
+      { fullName: 'Valid Name', phone: MOBILE, idDocumentType: 'PASSPORT' },
+      { fullName: 'Valid Name', phone: MOBILE, idDocumentNumber: 'X1234567' },
+      { fullName: 'Valid Name', phone: MOBILE, idDocumentType: 'LIBRARY_CARD', idDocumentNumber: 'X1234567' },
+      { fullName: 'Valid Name', phone: MOBILE, businessId: other.businessId },
     ];
     for (const body of cases) await as('ADMIN').post('/guests', body).expect(400);
+    // A missing mobile number gives one clear message; a malformed one gives the format message.
+    expect((await as('ADMIN').post('/guests', { fullName: 'Valid Name' }).expect(400)).body.message).toEqual(['Enter the guest’s mobile number.']);
+    expect((await as('ADMIN').post('/guests', { fullName: 'Valid Name', phone: 'call me' }).expect(400)).body.message).toEqual([
+      'phone must contain digits, with an optional leading +, spaces, dashes, dots, or brackets',
+    ]);
   });
 
   // Proves the email address and the ID document are unique within a business but may repeat across businesses.
   it('prevents duplicate email addresses and ID documents within a business', async () => {
     const tag = uniqueSuffix();
-    await as('ADMIN').post('/guests', { fullName: `Original ${tag}`, email: `dup.${tag}@mail.test`, idDocumentType: 'PASSPORT', idDocumentNumber: `DUP${tag}` }).expect(201);
+    await as('ADMIN').post('/guests', { fullName: `Original ${tag}`, phone: MOBILE, email: `dup.${tag}@mail.test`, idDocumentType: 'PASSPORT', idDocumentNumber: `DUP${tag}` }).expect(201);
 
-    const sameEmail = await as('RECEPTIONIST').post('/guests', { fullName: `Copy ${tag}`, email: `DUP.${tag}@MAIL.TEST` }).expect(409);
+    const sameEmail = await as('RECEPTIONIST').post('/guests', { fullName: `Copy ${tag}`, phone: MOBILE, email: `DUP.${tag}@MAIL.TEST` }).expect(409);
     expect(sameEmail.body.message).toContain(`Original ${tag}`);
-    await as('RECEPTIONIST').post('/guests', { fullName: `Copy ${tag}`, idDocumentType: 'PASSPORT', idDocumentNumber: `dup${tag}` }).expect(409);
+    await as('RECEPTIONIST').post('/guests', { fullName: `Copy ${tag}`, phone: MOBILE, idDocumentType: 'PASSPORT', idDocumentNumber: `dup${tag}` }).expect(409);
     // The same number under a different document type is a different document.
-    await as('RECEPTIONIST').post('/guests', { fullName: `Visa ${tag}`, idDocumentType: 'VISA', idDocumentNumber: `DUP${tag}` }).expect(201);
+    await as('RECEPTIONIST').post('/guests', { fullName: `Visa ${tag}`, phone: MOBILE, idDocumentType: 'VISA', idDocumentNumber: `DUP${tag}` }).expect(201);
     // Another business may hold the same guest.
-    await as(otherAdmin).post('/guests', { fullName: `Original ${tag}`, email: `dup.${tag}@mail.test`, idDocumentType: 'PASSPORT', idDocumentNumber: `DUP${tag}` }).expect(201);
+    await as(otherAdmin).post('/guests', { fullName: `Original ${tag}`, phone: MOBILE, email: `dup.${tag}@mail.test`, idDocumentType: 'PASSPORT', idDocumentNumber: `DUP${tag}` }).expect(201);
+  });
+
+  // Proves Aadhaar is an ID type (owner request 2026-11-19 "include adhar"): 12 digits, stored without spaces, so the
+  // same card typed differently is a duplicate; edits that change only the type or only the number are checked too.
+  it('records an Aadhaar ID with a 12-digit number', async () => {
+    const tag = uniqueSuffix();
+    const digits = `9${String(Date.now()).slice(-11)}`;
+    const spaced = `${digits.slice(0, 4)} ${digits.slice(4, 8)} ${digits.slice(8)}`;
+    const created = await as('RECEPTIONIST').post('/guests', { fullName: `Aadhaar ${tag}`, phone: MOBILE, idDocumentType: 'AADHAAR', idDocumentNumber: spaced }).expect(201);
+    expect(created.body).toMatchObject({ idDocumentType: 'AADHAAR', idDocumentNumber: digits });
+
+    // The same card without spaces is the same document.
+    await as('RECEPTIONIST').post('/guests', { fullName: `Copy ${tag}`, phone: MOBILE, idDocumentType: 'AADHAAR', idDocumentNumber: digits }).expect(409);
+    // Not 12 digits: refused with a clear message.
+    for (const idDocumentNumber of ['1234 5678 901', '1234 5678 90123', 'ABCD 5678 9012']) {
+      const bad = await as('RECEPTIONIST').post('/guests', { fullName: `Bad ${tag}`, phone: MOBILE, idDocumentType: 'AADHAAR', idDocumentNumber }).expect(400);
+      expect(bad.body.message).toContain('An Aadhaar number has 12 digits.');
+    }
+    // The type filter finds it.
+    const filtered = await as('RECEPTIONIST').get(`/guests?search=${tag}&idDocumentType=AADHAAR`).expect(200);
+    expect(filtered.body.total).toBe(1);
+
+    // Edits: switching a passport to Aadhaar keeps the old number only when it is 12 digits.
+    const other = await as('RECEPTIONIST').post('/guests', { fullName: `Switch ${tag}`, phone: MOBILE, idDocumentType: 'PASSPORT', idDocumentNumber: `P${tag}` }).expect(201);
+    const refused = await as('RECEPTIONIST').patch(`/guests/${other.body.id}`, { idDocumentType: 'AADHAAR' }).expect(400);
+    expect(refused.body.message).toEqual(['An Aadhaar number has 12 digits.']);
+    const otherDigits = `8${digits.slice(1)}`;
+    const switched = await as('RECEPTIONIST').patch(`/guests/${other.body.id}`, { idDocumentType: 'AADHAAR', idDocumentNumber: `${otherDigits.slice(0, 6)}-${otherDigits.slice(6)}` }).expect(200);
+    expect(switched.body).toMatchObject({ idDocumentType: 'AADHAAR', idDocumentNumber: otherDigits });
+    // Changing only the number afterwards still follows the Aadhaar rule.
+    await as('RECEPTIONIST').patch(`/guests/${other.body.id}`, { idDocumentNumber: '12345' }).expect(400);
   });
 
   // Proves editing changes only the fields sent, clears optional fields with null, and still checks duplicates.
   it('edits a guest, clears optional fields, and checks duplicates on edit', async () => {
     const tag = uniqueSuffix();
-    const first = await as('ADMIN').post('/guests', { fullName: `First ${tag}`, email: `first.${tag}@mail.test`, city: 'Pune' }).expect(201);
-    const second = await as('ADMIN').post('/guests', { fullName: `Second ${tag}`, email: `second.${tag}@mail.test` }).expect(201);
+    const first = await as('ADMIN').post('/guests', { fullName: `First ${tag}`, phone: MOBILE, email: `first.${tag}@mail.test`, city: 'Pune' }).expect(201);
+    const second = await as('ADMIN').post('/guests', { fullName: `Second ${tag}`, phone: MOBILE, email: `second.${tag}@mail.test` }).expect(201);
 
     const edited = await as('RECEPTIONIST').patch(`/guests/${first.body.id}`, { phone: '+1 415 555 0100', city: null }).expect(200);
     expect(edited.body).toMatchObject({ fullName: `First ${tag}`, phone: '+1 415 555 0100', city: null, email: `first.${tag}@mail.test` });
 
     await as('RECEPTIONIST').patch(`/guests/${second.body.id}`, { email: `FIRST.${tag}@mail.test` }).expect(409);
     await as('RECEPTIONIST').patch(`/guests/${second.body.id}`, { fullName: null }).expect(400);
+    // The mobile number cannot be cleared either; leaving it out keeps it.
+    const noMobile = await as('RECEPTIONIST').patch(`/guests/${second.body.id}`, { phone: null }).expect(400);
+    expect(noMobile.body.message).toContain('Enter the guest’s mobile number.');
+    await as('RECEPTIONIST').patch(`/guests/${second.body.id}`, { phone: '' }).expect(400);
     await as('RECEPTIONIST').patch(`/guests/${second.body.id}`, { idDocumentNumber: 'ABC12345' }).expect(400);
     // Saving its own unchanged email again is not a duplicate.
     await as('RECEPTIONIST').patch(`/guests/${second.body.id}`, { email: `second.${tag}@mail.test` }).expect(200);
@@ -162,14 +210,14 @@ describe('Guests (e2e)', () => {
   // Proves restricted notes are visible and editable for Admin and Manager only.
   it('restricts guest notes to Admin and Manager', async () => {
     const tag = uniqueSuffix();
-    const guest = await as('ADMIN').post('/guests', { fullName: `Notes ${tag}`, notes: 'VIP. Late checkout approved.' }).expect(201);
+    const guest = await as('ADMIN').post('/guests', { fullName: `Notes ${tag}`, phone: MOBILE, notes: 'VIP. Late checkout approved.' }).expect(201);
 
     const forReceptionist = await as('RECEPTIONIST').get(`/guests/${guest.body.id}`).expect(200);
     expect(forReceptionist.body).toMatchObject({ notesVisible: false, notes: null });
     const forManager = await as('MANAGER').get(`/guests/${guest.body.id}`).expect(200);
     expect(forManager.body).toMatchObject({ notesVisible: true, notes: 'VIP. Late checkout approved.' });
 
-    await as('RECEPTIONIST').post('/guests', { fullName: `Sneaky ${tag}`, notes: 'x' }).expect(403);
+    await as('RECEPTIONIST').post('/guests', { fullName: `Sneaky ${tag}`, phone: MOBILE, notes: 'x' }).expect(403);
     await as('RECEPTIONIST').patch(`/guests/${guest.body.id}`, { notes: 'changed' }).expect(403);
     // A receptionist editing other fields keeps the notes intact.
     await as('RECEPTIONIST').patch(`/guests/${guest.body.id}`, { city: 'Goa' }).expect(200);
@@ -180,7 +228,7 @@ describe('Guests (e2e)', () => {
   // Proves guests of another business can never be listed, read, or edited, whatever the client sends.
   it('keeps guests inside their own business', async () => {
     const tag = uniqueSuffix();
-    const foreign = await as(otherAdmin).post('/guests', { fullName: `Foreign ${tag}` }).expect(201);
+    const foreign = await as(otherAdmin).post('/guests', { fullName: `Foreign ${tag}`, phone: MOBILE }).expect(201);
 
     await as('ADMIN').get(`/guests/${foreign.body.id}`).expect(404);
     await as('ADMIN').patch(`/guests/${foreign.body.id}`, { fullName: 'Hijacked' }).expect(404);
@@ -193,7 +241,7 @@ describe('Guests (e2e)', () => {
   // Proves the API needs a session, the CSRF header for writes, and a valid guest ID.
   it('requires a session, CSRF protection, and a valid ID', async () => {
     await request(app.getHttpServer()).get('/api/v1/guests').expect(401);
-    await request(app.getHttpServer()).post('/api/v1/guests').set(sessionHeaders(sessions.ADMIN)).send({ fullName: 'No Csrf' }).expect(403);
+    await request(app.getHttpServer()).post('/api/v1/guests').set(sessionHeaders(sessions.ADMIN)).send({ fullName: 'No Csrf', phone: MOBILE }).expect(403);
     await as('ADMIN').get('/guests/not-a-uuid').expect(400);
     await as('ADMIN').get('/guests/00000000-0000-7000-8000-000000000000').expect(404);
   });
@@ -202,7 +250,7 @@ describe('Guests (e2e)', () => {
   it('audits guest changes without personal values', async () => {
     const tag = uniqueSuffix();
     const guest = await as('MANAGER')
-      .post('/guests', { fullName: `Audit ${tag}`, email: `audit.${tag}@mail.test`, idDocumentType: 'PASSPORT', idDocumentNumber: `AUD${tag}`, notes: 'secret note' })
+      .post('/guests', { fullName: `Audit ${tag}`, phone: MOBILE, email: `audit.${tag}@mail.test`, idDocumentType: 'PASSPORT', idDocumentNumber: `AUD${tag}`, notes: 'secret note' })
       .expect(201);
     await as('MANAGER').patch(`/guests/${guest.body.id}`, { phone: '+91 90000 00000', notes: 'another secret' }).expect(200);
 

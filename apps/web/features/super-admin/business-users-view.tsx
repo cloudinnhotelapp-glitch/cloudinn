@@ -63,7 +63,6 @@ export function BusinessUsersView() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="ui-page-title">Business Users</h1>
-          <p className="text-sm text-slate-500">Admins, Managers, and Receptionists across all businesses.</p>
         </div>
         <Button onClick={() => setAdding(true)}>
           <Icon name="plus" className="h-5 w-5" />

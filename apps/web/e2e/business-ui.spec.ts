@@ -26,8 +26,18 @@ test.describe('role selection and role login pages', () => {
   test('shows the role cards that open the matching login page', async ({ page }, testInfo) => {
     await page.goto('/login');
     await expect(page.getByRole('heading', { name: 'Welcome to CloudInn' })).toBeVisible();
+    // The page behind the popup is plain #2d7d62 (owner request 2026-11-19), with no gradient or texture.
+    const backdrop = await page.getByRole('dialog', { name: 'Welcome to CloudInn' }).evaluate((dialog) => {
+      const style = getComputedStyle(dialog, '::backdrop');
+      return [style.backgroundColor, style.backgroundImage];
+    });
+    expect(backdrop).toEqual(['rgb(45, 125, 98)', 'none']);
     const cards = page.getByRole('list', { name: 'Choose how you sign in' }).getByRole('link');
     await expect(cards).toHaveCount(4);
+    // Role titles keep their dark text (owner 2026-11-19 "dont change text colors").
+    for (const title of ['Admin', 'Manager', 'Receptionist', 'Staff']) {
+      await expect(cards.getByText(title, { exact: true })).not.toHaveCSS('color', 'rgb(45, 125, 98)');
+    }
     // The Staff card opens the staff sign-in (owner request 2026-11-11).
     await expect(cards.last()).toHaveAccessibleName('Continue as Staff');
     await page.getByRole('link', { name: 'Continue as Staff' }).click();
@@ -36,6 +46,50 @@ test.describe('role selection and role login pages', () => {
     await page.goto('/login');
     await expect(page.getByRole('link', { name: /Continue as Super/i })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('role-selection.png'), fullPage: true });
+    // No subtitle under the title and no hint line below the cards (owner request 2026-11-18).
+    const popup = page.getByRole('dialog', { name: 'Welcome to CloudInn' });
+    await expect(popup).not.toContainText('Choose how you sign in. You will only see');
+    await expect(popup).not.toContainText('Choose a role above');
+    // The cards show icon, title, and badge only, with large icons (owner request 2026-11-18).
+    await expect(cards.first()).toHaveText(/^\s*\S*\s*Admin\s*Management\s*$/i);
+    await expect(cards.last()).not.toContainText('Sign in to record your attendance');
+    const iconTile = async (index: number) => (await cards.nth(index).locator('span').first().boundingBox())!.width;
+    expect(await iconTile(0)).toBeGreaterThanOrEqual(56);
+    // Icon, title, and badge are left-aligned in each card, on one left edge near the card's own (owner request
+    // 2026-11-19 "section text and icons left align"; they were centred).
+    for (let index = 0; index < 4; index++) {
+      const lefts = await cards.nth(index).evaluate((card) => {
+        const box = card.getBoundingClientRect();
+        return [...card.querySelectorAll(':scope > span')].map((part) => {
+          const range = document.createRange();
+          range.selectNodeContents(part);
+          // The title is a full-width block, so its text is measured; the icon tile and the badge by their own boxes.
+          const rect = getComputedStyle(part).display === 'block' ? range.getBoundingClientRect() : part.getBoundingClientRect();
+          return rect.left - box.left;
+        });
+      });
+      expect(lefts).toHaveLength(3);
+      for (const offset of lefts) {
+        expect(Math.abs(offset - lefts[0]!)).toBeLessThan(2);
+        expect(offset).toBeLessThan(24);
+      }
+    }
+    // The popup is at most 768px wide (owner request 2026-11-18), with the four cards still in one row.
+    expect((await page.getByRole('dialog', { name: 'Welcome to CloudInn' }).boundingBox())!.width).toBeLessThanOrEqual(768);
+    expect(Math.abs((await cards.first().boundingBox())!.y - (await cards.last().boundingBox())!.y)).toBeLessThan(2);
+
+    // On a phone the cards sit in two columns (owner request 2026-11-17): Admin and Manager share a row, Receptionist
+    // and Staff the next, and no card's text spills out of it.
+    await page.setViewportSize({ width: 360, height: 740 });
+    const boxes = await Promise.all([0, 1, 2, 3].map(async (index) => (await cards.nth(index).boundingBox())!));
+    expect(Math.abs(boxes[0]!.y - boxes[1]!.y)).toBeLessThan(2);
+    expect(Math.abs(boxes[2]!.y - boxes[3]!.y)).toBeLessThan(2);
+    expect(boxes[2]!.y).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height - 1);
+    expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x + boxes[0]!.width - 1);
+    for (let index = 0; index < 4; index++) expect(await cards.nth(index).evaluate((card) => card.scrollWidth <= card.clientWidth)).toBe(true);
+    expect(await iconTile(3)).toBeGreaterThanOrEqual(48);
+    await page.screenshot({ path: testInfo.outputPath('role-selection-phone.png') });
+    await page.setViewportSize({ width: 1280, height: 720 });
 
     for (const [label, slug] of [['Admin', 'admin'], ['Manager', 'manager'], ['Receptionist', 'receptionist']] as const) {
       await page.goto('/login');
@@ -62,8 +116,16 @@ test.describe('role selection and role login pages', () => {
   });
 
   // Proves the form validates locally, the password can be shown and hidden, and wrong credentials give the generic error.
-  test('validates input, toggles password visibility, and shows the generic error', async ({ page }) => {
+  test('validates input, toggles password visibility, and shows the generic error', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/login/manager');
+    // The brand panel uses the login background, plain #2d7d62 (owner request 2026-11-19).
+    const panel = page.locator('aside').filter({ hasText: 'front desk' });
+    await expect(panel).toHaveCSS('background-color', 'rgb(45, 125, 98)');
+    await expect(panel).toHaveCSS('background-image', 'none');
+    // The sign-in button is the same green (owner request 2026-11-19).
+    await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCSS('background-color', 'rgb(45, 125, 98)');
+    await page.screenshot({ path: testInfo.outputPath('manager-login.png') });
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByText('Enter your email address.')).toBeVisible();
     await expect(page.getByText('Enter your password.')).toBeVisible();
@@ -123,7 +185,10 @@ test.describe('sidebar and dashboard', () => {
     for (const label of ['Floors', 'Room Types', 'Rooms']) await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
     // Check-in and Check-out are opened from the room cards, reservations, and favourites, not the menu (owner decision 2026-11-10).
     // Check-in is opened from the room cards and reservations; Check-out is a menu item again (owner decision 2026-11-12).
-    await expect(nav.getByRole('link', { name: 'Check-in', exact: true })).toHaveCount(0);
+    // The menu's "Check-in" (renamed from Single/Group Check-in, owner request 2026-11-21) is the check-ins list; no menu
+    // entry opens the /check-in page itself.
+    await expect(nav.locator('a[href="/check-in"]')).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Check-in', exact: true })).toHaveAttribute('href', '/walk-ins');
     await expect(nav.getByRole('link', { name: 'Check-out', exact: true })).toBeVisible();
     // The Calendar is a tab of Room Availability, not a menu item (owner decision 2026-11-11).
     await expect(nav.getByRole('link', { name: 'Calendar', exact: true })).toHaveCount(0);
@@ -140,7 +205,7 @@ test.describe('sidebar and dashboard', () => {
     // sub-menu (owner decisions 2026-11-11 and 2026-11-12).
     await expect(nav.getByRole('button', { name: 'Reservation', exact: true })).toHaveCount(0);
     for (const label of ['All Reservations', 'Book a Room', 'Group Booking']) await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
-    for (const label of ['Reservations', 'Room Reservation', 'Group Reservation', 'Walk-in Check-ins']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
+    for (const label of ['Reservations', 'Room Reservation', 'Group Reservation', 'Check-in']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     expect(menuLinks.slice(menuLinks.indexOf('/reservations'), menuLinks.indexOf('/reservations') + 3)).toEqual(['/reservations', '/room-reservation', '/group-reservation']);
     // Walk-in Check-ins comes right below Favourites (owner decision 2026-11-12).
     expect(menuLinks.indexOf('/walk-ins')).toBe(menuLinks.indexOf('/favourites') + 1);
@@ -219,6 +284,54 @@ test.describe('sidebar and dashboard', () => {
       await expect(page.getByTestId('summary-card').filter({ hasText: label }).getByTestId('summary-value')).toHaveText(String(value));
     }
     await expect(page.getByText('Guest-by-guest arrival and departure lists will appear here once reservations are enabled.')).toBeVisible();
+  });
+
+  // Proves the page uses the full width beside the sidebar on a wide screen (owner request 2026-11-19 "make it outerbox
+  // full width like Ordello"; it used to stop at 1280px and sit centred).
+  test('pages use the full width beside the sidebar', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1920, height: 1000 });
+    await signInWithLocation(page, fixture().hotel.users.MANAGER);
+    const main = (await page.getByRole('main').boundingBox())!;
+    const counters = (await page.getByRole('list', { name: 'Status counts' }).boundingBox())!;
+    // Only a small gutter (under 40px a side) between the main area's edges and the page content.
+    expect(counters.x - main.x).toBeLessThan(40);
+    expect(main.x + main.width - (counters.x + counters.width)).toBeLessThan(40);
+    expect(counters.width).toBeGreaterThan(1400);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('dashboard-full-width.png') });
+  });
+
+  // Proves the sidebar has no section headings such as "Overview" (owner request 2026-11-19), and its links remain.
+  test('sidebar lists the pages without section headings', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signInWithLocation(page, fixture().hotel.users.MANAGER);
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    for (const heading of ['Overview', 'Guest Management', 'Operations', 'Marketing']) await expect(nav.getByText(heading, { exact: true })).toHaveCount(0);
+    for (const link of ['Dashboard', 'Guests', 'Reservations', 'Housekeeping', 'Reports']) await expect(nav.getByRole('link', { name: link, exact: true })).toBeVisible();
+    // Every menu item is the same distance from the next, also across groups (owner request 2026-11-19 "fix equal spacing").
+    const boxes = await nav.locator(':scope > div > *').evaluateAll((items) => items.map((item) => item.getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom })));
+    expect(boxes.length).toBeGreaterThan(10);
+    const gaps = boxes.slice(1).map((box, i) => box.top - boxes[i]!.bottom);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
+    await page.screenshot({ path: testInfo.outputPath('sidebar-no-headings.png') });
+  });
+
+  // Proves page titles have no explanatory line under them (owner request 2026-11-19 "remove subheading like this").
+  test('pages show the title without a help line under it', async ({ page }) => {
+    await signInWithLocation(page, fixture().hotel.users.MANAGER);
+    const pages: [string, string, string][] = [
+      ['/guests', 'Guests', 'Guest profiles for every location'],
+      ['/reservations', 'Reservations', 'Bookings made with'],
+      ['/check-out', 'Check-out', 'Guests in house now'],
+      ['/housekeeping', 'Housekeeping', 'Cleaning tasks of this location'],
+      ['/room-reservation', 'Room Reservation', 'Tick the available days'],
+      ['/settings', 'Settings', 'Floors, room types, and rooms of this location'],
+    ];
+    for (const [path, title, removed] of pages) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+      await expect(page.getByRole('main')).not.toContainText(removed);
+    }
   });
 
   // Proves Receptionists edit the property pages (same as Admins and Managers; owner decision 2026-11-12), with the pencil on

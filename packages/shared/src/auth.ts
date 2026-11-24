@@ -1,6 +1,6 @@
 // Authentication constants and response shapes shared by the API and the web app (no secrets, no authorization logic).
 import type { AccountRole, BusinessRole } from './roles.js';
-import type { ThemePreference } from './staff.js';
+import type { ThemePreference, UiStyle } from './staff.js';
 
 // Header the browser must send on every state-changing request, carrying the CSRF token cookie's value.
 export const CSRF_HEADER_NAME = 'x-csrf-token';
@@ -56,8 +56,8 @@ export interface StaffSessionInfo {
 
 // Business-user session details returned after login and by the "me" endpoint (all decided by the server).
 export interface BusinessSessionInfo {
-  /** "theme" is the user's chosen colour theme, or null for the default. */
-  user: { id: string; email: string; name: string; role: BusinessRole; theme: ThemePreference | null };
+  /** "theme" is the user's chosen colour theme, or null for the default; "uiStyle" is the chosen interface style, or null for Modern. */
+  user: { id: string; email: string; name: string; role: BusinessRole; theme: ThemePreference | null; uiStyle: UiStyle | null };
   business: { id: string; name: string };
   locations: AssignedLocation[];
   activeLocationId: string | null;

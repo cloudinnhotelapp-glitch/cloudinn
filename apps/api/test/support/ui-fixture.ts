@@ -80,6 +80,19 @@ async function main(): Promise<void> {
   const roomShift = await createTenant(prisma, { roomsPerLocation: 3 });
   // For the header's "Check-outs today" notification: one guest due to leave today and one overdue since yesterday.
   const departures = await createTenant(prisma, { roomsPerLocation: 3 });
+  // For the group walk-in check-in test (several rooms at once, so it gets its own rooms).
+  const groupCheckIn = await createTenant(prisma, { roomsPerLocation: 3 });
+  // For the delete-from-the-lists tests (they book and delete in their own rooms).
+  const deletions = await createTenant(prisma, { roomsPerLocation: 3 });
+  // For the inventory tests (items and a guest whose consumption is recorded at checkout).
+  const inventory = await createTenant(prisma, { roomsPerLocation: 3 });
+  // For the Food & Services tests (charges added to a guest in house).
+  const foodServices = await createTenant(prisma, { roomsPerLocation: 3 });
+  // For the Classic Theme tests (its users switch their interface style; one guest is due to leave today).
+  const classicTheme = await createTenant(prisma, { roomsPerLocation: 4 });
+  const classicGuest = await inHouseStay(classicTheme, 0, -1, 0, 'Classic Guest');
+  // For the Location Details tests (its Admin renames the location and changes its tax rate and times).
+  const locationSettings = await createTenant(prisma, { roomsPerLocation: 1 });
   const departuresGuests = {
     dueToday: await inHouseStay(departures, 0, -2, 0, 'Departing Guest'),
     overdue: await inHouseStay(departures, 1, -3, -1, 'Overdue Guest'),
@@ -135,6 +148,12 @@ async function main(): Promise<void> {
       propertyEdit: extra(propertyEdit),
       roomShift: extra(roomShift),
       departures: { ...extra(departures), guests: departuresGuests },
+      groupCheckIn: extra(groupCheckIn),
+      deletions: extra(deletions),
+      inventory: extra(inventory),
+      foodServices: extra(foodServices),
+      classicTheme: { ...extra(classicTheme), guest: classicGuest },
+      locationSettings: extra(locationSettings),
       housekeeping: { ...extra(housekeeping), staff: housekeepingStaff },
     }),
     { encoding: 'utf8', mode: 0o600 },

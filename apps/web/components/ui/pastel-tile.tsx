@@ -44,23 +44,25 @@ export function PastelTile({
   if (labelInside) {
     return (
       <span
-        className={`${TEXTURE} relative flex h-24 w-full flex-col items-center justify-center gap-1.5 rounded-2xl px-2 transition-transform duration-200 group-hover:-translate-y-0.5 ${look.tile} ${selected ? `ring-2 ring-offset-2 ring-offset-background ${look.ring}` : ''}`}
+        data-tone={tone}
+        className={`pastel-tile ${TEXTURE} relative flex h-24 w-full flex-col items-center justify-center gap-1.5 rounded-2xl px-2 transition-transform duration-200 group-hover:-translate-y-0.5 ${look.tile} ${selected ? `ring-2 ring-offset-2 ring-offset-background ${look.ring}` : ''}`}
       >
         <span className="flex items-center justify-center gap-2.5">
-          <Icon name={icon} className={`h-8 w-8 ${look.ink}`} />
-          {value !== undefined && <span className={`text-3xl font-bold leading-none tabular-nums ${look.ink}`}>{value}</span>}
+          <Icon name={icon} className={`pastel-tile-icon h-8 w-8 ${look.ink}`} />
+          {value !== undefined && <span className={`pastel-tile-value text-3xl font-bold leading-none tabular-nums ${look.ink}`}>{value}</span>}
         </span>
-        <span className={`max-w-full truncate text-[13px] font-semibold leading-tight ${look.ink}`}>{label}</span>
+        <span className={`pastel-tile-label max-w-full truncate text-[13px] font-semibold leading-tight ${look.ink}`}>{label}</span>
       </span>
     );
   }
   return (
     <span className="flex w-full flex-col gap-2 text-left">
       <span
-        className={`${TEXTURE} relative flex h-24 w-full items-center justify-center gap-3 rounded-2xl transition-transform duration-200 group-hover:-translate-y-0.5 ${look.tile} ${selected ? `ring-2 ring-offset-2 ring-offset-background ${look.ring}` : ''}`}
+        data-tone={tone}
+        className={`pastel-tile ${TEXTURE} relative flex h-24 w-full items-center justify-center gap-3 rounded-2xl transition-transform duration-200 group-hover:-translate-y-0.5 ${look.tile} ${selected ? `ring-2 ring-offset-2 ring-offset-background ${look.ring}` : ''}`}
       >
-        <Icon name={icon} className={`h-9 w-9 ${look.ink}`} />
-        {value !== undefined && <span className={`text-3xl font-bold leading-none tabular-nums ${look.ink}`}>{value}</span>}
+        <Icon name={icon} className={`pastel-tile-icon h-9 w-9 ${look.ink}`} />
+        {value !== undefined && <span className={`pastel-tile-value text-3xl font-bold leading-none tabular-nums ${look.ink}`}>{value}</span>}
       </span>
       <span className="truncate px-0.5 text-sm font-medium text-slate-800 dark:text-slate-100">{label}</span>
     </span>

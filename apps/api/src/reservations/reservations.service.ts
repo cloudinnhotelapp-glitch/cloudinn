@@ -25,7 +25,7 @@ import {
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { RoomAvailabilityService, BOOKABLE_ROOM_SELECT, type BookableRoom, type BookingWindow } from '../availability/room-availability.service.js';
-import { isConcurrencyConflict, isReservationOverlapError } from '../common/database/prisma-errors.js';
+import { isConcurrencyConflict, isReservationOverlapError, isUniqueViolation } from '../common/database/prisma-errors.js';
 import { assertNotRepeatedPayment, lockReservation } from '../billing/payment-guards.js';
 import { nextSequenceValue } from '../common/database/number-sequence.js';
 import { pageArgs, toPage } from '../common/http/pagination.js';
@@ -36,6 +36,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   AvailabilityQueryDto,
   CancelReservationDto,
+  DeleteReservationDto,
   ReassignRoomDto,
   ReleaseRoomDto,
   CreateReservationDto,
@@ -70,6 +71,8 @@ const DETAIL_INCLUDE = {
           status: true,
           checkedInAt: true,
           checkedOutAt: true,
+          extraBeds: true,
+          addedExtraBeds: { select: { count: true } },
           registrationCard: { select: { grcNumber: true } },
           bill: { select: { id: true, billNumber: true, grandTotal: true, balanceDue: true } },
         },
@@ -86,7 +89,17 @@ const DETAIL_INCLUDE = {
 const LIST_INCLUDE = {
   guest: { select: { id: true, fullName: true, phone: true } },
   location: { select: { currencyCode: true, taxRatePercent: true } },
-  rooms: { select: { status: true, nightlyRate: true, extraBedRate: true, extraBeds: true, room: { select: { roomNumber: true, roomType: { select: { name: true } } } } }, orderBy: { room: { roomNumber: 'asc' } } },
+  rooms: {
+    select: {
+      status: true,
+      nightlyRate: true,
+      extraBedRate: true,
+      extraBeds: true,
+      room: { select: { roomNumber: true, maxExtraBeds: true, extraBedRate: true, roomType: { select: { name: true } } } },
+      stay: { select: { id: true, status: true, extraBeds: true, addedExtraBeds: { select: { count: true } } } },
+    },
+    orderBy: { room: { roomNumber: 'asc' } },
+  },
   payments: { select: { entryType: true, amount: true } },
 } satisfies Prisma.ReservationInclude;
 
@@ -123,6 +136,7 @@ export class ReservationsService {
     const where: Prisma.ReservationWhereInput = {
       businessId: access.businessId,
       locationId: access.locationId,
+      deletedAt: null,
       ...(query.status ? { status: query.status } : {}),
       // Booked reservations, or walk-in check-ins (owner request 2026-11-12: each has its own page). A reservation with no
       // source recorded counts as booked (a plain "not walk-in" would also drop those, because SQL compares NULL as unknown).
@@ -150,6 +164,17 @@ export class ReservationsService {
       checkInDesc: [{ checkInDate: 'desc' }, { createdAt: 'desc' }],
       number: [{ reservationNumber: 'desc' }],
     }[query.sort ?? 'newest'] as Prisma.ReservationOrderByWithRelationInput[];
+    if (query.sort === 'number') {
+      // Numbers have no leading zeros, so they are ordered by value ("R10" after "R9"), highest first.
+      const numbers = await this.prisma.reservation.findMany({ where, select: { id: true, reservationNumber: true } });
+      const collator = new Intl.Collator('en', { numeric: true });
+      numbers.sort((a, b) => collator.compare(b.reservationNumber, a.reservationNumber));
+      const { skip, take } = pageArgs(query);
+      const ids = numbers.slice(skip, skip + take).map((row) => row.id);
+      const rows = await this.prisma.reservation.findMany({ where: { id: { in: ids } }, include: LIST_INCLUDE });
+      rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      return toPage(rows.map(toListItem), numbers.length, query);
+    }
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.reservation.findMany({ where, include: LIST_INCLUDE, orderBy, ...pageArgs(query) }),
       this.prisma.reservation.count({ where }),
@@ -159,7 +184,7 @@ export class ReservationsService {
 
   // Returns one reservation with its rooms, money, payments, and history.
   async get(access: ReservationAccess, id: string): Promise<ReservationDetail> {
-    const row = await this.prisma.reservation.findFirst({ where: { id, businessId: access.businessId, locationId: access.locationId }, include: DETAIL_INCLUDE });
+    const row = await this.prisma.reservation.findFirst({ where: { id, businessId: access.businessId, locationId: access.locationId, deletedAt: null }, include: DETAIL_INCLUDE });
     if (!row) throw new NotFoundException('Reservation not found.');
     const history = await this.history(access, id);
     return toDetail(row, access, history);
@@ -181,6 +206,16 @@ export class ReservationsService {
     const location = await this.location(access);
     const today = todayInTimeZone(location.timezone);
     const nights = assertStayDates(dto.checkInDate, dto.checkOutDate, today);
+    const chosenNumber = dto.reservationNumber || null;
+    // Numbers in the automatic style ("KOCHI-R42") stay reserved for the counter, so a typed one can never block a
+    // later automatic number.
+    if (chosenNumber && /^R\d+$/.test(chosenNumber.slice(location.code.length + 1)) && chosenNumber.startsWith(`${location.code.toUpperCase()}-`)) {
+      throw new BadRequestException([`Numbers like ${formatReservationNumber(location.code, 1)} are given automatically. Enter a different number or leave it blank.`]);
+    }
+    const numberTaken = () => new ConflictException(`Reservation number ${chosenNumber} is already used at this location. Enter another number or leave it blank.`);
+    if (chosenNumber && (await this.prisma.reservation.findFirst({ where: { locationId: access.locationId, reservationNumber: chosenNumber }, select: { id: true } }))) {
+      throw numberTaken();
+    }
 
     let id: string;
     try {
@@ -191,7 +226,8 @@ export class ReservationsService {
         const rooms = await this.rooms.assertBookable(tx, scopeOf(access), windowOf(dto), dto.rooms, today);
         assertOccupancy(dto.adults, dto.children ?? 0, dto.rooms, rooms);
         const priced = dto.rooms.map((input) => ({ input, ...priceRoom(access, input, rooms.get(input.roomId)!) }));
-        const reservationNumber = formatReservationNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'RESERVATION'));
+        // The number the hotel typed (for example an OTA or register number), or the location's next automatic number.
+        const reservationNumber = chosenNumber ?? formatReservationNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'RESERVATION'));
 
         const reservation = await tx.reservation.create({
           data: {
@@ -235,6 +271,7 @@ export class ReservationsService {
             entityId: reservation.id,
             metadata: {
               reservationNumber,
+              ...(chosenNumber ? { numberEnteredManually: true } : {}),
               checkInDate: dto.checkInDate,
               checkOutDate: dto.checkOutDate,
               nights,
@@ -251,6 +288,10 @@ export class ReservationsService {
         return reservation.id;
       });
     } catch (error) {
+      // Another booking took the same typed number a moment earlier (checked again, so other unique rules keep their own errors).
+      if (chosenNumber && isUniqueViolation(error) && (await this.prisma.reservation.count({ where: { locationId: access.locationId, reservationNumber: chosenNumber } })) > 0) {
+        throw numberTaken();
+      }
       asConflict(error);
     }
     return this.get(access, id);
@@ -259,7 +300,7 @@ export class ReservationsService {
   // Edits a confirmed reservation: guest, dates, times, occupancy, rooms (rechecked for availability), source, notes.
   async update(access: ReservationAccess, id: string, dto: UpdateReservationDto, actor: AuditActor): Promise<ReservationDetail> {
     const existing = await this.prisma.reservation.findFirst({
-      where: { id, businessId: access.businessId, locationId: access.locationId },
+      where: { id, businessId: access.businessId, locationId: access.locationId, deletedAt: null },
       include: { rooms: { include: { room: { select: { roomNumber: true, standardRate: true } } } }, location: { select: { timezone: true } } },
     });
     if (!existing) throw new NotFoundException('Reservation not found.');
@@ -393,7 +434,7 @@ export class ReservationsService {
   // its own standard rate unless a different rate is agreed (with "billing.rateOverride" and a reason). Audited.
   async reassignRoom(access: ReservationAccess, id: string, reservationRoomId: string, dto: ReassignRoomDto, actor: AuditActor): Promise<ReservationDetail> {
     const existing = await this.prisma.reservation.findFirst({
-      where: { id, businessId: access.businessId, locationId: access.locationId },
+      where: { id, businessId: access.businessId, locationId: access.locationId, deletedAt: null },
       include: { rooms: { include: { room: { select: { roomNumber: true } } } }, location: { select: { timezone: true } } },
     });
     if (!existing) throw new NotFoundException('Reservation not found.');
@@ -455,7 +496,7 @@ export class ReservationsService {
   // the room is free again and the reservation can be completed. Needs "reservations.cancel" and a reason; audited.
   async releaseRoom(access: ReservationAccess, id: string, reservationRoomId: string, dto: ReleaseRoomDto, actor: AuditActor): Promise<ReservationDetail> {
     const existing = await this.prisma.reservation.findFirst({
-      where: { id, businessId: access.businessId, locationId: access.locationId },
+      where: { id, businessId: access.businessId, locationId: access.locationId, deletedAt: null },
       include: { rooms: { include: { room: { select: { roomNumber: true } } } } },
     });
     if (!existing) throw new NotFoundException('Reservation not found.');
@@ -517,6 +558,61 @@ export class ReservationsService {
       );
     });
     return this.get(access, id);
+  }
+
+  // Deletes a reservation, walk-in check-in, or stay from the lists (owner request 2026-11-20; Admins, with a reason).
+  // Payments and audit entries are append-only, so nothing is physically removed: the reservation is marked deleted and
+  // left out of every list, count, and report; its booked rooms are released, a guest still in house is taken out of
+  // the room (the stay is closed and the room becomes vacant). Bills and payments stay as they are. Audited.
+  async remove(access: ReservationAccess, id: string, dto: DeleteReservationDto, actor: AuditActor): Promise<void> {
+    const existing = await this.findOrThrow(access, id);
+    await this.prisma.$transaction(async (tx) => {
+      // Serialises with check-in, checkout, payments, room shifts, and extra beds on the same reservation.
+      await lockReservation(tx, id);
+      const now = new Date();
+      const { count } = await tx.reservation.updateMany({
+        where: { id, deletedAt: null },
+        data: { deletedAt: now, deletedByUserId: actor.businessUserId!, deletionReason: dto.reason },
+      });
+      if (count === 0) throw new NotFoundException('Reservation not found.');
+
+      const rooms = await tx.reservationRoom.findMany({
+        where: { reservationId: id },
+        select: { id: true, roomId: true, status: true, room: { select: { roomNumber: true } }, stay: { select: { id: true, status: true } } },
+      });
+      // Booked and occupied rooms are released, so they can be booked again at once.
+      await tx.reservationRoom.updateMany({ where: { reservationId: id, status: { in: ['RESERVED', 'CHECKED_IN'] } }, data: { status: 'CANCELLED' } });
+      const inHouse = rooms.filter((room) => room.stay?.status === 'IN_HOUSE');
+      if (inHouse.length > 0) {
+        await tx.stay.updateMany({ where: { id: { in: inHouse.map((room) => room.stay!.id) } }, data: { status: 'CHECKED_OUT', checkedOutAt: now, checkedOutByUserId: actor.businessUserId! } });
+        await tx.room.updateMany({ where: { id: { in: inHouse.map((room) => room.roomId) }, occupancyStatus: 'OCCUPIED' }, data: { occupancyStatus: 'VACANT' } });
+        // Their recorded consumption stays as used (stock is not returned) and can no longer be changed.
+        await tx.stayConsumption.updateMany({ where: { stayId: { in: inHouse.map((room) => room.stay!.id) }, finalizedAt: null }, data: { finalizedAt: now } });
+        // Their unpaid Food & Services charges are voided with the deletion reason (never billed).
+        await tx.stayServiceCharge.updateMany({
+          where: { stayId: { in: inHouse.map((room) => room.stay!.id) }, status: 'UNPAID' },
+          data: { status: 'VOIDED', voidedAt: now, voidReason: `Booking deleted: ${dto.reason}`.slice(0, 500), voidedByUserId: actor.businessUserId! },
+        });
+      }
+      await this.audit.record(
+        {
+          ...actor,
+          ...scopeOf(access),
+          action: 'reservation.deleted',
+          entityType: 'Reservation',
+          entityId: id,
+          metadata: {
+            reservationNumber: existing.reservationNumber,
+            status: existing.status,
+            source: existing.source,
+            reason: dto.reason,
+            rooms: rooms.map((room) => room.room.roomNumber),
+            guestsTakenOut: inHouse.map((room) => room.room.roomNumber),
+          },
+        },
+        tx,
+      );
+    });
   }
 
   // Records an advance payment actually received for a confirmed (or checked-in) reservation.
@@ -586,7 +682,7 @@ export class ReservationsService {
 
   // Loads a reservation of the active location, or answers 404.
   private async findOrThrow(access: ReservationAccess, id: string) {
-    const row = await this.prisma.reservation.findFirst({ where: { id, businessId: access.businessId, locationId: access.locationId } });
+    const row = await this.prisma.reservation.findFirst({ where: { id, businessId: access.businessId, locationId: access.locationId, deletedAt: null } });
     if (!row) throw new NotFoundException('Reservation not found.');
     return row;
   }
@@ -684,7 +780,20 @@ function toListItem(row: ListRow): ReservationListItem {
     reservationNumber: row.reservationNumber,
     status: row.status,
     guest: row.guest,
-    rooms: row.rooms.map((r) => ({ roomNumber: r.room.roomNumber, roomTypeName: r.room.roomType.name })),
+    rooms: row.rooms.map((r) => ({
+      roomNumber: r.room.roomNumber,
+      roomTypeName: r.room.roomType.name,
+      maxExtraBeds: r.room.maxExtraBeds,
+      // Same figures as the reservation page and the Room Dashboard (walk-in list actions, owner request 2026-11-17).
+      stay: r.stay
+        ? {
+            id: r.stay.id,
+            status: r.stay.status,
+            extraBeds: r.stay.extraBeds + r.stay.addedExtraBeds.reduce((sum, added) => sum + added.count, 0),
+            extraBedRate: (r.extraBedRate.gt(0) ? r.extraBedRate : r.room.extraBedRate).toFixed(2),
+          }
+        : null,
+    })),
     checkInDate,
     checkOutDate,
     checkInTime: formatTime(row.checkInTime),
@@ -736,6 +845,9 @@ function toDetail(row: DetailRow, access: ReservationAccess, history: Reservatio
             checkedInAt: r.stay.checkedInAt.toISOString(),
             checkedOutAt: r.stay.checkedOutAt?.toISOString() ?? null,
             grcNumber: r.stay.registrationCard?.grcNumber ?? null,
+            // Same figures the Room Dashboard and the add-extra-beds route use.
+            extraBeds: r.stay.extraBeds + r.stay.addedExtraBeds.reduce((sum, added) => sum + added.count, 0),
+            extraBedRate: (r.extraBedRate.gt(0) ? r.extraBedRate : r.room.extraBedRate).toFixed(2),
             bill: r.stay.bill ? { id: r.stay.bill.id, billNumber: r.stay.bill.billNumber, total: r.stay.bill.grandTotal.toFixed(2), balance: r.stay.bill.balanceDue.toFixed(2) } : null,
           }
         : null,
@@ -813,6 +925,13 @@ function describe(action: string, metadata: Prisma.JsonValue): string[] {
       return ['Cancelled'];
     case 'reservation.no_show':
       return ['Marked as no-show'];
+    // Food & Services of a room (owner request 2026-11-20).
+    case 'reservation.service_charge_added':
+      return [`Room ${m.roomNumber}: ${m.description} added (${m.currencyCode} ${m.total})`];
+    case 'reservation.service_charge_updated':
+      return [`Room ${m.roomNumber}: ${m.description} changed (${m.currencyCode} ${m.from} → ${m.to})`];
+    case 'reservation.service_charge_voided':
+      return [`Room ${m.roomNumber}: ${m.description} voided (${m.currencyCode} ${m.total})`, `Reason: ${m.reason}`];
     default:
       return [];
   }

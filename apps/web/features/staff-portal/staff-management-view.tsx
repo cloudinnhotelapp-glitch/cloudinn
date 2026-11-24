@@ -141,7 +141,6 @@ function StaffRegistration() {
     <section className="flex flex-col gap-5">
       <div>
         <h1 className="ui-page-title">Staff Registration</h1>
-        <p className="text-sm text-slate-500">Register employees of this location. Departments and designations come from Staff Settings.</p>
       </div>
 
       <form onSubmit={(event) => void save(event)} className="ui-card flex flex-col gap-4 p-5" noValidate aria-label="Staff registration form">

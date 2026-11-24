@@ -8,7 +8,6 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { Panel, SummaryCard } from '@/components/ui/summary-card';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { formatDateTime, titleCase } from '@/lib/format';
-import { useSuperAdminSession } from './super-admin-session';
 
 // Shortcuts to the most common console tasks.
 const QUICK_ACTIONS: { href: string; label: string; icon: IconName }[] = [
@@ -60,13 +59,11 @@ function RecentActivity() {
 
 // Loads and shows the platform counts with quick actions and recent activity.
 export function DashboardView() {
-  const { profile } = useSuperAdminSession();
   const { data, error, loading, reload } = useApiQuery<PlatformStats>('/super-admin/dashboard');
   return (
     <section className="flex flex-col gap-6">
       <div>
         <h1 className="ui-page-title">Dashboard</h1>
-        <p className="text-sm text-slate-500">Welcome back{profile ? `, ${profile.name}` : ''}. Here is the platform at a glance.</p>
       </div>
       {error ? <ErrorState error={error} onRetry={reload} /> : null}
       {loading && !data ? <LoadingState /> : null}

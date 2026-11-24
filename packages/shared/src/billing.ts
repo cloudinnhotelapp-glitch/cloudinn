@@ -5,7 +5,7 @@
 import type { BookingSource, PaymentMethod } from './reservations.js';
 
 // Kinds of bill lines, mirrored from the database enum ChargeType.
-export type BillLineType = 'ROOM' | 'EXTRA_BED' | 'ADDITIONAL' | 'TAX';
+export type BillLineType = 'ROOM' | 'EXTRA_BED' | 'ADDITIONAL' | 'TAX' | 'RESTAURANT' | 'FOOD' | 'SERVICE';
 
 // One line of a bill.
 export interface BillLine {
@@ -110,7 +110,7 @@ export interface BillDetail {
   finalizedBy: string | null;
   currencyCode: string;
   taxRatePercent: string;
-  property: { businessName: string; locationName: string; locationCode: string; address: string | null; phone: string | null; timezone: string };
+  property: { businessName: string; locationName: string; locationCode: string; address: string | null; phone: string | null; taxNumber: string | null; timezone: string };
   guest: { id: string; fullName: string; phone: string | null; email: string | null; address: string | null };
   reservation: { id: string; reservationNumber: string; source: BookingSource | null; walkIn: boolean; roomCount: number };
   room: { roomNumber: string; roomTypeName: string; floorName: string };

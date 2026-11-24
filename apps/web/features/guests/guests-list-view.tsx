@@ -15,6 +15,7 @@ import { Pagination } from '@/components/ui/pagination';
 import { RowActions } from '@/components/ui/row-actions';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
+import { DataTransferButtons } from '@/features/data-transfer/data-transfer-buttons';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
@@ -60,8 +61,13 @@ export function GuestsListView() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="ui-page-title">Guests</h1>
-          <p className="text-sm text-slate-500">Guest profiles for every location of your business.</p>
         </div>
+        {/* Export and Import (CSV, including old data) for Admins and Managers (owner request 2026-11-19). */}
+        {can('data.transfer') && (
+          <div className="flex flex-wrap gap-2">
+            <DataTransferButtons kind="guests" onImported={guests.reload} />
+          </div>
+        )}
       </div>
 
       <div className="ui-list-panel">

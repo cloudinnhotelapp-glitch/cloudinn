@@ -16,7 +16,7 @@ import { hasPermission, type CheckOutPreview, type CheckOutResult, type InHouseS
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { RoomAvailabilityService } from '../availability/room-availability.service.js';
-import { addedBedNights, allocate, chargeNights, draftBill, formatBillNumber, lineView, shiftSegments } from '../billing/billing-rules.js';
+import { addedBedNights, allocate, chargeNights, draftBill, formatBillNumber, lineView, shiftSegments, type ServiceChargeInput } from '../billing/billing-rules.js';
 import { BillingService } from '../billing/billing.service.js';
 import { lockReservation } from '../billing/payment-guards.js';
 import { nextSequenceValue } from '../common/database/number-sequence.js';
@@ -91,6 +91,7 @@ export class CheckOutService {
       where: {
         ...scopeOf(access),
         status: 'IN_HOUSE',
+        reservationRoom: { reservation: { deletedAt: null } },
         ...(search
           ? {
               OR: [
@@ -117,7 +118,8 @@ export class CheckOutService {
     const stay = await this.findStay(access, stayId);
     const allocation = stay.reservationRoom;
     const nights = chargeNights(formatDateOnly(allocation.startDate), today);
-    const bill = draftBill(roomInput(stay, nights, today), [], location.taxRatePercent);
+    const services = await unpaidServiceCharges(this.prisma, access, stayId);
+    const bill = draftBill(roomInput(stay, nights, today), [], location.taxRatePercent, services);
     const open = await this.billing.openPayments(this.prisma, allocation.reservation.id);
     const creditTotal = open.reduce((sum, p) => sum.add(p.unallocated), new Prisma.Decimal(0));
     const creditToApply = Prisma.Decimal.min(creditTotal, bill.total);
@@ -183,10 +185,16 @@ export class CheckOutService {
             data: { status: 'CHECKED_OUT', checkedOutAt: now, checkedOutByUserId: actor.businessUserId! },
           });
           if (moved.count === 0) throw new ConflictException('This room has already been checked out.');
+          // Inventory (owner request 2026-11-20): checkout deducts no stock itself. The consumable quantities recorded as
+          // used during the stay were taken out of stock when recorded; checkout only finalizes those records.
+          const consumption = await tx.stayConsumption.updateMany({ where: { stayId, ...scopeOf(access), finalizedAt: null }, data: { finalizedAt: now } });
 
           // The bill, worked out on the server.
           const nights = chargeNights(formatDateOnly(found.reservationRoom.startDate), today);
-          const draft = draftBill(roomInput(found, nights, today), dto.additionalCharges ?? [], location.taxRatePercent);
+          // Food & Services charges added during the stay (owner request 2026-11-20), read under the reservation lock so a
+          // charge added or voided at the same moment is either fully on this bill or not at all.
+          const services = await unpaidServiceCharges(tx, access, stayId);
+          const draft = draftBill(roomInput(found, nights, today), dto.additionalCharges ?? [], location.taxRatePercent, services);
           const billNumber = formatBillNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'BILL'));
           const bill = await tx.bill.create({
             data: {
@@ -221,6 +229,11 @@ export class CheckOutService {
               createdByUserId: actor.businessUserId!,
             })),
           });
+
+          // The Food & Services charges are now on the bill: billed, no longer changeable.
+          if (services.length > 0) {
+            await tx.stayServiceCharge.updateMany({ where: { id: { in: services.map((c) => c.id) }, status: 'UNPAID' }, data: { status: 'BILLED', billId: bill.id } });
+          }
 
           // The reservation's unapplied payments go to this bill first, oldest first, never beyond the bill total.
           const open = await this.billing.openPayments(tx, reservationId);
@@ -325,6 +338,8 @@ export class CheckOutService {
                 paidNow: paying.toFixed(2),
                 balance: balance.toFixed(2),
                 additionalCharges: dto.additionalCharges?.length ?? 0,
+                consumptionRecords: consumption.count,
+                serviceCharges: services.length,
                 reservationStatus,
                 ...(balance.gt(0) ? { outstandingReason: dto.outstandingReason } : {}),
               },
@@ -363,7 +378,7 @@ export class CheckOutService {
 
   // Loads a stay of the active location, or answers 404.
   private async findStay(access: ReservationAccess, stayId: string): Promise<StayRow> {
-    const stay = await this.prisma.stay.findFirst({ where: { id: stayId, ...scopeOf(access) }, include: STAY_INCLUDE });
+    const stay = await this.prisma.stay.findFirst({ where: { id: stayId, ...scopeOf(access), reservationRoom: { reservation: { deletedAt: null } } }, include: STAY_INCLUDE });
     if (!stay) throw new NotFoundException('Stay not found.');
     return stay;
   }
@@ -385,6 +400,16 @@ export function totalExtraBeds(stay: { extraBeds: number; addedExtraBeds: { coun
 }
 
 // The room charging details of a stay for the given nights (beds added later are charged from their own night).
+// The stay's unpaid Food & Services charges, oldest first, as bill inputs (owner request 2026-11-20).
+async function unpaidServiceCharges(db: Pick<Prisma.TransactionClient, 'stayServiceCharge'>, access: ReservationAccess, stayId: string): Promise<(ServiceChargeInput & { id: string })[]> {
+  const rows = await db.stayServiceCharge.findMany({
+    where: { stayId, ...scopeOf(access), status: 'UNPAID' },
+    select: { id: true, type: true, restaurantName: true, billNumber: true, description: true, quantity: true, unitAmount: true, tax: true, total: true, isTaxable: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+  return rows;
+}
+
 function roomInput(stay: StayRow, nights: number, today: string) {
   const allocation = stay.reservationRoom;
   const current = {

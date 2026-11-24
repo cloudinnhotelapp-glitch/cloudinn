@@ -56,6 +56,7 @@ export const config = {
     '/change-password',
     '/settings',
     '/housekeeping',
+    '/inventory',
     '/reports',
     '/property',
     '/property/:path*',

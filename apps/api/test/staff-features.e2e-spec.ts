@@ -137,6 +137,38 @@ describe('Staff features (e2e)', () => {
       await request(app.getHttpServer()).put('/api/v1/auth/theme').set(sessionHeaders(admin)).send({ theme: 'DARK' }).expect(403);
       await request(app.getHttpServer()).put('/api/v1/auth/theme').send({ theme: 'DARK' }).expect(401);
     });
+
+    // Classic Theme (owner request 2026-11-20): the interface style is saved per user, survives a new login, is
+    // independent of the colour theme, and changes nothing the user may do.
+    it('saves the interface style (Modern or Classic) for the signed-in user only', async () => {
+      const tenant = await createTenant(prisma);
+      const admin = await login(tenant.users.ADMIN);
+      const receptionist = await login(tenant.users.RECEPTIONIST);
+      expect((await as(admin).get('/auth/me').expect(200)).body.user.uiStyle).toBeNull();
+      const before = (await as(receptionist).get('/auth/me').expect(200)).body;
+      await as(receptionist).put('/auth/ui-style', { uiStyle: 'CLASSIC' }).expect(204);
+      const after = (await as(receptionist).get('/auth/me').expect(200)).body;
+      expect(after.user.uiStyle).toBe('CLASSIC');
+      expect(after.user.theme).toBe(before.user.theme);
+      // Presentation only: the session (role, locations, permissions) is otherwise unchanged.
+      expect({ ...after, user: { ...after.user, uiStyle: null } }).toEqual(before);
+      await as(receptionist).get('/reports/summary').expect(403);
+      expect((await as(admin).get('/auth/me').expect(200)).body.user.uiStyle).toBeNull();
+      expect((await as(await login(tenant.users.RECEPTIONIST)).get('/auth/me').expect(200)).body.user.uiStyle).toBe('CLASSIC');
+      await as(receptionist).put('/auth/ui-style', { uiStyle: 'MODERN' }).expect(204);
+      expect((await as(receptionist).get('/auth/me').expect(200)).body.user.uiStyle).toBe('MODERN');
+    });
+
+    // Proves bad values, extra fields, missing CSRF, and missing sessions are refused.
+    it('validates the interface style request', async () => {
+      const tenant = await createTenant(prisma);
+      const admin = await login(tenant.users.ADMIN);
+      await as(admin).put('/auth/ui-style', { uiStyle: 'RETRO' }).expect(400);
+      await as(admin).put('/auth/ui-style', {}).expect(400);
+      await as(admin).put('/auth/ui-style', { uiStyle: 'CLASSIC', userId: randomUUID() }).expect(400);
+      await request(app.getHttpServer()).put('/api/v1/auth/ui-style').set(sessionHeaders(admin)).send({ uiStyle: 'CLASSIC' }).expect(403);
+      await request(app.getHttpServer()).put('/api/v1/auth/ui-style').send({ uiStyle: 'CLASSIC' }).expect(401);
+    });
   });
 
   describe('attendance', () => {

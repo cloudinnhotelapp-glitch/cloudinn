@@ -2,7 +2,7 @@
 // optional fields become null, emails are lower-cased, and ID numbers are upper-cased so duplicates are found reliably.
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, Validate, ValidatorConstraint, type ValidatorConstraintInterface } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, Validate, ValidateIf, ValidatorConstraint, type ValidationArguments, type ValidatorConstraintInterface } from 'class-validator';
 import { GUEST_DOCUMENT_TYPES, type GuestDocumentType } from '@hms/shared';
 import { trimOrNull } from '../../businesses/dto/business.dto.js';
 import { PaginationQueryDto } from '../../common/http/pagination.js';
@@ -50,8 +50,49 @@ class PastDateConstraint implements ValidatorConstraintInterface {
   }
 }
 
-// Fields for creating a guest; only the full name is required. Notes need the restricted-notes permission (checked in the service).
-export class CreateGuestDto {
+// Aadhaar (owner request 2026-11-19 "include adhar"): the number is 12 digits, kept without spaces or dashes so the
+// same card typed as "1234 5678 9012" or "123456789012" is found as one document.
+export const AADHAAR_MESSAGE = 'An Aadhaar number has 12 digits.';
+const isAadhaarType = (type: unknown) => typeof type === 'string' && type.trim() === 'AADHAAR';
+export const aadhaarDigits = (value: string) => value.replace(/[\s-]/g, '');
+
+// Checks the ID number is 12 digits when the ID type is Aadhaar (other types keep the general ID-number rule).
+@ValidatorConstraint({ name: 'aadhaarNumber', async: false })
+class AadhaarNumberConstraint implements ValidatorConstraintInterface {
+  // True unless the type is Aadhaar and the number is not 12 digits.
+  validate(value: unknown, args?: ValidationArguments): boolean {
+    if (!isAadhaarType((args?.object as Record<string, unknown> | undefined)?.idDocumentType)) return true;
+    return typeof value === 'string' && /^\d{12}$/.test(value);
+  }
+
+  // The Aadhaar message.
+  defaultMessage(): string {
+    return AADHAAR_MESSAGE;
+  }
+}
+
+// The guest's mobile number message (required for new guests and kept when editing; owner request 2026-11-19).
+const MOBILE_REQUIRED = 'Enter the guest’s mobile number.';
+const PHONE_MESSAGE = 'phone must contain digits, with an optional leading +, spaces, dashes, dots, or brackets';
+
+// A required mobile number with one clear message: "Enter the guest's mobile number." when it is missing or empty,
+// the format message otherwise (the pattern also caps it at 40 characters).
+@ValidatorConstraint({ name: 'mobileNumber', async: false })
+class MobileNumberConstraint implements ValidatorConstraintInterface {
+  // True for a phone number in the accepted format.
+  validate(value: unknown): boolean {
+    return typeof value === 'string' && PHONE_PATTERN.test(value);
+  }
+
+  // The missing-number message, or the format message.
+  defaultMessage(args?: ValidationArguments): string {
+    const value = args?.value;
+    return value === undefined || value === null || (typeof value === 'string' && value.trim() === '') ? MOBILE_REQUIRED : PHONE_MESSAGE;
+  }
+}
+
+// Guest fields other than the phone. Notes need the restricted-notes permission (checked in the service).
+class GuestFieldsDto {
   @ApiProperty({ maxLength: 160 })
   @Transform(cleanText)
   @IsString()
@@ -65,13 +106,6 @@ export class CreateGuestDto {
   @IsEmail({}, { message: 'email must be a valid email address' })
   @MaxLength(254)
   email?: string | null;
-
-  @ApiPropertyOptional({ maxLength: 40, example: '+91 98765 43210' })
-  @Transform(cleanText)
-  @IsOptional()
-  @Matches(PHONE_PATTERN, { message: 'phone must contain digits, with an optional leading +, spaces, dashes, dots, or brackets' })
-  @MaxLength(40)
-  phone?: string | null;
 
   @ApiPropertyOptional({ maxLength: 300 })
   @Transform(cleanText)
@@ -126,10 +160,14 @@ export class CreateGuestDto {
   @IsIn(GUEST_DOCUMENT_TYPES)
   idDocumentType?: GuestDocumentType | null;
 
-  @ApiPropertyOptional({ maxLength: 60, description: 'Required together with idDocumentType' })
-  @Transform(cleanUpper)
+  @ApiPropertyOptional({ maxLength: 60, description: 'Required together with idDocumentType; an Aadhaar number is 12 digits (stored without spaces)' })
+  @Transform((input: { value: unknown; obj: Record<string, unknown> }) => {
+    const value = cleanUpper(input);
+    return typeof value === 'string' && isAadhaarType(input.obj.idDocumentType) ? aadhaarDigits(value) : value;
+  })
   @IsOptional()
   @Matches(ID_NUMBER_PATTERN, { message: 'idDocumentNumber must be 3-60 letters or digits (spaces, dashes, and slashes allowed inside)' })
+  @Validate(AadhaarNumberConstraint)
   idDocumentNumber?: string | null;
 
   @ApiPropertyOptional({ maxLength: 2000, description: 'Restricted notes (Admin and Manager only)' })
@@ -145,8 +183,34 @@ export class CreateGuestDto {
   whatsappOffersConsent?: boolean;
 }
 
-// Fields for editing a guest: any subset; null clears an optional field (the full name cannot be cleared).
-export class UpdateGuestDto extends PartialType(CreateGuestDto) {}
+// Fields for creating a guest: the full name and the mobile number are required (owner request 2026-11-19).
+export class CreateGuestDto extends GuestFieldsDto {
+  @ApiProperty({ maxLength: 40, example: '+91 98765 43210', description: 'Mobile number (required)' })
+  @Transform(cleanText)
+  @Validate(MobileNumberConstraint)
+  phone!: string;
+}
+
+// A guest read from an imported file (old records): the same rules, but the phone may be missing, since history often
+// has none.
+export class ImportedGuestDto extends GuestFieldsDto {
+  @ApiPropertyOptional({ maxLength: 40 })
+  @Transform(cleanText)
+  @IsOptional()
+  @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
+  @MaxLength(40)
+  phone?: string | null;
+}
+
+// Fields for editing a guest: any subset; null clears an optional field. The full name and the mobile number cannot
+// be cleared (leave the phone out to keep it unchanged).
+export class UpdateGuestDto extends PartialType(GuestFieldsDto) {
+  @ApiPropertyOptional({ maxLength: 40, example: '+91 98765 43210' })
+  @Transform(cleanText)
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Validate(MobileNumberConstraint)
+  phone?: string;
+}
 
 // Sort orders for the guest list.
 export const GUEST_SORTS = ['newest', 'name'] as const;

@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import { PagedRows } from '@/components/ui/paged-rows';
 import { useState, type FormEvent } from 'react';
+import { useNotify } from '@/components/ui/notifications';
 import type { CheckInArrival } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { searchInputClass } from '@/components/ui/fields';
@@ -14,6 +15,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
 import { advanceBadge, formatGuests, formatMoney, formatStay } from '@/features/reservations/reservation-format';
+import { DeleteBookingDialog, type DeleteTarget } from '@/features/reservations/reservation-dialogs';
 import { useApiQuery } from '@/hooks/use-api-query';
 
 // Renders the two options and the arrivals list.
@@ -22,6 +24,8 @@ export function CheckInHomeView() {
   const allowed = can('stays.checkInOut');
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
+  const notify = useNotify();
   const arrivals = useApiQuery<CheckInArrival[]>(info && allowed ? '/check-in/arrivals' : null, { search });
 
   if (!info) return <LoadingState />;
@@ -37,12 +41,11 @@ export function CheckInHomeView() {
     <section className="flex flex-col gap-5">
       <div>
         <h1 className="ui-page-title">Check-in</h1>
-        <p className="text-sm text-slate-500">Check in a guest with a reservation, or a walk-in guest without one. Every check-in creates the stay and its Guest Registration Card.</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <a href="#arrivals" className="ui-card flex items-start gap-4 p-5 no-underline transition-colors hover:border-emerald-300">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950">
+          <span className="ui-icon-chip grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950">
             <Icon name="calendarCheck" className="h-6 w-6" />
           </span>
           <span>
@@ -52,12 +55,23 @@ export function CheckInHomeView() {
         </a>
         {can('reservations.manage') && (
           <Link href="/check-in/walk-in" className="ui-card flex items-start gap-4 p-5 no-underline transition-colors hover:border-emerald-300">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950">
+            <span className="ui-icon-chip grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950">
               <Icon name="key" className="h-6 w-6" />
             </span>
             <span>
               <span className="block text-base font-bold text-slate-900 dark:text-white">Walk-in check-in</span>
               <span className="block text-sm text-slate-500">No reservation needed: pick a free room, enter the guest, record payment, and check in.</span>
+            </span>
+          </Link>
+        )}
+        {can('reservations.manage') && (
+          <Link href="/check-in/walk-in?mode=group" className="ui-card flex items-start gap-4 p-5 no-underline transition-colors hover:border-emerald-300">
+            <span className="ui-icon-chip grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-violet-50 text-violet-600 dark:bg-violet-950">
+              <Icon name="groups" className="h-6 w-6" />
+            </span>
+            <span>
+              <span className="block text-base font-bold text-slate-900 dark:text-white">Group check-in</span>
+              <span className="block text-sm text-slate-500">Several rooms at once under one group leader, with each room’s guests.</span>
             </span>
           </Link>
         )}
@@ -130,6 +144,19 @@ export function CheckInHomeView() {
                               <Icon name="key" className="h-[18px] w-[18px]" />
                               Check in
                             </Link>
+                            {can('reservations.delete') && (
+                              <button
+                                type="button"
+                                aria-label={`Delete reservation ${a.reservationNumber}`}
+                                title="Delete"
+                                onClick={() =>
+                                  setDeleting({ id: a.id, reservationNumber: a.reservationNumber, guestName: a.guest.fullName, rooms: a.rooms.map((r) => r.roomNumber), inHouse: false, walkIn: false })
+                                }
+                                className="ml-2 inline-flex cursor-pointer items-center rounded-xl border border-red-200 bg-white p-1.5 text-red-600 hover:bg-red-50 dark:border-red-900 dark:bg-transparent dark:hover:bg-red-950"
+                              >
+                                <Icon name="trash" className="h-[18px] w-[18px]" />
+                              </button>
+                            )}
                           </td>
                         </tr>
                       );
@@ -141,6 +168,14 @@ export function CheckInHomeView() {
           </PagedRows>
         )}
       </section>
+      <DeleteBookingDialog
+        target={deleting}
+        onClose={() => setDeleting(null)}
+        onDone={(t) => {
+          notify(`Reservation ${t.reservationNumber} deleted.`);
+          arrivals.reload();
+        }}
+      />
     </section>
   );
 }

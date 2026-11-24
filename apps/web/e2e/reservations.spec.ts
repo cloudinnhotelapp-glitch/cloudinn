@@ -1,5 +1,5 @@
 // Browser tests for reservation management (Phase 6.3) against the test database: the Reservations sidebar link, a
-// new reservation with a new guest, picked rooms, and an advance; the list with search and the advance badge; booked
+// new reservation with a new guest, picked rooms, and an advance; a reservation number typed by the hotel; the list with search and the advance badge; booked
 // rooms shown as unavailable; editing dates; recording a card payment; Receptionists without Cancel; cancelling with a
 // reason; and the pages on a phone screen.
 import { randomBytes } from 'node:crypto';
@@ -50,7 +50,10 @@ test.describe.serial('Reservation management', () => {
     const nav = page.getByRole('navigation', { name: 'Main' });
     await nav.getByRole('link', { name: 'Reservations', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Reservations', level: 1 })).toBeVisible();
+    // The list's "New reservation" button opens the Room Reservation grid (owner request 2026-11-20); the form is still at /reservations/new.
     await page.getByRole('link', { name: 'New reservation' }).click();
+    await expect(page).toHaveURL(/\/room-reservation$/);
+    await page.goto('/reservations/new');
     await expect(page.getByRole('heading', { name: 'New reservation', level: 1 })).toBeVisible();
 
     // Nothing chosen yet: the browser lists what is missing.
@@ -59,7 +62,7 @@ test.describe.serial('Reservation management', () => {
 
     await page.getByRole('radio', { name: 'New guest' }).click();
     await page.getByLabel('Full name').fill(guestName);
-    await page.getByLabel('Phone').fill('+91 98450 12345');
+    await page.getByLabel('Mobile number').fill('+91 98450 12345');
     await page.getByLabel('Check-in date').fill(day(7));
     await page.getByLabel('Check-out date').fill(day(9));
     await page.getByLabel('Adults').fill('2');
@@ -77,12 +80,15 @@ test.describe.serial('Reservation management', () => {
     await page.locator('#advance-method').selectOption('CASH');
     const estimate = page.getByRole('complementary', { name: 'Estimate' });
     await expect(estimate).toContainText('2 nights');
+    // Reservation no. left blank: the next automatic number (owner request 2026-11-19).
+    await expect(page.getByLabel('Reservation no.')).toHaveAttribute('placeholder', 'Automatic');
+    await expect(estimate).toContainText('Reservation no.Automatic');
     await page.screenshot({ path: testInfo.outputPath('reservation-new.png'), fullPage: true });
     await page.getByRole('button', { name: 'Create reservation' }).click();
 
     await expect(page).toHaveURL(/\/reservations\/[0-9a-f-]{36}$/);
     reservationUrl = new URL(page.url()).pathname;
-    await expect(page.getByText(/Reservation .+-R\d{6} created\./)).toBeVisible();
+    await expect(page.getByText(/Reservation .+-R[1-9]\d* created\./)).toBeVisible();
     await expect(page.getByRole('region', { name: 'Guest' })).toContainText(guestName);
     await expect(page.getByRole('region', { name: 'Rooms' })).toContainText(bookedRoom);
     await expect(page.getByRole('region', { name: 'Payments' })).toContainText('Cash');
@@ -119,6 +125,8 @@ test.describe.serial('Reservation management', () => {
     await page.getByRole('link', { name: 'Edit reservation' }).click();
     await expect(page.getByRole('heading', { name: /^Edit reservation/ })).toBeVisible();
     await expect(page.getByRole('checkbox', { name: `Room ${bookedRoom}`, exact: true })).toBeChecked();
+    // The number is fixed once booked, so editing does not offer it.
+    await expect(page.getByLabel('Reservation no.')).toHaveCount(0);
     await page.getByLabel('Check-out date').fill(day(10));
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page).toHaveURL(new RegExp(`${reservationUrl}$`));
@@ -138,6 +146,69 @@ test.describe.serial('Reservation management', () => {
     const payments = page.getByRole('region', { name: 'Payments' });
     await expect(payments).toContainText('Card · SLIP-42');
     await expect(payments.getByRole('listitem')).toHaveCount(2);
+  });
+
+  // Proves the hotel can type its own reservation number (owner request 2026-11-19 "add reservation no to reservation
+  // booking"), and a number already used is refused with a clear message.
+  test('books with a reservation number typed by the hotel', async ({}, testInfo) => {
+    const own = `ota-${runId}`;
+    // Fills a new booking for one picked room on the given days, with the typed number.
+    async function fill(start: number) {
+      await page.goto('/reservations/new');
+      await page.getByRole('radio', { name: 'New guest' }).click();
+      await page.getByLabel('Full name').fill(`Typed Number ${runId}`);
+      await page.getByLabel('Mobile number').fill('+91 98450 22222');
+      await page.getByLabel('Reservation no.').fill(own);
+      await page.getByLabel('Check-in date').fill(day(start));
+      await page.getByLabel('Check-out date').fill(day(start + 1));
+      await page.getByRole('button', { name: 'Pick available rooms' }).click();
+      await expect(page.getByRole('table', { name: 'Room availability' }).getByRole('checkbox', { checked: true })).toHaveCount(1);
+    }
+
+    await fill(30);
+    await expect(page.getByRole('complementary', { name: 'Estimate' })).toContainText(`Reservation no.${own.toUpperCase()}`);
+    await page.screenshot({ path: testInfo.outputPath('reservation-number.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Create reservation' }).click();
+    await expect(page).toHaveURL(/\/reservations\/[0-9a-f-]{36}$/);
+    await expect(page.getByText(`Reservation ${own.toUpperCase()} created.`)).toBeVisible();
+
+    // The same number again: refused, and the form stays open.
+    await fill(34);
+    await page.getByRole('button', { name: 'Create reservation' }).click();
+    await expect(page.getByText(`Reservation number ${own.toUpperCase()} is already used at this location. Enter another number or leave it blank.`)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'New reservation', level: 1 })).toBeVisible();
+  });
+
+  // Proves only an Admin can delete a reservation from the list (owner request 2026-11-20): Managers have no Delete
+  // action; the Admin must give a reason, and the reservation then leaves the list.
+  test('lets an Admin delete a reservation from the list', async ({ browser }, testInfo) => {
+    const number = `OTA-${runId}`;
+    await page.goto('/reservations');
+    await page.getByLabel('Search reservations').fill(number);
+    await page.getByRole('button', { name: 'Search' }).click();
+    await page.getByRole('button', { name: `Actions for reservation ${number}` }).click();
+    await expect(page.getByRole('menuitem', { name: 'Cancel reservation' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Delete reservation' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    const admin = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await signIn(admin, fixture().hotel.users.ADMIN);
+    await admin.goto('/reservations');
+    await admin.getByLabel('Search reservations').fill(number);
+    await admin.getByRole('button', { name: 'Search' }).click();
+    await admin.getByRole('button', { name: `Actions for reservation ${number}` }).click();
+    await admin.getByRole('menuitem', { name: 'Delete reservation' }).click();
+    const popup = admin.getByRole('dialog', { name: `Delete reservation ${number}?` });
+    await expect(popup).toContainText(`Typed Number ${runId}`);
+    await popup.getByRole('button', { name: 'Delete reservation' }).click();
+    await expect(popup.getByText('Enter a reason for deleting of at least 5 characters.')).toBeVisible();
+    await popup.getByLabel('Reason for deleting').fill('Booked by mistake');
+    await admin.screenshot({ path: testInfo.outputPath('reservation-delete.png'), fullPage: true });
+    await popup.getByRole('button', { name: 'Delete reservation' }).click();
+    await expect(popup).toBeHidden();
+    await expect(admin.getByText(`Reservation ${number} deleted.`)).toBeVisible();
+    await expect(admin.getByText('No reservations match these filters.')).toBeVisible();
+    await admin.close();
   });
 
   // Proves a Receptionist sees the reservation but has no Cancel action.

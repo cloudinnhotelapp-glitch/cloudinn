@@ -367,7 +367,6 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
         open={reviewing}
         size="lg"
         title={`Confirm check-in of ${r.reservationNumber}`}
-        description="Please check the summary. The rooms are checked again, the stays and Guest Registration Cards are created, and the rooms become occupied."
         confirmLabel="Confirm check-in"
         onClose={() => setReviewing(false)}
         onConfirm={async () => {

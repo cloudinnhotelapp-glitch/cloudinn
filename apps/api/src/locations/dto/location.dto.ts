@@ -83,6 +83,12 @@ export class CreateLocationDto {
   @Matches(/^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/, { message: 'taxRatePercent must be a number from 0 to 100 with up to 2 decimals' })
   taxRatePercent!: string;
 
+  @ApiPropertyOptional({ maxLength: 30, example: '29ABCDE1234F1Z5', description: 'Tax registration number (for example a GSTIN), printed on bills; empty or null clears it' })
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() || null : value))
+  @IsOptional()
+  @Matches(/^[A-Z0-9](?:[A-Z0-9 /-]{0,28}[A-Z0-9])?$/, { message: 'taxNumber must be up to 30 letters, digits, spaces, dashes, or slashes' })
+  taxNumber?: string | null;
+
   @ApiPropertyOptional({ example: '14:00', description: 'Standard check-in time (HH:mm, hotel time); default 14:00' })
   @Transform(trim)
   @IsOptional()

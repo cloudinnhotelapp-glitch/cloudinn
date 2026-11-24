@@ -65,7 +65,6 @@ export function BusinessChangePasswordForm({ embedded = false }: { embedded?: bo
       {!embedded && (
         <>
           <h1 className="ui-page-title">Change password</h1>
-          <p className="text-sm text-slate-500">Optional: choose a new password whenever you like. You stay signed in here; other devices are signed out.</p>
         </>
       )}
       <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" noValidate>

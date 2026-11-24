@@ -34,6 +34,12 @@ import type { Permission } from './permissions.js';
 export const THEME_PREFERENCES = ['LIGHT', 'DARK'] as const;
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 
+// Interface style a business user can choose (owner request 2026-11-20): the CloudInn design or the Classic Theme, a
+// plain and compact internal-software look. Presentation only; no value means Modern.
+export const UI_STYLES = ['MODERN', 'CLASSIC'] as const;
+export type UiStyle = (typeof UI_STYLES)[number];
+export const UI_STYLE_LABELS: Record<UiStyle, string> = { MODERN: 'Modern', CLASSIC: 'Classic' };
+
 // Largest attendance selfie and advertisement image accepted (5 MB).
 export const ATTENDANCE_SELFIE_MAX_BYTES = 5 * 1024 * 1024;
 export const AD_IMAGE_MAX_BYTES = 5 * 1024 * 1024;

@@ -1,0 +1,89 @@
+// Browser tests for the Location Details card of Settings (owner request 2026-11-24) against the test database and its own
+// fixture business: an Admin sees the active location's details, fixes mistakes the form explains, saves new details
+// (the header shows the new name, and they are kept after a reload), and Managers and Receptionists do not see the card.
+import { randomBytes } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+import { fixture, type FixtureUser } from './fixture';
+
+// Short unique text for this run.
+const runId = randomBytes(3).toString('hex').toUpperCase();
+
+// Signs a user of the Location Details business in and opens Settings.
+async function openSettings(page: Page, user: FixtureUser) {
+  await page.goto(`/login/${user.role.toLowerCase()}`);
+  await page.getByLabel('Email address').fill(user.email);
+  await page.getByLabel('Password', { exact: true }).fill(user.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/(select-location|dashboard)$/);
+  if (page.url().endsWith('/select-location')) await page.getByRole('button', { name: fixture().locationSettings.locations[0]!.name }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+}
+
+test.describe.serial('Location Details in Settings', () => {
+  const { locationSettings } = fixture();
+  const location = locationSettings.locations[0]!;
+
+  // Proves an Admin edits the active location's details and the change is kept.
+  test('lets an Admin edit the location', async ({ page }) => {
+    await openSettings(page, locationSettings.users.ADMIN);
+    const card = page.getByRole('region', { name: 'Location Details' });
+    await expect(card).toBeVisible();
+    const name = card.getByLabel('Location Name');
+    await expect(name).toHaveValue(location.name);
+    await expect(card.getByLabel('Tax Rate (%)')).toHaveValue('12.00');
+    await expect(card.getByLabel('Standard Check-in Time')).toHaveValue('14:00');
+    await expect(card.getByLabel('Standard Check-out Time')).toHaveValue('11:00');
+    // Code, time zone, and currency are shown, not editable.
+    await expect(card).toContainText('Asia/Kolkata');
+    await expect(card).toContainText('INR');
+    await expect(card.getByRole('textbox', { name: 'Time zone' })).toHaveCount(0);
+
+    // Mistakes are explained and nothing is saved.
+    await card.getByLabel('Tax Rate (%)').fill('120');
+    await card.getByLabel('Guest Feedback Link').fill('http://example.com');
+    await card.getByLabel('Tax Number (GSTIN)').fill('GST#1');
+    await card.getByRole('button', { name: 'Save Location Details' }).click();
+    await expect(card).toContainText('Tax rate: enter a percentage from 0 to 100');
+    await expect(card).toContainText('Tax number: use up to 30 letters, digits, spaces, dashes, or slashes');
+    await expect(card).toContainText('Guest feedback link: enter a link starting with https://');
+
+    // Saved details: the header shows the new name, and a reload shows the saved values.
+    const newName = `City Central ${runId}`;
+    await name.fill(newName);
+    await card.getByLabel('Address').fill('12 MG Road, Bengaluru');
+    await card.getByLabel('Phone').fill('+91 80 1234 5678');
+    await card.getByLabel('Tax Rate (%)').fill('5');
+    await card.getByLabel('Tax Number (GSTIN)').fill('29abcde1234f1z5');
+    await card.getByLabel('Guest Feedback Link').fill('https://example.com/feedback');
+    await card.getByLabel('Standard Check-in Time').fill('12:00');
+    await card.getByLabel('Standard Check-out Time').fill('10:30');
+    await card.getByLabel('Require an ID upload before check-in').check();
+    await card.getByRole('button', { name: 'Save Location Details' }).click();
+    await expect(page.getByRole('status').filter({ hasText: `${newName} saved.` })).toBeVisible();
+    await expect(card.getByLabel('Tax Rate (%)')).toHaveValue('5.00');
+    await expect(page.getByRole('banner')).toContainText(newName);
+
+    await page.reload();
+    const reloaded = page.getByRole('region', { name: 'Location Details' });
+    await expect(reloaded.getByLabel('Location Name')).toHaveValue(newName);
+    await expect(reloaded.getByLabel('Address')).toHaveValue('12 MG Road, Bengaluru');
+    await expect(reloaded.getByLabel('Phone')).toHaveValue('+91 80 1234 5678');
+    await expect(reloaded.getByLabel('Tax Rate (%)')).toHaveValue('5.00');
+    await expect(reloaded.getByLabel('Tax Number (GSTIN)')).toHaveValue('29ABCDE1234F1Z5');
+    await expect(reloaded.getByLabel('Standard Check-in Time')).toHaveValue('12:00');
+    await expect(reloaded.getByLabel('Standard Check-out Time')).toHaveValue('10:30');
+    await expect(reloaded.getByLabel('Require an ID upload before check-in')).toBeChecked();
+    await expect(reloaded.getByLabel('Guest Feedback Link')).toHaveValue('https://example.com/feedback');
+  });
+
+  // Proves Managers and Receptionists keep Property Setup and Change Password but get no Location Details.
+  for (const role of ['MANAGER', 'RECEPTIONIST'] as const) {
+    test(`hides Location Details from a ${role.toLowerCase()}`, async ({ page }) => {
+      await openSettings(page, locationSettings.users[role]);
+      await expect(page.getByRole('region', { name: 'Change Password' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Location Details' })).toHaveCount(0);
+    });
+  }
+});

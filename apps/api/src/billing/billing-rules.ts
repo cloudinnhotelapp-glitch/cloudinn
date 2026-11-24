@@ -46,6 +46,42 @@ export interface AdditionalChargeInput {
   amount: string;
 }
 
+// One Food & Services charge of the stay (owner request 2026-11-20), put on the bill as it is: an external restaurant
+// bill with its own tax already in its total (the hotel's tax is not added again), or a food order or service that the
+// hotel's tax applies to.
+export interface ServiceChargeInput {
+  type: 'RESTAURANT_BILL' | 'FOOD_ORDER' | 'SERVICE';
+  restaurantName: string | null;
+  billNumber: string | null;
+  description: string;
+  quantity: number;
+  unitAmount: Prisma.Decimal;
+  tax: Prisma.Decimal;
+  total: Prisma.Decimal;
+  isTaxable: boolean;
+}
+
+// The bill line of a Food & Services charge.
+export function serviceChargeLine(charge: ServiceChargeInput): DraftLine {
+  const plain = { rateOverridden: false, overrideReason: null };
+  if (charge.type === 'RESTAURANT_BILL') {
+    const parts = [`Restaurant · ${charge.restaurantName ?? charge.description}`];
+    if (charge.description && charge.description !== charge.restaurantName) parts.push(charge.description);
+    const extras = [charge.billNumber ? `bill ${charge.billNumber}` : null, charge.tax.gt(0) ? `incl. tax ${charge.tax.toFixed(2)}` : null].filter(Boolean);
+    const description = `${parts.join(' — ')}${extras.length ? ` (${extras.join(', ')})` : ''}`.slice(0, 200);
+    return { type: 'RESTAURANT', description, quantity: new Prisma.Decimal(1), unitAmount: charge.total, amount: charge.total, isTaxable: charge.isTaxable, ...plain };
+  }
+  return {
+    type: charge.type === 'FOOD_ORDER' ? 'FOOD' : 'SERVICE',
+    description: `${charge.type === 'FOOD_ORDER' ? 'Food' : 'Service'} · ${charge.description}`.slice(0, 200),
+    quantity: new Prisma.Decimal(charge.quantity),
+    unitAmount: charge.unitAmount,
+    amount: charge.total,
+    isTaxable: charge.isTaxable,
+    ...plain,
+  };
+}
+
 // One bill line before it is saved.
 export interface DraftLine {
   type: BillLineType;
@@ -69,8 +105,8 @@ export interface DraftBill {
 // Most additional charges one checkout may add.
 export const MAX_ADDITIONAL_CHARGES = 10;
 
-// Builds the itemised bill of one room: room nights, extra beds, additional charges, then the tax line.
-export function draftBill(room: RoomChargeInput, additional: AdditionalChargeInput[], taxRatePercent: Prisma.Decimal): DraftBill {
+// Builds the itemised bill of one room: room nights, extra beds, Food & Services, additional charges, then the tax line.
+export function draftBill(room: RoomChargeInput, additional: AdditionalChargeInput[], taxRatePercent: Prisma.Decimal, services: ServiceChargeInput[] = []): DraftBill {
   const zero = new Prisma.Decimal(0);
   const nightsText = `${room.nights} night${room.nights === 1 ? '' : 's'}`;
   // One room line, or one per room of a shifted stay (a room with no night charged is left out).
@@ -115,6 +151,8 @@ export function draftBill(room: RoomChargeInput, additional: AdditionalChargeInp
       overrideReason: null,
     });
   }
+  // Food & Services charges added during the stay, oldest first (owner request 2026-11-20).
+  for (const charge of services) lines.push(serviceChargeLine(charge));
   for (const charge of additional) {
     const amount = new Prisma.Decimal(charge.amount);
     if (!amount.gt(0)) throw new BadRequestException(['Each additional charge must be more than 0.']);

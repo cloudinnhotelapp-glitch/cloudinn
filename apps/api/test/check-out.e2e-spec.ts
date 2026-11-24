@@ -138,6 +138,11 @@ describe('Checkout and billing (e2e)', () => {
 
     const bill = (await as('RECEPTIONIST').get(`/bills/${done.billId}`).expect(200)).body;
     expect(bill).toMatchObject({ status: 'FINALIZED', subtotal: '6100.00', tax: '732.00', total: '6832.00', paid: '6832.00', balance: '0.00', reservationUnallocated: '0.00', grcNumber: stay!.grcNumber });
+    // The location's tax number is printed on the bill once it is set (owner request 2026-11-24); none by default.
+    expect(bill.property.taxNumber).toBeNull();
+    await prisma.location.update({ where: { id: tenant.locations[0]!.id }, data: { taxNumber: '29ABCDE1234F1Z5' } });
+    expect((await as('RECEPTIONIST').get(`/bills/${done.billId}`).expect(200)).body.property.taxNumber).toBe('29ABCDE1234F1Z5');
+    await prisma.location.update({ where: { id: tenant.locations[0]!.id }, data: { taxNumber: null } });
     expect(bill.lines.map((l: { type: string; quantity: string; amount: string }) => [l.type, l.quantity, l.amount])).toEqual([
       ['ROOM', '2.00', '6000.00'],
       ['ADDITIONAL', '1.00', '100.00'],

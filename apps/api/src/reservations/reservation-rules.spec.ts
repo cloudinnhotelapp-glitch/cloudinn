@@ -70,7 +70,7 @@ describe('estimate', () => {
 describe('numbers and times', () => {
   // Proves reservation numbers and times are formatted consistently.
   it('formats reservation numbers and times', () => {
-    expect(formatReservationNumber('koc1', 42)).toBe('KOC1-R000042');
+    expect(formatReservationNumber('koc1', 42)).toBe('KOC1-R42');
     expect(formatTime(timeValue('14:30')!)).toBe('14:30');
     expect(timeValue(null)).toBeNull();
     expect(timeValue(undefined)).toBeUndefined();

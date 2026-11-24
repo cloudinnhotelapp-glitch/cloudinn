@@ -17,7 +17,10 @@ import { AvailabilityModule } from './availability/availability.module.js';
 import { StaysModule } from './stays/stays.module.js';
 import { BillingModule } from './billing/billing.module.js';
 import { HousekeepingModule } from './housekeeping/housekeeping.module.js';
+import { InventoryModule } from './inventory/inventory.module.js';
+import { StayServicesModule } from './stay-services/stay-services.module.js';
 import { ReportsModule } from './reports/reports.module.js';
+import { DataTransferModule } from './data-transfer/data-transfer.module.js';
 import { CalendarModule } from './calendar/calendar.module.js';
 import { StaffModule } from './staff/staff.module.js';
 import { FileStorageModule } from './file-storage/file-storage.module.js';
@@ -66,7 +69,10 @@ const ROOT_ENV_FILE = fileURLToPath(new URL('../../../.env', import.meta.url));
     StaysModule,
     BillingModule,
     HousekeepingModule,
+    InventoryModule,
+    StayServicesModule,
     ReportsModule,
+    DataTransferModule,
     CalendarModule,
     StaffModule,
     HealthModule,

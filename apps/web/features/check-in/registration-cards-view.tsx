@@ -2,7 +2,8 @@
 // per checked-in room with CloudInn and property details, the GRC number, guest and contact details, the ID type with a
 // masked number (no ID file is ever linked), room, check-in time, expected checkout, occupants, room charges, the payment
 // summary, the outstanding balance, and signature lines. Times are shown in the hotel's time zone. "Print" prints only
-// the cards (see the print rules in globals.css).
+// the cards (see the print rules in globals.css). "Send on WhatsApp" (owner request 2026-11-20) sends a card's check-in
+// details and bill to the guest (one button per room when there are several).
 'use client';
 
 import Link from 'next/link';
@@ -14,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icons';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
+import { SendCardOnWhatsApp } from '@/features/check-in/grc-whatsapp';
 import { formatDateTimeIn, formatDay, formatGuests, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 
@@ -35,6 +37,9 @@ export function RegistrationCardsView() {
           Reservation {cards.data[0]?.reservation.reservationNumber}
         </Link>
         <h1 className="ui-page-title m-0 ml-auto mr-0 w-full sm:w-auto">Guest Registration Card{cards.data.length === 1 ? '' : 's'}</h1>
+        {cards.data.map((card) => (
+          <SendCardOnWhatsApp key={card.grcNumber} card={card} label={cards.data!.length === 1 ? 'Send on WhatsApp' : `WhatsApp room ${card.room.roomNumber}`} />
+        ))}
         <Button onClick={() => window.print()}>
           <Icon name="file" className="h-[18px] w-[18px]" />
           Print

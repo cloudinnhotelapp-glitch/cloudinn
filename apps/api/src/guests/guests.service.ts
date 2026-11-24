@@ -12,7 +12,7 @@ import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { pageArgs, toPage } from '../common/http/pagination.js';
 import type { AuditActor } from '../common/tenancy/property-scope.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { CreateGuestDto, ListGuestsQueryDto, UpdateGuestDto } from './dto/guest.dto.js';
+import { AADHAAR_MESSAGE, aadhaarDigits, type CreateGuestDto, type ListGuestsQueryDto, type UpdateGuestDto } from './dto/guest.dto.js';
 
 // Who is asking: the business and active location from the session, and whether they may see restricted notes.
 export interface GuestAccess {
@@ -22,7 +22,7 @@ export interface GuestAccess {
 }
 
 // Counts loaded with every guest (deleted ID files are not counted).
-const WITH_COUNTS = { _count: { select: { reservations: true, documents: { where: { deletedAt: null } } } } } as const;
+const WITH_COUNTS = { _count: { select: { reservations: { where: { deletedAt: null } }, documents: { where: { deletedAt: null } } } } } as const;
 
 // A guest row with its counts.
 export type GuestWithCounts = Guest & { _count: { reservations: number; documents: number } };
@@ -122,6 +122,12 @@ export class GuestsService {
     const values = toData(dto);
     const next = { ...existing, ...values };
     assertIdPair(next.idDocumentType, next.idDocumentNumber);
+    // An edit may change only the type or only the number, so the Aadhaar rule is checked on the combined values.
+    if (next.idDocumentType === 'AADHAAR' && next.idDocumentNumber !== null) {
+      const digits = aadhaarDigits(next.idDocumentNumber);
+      if (!/^\d{12}$/.test(digits)) throw new BadRequestException([AADHAAR_MESSAGE]);
+      if (digits !== next.idDocumentNumber) next.idDocumentNumber = values.idDocumentNumber = digits;
+    }
     const changed = FIELDS.filter((key) => key in values && !sameValue(existing[key], values[key]));
     if (changed.length === 0) return toDetail(existing, access.canSeeNotes);
 

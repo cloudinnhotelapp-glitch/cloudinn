@@ -160,7 +160,6 @@ export function FloorsManager({ apiBase, canManage, canDelete = canManage, editB
       <ConfirmDialog
         open={editing !== null}
         title={editing?.floor ? `Edit ${editing.floor.name}` : 'Add floor'}
-        description="Floor names must be unique within this location."
         confirmLabel={editing?.floor ? 'Save floor' : 'Add floor'}
         onClose={() => setEditing(null)}
         onConfirm={save}

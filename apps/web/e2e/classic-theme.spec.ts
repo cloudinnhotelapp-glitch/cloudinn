@@ -1,0 +1,253 @@
+// Browser tests for the Classic Theme (owner request 2026-11-20) against the test database and its own fixture business:
+// the header's Theme switcher, the Classic look (grouped sidebar, operations dashboard, room table, tables, forms), that
+// the choice is saved per user (refresh, logout and login, other users unaffected), and that the main workflows work the
+// same in Classic: room details, a walk-in check-in, the room's bill with Food & Services, and the inventory.
+import { randomBytes } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+import { fixture, type FixtureUser } from './fixture';
+
+// Short unique text for records created in this run.
+const runId = randomBytes(3).toString('hex').toUpperCase();
+
+// A tiny but genuine PNG (the server checks the file's real content).
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('fake-png-body')]);
+
+// Signs a user of the Classic Theme business in.
+async function signIn(page: Page, user: FixtureUser) {
+  await page.goto(`/login/${user.role.toLowerCase()}`);
+  await page.getByLabel('Email address').fill(user.email);
+  await page.getByLabel('Password', { exact: true }).fill(user.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/(select-location|dashboard)$/);
+  if (page.url().endsWith('/select-location')) await page.getByRole('button', { name: fixture().classicTheme.locations[0]!.name }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+}
+
+// The computed value of a CSS property of the first matching element.
+function css(page: Page, selector: string, property: string): Promise<string> {
+  return page.locator(selector).first().evaluate((el, name) => getComputedStyle(el).getPropertyValue(name), property);
+}
+
+test.describe.serial('Classic Theme', () => {
+  let page: Page;
+  const { classicTheme } = fixture();
+  const rooms = { occupied: '101', free: '102' };
+
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    await signIn(page, classicTheme.users.ADMIN);
+  });
+  test.afterAll(async () => {
+    await page.close();
+  });
+
+  // Proves the header switcher, the Classic look, and that the choice is saved for this user only.
+  test('switches between Modern and Classic from the header and remembers the choice', async ({ browser }, testInfo) => {
+    // Modern first: the current CloudInn design with its room cards.
+    const theme = page.getByRole('banner').getByRole('combobox', { name: 'Theme:' });
+    await expect(theme).toHaveValue('MODERN');
+    await expect(theme.locator('option')).toHaveText(['Modern', 'Classic']);
+    await expect(page.locator('html')).not.toHaveAttribute('data-ui', /.*/);
+    await expect(page.getByTestId(`room-tile-${rooms.free}`).filter({ visible: true })).toBeVisible();
+
+    // Classic: the whole app changes at once, on the same page and address.
+    await theme.selectOption('CLASSIC');
+    await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
+    await expect(page).toHaveURL(/\/dashboard$/);
+    expect(await css(page, 'body', 'font-family')).toContain('Segoe UI');
+    expect(await css(page, '[data-header="app"]', 'height')).toBe('48px');
+
+    // Grouped sidebar with plain headings; every entry keeps its text label.
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    const frontDesk = nav.getByRole('group', { name: 'Front Desk' });
+    await expect(frontDesk.getByRole('link')).toHaveCount(4);
+    for (const [index, name] of ['Reservations', 'Check-in', 'Check-out', 'Guests'].entries()) {
+      await expect(frontDesk.getByRole('link').nth(index)).toHaveAccessibleName(name);
+    }
+    await expect(nav.getByRole('group', { name: 'Rooms' }).getByRole('link', { name: 'Room Status' })).toBeVisible();
+    await expect(nav.getByRole('group', { name: 'Housekeeping & Inventory' }).getByRole('link', { name: 'Inventory' })).toBeVisible();
+    await expect(nav.getByText('Front Desk', { exact: true })).toBeVisible();
+
+    // The operations dashboard: today's figures, arrivals, departures with their action, and the room list.
+    await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
+    const operations = page.getByRole('region', { name: "Today's Operations" });
+    await expect(operations.getByRole('definition')).toHaveCount(8);
+    await expect(operations).toContainText('Departures');
+    await expect(operations).toContainText('Occupied');
+    // Order (owner request 2026-11-24): Room Status, then Today's Operations, then arrivals and departures.
+    const headings = await page.getByRole('main').getByRole('heading', { level: 2 }).allTextContents();
+    const at = (name: string) => headings.findIndex((h) => h.trim() === name);
+    expect(at('Room Status')).toBe(0);
+    expect(at("Today's Operations")).toBe(1);
+    expect(at("Today's Arrivals")).toBeGreaterThan(1);
+    expect(at("Today's Departures")).toBeGreaterThan(1);
+    await expect(page.getByText('No arrivals are expected today.')).toBeVisible();
+    const departures = page.getByRole('table', { name: "Today's departures" });
+    await expect(departures).toContainText(classicTheme.guest.guestName);
+    await expect(departures).toContainText('Due today');
+    await expect(departures.getByRole('link', { name: `Check out room ${classicTheme.guest.roomNumber}` })).toBeVisible();
+    // Room cards in the owner's reference style: status-coloured border, the stay's details, and the room-number button.
+    const roomList = page.getByRole('list', { name: 'Rooms' });
+    const occupiedCard = roomList.getByTestId(`room-card-${rooms.occupied}`);
+    await expect(occupiedCard).toContainText('Occupied');
+    await expect(occupiedCard).toContainText(`Name: ${classicTheme.guest.guestName}`);
+    await expect(occupiedCard).toContainText(/Check-in: \d{1,2} \w{3} \d{4}/);
+    await expect(occupiedCard).toContainText('Days: 1');
+    await expect(occupiedCard).toContainText('Given rent: ₹3,000.00');
+    await expect(occupiedCard).toContainText('Via:');
+    await expect(occupiedCard).toContainText('Deluxe');
+    expect(await occupiedCard.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(220, 20, 60)');
+    await expect(occupiedCard.getByRole('button', { name: `Room ${rooms.occupied}, Occupied: details` })).toHaveText(rooms.occupied);
+    await expect(roomList.getByTestId(`room-card-${rooms.free}`)).toContainText('Available');
+    await expect(roomList.getByTestId(`room-card-${rooms.free}`).getByRole('link', { name: `Room ${rooms.free}, Available: check in a guest` })).toHaveText(rooms.free);
+    // The counters: the number in a coloured circle with the status underneath.
+    const occupiedCounter = page.getByRole('list', { name: 'Status counts' }).getByRole('button', { name: '1 Occupied' });
+    expect(await occupiedCounter.locator('.classic-counter-circle').evaluate((el) => getComputedStyle(el).borderRadius)).toBe('9999px');
+    await expect(page.getByRole('list', { name: 'Status counts' }).getByRole('button', { name: '1 Occupied' })).toBeVisible();
+    // Status filters still work: only the occupied room is listed.
+    await page.getByRole('list', { name: 'Status counts' }).getByRole('button', { name: '1 Occupied' }).click();
+    await expect(roomList.getByRole('listitem')).toHaveCount(1);
+    await page.getByRole('list', { name: 'Status counts' }).getByRole('button', { name: /Total rooms$/ }).click();
+    await expect(roomList.getByRole('listitem')).toHaveCount(4);
+    await page.screenshot({ path: testInfo.outputPath('classic-dashboard.png'), fullPage: true });
+
+    // Saved: after a refresh the page loads in Classic.
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
+    await expect(page.getByRole('banner').getByRole('combobox', { name: 'Theme:' })).toHaveValue('CLASSIC');
+    await expect(page.getByRole('list', { name: 'Rooms' })).toBeVisible();
+
+    // Logging out returns the sign-in pages to the CloudInn design; signing in again brings Classic back.
+    await page.getByRole('button', { name: 'Log out' }).click();
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.locator('html')).not.toHaveAttribute('data-ui', /.*/);
+    await signIn(page, classicTheme.users.ADMIN);
+    await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
+    await expect(page.getByRole('banner').getByRole('combobox', { name: 'Theme:' })).toHaveValue('CLASSIC');
+
+    // Each staff member has their own choice: the Receptionist still sees Modern.
+    const other = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    await signIn(other, classicTheme.users.RECEPTIONIST);
+    await expect(other.getByRole('banner').getByRole('combobox', { name: 'Theme:' })).toHaveValue('MODERN');
+    await expect(other.locator('html')).not.toHaveAttribute('data-ui', /.*/);
+    await expect(other.getByTestId(`room-tile-${rooms.free}`).filter({ visible: true })).toBeVisible();
+    await other.close();
+  });
+
+  // Proves room details and a walk-in check-in work in Classic, with Classic forms (labels above fields, plain fields).
+  test('opens room details and checks a walk-in guest in', async ({}, testInfo) => {
+    await page.goto('/dashboard');
+    const roomList = page.getByRole('list', { name: 'Rooms' });
+    await roomList.getByRole('button', { name: `Room ${rooms.occupied}, Occupied: details` }).click();
+    const details = page.getByRole('dialog', { name: `Room ${rooms.occupied}` });
+    await expect(details).toContainText(classicTheme.guest.guestName);
+    await expect(details.getByRole('link', { name: 'Food & Services' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(details).toBeHidden();
+
+    await roomList.getByRole('link', { name: `Room ${rooms.free}, Available: check in a guest` }).click();
+    await expect(page).toHaveURL(/\/check-in\/walk-in\?roomId=/);
+    await expect(page.getByRole('region', { name: 'Selected room' })).toContainText(rooms.free);
+    // Classic form fields: readable labels (not small capitals) and white fields with a visible border.
+    expect(await css(page, '.ui-field-label', 'text-transform')).toBe('none');
+    expect(await css(page, 'input.ui-input', 'border-top-left-radius')).toBe('3px');
+    const guestName = `Classic Walk-in ${runId}`;
+    await page.getByRole('button', { name: 'New guest' }).click();
+    const add = page.getByRole('dialog', { name: 'Add guest' });
+    await add.getByLabel('Full name').fill(guestName);
+    await add.getByLabel('Mobile number').fill('+91 98470 12345');
+    await add.getByLabel('ID type').selectOption('PASSPORT');
+    await add.getByLabel('ID number').fill(`CL${runId}`);
+    await add.getByLabel('ID files').setInputFiles({ name: 'passport.png', mimeType: 'image/png', buffer: PNG });
+    await add.getByRole('button', { name: 'Add guest' }).click();
+    await expect(add).toBeHidden();
+    await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
+    await page.screenshot({ path: testInfo.outputPath('classic-check-in.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Review check-in' }).click();
+    await page.getByRole('dialog', { name: 'Confirm walk-in check-in' }).getByRole('button', { name: 'Confirm check-in' }).click();
+    await expect(page).toHaveURL(/\/registration-cards\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('article', { name: /Registration card/ })).toContainText(guestName);
+
+    // The room is now occupied on the Classic room list.
+    await page.goto('/room-status');
+    const card = page.getByRole('list', { name: 'Rooms' }).getByTestId(`room-card-${rooms.free}`);
+    await expect(card).toContainText('Occupied');
+    await expect(card).toContainText(/GRC No: \d{4}-\d{4}\/\d+/);
+    await expect(card).toContainText(`Name: ${guestName}`);
+    await page.screenshot({ path: testInfo.outputPath('classic-room-status.png'), fullPage: true });
+  });
+
+  // Proves the room's bill and Food & Services work in Classic and the tables use the Classic look.
+  test('shows the bill and adds a Food & Services charge', async ({}, testInfo) => {
+    await page.goto('/dashboard');
+    await page.getByRole('table', { name: "Today's departures" }).getByRole('link', { name: `Check out room ${classicTheme.guest.roomNumber}` }).click();
+    await expect(page).toHaveURL(/\/check-out\/stays\/[0-9a-f-]{36}$/);
+    const lines = page.getByRole('table', { name: 'Bill lines' });
+    await expect(lines).toBeVisible();
+    // Classic table header: a shaded row with bold, readable headings.
+    expect(await css(page, '.ui-table thead', 'background-color')).toBe('rgb(241, 244, 248)');
+    expect(await css(page, '.ui-table th', 'font-weight')).toBe('700');
+    const totals = page.getByRole('complementary', { name: 'Totals' });
+    const before = await totals.textContent();
+
+    const services = page.getByRole('region', { name: 'Food & Services' });
+    await services.getByRole('button', { name: 'Add Service' }).click();
+    const service = page.getByRole('dialog', { name: 'Add Service' });
+    await service.getByLabel('Service Name').fill('Laundry');
+    await service.getByLabel('Amount each (INR)').fill('100');
+    await service.getByRole('button', { name: 'Add to Room' }).click();
+    await expect(page.getByText('Laundry added to the room (₹100.00).')).toBeVisible();
+    await expect(services.getByRole('table', { name: 'Food and service charges' })).toContainText('Laundry');
+    await expect(lines).toContainText('Service · Laundry');
+    await expect(totals).not.toHaveText(before ?? '');
+    await page.screenshot({ path: testInfo.outputPath('classic-check-out.png'), fullPage: true });
+  });
+
+  // Proves the inventory works in Classic, then that switching back restores the Modern design.
+  test('adds an inventory item and switches back to Modern', async ({}, testInfo) => {
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Inventory' }).click();
+    await expect(page).toHaveURL(/\/inventory$/);
+    const item = `Bath Towel ${runId}`;
+    await page.getByRole('button', { name: 'Add Item' }).click();
+    const popup = page.getByRole('dialog', { name: 'Add Item' });
+    await popup.getByLabel('Item Name').fill(item);
+    await popup.getByLabel('Stock Count').fill('50');
+    await popup.getByRole('radio', { name: 'Reusable' }).click();
+    await popup.getByRole('button', { name: 'Add item' }).click();
+    await expect(page.getByText(`${item} added.`)).toBeVisible();
+    await expect(page.getByRole('row', { name: new RegExp(item) })).toContainText('In Stock');
+    // Row menus say "Actions" in Classic (no icon-only buttons); their spoken name is unchanged.
+    const actions = page.getByRole('button', { name: `Actions for ${item}` });
+    expect(await actions.evaluate((el) => getComputedStyle(el, '::after').content)).toContain('Actions');
+    await page.screenshot({ path: testInfo.outputPath('classic-inventory.png'), fullPage: true });
+
+    // Lists use the Classic table: the Guests list with its search and the new walk-in guest.
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Guests' }).click();
+    await expect(page).toHaveURL(/\/guests$/);
+    await expect(page.locator('table.ui-table').filter({ visible: true }).first()).toBeVisible();
+    expect(await css(page, '.ui-table thead', 'background-color')).toBe('rgb(241, 244, 248)');
+
+    // Tablet: the Classic dashboard fits without sideways scrolling.
+    await page.setViewportSize({ width: 820, height: 1100 });
+    await page.goto('/dashboard');
+    await expect(page.getByRole('region', { name: "Today's Operations" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    // The header keeps the page title readable beside its controls (menu button, zoom, location, theme, user).
+    const title = await page.getByTestId('page-title').boundingBox();
+    const menu = await page.getByRole('banner').getByRole('button', { name: 'Toggle sidebar' }).boundingBox();
+    const zoom = await page.getByRole('banner').getByRole('button', { name: /zoom out/i }).boundingBox();
+    expect(title!.width).toBeGreaterThan(60);
+    expect(menu!.x + menu!.width).toBeLessThanOrEqual(title!.x + 1);
+    expect(title!.x + title!.width).toBeLessThanOrEqual(zoom!.x + 1);
+    await page.screenshot({ path: testInfo.outputPath('classic-tablet.png'), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+
+    await page.getByRole('banner').getByRole('combobox', { name: 'Theme:' }).selectOption('MODERN');
+    await expect(page.locator('html')).not.toHaveAttribute('data-ui', /.*/);
+    await page.goto('/dashboard');
+    await expect(page.getByTestId(`room-tile-${rooms.occupied}`).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Rooms' })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('banner').getByRole('combobox', { name: 'Theme:' })).toHaveValue('MODERN');
+  });
+});

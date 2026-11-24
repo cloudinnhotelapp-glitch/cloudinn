@@ -63,10 +63,15 @@ function problems(values: GuestFormValues): string[] {
   const list: string[] = [];
   if (values.fullName.trim().length < 2) list.push('Enter the guest’s full name (at least 2 characters).');
   if (values.email.trim() && !EMAIL.test(values.email.trim())) list.push('Enter a valid email address.');
-  if (values.phone.trim() && !PHONE.test(values.phone.trim())) list.push('Enter a valid phone number (digits, with an optional leading +).');
+  // The mobile number is required (owner request 2026-11-19).
+  if (!values.phone.trim()) list.push('Enter the guest’s mobile number.');
+  else if (!PHONE.test(values.phone.trim())) list.push('Enter a valid mobile number (digits, with an optional leading +).');
   if (values.dateOfBirth && values.dateOfBirth > new Date().toISOString().slice(0, 10)) list.push('The date of birth cannot be in the future.');
   if (!values.idDocumentType !== !values.idDocumentNumber.trim()) list.push('Enter both the ID type and the ID number, or leave both empty.');
-  if (values.idDocumentNumber.trim() && !ID_NUMBER.test(values.idDocumentNumber.trim())) list.push('The ID number must be 3-60 letters or digits.');
+  // Aadhaar (owner request 2026-11-19): 12 digits; spaces or dashes between groups are fine.
+  if (values.idDocumentType === 'AADHAAR' && values.idDocumentNumber.trim()) {
+    if (!/^\d{12}$/.test(values.idDocumentNumber.replace(/[\s-]/g, ''))) list.push('An Aadhaar number has 12 digits.');
+  } else if (values.idDocumentNumber.trim() && !ID_NUMBER.test(values.idDocumentNumber.trim())) list.push('The ID number must be 3-60 letters or digits.');
   return list;
 }
 
@@ -171,7 +176,6 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
       open={open}
       size="xl"
       title={editing ? 'Edit guest' : 'Add guest'}
-      description={editing ? 'Update the guest’s details. Empty fields are cleared.' : 'Only the full name is required. The email address and ID document must not belong to another guest.'}
       confirmLabel={editing ? 'Save changes' : 'Add guest'}
       onClose={onClose}
       onConfirm={save}
@@ -179,7 +183,7 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
       <Section title="Contact">
         {text('fullName', 'Full name', { maxLength: 160, required: true, autoComplete: 'name' })}
         {text('email', 'Email address', { type: 'email', maxLength: 254, placeholder: 'guest@example.com' })}
-        {text('phone', 'Phone', { type: 'tel', maxLength: 40, placeholder: '+91 98765 43210' })}
+        {text('phone', 'Mobile number', { type: 'tel', maxLength: 40, required: true, placeholder: '+91 98765 43210', autoComplete: 'tel' })}
         {text('dateOfBirth', 'Date of birth', { type: 'date', maxLength: 10 })}
         {text('nationality', 'Nationality', { maxLength: 100 })}
         <div className="sm:col-span-2">

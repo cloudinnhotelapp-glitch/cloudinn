@@ -9,7 +9,7 @@ import type { BusinessAuthContext } from './auth-context.js';
 import { BusinessAuthService } from './business-auth.service.js';
 import { BusinessSessionGuard } from './business-session.guard.js';
 import { CurrentBusinessUser } from './decorators/auth.decorators.js';
-import { BusinessLoginDto, ChangePasswordDto, SelectLocationDto, SetThemeDto } from './dto/auth.dto.js';
+import { BusinessLoginDto, ChangePasswordDto, SelectLocationDto, SetThemeDto, SetUiStyleDto } from './dto/auth.dto.js';
 import { clearSessionCookies, setSessionCookies } from './session/session-cookies.js';
 import { SessionSettingsService } from './session/session-settings.service.js';
 import { deriveCsrfToken } from './session/session-tokens.js';
@@ -69,6 +69,16 @@ export class BusinessAuthController {
   @ApiOperation({ summary: 'Save the colour theme of the current user' })
   async setTheme(@CurrentBusinessUser() auth: BusinessAuthContext, @Body() body: SetThemeDto): Promise<void> {
     await this.authService.setTheme(auth, body.theme);
+  }
+
+  // Saves the signed-in user's interface style, Modern or Classic Theme (requires the CSRF header).
+  @Put('ui-style')
+  @HttpCode(204)
+  @UseGuards(BusinessSessionGuard)
+  @ApiCookieAuth(SESSION_COOKIES.businessUser.session)
+  @ApiOperation({ summary: 'Save the interface style (Modern or Classic) of the current user' })
+  async setUiStyle(@CurrentBusinessUser() auth: BusinessAuthContext, @Body() body: SetUiStyleDto): Promise<void> {
+    await this.authService.setUiStyle(auth, body.uiStyle);
   }
 
   // Ends the current session and clears the cookies (requires the CSRF header).

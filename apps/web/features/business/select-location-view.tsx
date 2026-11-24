@@ -32,7 +32,6 @@ export function SelectLocationView() {
   return (
     <section className="mx-auto flex max-w-md flex-col gap-4">
       <h1 className="ui-page-title">Choose a location</h1>
-      <p className="text-sm text-slate-500">You can switch locations later from the top bar without logging in again.</p>
       {!info && <LoadingState />}
       <ul className="flex flex-col gap-2">
         {(info?.locations ?? []).map((location) => (

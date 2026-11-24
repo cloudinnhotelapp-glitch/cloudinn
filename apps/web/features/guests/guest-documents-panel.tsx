@@ -221,7 +221,6 @@ function UploadDialog({
     <ConfirmDialog
       open={open}
       title="Upload ID document"
-      description="The file is stored privately and can be opened only by signed-in staff of your business."
       confirmLabel="Upload"
       onClose={onClose}
       onConfirm={upload}

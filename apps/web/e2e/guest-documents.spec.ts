@@ -50,6 +50,7 @@ test.describe.serial('Guest ID documents', () => {
     await page.getByRole('button', { name: 'New guest' }).click();
     const popup = page.getByRole('dialog', { name: 'Add guest' });
     await popup.getByLabel('Full name').fill(guestName);
+    await popup.getByLabel('Mobile number').fill('+91 98450 70005');
     await popup.getByLabel('ID type').selectOption('PASSPORT');
     await popup.getByLabel('ID number').fill(`R${runId}55`);
     await popup.getByLabel('ID files').setInputFiles({ name: 'passport-front.png', mimeType: 'image/png', buffer: PNG });

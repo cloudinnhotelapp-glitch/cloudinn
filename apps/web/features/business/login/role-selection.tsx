@@ -1,6 +1,7 @@
 // Role-selection popup on /login (Admin, Manager, Receptionist, and Staff, which opens the staff sign-in — not a hotel picker), styled like the reference popup
 // ("How do you want to get paid?"): 24px-radius white card with a large shadow over a backdrop drawn like the sign-in brand panel (green gradient, dot texture, soft glows; the "role-popup" class in globals.css); header
-// with the 44px CloudInn logo, an extrabold title, and a short subtitle; option cards in a grid with a hint line. Per the
+// with the 44px CloudInn logo and an extrabold title; option cards in a grid. No subtitle and no hint line below the
+// cards (owner request 2026-11-18 "remove text below welcome to cloudinn and footer text"). Per the
 // owner it has no close button and no footer (no system status or "Maybe later"); Escape still dismisses it and the
 // button behind it reopens it. Choosing a role opens that role's login page and keeps any "?next=" return address; the
 // server still checks the real role at sign-in.
@@ -57,7 +58,7 @@ export function RoleSelection({ next }: { next: string | null }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mt-1 flex w-full items-center justify-center gap-2 rounded-2xl border-0 bg-brand-800 py-3 font-bold text-white shadow-lg shadow-brand-900/20 transition-all hover:bg-brand-900 active:scale-95"
+        className="mt-1 flex w-full items-center justify-center gap-2 rounded-2xl border-0 bg-(--login-background) py-3 font-bold text-white shadow-lg shadow-brand-900/20 transition-all hover:bg-(--login-background-hover) active:scale-95"
       >
         <Icon name="users" className="h-5 w-5" />
         Choose your role
@@ -74,25 +75,26 @@ export function RoleSelection({ next }: { next: string | null }) {
           event.preventDefault();
           setOpen(false);
         }}
-        className={`m-auto max-h-[calc(100vh/var(--app-zoom,1)-2rem)] w-[calc(100%-2rem)] max-w-4xl overflow-hidden rounded-[24px] border border-slate-100 bg-white p-0 text-slate-900 shadow-2xl outline-none role-popup ${hydrated ? '' : 'fixed inset-0 z-50'}`}
+        className={`m-auto max-h-[calc(100vh/var(--app-zoom,1)-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-hidden rounded-[24px] border border-slate-100 bg-white p-0 text-slate-900 shadow-2xl outline-none role-popup ${hydrated ? '' : 'fixed inset-0 z-50'}`}
       >
         <div className="flex max-h-[calc(100vh/var(--app-zoom,1)-2rem)] flex-col">
           {/* Header (reference: px-6 pt-6 pb-4, bottom hairline), led by the CloudInn logo. */}
           <div className="relative shrink-0 border-b border-slate-100 px-6 pb-4 pt-6">
-            <div className="flex items-start gap-3">
+            <div className="flex items-center gap-3">
               <CloudInnLogo className="h-11 w-11 rounded-2xl!" />
               <div className="min-w-0">
                 <h1 id={titleId} className="m-0 text-lg font-extrabold tracking-tight text-slate-800">
                   Welcome to CloudInn
                 </h1>
-                <p className="m-0 mt-1 text-xs text-slate-500">Choose how you sign in. You will only see the tools your account is allowed to use.</p>
               </div>
             </div>
           </div>
 
-          {/* Options (reference: p-6, cards in a grid, hint line below). */}
-          <div className="ui-scroll min-h-0 flex-1 overflow-y-auto p-6">
-            <ul aria-label="Choose how you sign in" className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Options (reference: p-6, cards in a grid). */}
+          {/* Two columns from the smallest phone (owner request 2026-11-17), four on wide screens. The popup is at most
+              768px wide (max-w-3xl; owner request 2026-11-18 "reduce outer box width size", was 896px). */}
+          <div className="ui-scroll min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            <ul aria-label="Choose how you sign in" className="m-0 grid list-none grid-cols-2 gap-2.5 p-0 sm:gap-3 lg:grid-cols-4">
               {ROLE_OPTIONS.map((option) => (
                 <li key={option.slug}>
                   <RoleCard option={option} next={next} />
@@ -102,7 +104,6 @@ export function RoleSelection({ next }: { next: string | null }) {
                 <StaffCard />
               </li>
             </ul>
-            <p className="m-0 mt-5 text-center text-xs text-slate-400">Choose a role above to open its sign-in page. Your role is checked when you sign in.</p>
           </div>
 
         </div>

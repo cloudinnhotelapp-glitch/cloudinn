@@ -4,7 +4,7 @@
 // a WhatsApp feedback message can be prepared. Never ID details. Everything is read in one consistent pass of a few
 // queries (no per-room queries) and limited to the business and active location from the session.
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { normalizeWhatsAppPhone, ROOM_BOARD_STATUSES, type RoomBoardRow, type RoomBoardStatus, type RoomStatusBoard } from '@hms/shared';
+import { normalizeWhatsAppPhone, ROOM_BOARD_STATUSES, type BookingSource, type RoomBoardRow, type RoomBoardStatus, type RoomStatusBoard } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { dateOnly, formatDateOnly, todayInTimeZone } from '../common/time/location-date.js';
 import type { PropertyScope } from '../common/tenancy/property-scope.js';
@@ -51,6 +51,7 @@ export class RoomStatusBoardService {
           id: true,
           roomId: true,
           status: true,
+          nightlyRate: true,
           extraBedRate: true,
           startDate: true,
           endDate: true,
@@ -58,6 +59,7 @@ export class RoomStatusBoardService {
             select: {
               id: true,
               reservationNumber: true,
+              source: true,
               checkInDate: true,
               checkOutDate: true,
               checkInTime: true,
@@ -131,6 +133,8 @@ export class RoomStatusBoardService {
                 checkOutTime: formatTime(reservation.checkOutTime) ?? location.standardCheckOutTime,
                 arrivingToday: booking.status === 'RESERVED' && formatDateOnly(booking.startDate) === today,
                 roomsInReservation: reservation.rooms.length,
+                nightlyRate: booking.nightlyRate.toFixed(2),
+                source: reservation.source as BookingSource | null,
               }
             : null,
         expectedCheckOut: booking ? formatDateOnly(booking.endDate) : null,

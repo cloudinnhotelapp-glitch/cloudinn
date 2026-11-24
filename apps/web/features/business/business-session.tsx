@@ -8,14 +8,14 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { hasPermission, type BusinessSessionInfo, type Permission } from '@hms/shared';
+import { hasPermission, type BusinessSessionInfo, type Permission, type UiStyle } from '@hms/shared';
 import { useNotify } from '@/components/ui/notifications';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import { ApiError, apiGet, apiRequest, setExpectedLocation, setLocationChangedHandler, setUnauthorizedHandler } from '@/lib/api-client';
 import { startFresh } from '@/lib/start-fresh';
 import { locationSafeUrl } from './location-safe-url';
-import { applyTheme, clearTheme } from './theme';
+import { applyTheme, applyUiStyle, clearTheme } from './theme';
 
 // Business-app paths with special rules.
 export const BUSINESS_PATHS = {
@@ -42,6 +42,9 @@ interface BusinessSession {
   /** Whether the dark theme is showing, and the action that switches it. */
   darkTheme: boolean;
   toggleTheme: () => void;
+  /** The interface style (Classic Theme, owner request 2026-11-20): whether Classic is showing, and the action that sets it. */
+  uiStyle: UiStyle;
+  setUiStyle: (style: UiStyle) => void;
   logout: () => Promise<void>;
 }
 
@@ -88,6 +91,7 @@ export function BusinessSessionProvider({ children, initialInfo = null }: { chil
     // Set before the re-render, because the re-mounted page sends its first requests straight away.
     setExpectedLocation(next.activeLocationId ?? undefined);
     applyTheme(next.user.theme);
+    applyUiStyle(next.user.uiStyle);
     setInfoState(next);
     if (!previous || previous.activeLocationId === next.activeLocationId) return;
     const safeUrl = next.activeLocationId ? locationSafeUrl(window.location.pathname, window.location.search) : null;
@@ -142,6 +146,7 @@ export function BusinessSessionProvider({ children, initialInfo = null }: { chil
     if (!first) return;
     setExpectedLocation(first.activeLocationId ?? undefined);
     applyTheme(first.user.theme);
+    applyUiStyle(first.user.uiStyle);
   }, []);
 
   // Loads the current session on first render (and on retry), unless the server already did.
@@ -202,6 +207,21 @@ export function BusinessSessionProvider({ children, initialInfo = null }: { chil
     });
   }, [darkTheme, notify, setInfo]);
 
+  // Switches the interface style at once (presentation only), and saves it for this user; a failed save puts it back.
+  const uiStyle: UiStyle = info?.user.uiStyle ?? 'MODERN';
+  const setUiStyle = useCallback(
+    (style: UiStyle) => {
+      const current = latest.current;
+      if (!current || (current.user.uiStyle ?? 'MODERN') === style) return;
+      setInfo({ ...current, user: { ...current.user, uiStyle: style } });
+      apiRequest('PUT', '/auth/ui-style', { body: { uiStyle: style } }).catch(() => {
+        setInfo(current);
+        notify('Your theme could not be saved. Please try again.', 'error');
+      });
+    },
+    [notify, setInfo],
+  );
+
   // Ends the session on the server, then loads the login page afresh, so the next person sees nothing of this session
   // (see lib/start-fresh.ts).
   const logout = useCallback(async () => {
@@ -222,7 +242,7 @@ export function BusinessSessionProvider({ children, initialInfo = null }: { chil
   const status: BusinessSessionStatus = loadError ? 'error' : !info ? 'loading' : redirect || leaving ? 'redirecting' : 'ready';
   const can = (permission: Permission) => (info ? hasPermission(info.user.role, permission) : false);
   return (
-    <SessionContext.Provider value={{ info, status, loadError, retry, locationEpoch, setInfo, can, switchLocation, darkTheme, toggleTheme, logout }}>{children}</SessionContext.Provider>
+    <SessionContext.Provider value={{ info, status, loadError, retry, locationEpoch, setInfo, can, switchLocation, darkTheme, toggleTheme, uiStyle, setUiStyle, logout }}>{children}</SessionContext.Provider>
   );
 }
 // Returns the business session; only usable inside the business layout.

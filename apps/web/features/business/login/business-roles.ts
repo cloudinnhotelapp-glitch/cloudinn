@@ -10,7 +10,6 @@ export interface RoleOption {
   title: string;
   description: string;
   cta: string;
-  welcome: string;
   icon: IconName;
 }
 
@@ -22,7 +21,6 @@ export const ROLE_OPTIONS: readonly RoleOption[] = [
     title: 'Admin Login',
     description: 'Oversee hotel operations, view rooms and property details, and manage staff-related work.',
     cta: 'Continue as Admin',
-    welcome: 'Welcome back. Sign in to manage your hotel.',
     icon: 'building',
   },
   {
@@ -31,7 +29,6 @@ export const ROLE_OPTIONS: readonly RoleOption[] = [
     title: 'Manager Login',
     description: 'Monitor hotel operations, room availability and reservations.',
     cta: 'Continue as Manager',
-    welcome: 'Welcome back. Sign in to oversee today’s operations.',
     icon: 'briefcase',
   },
   {
@@ -40,7 +37,6 @@ export const ROLE_OPTIONS: readonly RoleOption[] = [
     title: 'Receptionist Login',
     description: 'Manage guest services and front-desk operations.',
     cta: 'Continue as Receptionist',
-    welcome: 'Welcome back. Sign in to run the front desk.',
     icon: 'concierge',
   },
 ];

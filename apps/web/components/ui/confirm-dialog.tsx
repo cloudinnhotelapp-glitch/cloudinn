@@ -21,7 +21,9 @@ const SIZES = { md: 'max-w-md', lg: 'max-w-xl', xl: 'max-w-3xl' } as const;
 export interface ConfirmDialogProps {
   open: boolean;
   title: string;
-  description: ReactNode;
+  /** Only real information (what an action will do, or the record's details); no help text under the title (owner
+   *  request 2026-11-19 "remove subheading like this"). */
+  description?: ReactNode;
   confirmLabel: string;
   tone?: 'primary' | 'danger';
   /** Icon in the red circle of a danger dialog (default: warning). */
@@ -85,7 +87,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel, tone = '
         event.preventDefault();
         close();
       }}
-      className={`m-auto max-h-[90vh] w-[calc(100%-2rem)] overflow-hidden rounded-2xl border-0 bg-white p-0 outline-none text-slate-900 shadow-2xl backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100 ${width}`}
+      className={`ui-dialog m-auto max-h-[90vh] w-[calc(100%-2rem)] overflow-hidden rounded-2xl border-0 bg-white p-0 outline-none text-slate-900 shadow-2xl backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100 ${width}`}
     >
       {danger ? (
         <div className="ui-scroll max-h-[90vh] overflow-y-auto p-6">
@@ -96,7 +98,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel, tone = '
             <h2 id={titleId} className="m-0 mb-2 text-xl font-bold text-slate-900 dark:text-white">
               {title}
             </h2>
-            <div className="mb-6 text-slate-500 dark:text-slate-300">{description}</div>
+            {description ? <div className="mb-6 text-slate-500 dark:text-slate-300">{description}</div> : <div className="mb-6" />}
           </div>
           {(children || errors.length > 0) && (
             <div className="mb-6 flex flex-col gap-4 text-left">
@@ -120,7 +122,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel, tone = '
               <h2 id={titleId} className="m-0 text-xl font-bold text-slate-900 dark:text-white">
                 {title}
               </h2>
-              <div className="mt-1 text-sm text-slate-500 dark:text-slate-300">{description}</div>
+              {description ? <div className="mt-1 text-sm text-slate-500 dark:text-slate-300">{description}</div> : null}
             </div>
             <button
               type="button"

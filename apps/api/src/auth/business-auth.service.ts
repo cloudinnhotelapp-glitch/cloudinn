@@ -1,7 +1,7 @@
 // Business-user login (with role verification), session validation, logout, and password change.
 // Protects tenant data: business, role, and active location always come from the database, never from the client.
 import { BadRequestException, ForbiddenException, Injectable, OnModuleInit, UnauthorizedException } from '@nestjs/common';
-import type { AccountRole, AssignedLocation, BusinessRole, BusinessSessionInfo, StaffSessionInfo, ThemePreference } from '@hms/shared';
+import type { AccountRole, AssignedLocation, BusinessRole, BusinessSessionInfo, StaffSessionInfo, ThemePreference, UiStyle } from '@hms/shared';
 import type { Business, BusinessUser } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import type { ClientMeta } from '../common/http/client-meta.js';
@@ -260,6 +260,11 @@ export class BusinessAuthService implements OnModuleInit {
     await this.prisma.businessUser.update({ where: { id: auth.userId }, data: { themePreference: theme } });
   }
 
+  // Saves the user's interface style (Modern or Classic Theme); a display preference that grants nothing.
+  async setUiStyle(auth: BusinessAuthContext, uiStyle: UiStyle): Promise<void> {
+    await this.prisma.businessUser.update({ where: { id: auth.userId }, data: { uiStyle } });
+  }
+
   // Ends the current session so its cookie can no longer be used.
   async logout(auth: BusinessAuthContext, meta: ClientMeta): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
@@ -409,7 +414,7 @@ function toSessionInfo(
 ): BusinessSessionInfo {
   return {
     // Only management roles ever reach a business session, and they always have an email.
-    user: { id: user.id, email: user.email ?? '', name: user.name, role: user.role as BusinessRole, theme: user.themePreference },
+    user: { id: user.id, email: user.email ?? '', name: user.name, role: user.role as BusinessRole, theme: user.themePreference, uiStyle: user.uiStyle },
     business: { id: business.id, name: business.name },
     locations,
     activeLocationId,

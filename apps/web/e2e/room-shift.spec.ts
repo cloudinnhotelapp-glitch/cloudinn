@@ -37,7 +37,7 @@ test('shifts a guest to another room from the Room Dashboard', async ({ page }, 
   // A walk-in guest in room 101 (through the API; check-in has its own tests).
   const guestName = `Nikhil Varma ${runId}`;
   await api(page, 'POST', '/check-in/walk-in', {
-    guest: { fullName: guestName, idDocumentType: 'PASSPORT', idDocumentNumber: `RS${runId}` },
+    guest: { fullName: guestName, phone: '+91 98450 70004', idDocumentType: 'PASSPORT', idDocumentNumber: `RS${runId}` },
     checkOutDate: day(2),
     adults: 1,
     room: { roomId: roomShift.locations[0]!.roomIds[0] },

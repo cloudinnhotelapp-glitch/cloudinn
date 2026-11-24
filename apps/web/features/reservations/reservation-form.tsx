@@ -1,5 +1,6 @@
 // New / Edit reservation page body. Steps: guest (search an existing guest, or enter a new one when creating), stay
-// (dates, expected times, adults, children, source, special requests), rooms (live availability from the server for
+// (reservation no. when creating — blank for the next automatic number, or the hotel's own such as an OTA or register
+// number; owner request 2026-11-19 — dates, expected times, adults, children, source, special requests), rooms (live availability from the server for
 // the dates, with room number, floor, type, sleeps, and the current rate; pick rooms by hand or let "Pick rooms" choose
 // the first available ones of a type; extra beds; an agreed rate for roles allowed to change rates), and, when
 // creating, an optional advance actually received. The running estimate here is a preview only: the server prices the
@@ -87,6 +88,10 @@ function readPrefill(params: URLSearchParams): Prefill {
 
 // Money pattern, as on the server.
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
+// Phone numbers, as on the server.
+const PHONE = /^\+?[0-9][0-9 ().-]{4,38}[0-9]$/;
+// A reservation number the hotel types itself (the server checks the same rule and that it is not used yet).
+const RESERVATION_NO = /^[A-Z0-9][A-Z0-9/_.-]{0,29}$/;
 
 // Waits for the session (the hotel's time zone decides "today"), then renders the form; `existing` switches it to
 // editing a confirmed reservation.
@@ -138,6 +143,7 @@ function ReservationFormBody({
   const [children, setChildren] = useState(existing?.children ?? prefill.children ?? 0);
   const [source, setSource] = useState<string>(existing?.source ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
+  const [reservationNo, setReservationNo] = useState('');
   // Rooms.
   const [roomTypeId, setRoomTypeId] = useState('');
   const [roomsNeeded, setRoomsNeeded] = useState(1);
@@ -241,12 +247,17 @@ function ReservationFormBody({
     const problems: string[] = [];
     if (guestMode === 'existing' && !guest) problems.push('Choose a guest, or switch to “New guest”.');
     if (guestMode === 'new' && newGuest.fullName.trim().length < 2) problems.push('Enter the new guest’s full name.');
+    // The mobile number is required for a new guest (owner request 2026-11-19).
+    if (guestMode === 'new' && !newGuest.phone.trim()) problems.push('Enter the guest’s mobile number.');
+    else if (guestMode === 'new' && !PHONE.test(newGuest.phone.trim())) problems.push('Enter a valid mobile number (digits, with an optional leading +).');
     if (!datesValid) problems.push('The check-out date must be after the check-in date.');
     if (!editing && checkInDate < today) problems.push('The check-in date cannot be in the past.');
     if (nights > RESERVATION_LIMITS.maxNights) problems.push(`A stay can be at most ${RESERVATION_LIMITS.maxNights} nights.`);
     if (chosen.size === 0) problems.push('Choose at least one room.');
     if (unavailableChosen.length > 0) problems.push(`Not available for these dates: room ${unavailableChosen.map((id) => byId.get(id)!.roomNumber).join(', ')}.`);
     if (chosen.size > 0 && adults + children > preview.sleeps) problems.push(`The chosen rooms sleep at most ${preview.sleeps} guests (including extra beds).`);
+    const typedNumber = reservationNo.trim().toUpperCase();
+    if (!editing && typedNumber && !RESERVATION_NO.test(typedNumber)) problems.push('The reservation number can use letters, digits, and - / _ . only (at most 30), starting with a letter or digit.');
     const advance = advanceAmount.trim();
     if (!editing && advance && (!MONEY.test(advance) || Number(advance) <= 0)) problems.push('Enter an advance amount more than 0, or leave it empty.');
     for (const [id, choice] of chosen) {
@@ -275,6 +286,7 @@ function ReservationFormBody({
     };
     if (guestMode === 'existing') body.guestId = guest!.id;
     else body.guest = { fullName: newGuest.fullName.trim(), ...(newGuest.phone.trim() ? { phone: newGuest.phone.trim() } : {}), ...(newGuest.email.trim() ? { email: newGuest.email.trim() } : {}) };
+    if (!editing && typedNumber) body.reservationNumber = typedNumber;
     if (!editing && advance) body.advance = { amount: advance, method: advanceMethod, ...(advanceReference.trim() ? { reference: advanceReference.trim() } : {}) };
 
     setBusy(true);
@@ -299,7 +311,6 @@ function ReservationFormBody({
       </Link>
       <div>
         <h1 className="ui-page-title">{existing ? `Edit reservation ${existing.reservationNumber}` : 'New reservation'}</h1>
-        <p className="text-sm text-slate-500">Rates and taxes come from your property setup. Availability is checked again when you save.</p>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -376,7 +387,7 @@ function ReservationFormBody({
                 <Field id="new-guest-name" label="Full name" required>
                   <input id="new-guest-name" className={inputClass} maxLength={160} value={newGuest.fullName} onChange={(e) => setNewGuest({ ...newGuest, fullName: e.target.value })} />
                 </Field>
-                <Field id="new-guest-phone" label="Phone">
+                <Field id="new-guest-phone" label="Mobile number" required>
                   <input id="new-guest-phone" type="tel" className={inputClass} maxLength={40} value={newGuest.phone} onChange={(e) => setNewGuest({ ...newGuest, phone: e.target.value })} />
                 </Field>
                 <Field id="new-guest-email" label="Email address">
@@ -389,6 +400,20 @@ function ReservationFormBody({
 
           <Step number={2} title="Stay">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {!editing && (
+                <Field id="reservation-number" label="Reservation no." hint="Blank = next number, or enter your own (e.g. OTA booking no.)">
+                  <input
+                    id="reservation-number"
+                    className={inputClass}
+                    maxLength={30}
+                    placeholder="Automatic"
+                    autoComplete="off"
+                    aria-describedby="reservation-number-hint"
+                    value={reservationNo}
+                    onChange={(e) => setReservationNo(e.target.value)}
+                  />
+                </Field>
+              )}
               <Field id="reservation-check-in" label="Check-in date" required>
                 <input id="reservation-check-in" type="date" className={inputClass} min={editing ? undefined : today} value={checkInDate} onChange={(e) => setCheckInDate(e.target.value)} />
               </Field>
@@ -598,6 +623,7 @@ function ReservationFormBody({
         <aside aria-label="Estimate" className="ui-card sticky top-4 flex flex-col gap-3 p-5">
           <h2 className="ui-section-title m-0">Estimate</h2>
           <dl className="m-0 flex flex-col gap-2 text-sm">
+            {!editing && <Row label="Reservation no.">{reservationNo.trim() ? reservationNo.trim().toUpperCase() : 'Automatic'}</Row>}
             <Row label="Guest">{guestMode === 'new' ? newGuest.fullName || '—' : (guest?.fullName ?? '—')}</Row>
             <Row label="Stay">{datesValid ? `${nights} night${nights === 1 ? '' : 's'}` : '—'}</Row>
             <Row label="Guests">{formatGuests(adults, children)}</Row>

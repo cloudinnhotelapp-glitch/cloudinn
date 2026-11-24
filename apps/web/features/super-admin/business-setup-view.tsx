@@ -37,7 +37,7 @@ const STEPS = [
 type StepId = (typeof STEPS)[number]['id'];
 
 // One step's card: a numbered title, a short explanation, and its content.
-function StepCard({ number, title, description, children }: { number: number; title: string; description: string; children: ReactNode }) {
+function StepCard({ number, title, children }: { number: number; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby="setup-step-title" className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
       <div>
@@ -45,7 +45,6 @@ function StepCard({ number, title, description, children }: { number: number; ti
         <h2 id="setup-step-title" className="m-0 mt-1 text-lg font-extrabold text-slate-900 dark:text-white">
           {title}
         </h2>
-        <p className="m-0 mt-1 text-sm text-slate-500">{description}</p>
       </div>
       {children}
     </section>
@@ -106,7 +105,6 @@ export function BusinessSetupView() {
       </Link>
       <div>
         <h1 className="ui-page-title">{business.data ? `Set up ${business.data.name}` : 'New business'}</h1>
-        <p className="text-sm text-slate-500">Create the business, then add its locations, floors, room types, rooms, and users. You can come back to any step.</p>
       </div>
 
       <nav aria-label="Setup steps">
@@ -140,7 +138,7 @@ export function BusinessSetupView() {
       </nav>
 
       {step === 'business' && (
-        <StepCard number={1} title="Business details" description={business.data ? 'Change the details if needed; they are saved at once.' : 'Only the business name is required. The business is created when you continue.'}>
+        <StepCard number={1} title="Business details">
           <div className="max-w-xl">
             <BusinessForm
               key={business.data?.updatedAt ?? 'new'}
@@ -163,7 +161,7 @@ export function BusinessSetupView() {
       )}
 
       {step === 'locations' && (
-        <StepCard number={2} title="Locations" description="Each hotel or branch of the business. Add as many as needed.">
+        <StepCard number={2} title="Locations">
           {locations.error ? <ErrorState error={locations.error} onRetry={locations.reload} /> : null}
           {locationList.length > 0 && (
             <ul aria-label="Locations of this business" className="m-0 flex list-none flex-col gap-2 p-0">
@@ -199,7 +197,7 @@ export function BusinessSetupView() {
       )}
 
       {step === 'floors' && (
-        <StepCard number={3} title="Floors" description="The floors of the chosen location, in the order guests see them.">
+        <StepCard number={3} title="Floors">
           {needsLocation || (
             <>
               {locationPicker}
@@ -210,7 +208,7 @@ export function BusinessSetupView() {
       )}
 
       {step === 'room-types' && (
-        <StepCard number={4} title="Room types" description="Kinds of room at the chosen location, with their default capacity and rates.">
+        <StepCard number={4} title="Room types">
           {needsLocation || (
             <>
               {locationPicker}
@@ -221,7 +219,7 @@ export function BusinessSetupView() {
       )}
 
       {step === 'rooms' && (
-        <StepCard number={5} title="Rooms" description="Each room of the chosen location, on a floor and of a room type (add those first).">
+        <StepCard number={5} title="Rooms">
           {needsLocation || (
             <>
               {locationPicker}
@@ -232,7 +230,7 @@ export function BusinessSetupView() {
       )}
 
       {step === 'users' && (
-        <StepCard number={6} title="Business users" description="Admins, Managers, and Receptionists who sign in to this business, with the locations they work at.">
+        <StepCard number={6} title="Business users">
           {users.error ? <ErrorState error={users.error} onRetry={users.reload} /> : null}
           {(users.data?.items.length ?? 0) > 0 && (
             <ul aria-label="Users of this business" className="m-0 flex list-none flex-col gap-2 p-0">

@@ -30,10 +30,10 @@ export class BusinessDashboardService {
       this.prisma.room.count({ where: { ...sellable, occupancyStatus: 'OCCUPIED' } }),
       this.prisma.room.count({ where: { ...sellable, occupancyStatus: 'VACANT', housekeepingStatus: { in: ['DIRTY', 'CLEANING'] } } }),
       this.prisma.room.count({ where: { ...scope, operationalStatus: 'OUT_OF_SERVICE' } }),
-      this.prisma.reservation.count({ where: { ...scope, status: 'CONFIRMED', checkInDate: todayDate } }),
-      this.prisma.reservation.count({ where: { ...scope, status: 'CHECKED_IN', checkOutDate: todayDate } }),
+      this.prisma.reservation.count({ where: { ...scope, deletedAt: null, status: 'CONFIRMED', checkInDate: todayDate } }),
+      this.prisma.reservation.count({ where: { ...scope, deletedAt: null, status: 'CHECKED_IN', checkOutDate: todayDate } }),
       // Current reservations: confirmed ones not yet over, and every checked-in one (also an overdue guest still in house).
-      this.prisma.reservation.count({ where: { ...scope, OR: [{ status: 'CONFIRMED', checkOutDate: { gt: todayDate } }, { status: 'CHECKED_IN' }] } }),
+      this.prisma.reservation.count({ where: { ...scope, deletedAt: null, OR: [{ status: 'CONFIRMED', checkOutDate: { gt: todayDate } }, { status: 'CHECKED_IN' }] } }),
       this.prisma.housekeepingTask.count({ where: { ...scope, status: { not: 'COMPLETED' } } }),
     ]);
 

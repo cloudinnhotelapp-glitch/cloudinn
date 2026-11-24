@@ -28,7 +28,7 @@ const ALERT_TONES = {
 export function Alert({ tone = 'info', title, children, action }: { tone?: keyof typeof ALERT_TONES; title?: string; children?: ReactNode; action?: ReactNode }) {
   const style = ALERT_TONES[tone];
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={`flex items-start gap-2.5 rounded-xl border p-3 text-sm ${style.box}`}>
+    <div role={tone === 'error' ? 'alert' : 'status'} className={`ui-alert flex items-start gap-2.5 rounded-xl border p-3 text-sm ${style.box}`}>
       <Icon name={style.icon} className="mt-px h-[18px] w-[18px]" />
       <div className="min-w-0 flex-1">
         {title && <p className="m-0 font-bold">{title}</p>}

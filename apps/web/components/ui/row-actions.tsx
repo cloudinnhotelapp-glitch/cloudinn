@@ -150,8 +150,9 @@ export function RowActions({ label, actions }: { label: string; actions: RowActi
             toggle();
           }
         }}
-        className="ml-auto flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-slate-100 bg-white text-slate-500 shadow-sm transition-all hover:border-slate-200 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 active:scale-95 dark:border-slate-700 dark:bg-slate-900"
+        className="row-actions-trigger ml-auto flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-slate-100 bg-white text-slate-500 shadow-sm transition-all hover:border-slate-200 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 active:scale-95 dark:border-slate-700 dark:bg-slate-900"
       >
+        {/* The Classic Theme shows the word "Actions" instead of the three dots (globals.css; owner request 2026-11-20). */}
         <Icon name="moreVertical" className="h-[18px] w-[18px]" />
       </button>
       {open && (

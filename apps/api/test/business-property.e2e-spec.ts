@@ -355,7 +355,9 @@ describe('Business property management (e2e)', () => {
       expect(board.rows).toHaveLength(5);
       expect(board.counts).toEqual({ AVAILABLE: 1, RESERVED: 1, OCCUPIED: 1, NEEDS_CLEANING: 1, OUT_OF_SERVICE: 1, INACTIVE: 0 });
       const reservedRow = board.rows.find((row) => row.boardStatus === 'RESERVED')!;
-      expect(reservedRow.currentReservation).toMatchObject({ status: 'RESERVED' });
+      // The given rate and booking source for the Classic room cards (owner request 2026-11-20).
+      expect(reservedRow.currentReservation).toMatchObject({ status: 'RESERVED', nightlyRate: '3000.00' });
+      expect(reservedRow.currentReservation).toHaveProperty('source');
       expect(reservedRow.currentReservation!.guestName).toMatch(/^Guest /);
       expect(reservedRow.expectedCheckOut).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(board.rows.every((row) => tenant.locations[0]!.roomIds.includes(row.id))).toBe(true);

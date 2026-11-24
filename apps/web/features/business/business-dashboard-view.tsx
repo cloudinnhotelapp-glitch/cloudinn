@@ -13,6 +13,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { TASK_STATUS_LABELS } from '@/features/housekeeping/housekeeping-view';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { useBusinessSession } from './business-session';
+import { ClassicDashboard } from './classic-dashboard';
 import { Panel, SummaryCard } from './dashboard/summary-card';
 import { RoomStatusBoardView } from './room-status-board-view';
 
@@ -57,9 +58,10 @@ function HousekeepingPreview() {
   );
 }
 
-// The room board, then the rest of the dashboard.
+// The room board, then the rest of the dashboard; the Classic Theme has its own operations dashboard (owner request 2026-11-20).
 export function BusinessDashboardView() {
-  const { can } = useBusinessSession();
+  const { can, uiStyle } = useBusinessSession();
+  if (uiStyle === 'CLASSIC') return <ClassicDashboard />;
   return (
     <div className="flex flex-col gap-6">
       {can('roomStatus.view') ? <RoomStatusBoardView /> : <h1 className="ui-page-title">Dashboard</h1>}

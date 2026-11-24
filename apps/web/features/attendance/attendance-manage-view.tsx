@@ -87,7 +87,6 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
     <section className="flex flex-col gap-5">
       <div>
         <h1 className="ui-page-title">Attendance Management</h1>
-        <p className="text-sm text-slate-500">Staff attendance, absences, and correction requests.</p>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -252,7 +251,7 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
           </Field>
         </div>
       </ConfirmDialog>
-      <ConfirmDialog open={addingLeave} title="Add leave day" description="An approved leave day is not counted as an absence." confirmLabel="Add leave day" onConfirm={addLeave} onClose={() => setAddingLeave(false)}>
+      <ConfirmDialog open={addingLeave} title="Add leave day" confirmLabel="Add leave day" onConfirm={addLeave} onClose={() => setAddingLeave(false)}>
         <div className="flex flex-col gap-3">
           <Field id="leave-user" label="Employee">
             <select id="leave-user" className={inputClass} value={leaveUser} onChange={(e) => setLeaveUser(e.target.value)}>

@@ -17,6 +17,7 @@ export interface LocationFormValues {
   timezone: string;
   currencyCode: string;
   taxRatePercent: string;
+  taxNumber: string;
   standardCheckInTime: string;
   standardCheckOutTime: string;
   requireIdDocumentUpload: boolean;
@@ -43,6 +44,7 @@ export function locationFormValues(location?: LocationDetail): LocationFormValue
     timezone: location?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     currencyCode: location?.currencyCode ?? '',
     taxRatePercent: location?.taxRatePercent ?? '0',
+    taxNumber: location?.taxNumber ?? '',
     standardCheckInTime: location?.standardCheckInTime ?? '14:00',
     standardCheckOutTime: location?.standardCheckOutTime ?? '11:00',
     requireIdDocumentUpload: location?.requireIdDocumentUpload ?? false,
@@ -75,6 +77,8 @@ function validate(values: LocationFormValues): FieldErrors {
   if (!/^[A-Z]{3}$/.test(values.currencyCode.trim().toUpperCase())) errors.currencyCode = 'Use a 3-letter currency code such as INR.';
   const tax = values.taxRatePercent.trim();
   if (!/^\d{1,3}(\.\d{1,2})?$/.test(tax) || Number(tax) > 100) errors.taxRatePercent = 'Enter a percentage from 0 to 100 (up to 2 decimals).';
+  const taxNumber = values.taxNumber.trim().toUpperCase();
+  if (taxNumber && !/^[A-Z0-9](?:[A-Z0-9 /-]{0,28}[A-Z0-9])?$/.test(taxNumber)) errors.taxNumber = 'Use up to 30 letters, digits, spaces, dashes, or slashes, or leave it empty.';
   if (!TIME.test(values.standardCheckInTime)) errors.standardCheckInTime = 'Enter a time such as 14:00.';
   if (!TIME.test(values.standardCheckOutTime)) errors.standardCheckOutTime = 'Enter a time such as 11:00.';
   if (values.guestFeedbackUrl.trim() && !/^https:\/\/\S+$/.test(values.guestFeedbackUrl.trim())) errors.guestFeedbackUrl = 'Enter a full https link, or leave it empty.';
@@ -128,7 +132,7 @@ export function LocationForm({ initial, submitLabel, onSubmit, onCancel }: Locat
     setBusy(true);
     setErrors([]);
     try {
-      await onSubmit({ ...values, code: values.code.trim().toUpperCase(), currencyCode: values.currencyCode.trim().toUpperCase(), guestFeedbackUrl: values.guestFeedbackUrl.trim() });
+      await onSubmit({ ...values, code: values.code.trim().toUpperCase(), currencyCode: values.currencyCode.trim().toUpperCase(), guestFeedbackUrl: values.guestFeedbackUrl.trim(), taxNumber: values.taxNumber.trim().toUpperCase() });
     } catch (error) {
       setErrors(errorMessages(error));
     } finally {
@@ -179,6 +183,17 @@ export function LocationForm({ initial, submitLabel, onSubmit, onCancel }: Locat
             aria-invalid={!!fieldErrors.taxRatePercent}
             value={values.taxRatePercent}
             onChange={(e) => set('taxRatePercent')(e.target.value)}
+          />
+        </Field>
+        <Field id="location-tax-number" label="Tax number (GSTIN)" hint="Printed on bills. Leave empty for none." error={fieldErrors.taxNumber}>
+          <input
+            id="location-tax-number"
+            className={`${inputClass} uppercase`}
+            maxLength={30}
+            autoComplete="off"
+            aria-invalid={!!fieldErrors.taxNumber}
+            value={values.taxNumber}
+            onChange={(e) => set('taxNumber')(e.target.value)}
           />
         </Field>
       </div>

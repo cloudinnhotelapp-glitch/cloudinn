@@ -6,7 +6,10 @@
 // payment received"; then a review. Confirming checks everything again on the server, creates the walk-in reservation,
 // the stay and GRC together, and opens the GRC print page. Room details, rates, and tax are never typed in here.
 // Phase 6.6: the guest's ID type and number are required, and a property may require an
-// uploaded ID (Admins and Managers may continue without one, with a reason); walk-ins stay limited to one room.
+// uploaded ID (Admins and Managers may continue without one, with a reason).
+// Group check-in (owner request 2026-11-19 "walk-in check-ins include single room check-in and group check-in"): the
+// "Group" choice ticks two or more free rooms, each with its own adults, children, extra beds, and given rate, under one
+// group leader (the guest); it becomes one walk-in reservation with a stay and GRC per room. "?mode=group" opens it.
 'use client';
 
 import Link from 'next/link';
@@ -54,6 +57,14 @@ export function WalkInCheckInView() {
   return <WalkInForm key={info.activeLocationId} locationId={info.activeLocationId} />;
 }
 
+// One ticked room of a group check-in: its guests, extra beds, and the given rate per night (text, as typed).
+interface GroupRoom {
+  adults: number;
+  children: number;
+  extraBeds: number;
+  rate: string;
+}
+
 // The walk-in form for the active location.
 function WalkInForm({ locationId }: { locationId: string }) {
   const router = useRouter();
@@ -68,6 +79,10 @@ function WalkInForm({ locationId }: { locationId: string }) {
   const preselected = searchParams.get('roomId');
   // The arrival time used for the same-day departure check (the server records the real check-in time).
   const [arrivalTime] = useState(() => hotelTime(timezone));
+  // Single room or group check-in.
+  const [group, setGroup] = useState(searchParams.get('mode') === 'group');
+  const [groupRooms, setGroupRooms] = useState<Map<string, GroupRoom>>(() => new Map());
+  const [groupRateReason, setGroupRateReason] = useState('');
 
   // Step 1: stay.
   const [checkOutDate, setCheckOutDate] = useState(addDays(today, 1));
@@ -81,6 +96,8 @@ function WalkInForm({ locationId }: { locationId: string }) {
   // A room chosen on the dashboard is shown on its own (no filters or list) until "Change room" is chosen (owner decision
   // 2026-11-10). If it stops being free for the stay, the list comes back with a note.
   const [pinned, setPinned] = useState(roomId !== '');
+  // Whether the page was opened for a room chosen on the dashboard (keeps the step order steady while staff work).
+  const [fromDashboard] = useState(roomId !== '');
   const [pinnedLost, setPinnedLost] = useState(false);
   // Step 3: guest.
   const [guest, setGuest] = useState<{ id: string; fullName: string } | null>(null);
@@ -114,18 +131,20 @@ function WalkInForm({ locationId }: { locationId: string }) {
     checkOutDate,
     checkInTime: arrivalTime,
     checkOutTime,
-    adults,
-    children,
+    // A group sets its guests per room, so every free room is listed.
+    adults: group ? 1 : adults,
+    children: group ? 0 : children,
     floorId: filters.floorId,
     roomTypeId: filters.roomTypeId,
     minCapacity: filters.minCapacity,
     ...rates,
     vacantNow: 'true',
-    availableOnly: 'true',
+    // A group sees every room on its grid, the ones that are not free in red (owner request 2026-11-20).
+    availableOnly: group ? '' : 'true',
   });
   const room = useApiQuery<RoomDetail>(roomId ? `/rooms/${roomId}` : null);
   const guestSearch = useApiQuery<Paginated<GuestSummary>>(!guest && guestQuery.trim().length >= 2 ? '/guests' : null, { search: guestQuery.trim(), pageSize: 6, sort: 'name' });
-  const listed = rooms.data?.rooms.find((r) => r.id === roomId);
+  const listed = rooms.data?.rooms.find((r) => r.id === roomId && r.available);
   const details = room.data && room.data.id === roomId ? room.data : undefined;
   const currency = rooms.data?.currencyCode ?? 'INR';
   const taxRate = Number(rooms.data?.taxRatePercent ?? 0);
@@ -134,7 +153,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
   // preselected from the Room Dashboard gets its extra beds and rate once the free rooms are known.
   useEffect(() => {
     if (!rooms.data || !roomId) return;
-    const option = rooms.data.rooms.find((r) => r.id === roomId);
+    const option = rooms.data.rooms.find((r) => r.id === roomId && r.available);
     if (!option) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- keeps the choice consistent with the server's list
       setRoomId('');
@@ -160,10 +179,52 @@ function WalkInForm({ locationId }: { locationId: string }) {
     setRateReason('');
   }
 
+  // Ticked group rooms that are no longer free for the stay are dropped.
+  useEffect(() => {
+    if (!rooms.data || groupRooms.size === 0) return;
+    const free = new Set(rooms.data.rooms.filter((r) => r.available).map((r) => r.id));
+    if ([...groupRooms.keys()].some((id) => !free.has(id))) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- keeps the ticked rooms consistent with the server's list
+      setGroupRooms((current) => new Map([...current].filter(([id]) => free.has(id))));
+    }
+  }, [rooms.data, groupRooms]);
+
+  // Ticks or unticks a room of the group; a ticked room starts with 1 adult, the extra beds it needs, and its own rate.
+  function toggleGroupRoom(id: string) {
+    setGroupRooms((current) => {
+      const next = new Map(current);
+      if (next.has(id)) next.delete(id);
+      else {
+        const option = rooms.data?.rooms.find((r) => r.id === id);
+        next.set(id, { adults: 1, children: 0, extraBeds: 0, rate: option?.standardRate ?? '' });
+      }
+      return next;
+    });
+  }
+
+  // Changes one ticked room's guests, extra beds, or rate.
+  function updateGroupRoom(id: string, change: Partial<GroupRoom>) {
+    setGroupRooms((current) => new Map(current).set(id, { ...current.get(id)!, ...change }));
+  }
+
+  // The ticked group rooms with their availability details, in list order.
+  const ticked = (rooms.data?.rooms ?? []).filter((r) => groupRooms.has(r.id)).map((option) => ({ option, choice: groupRooms.get(option.id)! }));
+  const groupAgreed = (option: { standardRate: string }, choice: GroupRoom) => canOverride && MONEY.test(choice.rate) && Number(choice.rate) !== Number(option.standardRate);
+  const groupAdults = ticked.reduce((sum, t) => sum + t.choice.adults, 0);
+  const groupChildren = ticked.reduce((sum, t) => sum + t.choice.children, 0);
+
   const standardRate = Number(details?.standardRate ?? listed?.standardRate ?? 0);
   const agreed = canOverride && MONEY.test(rate) && Number(rate) !== standardRate;
   const money = previewMoney(
-    details || listed ? [{ rate: agreed ? Number(rate) : standardRate, extraBedRate: Number(details?.extraBedRate ?? listed?.extraBedRate ?? 0), extraBeds }] : [],
+    group
+      ? ticked.map(({ option, choice }) => ({
+          rate: groupAgreed(option, choice) ? Number(choice.rate) : Number(option.standardRate),
+          extraBedRate: Number(option.extraBedRate),
+          extraBeds: choice.extraBeds,
+        }))
+      : details || listed
+        ? [{ rate: agreed ? Number(rate) : standardRate, extraBedRate: Number(details?.extraBedRate ?? listed?.extraBedRate ?? 0), extraBeds }]
+        : [],
     Math.max(nights, 0),
     taxRate,
     0,
@@ -183,12 +244,23 @@ function WalkInForm({ locationId }: { locationId: string }) {
   function review() {
     const problems: string[] = [];
     if (!datesValid) problems.push(`Choose a check-out date between tomorrow and ${RESERVATION_LIMITS.maxNights} nights from today.`);
-    if (!roomId || !listed) problems.push('Choose an available room.');
-    if (listed && adults + children > listed.capacity + extraBeds) problems.push(`Room ${listed.roomNumber} sleeps at most ${listed.capacity + extraBeds} with ${extraBeds} extra bed(s).`);
-    if (!guest) problems.push('Choose a guest or add a new one.');
+    if (group) {
+      if (ticked.length < 2) problems.push('Tick at least two rooms for a group check-in.');
+      for (const { option, choice } of ticked) {
+        if (choice.adults < 1) problems.push(`Room ${option.roomNumber} needs at least 1 adult.`);
+        const sleeps = option.capacity + choice.extraBeds;
+        if (choice.adults + choice.children > sleeps) problems.push(`Room ${option.roomNumber} sleeps at most ${sleeps} with ${choice.extraBeds} extra bed(s).`);
+        if (canOverride && !MONEY.test(choice.rate)) problems.push(`Enter a valid given rate for room ${option.roomNumber}.`);
+      }
+      if (ticked.some(({ option, choice }) => groupAgreed(option, choice)) && groupRateReason.trim().length < 3) problems.push('Enter a reason for the given rates.');
+    } else {
+      if (!roomId || !listed) problems.push('Choose an available room.');
+      if (listed && adults + children > listed.capacity + extraBeds) problems.push(`Room ${listed.roomNumber} sleeps at most ${listed.capacity + extraBeds} with ${extraBeds} extra bed(s).`);
+      if (canOverride && rate && !MONEY.test(rate)) problems.push('Enter a valid agreed rate.');
+      if (agreed && rateReason.trim().length < 3) problems.push('Enter a reason for the given rate.');
+    }
+    if (!guest) problems.push(group ? 'Choose the group leader or add a new guest.' : 'Choose a guest or add a new one.');
     else if (guestDetail.data) problems.push(...idProblems(idCheck, overrideReason));
-    if (canOverride && rate && !MONEY.test(rate)) problems.push('Enter a valid agreed rate.');
-    if (agreed && rateReason.trim().length < 3) problems.push('Enter a reason for the given rate.');
     problems.push(...paymentProblems(payment, money.total));
     setErrors(problems);
     if (problems.length === 0) setReviewing(true);
@@ -198,14 +270,78 @@ function WalkInForm({ locationId }: { locationId: string }) {
     guestId: guest?.id,
     checkOutDate,
     checkOutTime: checkOutTime || null,
-    adults,
-    children,
-    room: { roomId, extraBeds, ...(agreed ? { nightlyRate: rate, rateOverrideReason: rateReason.trim() } : {}) },
+    ...(group
+      ? {
+          rooms: ticked.map(({ option, choice }) => ({
+            roomId: option.id,
+            adults: choice.adults,
+            children: choice.children,
+            extraBeds: choice.extraBeds,
+            ...(groupAgreed(option, choice) ? { nightlyRate: choice.rate, rateOverrideReason: groupRateReason.trim() } : {}),
+          })),
+        }
+      : { adults, children, room: { roomId, extraBeds, ...(agreed ? { nightlyRate: rate, rateOverrideReason: rateReason.trim() } : {}) } }),
     specialRequests: requests.trim() || null,
     ...(idCheck.uploadRequired && idCheck.documentCount === 0 && idCheck.canOverride && overrideReason.trim() ? { idDocumentOverrideReason: overrideReason.trim() } : {}),
     ...travelBody(travel),
     ...paymentBody(payment),
   };
+
+  // A room chosen on the dashboard is shown first (owner request 2026-11-20): its details, then the stay dates and guests.
+  const roomFirst = fromDashboard && !group;
+  const stayStep = (
+    <Step number={roomFirst ? 2 : 1} title="Stay">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {locations.length > 1 && (
+          <Field id="walkin-location" label="Location">
+            <select id="walkin-location" className={inputClass} value={locationId} onChange={(e) => void changeLocation(e.target.value)}>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field id="walkin-check-in" label="Check-in">
+          <input id="walkin-check-in" className={inputClass} readOnly value={`${formatDay(today)}, now (${hotelTime(timezone)})`} />
+        </Field>
+        <Field id="walkin-check-out" label="Check-out date" required>
+          <input id="walkin-check-out" type="date" className={inputClass} min={addDays(today, 1)} value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} />
+        </Field>
+        <Field id="walkin-check-out-time" label="Expected departure time">
+          <input id="walkin-check-out-time" type="time" className={inputClass} value={checkOutTime} onChange={(e) => setCheckOutTime(e.target.value)} />
+        </Field>
+        {!group && (
+          <>
+            <Field id="walkin-adults" label="Adults" required>
+              <input
+                id="walkin-adults"
+                type="number"
+                min={1}
+                max={RESERVATION_LIMITS.maxAdults}
+                className={inputClass}
+                value={adults}
+                onChange={(e) => setAdults(Math.max(1, Number(e.target.value) || 1))}
+              />
+            </Field>
+            <Field id="walkin-children" label="Children">
+              <input
+                id="walkin-children"
+                type="number"
+                min={0}
+                max={RESERVATION_LIMITS.maxChildren}
+                className={inputClass}
+                value={children}
+                onChange={(e) => setChildren(Math.max(0, Number(e.target.value) || 0))}
+              />
+            </Field>
+          </>
+        )}
+      </div>
+      <p className="m-0 mt-3 text-sm font-semibold text-slate-600 dark:text-slate-300">{datesValid ? `${nights} night${nights === 1 ? '' : 's'}` : 'Choose a valid check-out date'}</p>
+    </Step>
+  );
 
   return (
     <section className="flex flex-col gap-5">
@@ -213,62 +349,48 @@ function WalkInForm({ locationId }: { locationId: string }) {
         <Icon name="arrowLeft" className="h-[18px] w-[18px]" />
         Check-in
       </Link>
-      <div>
-        <h1 className="ui-page-title">Walk-in check-in</h1>
-        <p className="text-sm text-slate-500">For a guest without a reservation. The reservation, stay, and Guest Registration Card are created together when you confirm.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="ui-page-title">{group ? 'Group check-in' : 'Walk-in check-in'}</h1>
+        <div role="radiogroup" aria-label="Check-in type" className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
+          {([false, true] as const).map((isGroup) => (
+            <button
+              key={String(isGroup)}
+              type="button"
+              role="radio"
+              aria-checked={group === isGroup}
+              onClick={() => {
+                setGroup(isGroup);
+                setErrors([]);
+              }}
+              className={`rounded-full border-0 px-4 py-1.5 text-sm font-semibold transition-colors ${group === isGroup ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white' : 'bg-transparent text-slate-500'}`}
+            >
+              {isGroup ? 'Group' : 'Single room'}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-5">
-          <Step number={1} title="Stay">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {locations.length > 1 && (
-                <Field id="walkin-location" label="Location">
-                  <select id="walkin-location" className={inputClass} value={locationId} onChange={(e) => void changeLocation(e.target.value)}>
-                    {locations.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-              <Field id="walkin-check-in" label="Check-in">
-                <input id="walkin-check-in" className={inputClass} readOnly value={`${formatDay(today)}, now (${hotelTime(timezone)})`} />
-              </Field>
-              <Field id="walkin-check-out" label="Check-out date" required>
-                <input id="walkin-check-out" type="date" className={inputClass} min={addDays(today, 1)} value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} />
-              </Field>
-              <Field id="walkin-check-out-time" label="Expected departure time">
-                <input id="walkin-check-out-time" type="time" className={inputClass} value={checkOutTime} onChange={(e) => setCheckOutTime(e.target.value)} />
-              </Field>
-              <Field id="walkin-adults" label="Adults" required>
-                <input id="walkin-adults" type="number" min={1} max={RESERVATION_LIMITS.maxAdults} className={inputClass} value={adults} onChange={(e) => setAdults(Math.max(1, Number(e.target.value) || 1))} />
-              </Field>
-              <Field id="walkin-children" label="Children">
-                <input id="walkin-children" type="number" min={0} max={RESERVATION_LIMITS.maxChildren} className={inputClass} value={children} onChange={(e) => setChildren(Math.max(0, Number(e.target.value) || 0))} />
-              </Field>
-            </div>
-            <p className="m-0 mt-3 text-sm font-semibold text-slate-600 dark:text-slate-300">{datesValid ? `${nights} night${nights === 1 ? '' : 's'}` : 'Choose a valid check-out date'}</p>
-          </Step>
+          {!roomFirst && stayStep}
 
           <Step
-            number={2}
-            title="Room"
+            number={roomFirst ? 1 : 2}
+            title={group ? 'Rooms' : 'Room'}
             aside={
-              pinned && roomId ? (
+              !group && pinned && roomId ? (
                 <Button size="sm" variant="secondary" onClick={() => setPinned(false)}>
                   Change room
                 </Button>
               ) : undefined
             }
           >
-            {pinnedLost && (
+            {!group && pinnedLost && (
               <p role="status" className="m-0 mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
                 The room chosen on the dashboard is not free for this stay. Choose another room.
               </p>
             )}
-            {!(pinned && roomId) && (
+            {(group || !(pinned && roomId)) && (
               <>
                 <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
                   <select aria-label="Floor" className={compactInputClass} value={filters.floorId} onChange={(e) => setFilters({ ...filters, floorId: e.target.value })}>
@@ -295,14 +417,187 @@ function WalkInForm({ locationId }: { locationId: string }) {
                       </option>
                     ))}
                   </select>
-                  <input aria-label="Min rate" inputMode="decimal" placeholder="Min rate" className={`${compactInputClass} pr-4!`} value={filters.minRate} onChange={(e) => setFilters({ ...filters, minRate: e.target.value.trim() })} />
-                  <input aria-label="Max rate" inputMode="decimal" placeholder="Max rate" className={`${compactInputClass} pr-4!`} value={filters.maxRate} onChange={(e) => setFilters({ ...filters, maxRate: e.target.value.trim() })} />
+                  <input
+                    aria-label="Min rate"
+                    inputMode="decimal"
+                    placeholder="Min rate"
+                    className={`${compactInputClass} pr-4!`}
+                    value={filters.minRate}
+                    onChange={(e) => setFilters({ ...filters, minRate: e.target.value.trim() })}
+                  />
+                  <input
+                    aria-label="Max rate"
+                    inputMode="decimal"
+                    placeholder="Max rate"
+                    className={`${compactInputClass} pr-4!`}
+                    value={filters.maxRate}
+                    onChange={(e) => setFilters({ ...filters, maxRate: e.target.value.trim() })}
+                  />
                 </div>
                 {!datesValid && <p className="m-0 text-sm text-slate-500">Choose the check-out date to see the free rooms.</p>}
                 {rooms.error ? <ErrorState error={rooms.error} onRetry={rooms.reload} /> : null}
                 {datesValid && rooms.loading && !rooms.data ? <LoadingState label="Checking availability…" /> : null}
-                {rooms.data && rooms.data.rooms.length === 0 && <EmptyState message="No room is free now for this stay and these guests." hint="Try fewer filters, another check-out date, or more extra beds." />}
-                {rooms.data && rooms.data.rooms.length > 0 && (
+                {rooms.data && !rooms.data.rooms.some((r) => r.available) && (
+                  <EmptyState message="No room is free now for this stay and these guests." hint="Try fewer filters, another check-out date, or more extra beds." />
+                )}
+                {group && rooms.data && rooms.data.rooms.length > 0 && (
+                  <>
+                    <p className="m-0 mb-3 text-sm font-semibold text-slate-600 dark:text-slate-300" data-testid="group-selection">
+                      {ticked.length === 0 ? 'Tick two or more rooms.' : `${ticked.length} room${ticked.length === 1 ? '' : 's'} · ${formatGuests(groupAdults, groupChildren)}`}
+                    </p>
+                    <ul aria-label="Rooms" className="m-0 grid max-h-[28rem] list-none grid-cols-3 gap-x-4 gap-y-5 overflow-y-auto p-1 sm:grid-cols-4 lg:grid-cols-6">
+                      {rooms.data.rooms.map((option) => {
+                        const isTicked = groupRooms.has(option.id);
+                        const why = option.available ? (option.housekeepingStatus === 'CLEAN' ? 'Free' : 'Free, needs cleaning') : (option.reason ?? 'Not free');
+                        return (
+                          <li key={option.id} data-testid={`group-room-${option.roomNumber}`}>
+                            <label title={`Room ${option.roomNumber}: ${why}`} className={`flex flex-col gap-1.5 ${option.available ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
+                              <span
+                                aria-hidden="true"
+                                className={`relative grid h-12 place-items-center rounded-lg text-base font-bold text-white shadow-sm transition ${
+                                  option.available ? (isTicked ? 'bg-emerald-700 ring-2 ring-emerald-300 ring-offset-2 dark:ring-offset-slate-900' : 'bg-emerald-600 hover:bg-emerald-700') : 'bg-red-600 opacity-90'
+                                }`}
+                              >
+                                {option.roomNumber}
+                                {isTicked && <Icon name="checkCircle" className="absolute right-1.5 top-1.5 h-4 w-4" />}
+                              </span>
+                              <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Room ${option.roomNumber}`}
+                                  aria-describedby={option.available ? undefined : `group-room-why-${option.id}`}
+                                  className="h-4 w-4 shrink-0 accent-emerald-600"
+                                  checked={isTicked}
+                                  disabled={!option.available}
+                                  onChange={() => toggleGroupRoom(option.id)}
+                                />
+                                <span className="truncate">{option.roomTypeName}</span>
+                              </span>
+                              {!option.available && (
+                                <span id={`group-room-why-${option.id}`} className="sr-only">
+                                  {why}
+                                </span>
+                              )}
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <p className="m-0 mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span aria-hidden="true" className="h-3 w-3 rounded-sm bg-emerald-600" />
+                        Free
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span aria-hidden="true" className="h-3 w-3 rounded-sm bg-red-600" />
+                        Not free (occupied, reserved, or out of service)
+                      </span>
+                    </p>
+                    {ticked.length > 0 && (
+                      <div className="mt-4">
+                        <div className="ui-table-wrap">
+                          <table className="ui-table" aria-label="Selected rooms">
+                            <thead>
+                              <tr>
+                                <th>Room</th>
+                                <th>Sleeps</th>
+                                <th>Adults</th>
+                                <th>Children</th>
+                                <th>Extra beds</th>
+                                <th className="text-right">Actual rate</th>
+                                <th className="text-right">Given rate / night</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {ticked.map(({ option, choice }) => {
+                                return (
+                                  <tr key={option.id}>
+                                    <td>
+                                      <span className="block font-semibold">{option.roomNumber}</span>
+                                      <span className="block text-xs text-slate-500">
+                                        {option.roomTypeName}
+                                        {option.housekeepingStatus === 'CLEAN' ? '' : ' · Needs cleaning'}
+                                      </span>
+                                    </td>
+                                    <td>
+                                      {option.capacity}
+                                      {option.maxExtraBeds > 0 ? ` (+${option.maxExtraBeds})` : ''}
+                                    </td>
+                                    <td>
+                                      {choice && (
+                                        <input
+                                          type="number"
+                                          aria-label={`Adults in room ${option.roomNumber}`}
+                                          min={1}
+                                          max={option.capacity + option.maxExtraBeds}
+                                          className={`${compactInputClass} w-16 pl-3! pr-1!`}
+                                          value={choice.adults}
+                                          onChange={(e) => updateGroupRoom(option.id, { adults: Math.max(1, Number(e.target.value) || 1) })}
+                                        />
+                                      )}
+                                    </td>
+                                    <td>
+                                      {choice && (
+                                        <input
+                                          type="number"
+                                          aria-label={`Children in room ${option.roomNumber}`}
+                                          min={0}
+                                          max={option.capacity + option.maxExtraBeds}
+                                          className={`${compactInputClass} w-16 pl-3! pr-1!`}
+                                          value={choice.children}
+                                          onChange={(e) => updateGroupRoom(option.id, { children: Math.max(0, Number(e.target.value) || 0) })}
+                                        />
+                                      )}
+                                    </td>
+                                    <td>
+                                      {choice && option.maxExtraBeds > 0 ? (
+                                        <select
+                                          aria-label={`Extra beds in room ${option.roomNumber}`}
+                                          className={`${compactInputClass} w-16 pl-3! pr-6!`}
+                                          value={choice.extraBeds}
+                                          onChange={(e) => updateGroupRoom(option.id, { extraBeds: Number(e.target.value) })}
+                                        >
+                                          {Array.from({ length: option.maxExtraBeds + 1 }, (_, n) => (
+                                            <option key={n} value={n}>
+                                              {n}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      ) : (
+                                        <span className="text-slate-400">{option.maxExtraBeds > 0 ? `Up to ${option.maxExtraBeds}` : 'None'}</span>
+                                      )}
+                                    </td>
+                                    <td className="text-right tabular-nums">{formatMoney(option.standardRate, currency)}</td>
+                                    <td className="text-right">
+                                      {choice ? (
+                                        <input
+                                          aria-label={`Given rate for room ${option.roomNumber}`}
+                                          inputMode="decimal"
+                                          readOnly={!canOverride}
+                                          className={`${compactInputClass} w-28 pl-3! pr-3! text-right ${canOverride ? '' : 'bg-slate-100 dark:bg-slate-800'}`}
+                                          value={canOverride ? choice.rate : option.standardRate}
+                                          onChange={(e) => updateGroupRoom(option.id, { rate: e.target.value.trim() })}
+                                        />
+                                      ) : null}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                    {ticked.some(({ option, choice }) => groupAgreed(option, choice)) && (
+                      <div className="mt-4 max-w-md">
+                        <Field id="walkin-group-rate-reason" label="Reason for the given rates" required>
+                          <input id="walkin-group-rate-reason" maxLength={500} className={inputClass} value={groupRateReason} onChange={(e) => setGroupRateReason(e.target.value)} />
+                        </Field>
+                      </div>
+                    )}
+                  </>
+                )}
+                {!group && rooms.data && rooms.data.rooms.length > 0 && (
                   <div className="ui-table-wrap">
                     <table className="ui-table" aria-label="Free rooms">
                       <thead>
@@ -322,7 +617,14 @@ function WalkInForm({ locationId }: { locationId: string }) {
                         {rooms.data.rooms.map((option) => (
                           <tr key={option.id} className={roomId === option.id ? 'bg-emerald-50/60 dark:bg-emerald-950/40' : undefined}>
                             <td>
-                              <input type="radio" name="walkin-room" aria-label={`Room ${option.roomNumber}`} className="h-4 w-4 accent-emerald-600" checked={roomId === option.id} onChange={() => choose(option.id)} />
+                              <input
+                                type="radio"
+                                name="walkin-room"
+                                aria-label={`Room ${option.roomNumber}`}
+                                className="h-4 w-4 accent-emerald-600"
+                                checked={roomId === option.id}
+                                onChange={() => choose(option.id)}
+                              />
                             </td>
                             <td className="font-semibold">{option.roomNumber}</td>
                             <td>{option.floorName}</td>
@@ -345,9 +647,13 @@ function WalkInForm({ locationId }: { locationId: string }) {
                 )}
               </>
             )}
-            {pinned && roomId && rooms.data && !listed && datesValid ? <LoadingState label="Checking the room is free…" /> : null}
-            {roomId && (
-              <div className={`${pinned ? '' : 'mt-4 '}rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 dark:border-emerald-900 dark:bg-emerald-950/40`} aria-label="Selected room" role="region">
+            {!group && pinned && roomId && rooms.data && !listed && datesValid ? <LoadingState label="Checking the room is free…" /> : null}
+            {!group && roomId && (
+              <div
+                className={`${pinned ? '' : 'mt-4 '}rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 dark:border-emerald-900 dark:bg-emerald-950/40`}
+                aria-label="Selected room"
+                role="region"
+              >
                 {!details ? (
                   <LoadingState label="Loading room details…" />
                 ) : (
@@ -368,10 +674,11 @@ function WalkInForm({ locationId }: { locationId: string }) {
               </div>
             )}
           </Step>
+          {roomFirst && stayStep}
 
           <Step
             number={3}
-            title="Guest and ID"
+            title={group ? 'Group leader and ID' : 'Guest and ID'}
             aside={
               guest ? (
                 <Button size="sm" variant="secondary" onClick={() => setGuest(null)}>
@@ -438,37 +745,41 @@ function WalkInForm({ locationId }: { locationId: string }) {
 
           <Step number={4} title="Stay details and billing">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Field id="walkin-extra-beds" label="Extra beds">
-                <select id="walkin-extra-beds" className={inputClass} value={extraBeds} disabled={!listed || listed.maxExtraBeds === 0} onChange={(e) => setExtraBeds(Number(e.target.value))}>
-                  {Array.from({ length: (listed?.maxExtraBeds ?? 0) + 1 }, (_, n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {/* The room's actual (standard) rate is shown read-only; the given rate is what the guest pays per night. */}
-              <Field id="walkin-actual-rate" label={`Actual rate / night (${currency})`}>
-                <input id="walkin-actual-rate" className={`${inputClass} bg-slate-100 dark:bg-slate-800`} readOnly tabIndex={-1} value={details?.standardRate ?? listed?.standardRate ?? ''} />
-              </Field>
-              <Field
-                id="walkin-given-rate"
-                label={`Given rate / night (${currency})`}
-                hint={canOverride ? 'Change it to agree a different rate (a reason is required).' : 'Only Admins and Managers can give a different rate.'}
-              >
-                <input
-                  id="walkin-given-rate"
-                  inputMode="decimal"
-                  className={inputClass}
-                  readOnly={!canOverride}
-                  value={canOverride ? rate : (listed?.applicableRate ?? '')}
-                  onChange={(e) => setRate(e.target.value.trim())}
-                />
-              </Field>
-              {agreed && (
-                <Field id="walkin-rate-reason" label="Reason for the given rate" required>
-                  <input id="walkin-rate-reason" maxLength={500} className={inputClass} value={rateReason} onChange={(e) => setRateReason(e.target.value)} />
-                </Field>
+              {!group && (
+                <>
+                  <Field id="walkin-extra-beds" label="Extra beds">
+                    <select id="walkin-extra-beds" className={inputClass} value={extraBeds} disabled={!listed || listed.maxExtraBeds === 0} onChange={(e) => setExtraBeds(Number(e.target.value))}>
+                      {Array.from({ length: (listed?.maxExtraBeds ?? 0) + 1 }, (_, n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  {/* The room's actual (standard) rate is shown read-only; the given rate is what the guest pays per night. */}
+                  <Field id="walkin-actual-rate" label={`Actual rate / night (${currency})`}>
+                    <input id="walkin-actual-rate" className={`${inputClass} bg-slate-100 dark:bg-slate-800`} readOnly tabIndex={-1} value={details?.standardRate ?? listed?.standardRate ?? ''} />
+                  </Field>
+                  <Field
+                    id="walkin-given-rate"
+                    label={`Given rate / night (${currency})`}
+                    hint={canOverride ? 'Change it to agree a different rate (a reason is required).' : 'Only Admins and Managers can give a different rate.'}
+                  >
+                    <input
+                      id="walkin-given-rate"
+                      inputMode="decimal"
+                      className={inputClass}
+                      readOnly={!canOverride}
+                      value={canOverride ? rate : (listed?.applicableRate ?? '')}
+                      onChange={(e) => setRate(e.target.value.trim())}
+                    />
+                  </Field>
+                  {agreed && (
+                    <Field id="walkin-rate-reason" label="Reason for the given rate" required>
+                      <input id="walkin-rate-reason" maxLength={500} className={inputClass} value={rateReason} onChange={(e) => setRateReason(e.target.value)} />
+                    </Field>
+                  )}
+                </>
               )}
               <div className="sm:col-span-3">
                 <Field id="walkin-requests" label="Special requests">
@@ -502,15 +813,17 @@ function WalkInForm({ locationId }: { locationId: string }) {
         onSaved={(saved, failedUploads) => {
           setAddingGuest(false);
           setGuest({ id: saved.id, fullName: saved.fullName });
-          notify(failedUploads.length > 0 ? `Guest added, but ${failedUploads.length} ID file(s) could not be uploaded.` : `Guest ${saved.fullName} added.`, failedUploads.length > 0 ? 'warning' : 'success');
+          notify(
+            failedUploads.length > 0 ? `Guest added, but ${failedUploads.length} ID file(s) could not be uploaded.` : `Guest ${saved.fullName} added.`,
+            failedUploads.length > 0 ? 'warning' : 'success',
+          );
         }}
       />
 
       <ConfirmDialog
         open={reviewing}
         size="lg"
-        title="Confirm walk-in check-in"
-        description="Please check the summary. The room is checked again; the reservation, stay, and Guest Registration Card are created; and the room becomes occupied."
+        title={group ? 'Confirm group check-in' : 'Confirm walk-in check-in'}
         confirmLabel="Confirm check-in"
         onClose={() => setReviewing(false)}
         onConfirm={async () => {
@@ -525,20 +838,26 @@ function WalkInForm({ locationId }: { locationId: string }) {
         }}
       >
         <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm dark:border-slate-800 dark:bg-slate-950">
-          <dt className="text-slate-500">Guest</dt>
+          <dt className="text-slate-500">{group ? 'Group leader' : 'Guest'}</dt>
           <dd className="m-0 font-semibold">{guest?.fullName}</dd>
-          <dt className="text-slate-500">Room</dt>
-          <dd className="m-0">
-            {listed ? `${listed.roomNumber} · ${listed.roomTypeName} · ${listed.floorName}` : '—'}
-            {extraBeds ? ` · ${extraBeds} extra bed` : ''}
-          </dd>
+          <dt className="text-slate-500">{group ? 'Rooms' : 'Room'}</dt>
+          {group ? (
+            <dd className="m-0" data-testid="group-review-rooms">
+              {ticked.map(({ option, choice }) => `${option.roomNumber} (${formatGuests(choice.adults, choice.children)}${choice.extraBeds ? `, ${choice.extraBeds} extra bed` : ''})`).join(' · ')}
+            </dd>
+          ) : (
+            <dd className="m-0">
+              {listed ? `${listed.roomNumber} · ${listed.roomTypeName} · ${listed.floorName}` : '—'}
+              {extraBeds ? ` · ${extraBeds} extra bed` : ''}
+            </dd>
+          )}
           <dt className="text-slate-500">Stay</dt>
           <dd className="m-0">
             Now until {formatDay(checkOutDate)}
             {checkOutTime ? `, ${checkOutTime}` : ''} ({nights} night{nights === 1 ? '' : 's'})
           </dd>
           <dt className="text-slate-500">Guests</dt>
-          <dd className="m-0">{formatGuests(adults, children)}</dd>
+          <dd className="m-0">{group ? formatGuests(groupAdults, groupChildren) : formatGuests(adults, children)}</dd>
           <dt className="text-slate-500">Estimated total</dt>
           <dd className="m-0">{formatMoney(money.total.toFixed(2), currency)}</dd>
           <dt className="text-slate-500">Payment now</dt>

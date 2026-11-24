@@ -120,7 +120,6 @@ function TasksPage() {
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="ui-page-title">My Tasks</h1>
-        <p className="m-0 text-sm text-slate-500">Rooms assigned to you. Tap Start when you begin and Done when the room is ready.</p>
       </div>
       {tasks.error ? <ErrorState error={tasks.error} onRetry={reload} /> : null}
       {tasks.loading && !tasks.data ? <LoadingState /> : null}

@@ -2,7 +2,8 @@
 // It takes the guest (new, with name, address, mobile and email, or an existing guest), guests, instructions, times,
 // booking source, the advance and its payment mode, and per room the actual rate (read-only) and the given rate (editable
 // with the rate-override permission and a reason). Saving creates the reservation through the normal reservations API,
-// which checks availability, prices, and permissions again; the reservation number is assigned by the server. In group
+// which checks availability, prices, and permissions again. The reservation no. is the hotel's own when typed (for example
+// an OTA booking number; owner request 2026-11-19) or, left blank, the next automatic number from the server. In group
 // mode (Group Reservation page) the same form books all the group's rooms, with the group leader as the guest.
 'use client';
 
@@ -30,6 +31,7 @@ import { apiRequest, FormValidationError } from '@/lib/api-client';
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const PHONE = /^\+?[0-9][0-9 ().-]{4,38}[0-9]$/;
+const RESERVATION_NO = /^[A-Z0-9][A-Z0-9/_.-]{0,29}$/;
 
 // The ticked stay: rooms and dates.
 export interface TickedStay {
@@ -72,6 +74,7 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
   const [checkInTime, setCheckInTime] = useState(standardTimes.checkIn);
   const [checkOutTime, setCheckOutTime] = useState(standardTimes.checkOut);
   const [source, setSource] = useState('');
+  const [reservationNo, setReservationNo] = useState('');
   const [advance, setAdvance] = useState('');
   const [method, setMethod] = useState<PaymentMethod | ''>('');
   const [given, setGiven] = useState<Record<string, string>>({});
@@ -96,7 +99,9 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
     const problems: string[] = [];
     if (guestMode === 'new') {
       if (name.trim().length < 2) problems.push('Enter the guest’s name (at least 2 characters).');
-      if (phone.trim() && !PHONE.test(phone.trim())) problems.push('Enter a valid mobile number (digits, with an optional leading +).');
+      // The mobile number is required (owner request 2026-11-19).
+      if (!phone.trim()) problems.push('Enter the guest’s mobile number.');
+      else if (!PHONE.test(phone.trim())) problems.push('Enter a valid mobile number (digits, with an optional leading +).');
       if (email.trim() && !EMAIL.test(email.trim())) problems.push('Enter a valid email address.');
     } else if (!guestId) problems.push('Choose the existing guest.');
     const adultCount = Number(adults);
@@ -109,6 +114,8 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
       for (const room of rooms) if (!MONEY.test(typed(room.id, room.standardRate).trim())) problems.push(`Enter the given rate for room ${room.roomNumber} as an amount, for example 2500.`);
     }
     if (changed.length > 0 && rateReason.trim().length < 3) problems.push('Enter a reason for the given rate (at least 3 characters).');
+    const typedNumber = reservationNo.trim().toUpperCase();
+    if (typedNumber && !RESERVATION_NO.test(typedNumber)) problems.push('The reservation number can use letters, digits, and - / _ . only (at most 30), starting with a letter or digit.');
     const amount = advance.trim();
     if (amount) {
       if (!MONEY.test(amount) || Number(amount) <= 0) problems.push('Enter an advance more than 0, or leave it empty.');
@@ -141,6 +148,7 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
         ...(email.trim() ? { email: email.trim() } : {}),
       };
     }
+    if (typedNumber) body.reservationNumber = typedNumber;
     if (amount) body.advance = { amount, method };
     onSaved(await apiRequest<ReservationDetail>('POST', '/reservations', { body }));
   }
@@ -171,8 +179,16 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
       onConfirm={save}
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field id={`${uid}-number`} label="Reservation no.">
-          <input id={`${uid}-number`} className={`${inputClass} bg-slate-100 dark:bg-slate-800`} readOnly tabIndex={-1} value="Assigned when saved" />
+        <Field id={`${uid}-number`} label="Reservation no." hint="Blank = next number, or enter your own (e.g. OTA booking no.)">
+          <input
+            id={`${uid}-number`}
+            className={inputClass}
+            maxLength={30}
+            placeholder="Automatic"
+            autoComplete="off"
+            value={reservationNo}
+            onChange={(e) => setReservationNo(e.target.value)}
+          />
         </Field>
         <Field id={`${uid}-source`} label="Reservation via">
           <select id={`${uid}-source`} className={inputClass} value={source} onChange={(e) => setSource(e.target.value)}>
@@ -205,7 +221,7 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
         {guestMode === 'new' ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {text('name', 'Name', name, setName, { maxLength: 160, required: true, autoComplete: 'name' })}
-            {text('phone', 'Mobile no.', phone, setPhone, { type: 'tel', maxLength: 40 })}
+            {text('phone', 'Mobile no.', phone, setPhone, { type: 'tel', maxLength: 40, required: true, autoComplete: 'tel' })}
             {text('email', 'Email', email, setEmail, { type: 'email', maxLength: 254 })}
             <Field id={`${uid}-address`} label="Address">
               <textarea id={`${uid}-address`} className={inputClass} rows={2} maxLength={300} value={address} onChange={(e) => setAddress(e.target.value)} />

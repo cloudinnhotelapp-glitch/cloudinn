@@ -71,7 +71,7 @@ export function ChangeRoomDialog({ reservation, room, onClose, onDone }: ChangeR
       open={room !== null}
       size="xl"
       title={`Change room ${room?.roomNumber ?? ''}`}
-      description={`${reservation.reservationNumber} · ${formatStay(reservation.checkInDate, reservation.checkOutDate)}. Only rooms free for the whole stay are listed.`}
+      description={`${reservation.reservationNumber} · ${formatStay(reservation.checkInDate, reservation.checkOutDate)}`}
       confirmLabel="Change room"
       confirmDisabled={!target}
       onClose={onClose}

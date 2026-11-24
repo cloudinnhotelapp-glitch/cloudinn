@@ -39,6 +39,8 @@ export interface SidebarShellProps {
   /** Shown as the tooltip of the brand link (for example "Platform administration"). */
   productSubtitle?: string;
   groups: ShellNavGroup[];
+  /** Shows each group's title above its entries (the business app's Classic Theme). */
+  groupTitles?: boolean;
   accountItems: ShellNavItem[];
   /** Light/Dark switch shown above the account links; left out where the app has no theme choice. */
   themeToggle?: { dark: boolean; onToggle: () => void };
@@ -146,16 +148,10 @@ function SidebarNavMenu({ item, collapsed, onTip }: { item: ShellNavItem; collap
   );
 }
 
-// Group heading (reference: px-4 text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1); a thin divider on the
-// collapsed rail so groups stay visually separated.
-function GroupTitle({ title, collapsed }: { title: string; collapsed: boolean }) {
-  if (collapsed) return <span aria-hidden="true" className="mx-auto mb-1 block h-px w-6 bg-shell-line" />;
-  return <p className="m-0 mb-1 whitespace-nowrap px-4 text-[10px] font-bold uppercase tracking-wider text-slate-400">{title}</p>;
-}
 
 // Renders the sidebar with brand, grouped navigation, and the footer with account links and logout.
 export function SidebarShell(props: SidebarShellProps) {
-  const { id, navLabel, homeHref, productSubtitle, groups, accountItems, themeToggle, showNav, hint, user, collapsed, isDesktop, mobileOpen, onCloseMobile, onToggle, onLogout, loggingOut } =
+  const { id, navLabel, homeHref, productSubtitle, groups, groupTitles = false, accountItems, themeToggle, showNav, hint, user, collapsed, isDesktop, mobileOpen, onCloseMobile, onToggle, onLogout, loggingOut } =
     props;
   const narrow = collapsed && isDesktop;
   const hiddenDrawer = !isDesktop && !mobileOpen;
@@ -190,6 +186,7 @@ export function SidebarShell(props: SidebarShellProps) {
       />
       <aside
         id={id}
+        data-sidebar="app"
         aria-label="Sidebar"
         inert={hiddenDrawer || undefined}
         className={`fixed inset-y-0 left-0 z-40 border-r border-shell-line bg-shell transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none lg:sticky lg:top-0 lg:h-[calc(100vh/var(--app-zoom,1))] lg:translate-x-0 dark:border-slate-800 dark:bg-slate-950 ${
@@ -198,7 +195,7 @@ export function SidebarShell(props: SidebarShellProps) {
       >
         <div className="flex h-full flex-col overflow-hidden">
           {/* Brand row (reference: h-[60px] px-6 gap-3; 40px white logo tile with a #e2f2e9 border; bold 18px name). */}
-          <div className={`flex h-[60px] shrink-0 items-center gap-3 ${narrow ? 'justify-center px-0' : 'justify-between px-6'}`}>
+          <div className={`sidebar-brand flex h-[60px] shrink-0 items-center gap-3 ${narrow ? 'justify-center px-0' : 'justify-between px-6'}`}>
             <Link href={homeHref} aria-label="Home" title={productSubtitle} className="flex min-w-0 items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
               <CloudInnLogo inverted className="h-10 w-10 border border-shell-line p-1 shadow-[0_0_15px_rgba(0,0,0,0.05)]" />
               {!narrow && <CloudInnWordmark className="truncate text-lg text-slate-800" />}
@@ -210,13 +207,17 @@ export function SidebarShell(props: SidebarShellProps) {
             )}
           </div>
 
-          {/* Menu: compact spacing (owner request 2026-11-11 "remove extra spacing"): 16px between groups, 2px between items. */}
+          {/* Menu: compact spacing (owner request 2026-11-11 "remove extra spacing"): the same 2px between every item, with no group headings or extra gaps between groups (owner requests 2026-11-19). */}
           <div className="sidebar-scroll flex-1 overflow-y-auto overflow-x-hidden px-4 py-4">
             {showNav ? (
-              <nav aria-label={navLabel} className="flex flex-col gap-4">
+              <nav aria-label={navLabel} className="flex flex-col gap-0.5">
                 {groups.map((group) => (
-                  <div key={group.title} className="flex flex-col gap-0.5">
-                    <GroupTitle title={group.title} collapsed={narrow} />
+                  <div key={group.title} className="sidebar-group flex flex-col gap-0.5" role={groupTitles ? 'group' : undefined} aria-label={groupTitles ? group.title : undefined}>
+                    {groupTitles && !narrow && (
+                      <span aria-hidden="true" className="sidebar-group-title">
+                        {group.title}
+                      </span>
+                    )}
                     {group.items.map((item) =>
                       item.children ? (
                         <SidebarNavMenu key={item.href} item={item} collapsed={narrow} onTip={onTip} />
@@ -233,7 +234,7 @@ export function SidebarShell(props: SidebarShellProps) {
           </div>
 
           {/* Footer (reference: px-4 py-4 border-t border-[#e2f2e9], items with 4px gaps): account links and logout. */}
-          <div className={`flex shrink-0 flex-col gap-1 border-t border-shell-line py-4 ${narrow ? 'px-2' : 'px-4'}`}>
+          <div className={`flex shrink-0 flex-col gap-0.5 border-t border-shell-line py-4 ${narrow ? 'px-2' : 'px-4'}`}>
             {themeToggle && (
               <button
                 type="button"

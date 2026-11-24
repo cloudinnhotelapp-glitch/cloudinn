@@ -50,6 +50,18 @@ export interface UiFixture {
   availability: FixtureTenant;
   propertyEdit: FixtureTenant;
   roomShift: FixtureTenant;
+  /** Three free rooms for the group walk-in check-in test. */
+  groupCheckIn: FixtureTenant;
+  /** Three rooms for the delete-from-the-lists tests. */
+  deletions: FixtureTenant;
+  /** Three rooms for the inventory tests. */
+  inventory: FixtureTenant;
+  /** Three rooms for the Food & Services tests. */
+  foodServices: FixtureTenant;
+  /** Four rooms for the Classic Theme tests; one guest (room index 0) is due to leave today. */
+  classicTheme: FixtureTenant & { guest: { roomNumber: string; guestName: string } };
+  /** One room; its Admin edits the location's details in Settings (name, tax rate, times). */
+  locationSettings: FixtureTenant;
   /** A guest due to check out today and one overdue, both in house at the first location. */
   departures: FixtureTenant & { guests: Record<'dueToday' | 'overdue', { roomNumber: string; guestName: string }> };
   /** Room 101 needs cleaning after a checkout; a Staff member with a Staff app login works at the first location. */

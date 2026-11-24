@@ -86,11 +86,12 @@ export function ProfileMenu({ initials, name, subtitle, detailLines, items, vari
           className="flex items-center gap-3 rounded-full bg-white px-2 py-1 transition-colors hover:bg-slate-50 dark:bg-slate-900"
         >
           {avatar('h-[38px] w-[38px] text-xs')}
-          <span className="hidden flex-col text-left leading-tight sm:flex" data-testid="signed-in-as">
+          {/* Below 1024px only the avatar shows (the name is still read out), so the header keeps room for the page title. */}
+          <span className="sr-only flex-col text-left leading-tight lg:not-sr-only lg:flex" data-testid="signed-in-as">
             <span className="whitespace-nowrap text-sm font-semibold text-slate-900 dark:text-white">{name}</span>
             <span className="whitespace-nowrap text-[11px] font-medium text-slate-500">{subtitle}</span>
           </span>
-          <Icon name="chevronDown" className="hidden h-5 w-5 text-slate-400 sm:inline-flex" />
+          <Icon name="chevronDown" className="hidden h-5 w-5 text-slate-400 lg:inline-flex" />
         </button>
       )}
       {open && (

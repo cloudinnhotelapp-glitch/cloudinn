@@ -18,6 +18,8 @@ import { useNotify } from '@/components/ui/notifications';
 import { Alert, EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
+import { StayConsumptionPanel } from '@/features/inventory/stay-consumption-panel';
+import { StayServicesPanel } from '@/features/stay-services/stay-services-panel';
 import { Item, MONEY, NO_CHOICE, paymentBody, paymentProblems, paymentTotal, PaymentsEditor, Step, type PaymentChoice } from '@/features/check-in/check-in-parts';
 import { formatDateTimeIn, formatDay, formatGuests, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
@@ -42,6 +44,7 @@ export function CheckOutView() {
 // The checkout form for one stay.
 function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: () => void }) {
   const uid = useId();
+  const { can } = useBusinessSession();
   const router = useRouter();
   const notify = useNotify();
   const p = preview;
@@ -64,7 +67,10 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
   const roomLines = p.lines.filter((l) => l.type !== 'TAX');
   const additional = charges.reduce((sum, c) => sum + (MONEY.test(c.amount) ? Number(c.amount) : 0), 0);
   const subtotal = Number(p.subtotal) + additional;
-  const tax = Math.round(subtotal * Number(p.taxRatePercent)) / 100;
+  // The hotel tax applies to every line except external restaurant bills, which carry their own tax (owner request
+  // 2026-11-20), exactly as the server works it out.
+  const taxable = roomLines.filter((l) => l.type !== 'RESTAURANT').reduce((sum, l) => sum + Number(l.amount), 0) + additional;
+  const tax = Math.round(taxable * Number(p.taxRatePercent)) / 100;
   const total = subtotal + tax;
   const creditTotal = p.reservationPayments.reduce((sum, rp) => sum + Number(rp.unallocated), 0);
   const credit = Math.min(creditTotal, total);
@@ -144,6 +150,12 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
             </dl>
           </Step>
 
+          {/* Consumable items the guest used (owner request 2026-11-20); recorded here, taken out of stock at once. */}
+          <StayConsumptionPanel stayId={stay.stayId} />
+
+          {/* Restaurant bills, food orders, and services on the room (owner request 2026-11-20); they appear on the bill below. */}
+          {can('billing.manage') && <StayServicesPanel stayId={stay.stayId} timezone={p.location.timezone} onChanged={reload} />}
+
           <Step number={2} title="Bill">
             <div className="ui-table-wrap">
               <table className="ui-table" aria-label="Bill lines">
@@ -156,8 +168,8 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
                   </tr>
                 </thead>
                 <tbody>
-                  {roomLines.map((line) => (
-                    <tr key={line.description}>
+                  {roomLines.map((line, index) => (
+                    <tr key={`${line.type}-${index}`}>
                       <td>{line.description}</td>
                       <td className="text-right tabular-nums">{Number(line.quantity)}</td>
                       <td className="text-right tabular-nums">{formatMoney(line.unitAmount, currency)}</td>

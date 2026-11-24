@@ -51,7 +51,7 @@ export class BillingService {
     const rows = await this.prisma.bill.findMany({
       where: {
         ...scopeOf(access),
-        stay: { reservationRoom: { reservation: { ...(query.reservationId ? { id: query.reservationId } : {}), ...(query.guestId ? { guestId: query.guestId } : {}) } } },
+        stay: { reservationRoom: { reservation: { deletedAt: null, ...(query.reservationId ? { id: query.reservationId } : {}), ...(query.guestId ? { guestId: query.guestId } : {}) } } },
       },
       include: { stay: { include: { reservationRoom: { include: { room: { select: { roomNumber: true } }, reservation: { select: { id: true, reservationNumber: true } } } } } } },
       orderBy: [{ createdAt: 'desc' }],
@@ -74,9 +74,9 @@ export class BillingService {
   // Returns one printable bill of the active location (never ID details or file links).
   async get(access: ReservationAccess, billId: string): Promise<BillDetail> {
     const bill = await this.prisma.bill.findFirst({
-      where: { id: billId, ...scopeOf(access) },
+      where: { id: billId, ...scopeOf(access), stay: { reservationRoom: { reservation: { deletedAt: null } } } },
       include: {
-        location: { select: { name: true, code: true, address: true, phone: true, timezone: true, business: { select: { name: true } } } },
+        location: { select: { name: true, code: true, address: true, phone: true, taxNumber: true, timezone: true, business: { select: { name: true } } } },
         finalizedBy: { select: { name: true } },
         charges: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
         allocations: { include: { payment: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
@@ -99,7 +99,8 @@ export class BillingService {
     const card = bill.stay.registrationCard;
     const guest = reservation.guest;
     const open = await this.openPayments(this.prisma, reservation.id);
-    const order = { ROOM: 0, EXTRA_BED: 1, ADDITIONAL: 2, TAX: 3 } as const;
+    // Room nights, extra beds, Food & Services (owner request 2026-11-20), additional charges, then tax.
+    const order: Record<string, number> = { ROOM: 0, EXTRA_BED: 1, RESTAURANT: 2, FOOD: 2, SERVICE: 2, ADDITIONAL: 3, TAX: 4 };
     return {
       id: bill.id,
       billNumber: bill.billNumber,
@@ -114,6 +115,7 @@ export class BillingService {
         locationCode: bill.location.code,
         address: bill.location.address,
         phone: bill.location.phone,
+        taxNumber: bill.location.taxNumber,
         timezone: bill.location.timezone,
       },
       guest: {
@@ -162,7 +164,7 @@ export class BillingService {
     const amount = new Prisma.Decimal(dto.amount);
     if (!amount.gt(0)) throw new BadRequestException(['The amount must be more than 0.']);
     const bill = await this.prisma.bill.findFirst({
-      where: { id: billId, ...scopeOf(access) },
+      where: { id: billId, ...scopeOf(access), stay: { reservationRoom: { reservation: { deletedAt: null } } } },
       select: { id: true, billNumber: true, currencyCode: true, stay: { select: { reservationRoom: { select: { reservationId: true, reservation: { select: { reservationNumber: true } } } } } } },
     });
     if (!bill) throw new NotFoundException('Bill not found.');

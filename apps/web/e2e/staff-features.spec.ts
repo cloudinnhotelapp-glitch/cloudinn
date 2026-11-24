@@ -172,7 +172,7 @@ test.describe('Light and Dark theme', () => {
     await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Dark theme' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     const found: Record<string, string[]> = {};
-    for (const path of ['/dashboard', '/property/floors', '/property/room-types', '/property/rooms', '/guests', '/reservations', '/reservations/new', '/room-reservation', '/group-reservation', '/availability', '/check-in', '/check-in/walk-in', '/check-out', '/availability/calendar', '/favourites', '/attendance/manage', '/salary', '/ads', '/change-password', '/settings', '/housekeeping']) {
+    for (const path of ['/dashboard', '/property/floors', '/property/room-types', '/property/rooms', '/guests', '/reservations', '/reservations/new', '/room-reservation', '/group-reservation', '/availability', '/check-in', '/check-in/walk-in', '/check-out', '/availability/calendar', '/favourites', '/attendance/manage', '/salary', '/ads', '/change-password', '/settings', '/housekeeping', '/inventory']) {
       await page.goto(path);
       await expect(page.locator('main').getByRole('heading').first()).toBeVisible();
       await page.waitForLoadState('networkidle');

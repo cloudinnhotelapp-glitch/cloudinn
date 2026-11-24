@@ -77,6 +77,10 @@ export function LocationDetailView() {
             <dd className="ui-detail-value tabular-nums">{location.taxRatePercent}%</dd>
           </div>
           <div>
+            <dt className="ui-detail-label">Tax number</dt>
+            <dd className="ui-detail-value break-all">{location.taxNumber ?? 'Not set'}</dd>
+          </div>
+          <div>
             <dt className="ui-detail-label">Standard check-in / check-out</dt>
             <dd className="ui-detail-value tabular-nums">
               {location.standardCheckInTime} / {location.standardCheckOutTime}

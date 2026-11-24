@@ -310,19 +310,18 @@ body {
 .ui-scroll::-webkit-scrollbar-thumb:hover {
   background-color: #94a3b8;
 }
-/* Backdrop behind the business role-selection popup on /login: the same look as the sign-in brand panel (solid
-   teal-900 -> teal-800 -> slate-900 gradient, the 14px dot texture, a soft teal glow at the top right and an amber glow
-   at the bottom left), covering the whole window. */
+/* Backdrop behind the business role-selection popup on /login, covering the whole window: plain #2d7d62 (owner request
+   2026-11-19 "change login page background to #2d7d62"; it was a teal-900 -> slate-900 gradient with a dot texture and
+   glows). The sign-in brand panel uses the same colour (--login-background). */
 /* The same backdrop as a plain element, behind the server-drawn popup until the page is interactive. */
+:root {
+  --login-background: #2d7d62;
+  /* Sign-in buttons use the same green (owner request 2026-11-19), a darker shade on hover. */
+  --login-background-hover: #236350;
+}
 .role-popup::backdrop,
 .role-popup-backdrop {
-  background-color: #134e4a;
-  background-image:
-    radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px),
-    radial-gradient(circle at 85% 8%, rgb(45 212 191 / 0.14), transparent 32%),
-    radial-gradient(circle at 8% 92%, rgb(251 191 36 / 0.1), transparent 28%),
-    linear-gradient(to bottom right, #134e4a, #115e59, #0f172a);
-  background-size: 14px 14px, 100% 100%, 100% 100%, 100% 100%;
+  background: var(--login-background);
 }
 /* Thin mint scrollbar for the sidebar's navigation list (reference: 4px, #cbe8d8). */
 .sidebar-scroll {
@@ -546,4 +545,542 @@ select:not([multiple]):not([size]) {
       border-color: var(--color-slate-800);
     }
   }
+}
+
+/* ===================================================================================================================
+   Classic Theme (owner request 2026-11-20): a plain, compact, highly readable internal hotel-software look, chosen per
+   user in the header (Theme: Modern / Classic) and applied as data-ui="classic" on <html> (features/business/theme.ts).
+   Presentation only: the same pages and components, restyled through their shared classes (ui-card, ui-table,
+   ui-input, ui-btn, ui-badge, ui-alert, ui-dialog, the header and sidebar markers). Unlayered, so these rules win over
+   Tailwind's utilities; the Modern design (no data-ui) is untouched. Light and dark colours come from the --classic-*
+   variables below.
+   =================================================================================================================== */
+:root[data-ui="classic"] {
+  --background: #f3f5f8;
+  --color-shell: #ffffff;
+  --color-shell-line: #d8dee6;
+  --classic-surface: #ffffff;
+  --classic-border: #d8dee6;
+  --classic-border-strong: #a3afbf;
+  --classic-head: #f1f4f8;
+  --classic-text: #1f2937;
+  --classic-muted: #4b5563;
+  --classic-row-alt: #f9fafb;
+  --classic-hover: #edf3fb;
+  --classic-active-bg: #dfeaf7;
+  --classic-active-text: #12355b;
+  --classic-accent: #1f5fa6;
+  /* Primary actions in a calm, high-contrast blue (white text passes WCAG AA). */
+  --color-brand-50: #eef4fb;
+  --color-brand-100: #dbe7f6;
+  --color-brand-200: #b9cfec;
+  --color-brand-300: #8fb1de;
+  --color-brand-400: #4d84c4;
+  --color-brand-500: #1f5fa6;
+  --color-brand-600: #184c86;
+  --color-brand-700: #143f6f;
+  --color-brand-800: #10325a;
+  --color-brand-900: #0c2645;
+  --color-brand-950: #08192e;
+}
+:root[data-ui="classic"][data-theme="dark"] {
+  --background: #0b1120;
+  --color-shell: #0f172a;
+  --color-shell-line: #1e293b;
+  --classic-surface: #0f172a;
+  --classic-border: #334155;
+  --classic-border-strong: #64748b;
+  --classic-head: #1e293b;
+  --classic-text: #e2e8f0;
+  --classic-muted: #cbd5e1;
+  --classic-row-alt: #131c2e;
+  --classic-hover: #1b2a44;
+  --classic-active-bg: #1e3a5f;
+  --classic-active-text: #e0ecfa;
+  --classic-accent: #60a5fa;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-ui="classic"]:not([data-theme="light"]) {
+    --background: #0b1120;
+    --color-shell: #0f172a;
+    --color-shell-line: #1e293b;
+    --classic-surface: #0f172a;
+    --classic-border: #334155;
+    --classic-border-strong: #64748b;
+    --classic-head: #1e293b;
+    --classic-text: #e2e8f0;
+    --classic-muted: #cbd5e1;
+    --classic-row-alt: #131c2e;
+    --classic-hover: #1b2a44;
+    --classic-active-bg: #1e3a5f;
+    --classic-active-text: #e0ecfa;
+    --classic-accent: #60a5fa;
+  }
+}
+
+/* Clean system font, compact but comfortable size. */
+:root[data-ui="classic"] body {
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+}
+
+/* Calm screens: no hover lifts, slides, or pulsing (spinners still turn so loading is visible). */
+:root[data-ui="classic"] .business-app * {
+  transition-duration: 0s !important;
+}
+:root[data-ui="classic"] .business-app .animate-heartbeat,
+:root[data-ui="classic"] .toast-in {
+  animation: none;
+}
+:root[data-ui="classic"] .business-app [class*="hover:-translate-y"]:hover {
+  transform: none;
+}
+
+/* Square-ish, flat surfaces: small radii and no soft shadows (popups and menus keep theirs to stand out). */
+:root[data-ui="classic"] .business-app :is(.rounded-3xl, .rounded-2xl, .rounded-xl) {
+  border-radius: 4px;
+}
+:root[data-ui="classic"] .business-app .rounded-lg {
+  border-radius: 3px;
+}
+:root[data-ui="classic"] .business-app :is(.shadow-sm, .shadow, .shadow-md, .shadow-lg) {
+  box-shadow: none;
+}
+
+/* Header: 48px, solid, with a clear bottom border. */
+:root[data-ui="classic"] [data-header="app"] {
+  height: 48px;
+  background: var(--classic-surface);
+  backdrop-filter: none;
+  border-bottom: 1px solid var(--classic-border);
+}
+:root[data-ui="classic"] [data-header="app"] [data-testid="page-title"] {
+  font-size: 15px;
+}
+:root[data-ui="classic"] [data-header="app"] :is(select, .rounded-full) {
+  border-radius: 3px;
+  border-color: var(--classic-border);
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+/* Sidebar: white, compact rows with clear text, group headings, and a plain highlighted current page. */
+:root[data-ui="classic"] [data-sidebar="app"] {
+  background: var(--classic-surface);
+  border-right: 1px solid var(--classic-border);
+}
+:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button) {
+  border-radius: 3px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  color: var(--classic-text);
+  box-shadow: none;
+}
+:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button) span {
+  font-size: 13.5px;
+}
+:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button):hover {
+  background: var(--classic-hover);
+}
+:root[data-ui="classic"] [data-sidebar="app"] a[aria-current="page"] {
+  background: var(--classic-active-bg);
+  color: var(--classic-active-text);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--classic-accent);
+}
+.sidebar-group-title {
+  display: block;
+  padding: 10px 12px 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--classic-muted, #64748b);
+}
+.sidebar-group:first-child .sidebar-group-title {
+  padding-top: 0;
+}
+
+/* Headings: clear hierarchy without oversized type. */
+:root[data-ui="classic"] .business-app .ui-page-title {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--classic-text);
+}
+:root[data-ui="classic"] .business-app .ui-section-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--classic-text);
+}
+:root[data-ui="classic"] .business-app :is(.ui-detail-label, .ui-field-label) {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--classic-muted);
+}
+:root[data-ui="classic"] .business-app .ui-detail-value {
+  font-size: 14px;
+  color: var(--classic-text);
+}
+
+/* Cards and list panels: white boxes with a hairline border. */
+:root[data-ui="classic"] .business-app :is(.ui-card, .ui-list-panel, .ui-empty) {
+  border-radius: 4px;
+  border: 1px solid var(--classic-border);
+  background: var(--classic-surface);
+  box-shadow: none;
+}
+:root[data-ui="classic"] .business-app .ui-list-panel > .ui-list-header {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+:root[data-ui="classic"] .business-app .ui-empty {
+  padding-top: 28px;
+  padding-bottom: 28px;
+}
+/* An empty state inside a card or panel needs no second box. */
+:root[data-ui="classic"] .business-app :is(.ui-card, .ui-list-panel) > .ui-empty {
+  border: 0;
+  border-radius: 0;
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+:root[data-ui="classic"] .business-app .ui-empty > span:first-child {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 8px;
+}
+
+/* Data tables: a shaded header row, column dividers, compact rows, light zebra stripes, and a clear hover. */
+:root[data-ui="classic"] .business-app .ui-table-wrap {
+  border-radius: 3px;
+  border-color: var(--classic-border);
+  box-shadow: none;
+}
+:root[data-ui="classic"] .business-app .ui-table {
+  font-size: 13px;
+  color: var(--classic-text);
+}
+:root[data-ui="classic"] .business-app .ui-table thead {
+  background: var(--classic-head);
+}
+:root[data-ui="classic"] .business-app .ui-table th {
+  padding: 7px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--classic-text);
+  border-bottom: 1px solid var(--classic-border-strong);
+  border-right: 1px solid var(--classic-border);
+}
+:root[data-ui="classic"] .business-app .ui-table th:last-child {
+  border-right: 0;
+}
+:root[data-ui="classic"] .business-app .ui-table td {
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--classic-text);
+  border-bottom: 1px solid var(--classic-border);
+}
+:root[data-ui="classic"] .business-app .ui-table tbody tr {
+  background: var(--classic-surface);
+}
+:root[data-ui="classic"] .business-app .ui-table tbody tr:nth-child(even) {
+  background: var(--classic-row-alt);
+}
+:root[data-ui="classic"] .business-app .ui-table tbody tr:hover {
+  background: var(--classic-hover);
+}
+
+/* Form fields: white, a clearly visible border, small radius, and a strong focus outline. */
+:root[data-ui="classic"] .business-app .ui-input {
+  border-radius: 3px;
+  border-color: var(--classic-border-strong);
+  background-color: var(--classic-surface);
+  color: var(--classic-text);
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 14px;
+}
+:root[data-ui="classic"] .business-app .ui-input:focus {
+  border-color: var(--classic-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--classic-accent) 30%, transparent);
+}
+:root[data-ui="classic"] .business-app .ui-input::placeholder {
+  color: #64748b;
+}
+
+/* Buttons: plain rectangles with clear labels; a visible keyboard focus ring everywhere. */
+:root[data-ui="classic"] .business-app :is(.ui-btn, .ui-chip-button, .ui-filter-pill) {
+  border-radius: 3px;
+  box-shadow: none;
+  font-weight: 600;
+}
+:root[data-ui="classic"] .business-app :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--classic-accent);
+  outline-offset: 2px;
+}
+
+/* Status badges: readable words, not tiny capitals. */
+:root[data-ui="classic"] .business-app .ui-badge {
+  border-radius: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Messages and popups. */
+:root[data-ui="classic"] .business-app .ui-alert {
+  border-radius: 3px;
+}
+:root[data-ui="classic"] .business-app .ui-dialog {
+  border-radius: 6px;
+  border: 1px solid var(--classic-border);
+}
+:root[data-ui="classic"] .business-app .ui-dialog h2 {
+  font-size: 17px;
+}
+
+/* Row action menus: the word "Actions" instead of three dots (no icon-only actions in Classic). Drawn by CSS, so the
+   page's text (and the button's spoken name, "Actions for …") stays the same in both themes. */
+:root[data-ui="classic"] .business-app .row-actions-trigger::after {
+  content: "Actions \25BE";
+}
+:root[data-ui="classic"] .business-app .row-actions-trigger {
+  width: auto;
+  padding: 0 10px;
+  gap: 4px;
+  border-color: var(--classic-border-strong);
+  background: var(--classic-surface);
+  color: var(--classic-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+:root[data-ui="classic"] .business-app .row-actions-trigger > .material-symbols-outlined {
+  display: none;
+}
+
+/* Room board counters (Classic, owner screenshot 2026-11-20): the number in a coloured circle with the status under it;
+   the chosen filter gets a ring. */
+.classic-counters {
+  background: var(--classic-surface, #fff);
+  border: 1px solid var(--classic-border, #cfd6df);
+  border-radius: 4px;
+  padding: 12px 8px;
+}
+.classic-counter {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--classic-text, #1e293b);
+  cursor: pointer;
+}
+.classic-counter-circle {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 9999px;
+  color: #fff;
+  font-size: 19px;
+  font-weight: 700;
+}
+.classic-counter-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.2;
+}
+.classic-counter[aria-pressed="true"] .classic-counter-circle {
+  box-shadow:
+    0 0 0 3px var(--classic-surface, #fff),
+    0 0 0 5px var(--classic-text, #1e293b);
+}
+.classic-counter[aria-pressed="true"] .classic-counter-label {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Room cards (Classic, owner screenshot 2026-11-20): a white card with a 2px border in the status colour, centred
+   details, the room type, and a full-width room-number button in the status colour. */
+.classic-room-card {
+  display: flex;
+  flex-direction: column;
+  border: 2px solid;
+  border-radius: 4px;
+  background: var(--classic-surface, #fff);
+  color: var(--classic-text, #1e293b);
+}
+.classic-room-body {
+  flex: 1;
+  padding: 16px 14px 12px;
+  text-align: center;
+}
+.classic-room-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.classic-room-line {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.classic-room-type {
+  margin: 8px 0 0;
+  font-size: 17px;
+}
+.classic-room-footer {
+  display: flex;
+  gap: 8px;
+  padding: 12px 18px 14px;
+  border-top: 1px solid var(--classic-border, #cfd6df);
+}
+.classic-room-button {
+  flex: 1;
+  display: block;
+  padding: 8px;
+  border: 0;
+  border-radius: 3px;
+  color: #fff;
+  font-size: 19px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.classic-room-button:hover {
+  filter: brightness(0.9);
+}
+.classic-room-details {
+  padding: 8px 12px;
+  border: 1px solid var(--classic-border-strong, #94a3b8);
+  border-radius: 3px;
+  background: var(--classic-surface, #fff);
+  color: var(--classic-text, #1e293b);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Classic Theme refresh (owner request 2026-11-21, "clean colors and styles with more user-friendly internal management
+   software structure"): one calm palette (white panels on light grey, one blue accent, colour kept for status only),
+   square controls, panels with a title bar, plain counter tiles, and a sidebar whose brand row lines up with the header. */
+
+/* Sidebar: brand row the same 48px as the header, light grey panel, groups separated by a hairline. */
+:root[data-ui="classic"] [data-sidebar="app"] {
+  background: #f8fafc;
+}
+:root[data-ui="classic"][data-theme="dark"] [data-sidebar="app"] {
+  background: var(--classic-surface);
+}
+:root[data-ui="classic"] [data-sidebar="app"] .sidebar-brand {
+  height: 48px;
+  border-bottom: 1px solid var(--classic-border);
+  background: var(--classic-surface);
+}
+:root[data-ui="classic"] [data-sidebar="app"] .sidebar-brand svg,
+:root[data-ui="classic"] [data-sidebar="app"] .sidebar-brand > a > :first-child {
+  height: 30px;
+  width: 30px;
+  box-shadow: none;
+}
+:root[data-ui="classic"] [data-sidebar="app"] .sidebar-group + .sidebar-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--classic-border);
+}
+:root[data-ui="classic"] [data-sidebar="app"] .sidebar-group-title {
+  padding-top: 4px;
+  color: #64748b;
+}
+:root[data-ui="classic"] [data-sidebar="app"] a[aria-current="page"] {
+  background: var(--classic-surface);
+  box-shadow:
+    inset 3px 0 0 var(--classic-accent),
+    0 0 0 1px var(--classic-border);
+}
+:root[data-ui="classic"][data-theme="dark"] [data-sidebar="app"] a[aria-current="page"] {
+  background: var(--classic-active-bg);
+}
+
+/* Square buttons and filter pills everywhere (the round pills were the Modern look). Some pages force the pill with
+   Tailwind's "rounded-full!"; an !important rule in an earlier layer (base) is the only thing that outranks an
+   !important utility, so these two rules live in @layer base. */
+@layer base {
+  :root[data-ui="classic"] .business-app :is(button, a)[class*="rounded-full"],
+  :root[data-ui="classic"] .business-app :is(.ui-btn, .ui-chip-button, .ui-filter-pill) {
+    border-radius: 3px !important;
+  }
+  :root[data-ui="classic"] .business-app .ui-btn {
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
+  }
+}
+
+/* Panel structure: card and list titles sit on a light title bar separated by a line. */
+:root[data-ui="classic"] .business-app .classic-panel-head {
+  background: var(--classic-head);
+  border-color: var(--classic-border);
+}
+:root[data-ui="classic"] .business-app .ui-list-panel > .ui-list-header,
+:root[data-ui="classic"] .business-app .ui-list-panel > div:first-child:has(> .ui-section-title) {
+  background: var(--classic-head);
+  border-bottom: 1px solid var(--classic-border);
+}
+:root[data-ui="classic"] .business-app .ui-card > .ui-section-title:first-child,
+:root[data-ui="classic"] .business-app .ui-card > div:first-child:not(.classic-panel-head):has(> .ui-section-title) {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--classic-border);
+}
+:root[data-ui="classic"] .business-app .ui-card:is(a, button):hover {
+  border-color: var(--classic-accent);
+  background: var(--classic-hover);
+}
+
+/* Counter and quick-link tiles: white with a status-coloured left edge instead of pastel striped blocks. */
+:root[data-ui="classic"] .business-app .pastel-tile {
+  height: 72px;
+  border: 1px solid var(--classic-border);
+  border-left: 4px solid var(--tile-edge, #64748b);
+  border-radius: 3px;
+  background: var(--classic-surface) !important;
+  background-image: none !important;
+}
+:root[data-ui="classic"] .business-app .pastel-tile-value {
+  font-size: 24px;
+  color: var(--classic-text);
+}
+:root[data-ui="classic"] .business-app .pastel-tile-label {
+  color: var(--classic-muted);
+}
+:root[data-ui="classic"] .business-app .pastel-tile-icon {
+  width: 24px;
+  height: 24px;
+  font-size: 24px;
+  color: var(--tile-edge, #64748b);
+}
+:root[data-ui="classic"] .business-app .pastel-tile[data-tone="blue"] { --tile-edge: #1f5fa6; }
+:root[data-ui="classic"] .business-app .pastel-tile[data-tone="peach"] { --tile-edge: #c2570c; }
+:root[data-ui="classic"] .business-app .pastel-tile[data-tone="green"] { --tile-edge: #15803d; }
+:root[data-ui="classic"] .business-app .pastel-tile[data-tone="lavender"] { --tile-edge: #5b4bb7; }
+:root[data-ui="classic"] .business-app .pastel-tile[data-tone="red"] { --tile-edge: #b91c1c; }
+:root[data-ui="classic"] .business-app .pastel-tile[data-tone="pink"] { --tile-edge: #a21caf; }
+:root[data-ui="classic"] .business-app .pastel-tile[data-tone="slate"] { --tile-edge: #475569; }
+
+/* Icon chips: one neutral style instead of a different pastel colour on every card. */
+:root[data-ui="classic"] .business-app .ui-icon-chip {
+  border-radius: 3px;
+  background: var(--classic-head) !important;
+  color: var(--classic-accent) !important;
+  border: 1px solid var(--classic-border);
 }

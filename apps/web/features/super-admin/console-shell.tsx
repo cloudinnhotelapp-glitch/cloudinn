@@ -76,8 +76,9 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             ]}
           />
         </HeaderBar>
-        <main className="flex-1 p-2 sm:p-4">
-          <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
+        {/* Full width beside the sidebar, like the business app (owner request 2026-11-19 "make it outerbox full width"). */}
+        <main className="min-w-0 flex-1 p-2 sm:p-3">
+          <div className="w-full p-2 sm:p-3">
             <InteractiveAfterHydration>
               <ConsoleSessionGate>{children}</ConsoleSessionGate>
             </InteractiveAfterHydration>

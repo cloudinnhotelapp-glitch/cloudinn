@@ -25,7 +25,7 @@ describe('Check-in (e2e)', () => {
   let prisma: PrismaService;
   let tenant: TestTenant;
   let other: TestTenant;
-  // Rooms 101–115 of the first location, all sleeping 2 at 3000.00 a night (500.00 per extra bed).
+  // Rooms 101–118 of the first location, all sleeping 2 at 3000.00 a night (500.00 per extra bed).
   let r: string[];
   const sessions = {} as Record<BusinessRole, SessionCookies>;
   let otherAdmin: SessionCookies;
@@ -74,11 +74,12 @@ describe('Check-in (e2e)', () => {
     return body;
   }
 
-  // One business with two locations (the Receptionist has only the first) and fifteen rooms (112 out of service); room 102 and 107 allow one
+  // One business with two locations (the Receptionist has only the first) and eighteen rooms (112 out of service; 116-118 for
+  // the group walk-in); room 102 and 107 allow one
   // extra bed. A second business for isolation checks.
   beforeAll(async () => {
     ({ app, prisma } = await createTestApp());
-    tenant = await createTenant(prisma, { locationCount: 2, roomsPerLocation: 15, assignments: { RECEPTIONIST: [0] } });
+    tenant = await createTenant(prisma, { locationCount: 2, roomsPerLocation: 18, assignments: { RECEPTIONIST: [0] } });
     other = await createTenant(prisma);
     r = tenant.locations[0]!.roomIds;
     await prisma.room.updateMany({ where: { id: { in: [r[1]!, r[6]!] } }, data: { maxExtraBeds: 1 } });
@@ -256,6 +257,69 @@ describe('Check-in (e2e)', () => {
     const existing = await guest();
     keep((await as('RECEPTIONIST').post('/check-in/walk-in', { guestId: existing.id, checkOutDate: d(1), adults: 1, room: { roomId: r[8] }, noPaymentReceived: true }).expect(201)).body);
     expect(await prisma.reservation.count({ where: { guestId: existing.id, source: 'WALK_IN', status: 'CHECKED_IN' } })).toBe(1);
+  });
+
+  // Proves a group walk-in (owner request 2026-11-19): two or more rooms under one group leader become one walk-in
+  // reservation with a stay and GRC per room, each with its own guests, extra beds, and rate; all rooms become occupied.
+  it('checks in a group of walk-in guests in several rooms', async () => {
+    const leader = `Group Leader ${uniqueSuffix()}`;
+    const body = {
+      guest: { fullName: leader, phone: '+91 98450 11111', idDocumentType: 'AADHAAR', idDocumentNumber: `5${String(Date.now()).slice(-11)}` },
+      checkOutDate: d(2),
+      rooms: [
+        { roomId: r[15], adults: 2 },
+        { roomId: r[16], adults: 1, children: 1 },
+        { roomId: r[17], adults: 2, children: 1, extraBeds: 1 },
+      ],
+      noPaymentReceived: true,
+    };
+    // Room 118 has no extra bed yet, and 3 guests do not fit its 2 places.
+    const tooMany = await as('RECEPTIONIST').post('/check-in/walk-in', { ...body, rooms: [body.rooms[0], body.rooms[1], { roomId: r[17], adults: 2, children: 1 }] }).expect(400);
+    expect(tooMany.body.message).toEqual(['Room 118 sleeps at most 2 guests (including extra beds). Add extra beds or move guests to another room.']);
+    await prisma.room.update({ where: { id: r[17] }, data: { maxExtraBeds: 1 } });
+
+    const done = keep((await as('RECEPTIONIST').post('/check-in/walk-in', body).expect(201)).body);
+    expect(done.walkIn).toBe(true);
+    expect(done.stays.map((s: { roomNumber: string }) => s.roomNumber)).toEqual(['116', '117', '118']);
+    expect(new Set(done.stays.map((s: { grcNumber: string }) => s.grcNumber)).size).toBe(3);
+    // 3 rooms x 3000 x 2 nights = 18000, extra bed 500 x 2 = 1000, subtotal 19000, tax 12% = 2280, total 21280.
+    expect(done.estimate).toMatchObject({ roomCharges: '18000.00', extraBedCharges: '1000.00', total: '21280.00', paid: '0.00' });
+
+    const reservation = (await as('RECEPTIONIST').get(`/reservations/${done.reservationId}`).expect(200)).body;
+    expect(reservation).toMatchObject({ status: 'CHECKED_IN', source: 'WALK_IN', adults: 5, children: 2, guest: { fullName: leader } });
+    expect(reservation.rooms.map((room: { roomNumber: string; status: string }) => [room.roomNumber, room.status])).toEqual([
+      ['116', 'CHECKED_IN'],
+      ['117', 'CHECKED_IN'],
+      ['118', 'CHECKED_IN'],
+    ]);
+    const stays = await prisma.stay.findMany({ where: { reservationRoom: { reservationId: done.reservationId } }, include: { reservationRoom: { include: { room: true } } } });
+    expect(stays.map((s) => [s.reservationRoom.room.roomNumber, s.adults, s.children, s.extraBeds]).sort()).toEqual([
+      ['116', 2, 0, 0],
+      ['117', 1, 1, 0],
+      ['118', 2, 1, 1],
+    ]);
+    const occupied = await prisma.room.findMany({ where: { id: { in: [r[15]!, r[16]!, r[17]!] } }, select: { occupancyStatus: true } });
+    expect(occupied.map((room) => room.occupancyStatus)).toEqual(['OCCUPIED', 'OCCUPIED', 'OCCUPIED']);
+    const created = await prisma.auditLog.findFirstOrThrow({ where: { entityId: done.reservationId, action: 'reservation.created' } });
+    expect(created.metadata).toMatchObject({ walkIn: true, group: true, rooms: ['116', '117', '118'], adults: 5, children: 2 });
+    // Every room's GRC prints.
+    const cards = await as('RECEPTIONIST').get(`/registration-cards?reservationId=${done.reservationId}`).expect(200);
+    expect(cards.body).toHaveLength(3);
+
+    // Invalid groups: one room only, the same room twice, both "room" and "rooms", a room without an adult, or neither.
+    const someone = (await guest()).id;
+    const group = { guestId: someone, checkOutDate: d(1), noPaymentReceived: true };
+    const invalid: object[] = [
+      { ...group, rooms: [{ roomId: r[13], adults: 1 }] },
+      { ...group, rooms: [{ roomId: r[13], adults: 1 }, { roomId: r[13], adults: 1 }] },
+      { ...group, adults: 1, room: { roomId: r[13] }, rooms: [{ roomId: r[13], adults: 1 }, { roomId: r[14], adults: 1 }] },
+      { ...group, rooms: [{ roomId: r[13], adults: 0 }, { roomId: r[14], adults: 1 }] },
+      { ...group },
+    ];
+    for (const invalidBody of invalid) await as('RECEPTIONIST').post('/check-in/walk-in', invalidBody).expect(400);
+    // An occupied room in the group refuses the whole group, and nothing is left behind.
+    await as('RECEPTIONIST').post('/check-in/walk-in', { ...group, rooms: [{ roomId: r[15], adults: 1 }, { roomId: r[13], adults: 1 }] }).expect(409);
+    expect(await prisma.reservation.count({ where: { guestId: someone } })).toBe(0);
   });
 
   // Proves walk-ins are refused for invalid input, rooms that cannot be sold or are booked, too many guests, rates

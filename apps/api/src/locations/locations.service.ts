@@ -1,14 +1,16 @@
 // Super Admin location management: list, create, view, edit, activate, deactivate, and delete (archive) the locations of a business.
 // Locations are never physically deleted: Delete archives them (inactive and hidden), keeping property, booking, and audit history.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { DeletionCheck, DeletionResult, LocationDetail, Paginated } from '@hms/shared';
+import type { BusinessLocationSettings, DeletionCheck, DeletionResult, LocationDetail, Paginated } from '@hms/shared';
 import type { Location, Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { assertNotBlocked, countOf, decide, LIVE_BUSINESS, LIVE_LOCATION, nonZero, OPEN_RESERVATION_STATUSES } from '../common/database/archive.js';
 import { isUniqueViolation } from '../common/database/prisma-errors.js';
 import { pageArgs, toPage } from '../common/http/pagination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { AuditActor, PropertyScope } from '../common/tenancy/property-scope.js';
 import type { SuperAdminActor } from '../super-admin/super-admin-audit.js';
+import type { UpdateBusinessLocationDto } from './dto/business-location.dto.js';
 import type { CreateLocationDto, ListLocationsQueryDto, UpdateLocationDto } from './dto/location.dto.js';
 
 // A location row with its business name and its room and assigned-user counts.
@@ -91,8 +93,22 @@ export class LocationsService {
     }
   }
 
+  // The active location's details for a business Admin's Settings (owner request 2026-11-24). The location comes from the
+  // server-side session, so an Admin only ever sees the location they are working in.
+  async getForBusiness(scope: PropertyScope): Promise<BusinessLocationSettings> {
+    return toBusinessSettings(await this.findInBusinessOrThrow(scope));
+  }
+
+  // A business Admin edits the active location's details. Only the fields of UpdateBusinessLocationDto reach here (the
+  // validation pipe refuses the rest); the same rules and the same audit entry as the Super Admin's edit apply.
+  async updateForBusiness(scope: PropertyScope, dto: UpdateBusinessLocationDto, actor: AuditActor): Promise<BusinessLocationSettings> {
+    await this.findInBusinessOrThrow(scope);
+    await this.update(scope.locationId, dto, actor);
+    return toBusinessSettings(await this.findInBusinessOrThrow(scope));
+  }
+
   // Edits a location's details; the audit entry lists which fields changed.
-  async update(id: string, dto: UpdateLocationDto, actor: SuperAdminActor): Promise<LocationDetail> {
+  async update(id: string, dto: UpdateLocationDto, actor: SuperAdminActor | AuditActor): Promise<LocationDetail> {
     for (const key of ['name', 'code', 'timezone', 'currencyCode', 'taxRatePercent', 'standardCheckInTime', 'standardCheckOutTime', 'requireIdDocumentUpload', 'attendanceEnabled', 'attendanceLateGraceMinutes', 'attendanceCheckOutPolicy'] as const) {
       if (dto[key] === null) throw new BadRequestException([`${key} must not be empty`]);
     }
@@ -240,6 +256,13 @@ export class LocationsService {
     if (count === 0) throw new NotFoundException('Business not found.');
   }
 
+  // Loads the session's location, checking it belongs to the session's business (404 otherwise, never another tenant's).
+  private async findInBusinessOrThrow(scope: PropertyScope): Promise<LocationWithCounts> {
+    const location = await this.prisma.location.findFirst({ where: { id: scope.locationId, businessId: scope.businessId, ...LIVE_LOCATION }, include: WITH_COUNTS });
+    if (!location) throw new NotFoundException('Location not found.');
+    return location;
+  }
+
   // Loads a location with counts, or throws 404 (archived locations, or those of archived businesses, count as missing).
   private async findOrThrow(id: string): Promise<LocationWithCounts> {
     const location = await this.prisma.location.findFirst({ where: { id, ...LIVE_LOCATION }, include: WITH_COUNTS });
@@ -273,6 +296,7 @@ function toDetail(row: LocationWithCounts): LocationDetail {
     timezone: row.timezone,
     currencyCode: row.currencyCode,
     taxRatePercent: row.taxRatePercent.toFixed(2),
+    taxNumber: row.taxNumber,
     standardCheckInTime: row.standardCheckInTime,
     standardCheckOutTime: row.standardCheckOutTime,
     requireIdDocumentUpload: row.requireIdDocumentUpload,
@@ -291,6 +315,26 @@ function toDetail(row: LocationWithCounts): LocationDetail {
     roomCount: row._count.rooms,
     assignedUserCount: row._count.userAssignments,
     createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+// Converts a row into the business Admin's Settings shape.
+function toBusinessSettings(row: LocationWithCounts): BusinessLocationSettings {
+  return {
+    id: row.id,
+    name: row.name,
+    code: row.code,
+    address: row.address,
+    phone: row.phone,
+    timezone: row.timezone,
+    currencyCode: row.currencyCode,
+    taxRatePercent: row.taxRatePercent.toFixed(2),
+    taxNumber: row.taxNumber,
+    standardCheckInTime: row.standardCheckInTime,
+    standardCheckOutTime: row.standardCheckOutTime,
+    requireIdDocumentUpload: row.requireIdDocumentUpload,
+    guestFeedbackUrl: row.guestFeedbackUrl,
     updatedAt: row.updatedAt.toISOString(),
   };
 }

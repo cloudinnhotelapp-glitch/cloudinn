@@ -57,7 +57,6 @@ function StaffSettings() {
     <section className="flex flex-col gap-5">
       <div>
         <h1 className="ui-page-title">Staff Settings</h1>
-        <p className="text-sm text-slate-500">Departments, designations, shifts, salaries, and leave for your staff.</p>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <fieldset className="ui-card m-0 self-start p-0">

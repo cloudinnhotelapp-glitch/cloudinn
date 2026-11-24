@@ -78,6 +78,62 @@ export function CancelReservationDialog({ summary, onClose, onDone }: { summary:
   );
 }
 
+// What the delete popup needs to know about the booking.
+export interface DeleteTarget {
+  id: string;
+  reservationNumber: string;
+  guestName: string;
+  rooms: string[];
+  /** A guest is still in one of the rooms (they are taken out and the room becomes free). */
+  inHouse: boolean;
+  walkIn: boolean;
+}
+
+// "Delete" popup of the reservation, walk-in, check-in, and check-out lists (owner request 2026-11-20; Admins only):
+// the booking leaves every list and report and its rooms are freed. A reason is required; the server keeps the records
+// (payments are never erased) and audits the deletion.
+export function DeleteBookingDialog({ target, onClose, onDone }: { target: DeleteTarget | null; onClose: () => void; onDone: (target: DeleteTarget) => void }) {
+  const uid = useId();
+  const [reason, setReason] = useState('');
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the form when the popup is reopened
+    if (target) setReason('');
+  }, [target]);
+  const what = target?.walkIn ? 'walk-in' : 'reservation';
+  return (
+    <ConfirmDialog
+      open={target !== null}
+      tone="danger"
+      icon="trash"
+      title={`Delete ${what} ${target?.reservationNumber ?? ''}?`}
+      description={
+        target?.inHouse
+          ? 'The guest is taken out of the room and the room becomes free. It is removed from all lists and reports. This cannot be undone here.'
+          : 'It is removed from all lists and reports, and its rooms become free. This cannot be undone here.'
+      }
+      confirmLabel={`Delete ${what}`}
+      onClose={onClose}
+      onConfirm={async () => {
+        if (reason.trim().length < 5) throw new FormValidationError(['Enter a reason for deleting of at least 5 characters.']);
+        await apiRequest<void>('DELETE', `/reservations/${target!.id}`, { body: { reason: reason.trim() } });
+        onDone(target!);
+      }}
+    >
+      {target && (
+        <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800">
+          <div className="font-semibold">{target.guestName}</div>
+          <div className="text-slate-500">
+            {target.reservationNumber} · Room{target.rooms.length === 1 ? '' : 's'} {target.rooms.join(', ')}
+          </div>
+        </div>
+      )}
+      <Field id={`${uid}-reason`} label="Reason for deleting" required>
+        <textarea id={`${uid}-reason`} className={inputClass} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+    </ConfirmDialog>
+  );
+}
+
 // No-show popup (available from the check-in date): releases the rooms; payments stay recorded.
 export function NoShowDialog({ summary, onClose, onDone }: { summary: ReservationSummary | null; onClose: () => void; onDone: (r: ReservationDetail) => void }) {
   const uid = useId();
@@ -122,7 +178,6 @@ export function PaymentDialog({ summary, onClose, onDone }: { summary: Reservati
     <ConfirmDialog
       open={summary !== null}
       title="Record advance payment"
-      description="Record money actually received. It counts toward the final bill at checkout."
       confirmLabel="Record payment"
       onClose={onClose}
       onConfirm={async () => {

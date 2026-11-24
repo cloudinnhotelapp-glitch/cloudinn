@@ -88,9 +88,9 @@ export function estimate(
   };
 }
 
-// Formats a reservation number from the location code and a running number, for example "KOCHI-R000042".
+// Formats a reservation number from the location code and a running number, for example "KOCHI-R42" (no leading zeros).
 export function formatReservationNumber(locationCode: string, value: number): string {
-  return `${locationCode.toUpperCase()}-R${String(value).padStart(6, '0')}`;
+  return `${locationCode.toUpperCase()}-R${value}`;
 }
 
 // Converts "HH:mm" into the value Prisma uses for TIME columns, and back.

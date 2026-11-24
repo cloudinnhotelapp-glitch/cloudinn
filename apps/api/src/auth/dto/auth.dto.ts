@@ -1,7 +1,7 @@
 // Request bodies for login and password change, validated before they reach any service.
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, IsIn, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
-import { BUSINESS_ROLES, THEME_PREFERENCES, type BusinessRole, type ThemePreference } from '@hms/shared';
+import { BUSINESS_ROLES, THEME_PREFERENCES, UI_STYLES, type BusinessRole, type ThemePreference, type UiStyle } from '@hms/shared';
 import { PASSWORD_MAX_LENGTH } from '../password/password-policy.js';
 
 // Body of the Super Admin login request.
@@ -62,4 +62,11 @@ export class SetThemeDto {
   @ApiProperty({ enum: THEME_PREFERENCES })
   @IsIn(THEME_PREFERENCES)
   theme!: ThemePreference;
+}
+
+// Body of an interface style change (Modern or Classic Theme).
+export class SetUiStyleDto {
+  @ApiProperty({ enum: UI_STYLES })
+  @IsIn(UI_STYLES)
+  uiStyle!: UiStyle;
 }

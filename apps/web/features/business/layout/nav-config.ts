@@ -35,7 +35,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Dashboard', href: '/dashboard', icon: 'dashboard', permission: 'dashboard.view', available: true },
       { label: 'Favourites', href: '/favourites', icon: 'star', permission: 'dashboard.view', available: true },
       // Walk-in Check-ins sits right below Favourites (owner decision 2026-11-12).
-      { label: 'Walk-in Check-ins', href: '/walk-ins', icon: 'key', permission: 'reservations.manage', available: true },
+      { label: 'Check-in', href: '/walk-ins', icon: 'key', permission: 'reservations.manage', available: true },
       // Check-out with its list of guests in house (owner decision 2026-11-12, replacing "no Check-out menu item" of 2026-11-10).
       { label: 'Check-out', href: '/check-out', icon: 'departures', permission: 'stays.checkInOut', available: true },
       // The room board on its own page as well as on the Dashboard (owner decision 2026-11-12).
@@ -61,7 +61,14 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   // Housekeeping tasks and their assignment to staff (Phase 8, owner decision 2026-11-16).
-  { title: 'Operations', items: [{ label: 'Housekeeping', href: '/housekeeping', icon: 'sparkles', permission: 'housekeeping.manage', available: true }] },
+  // Inventory of the location (owner request 2026-11-20) sits with Housekeeping.
+  {
+    title: 'Operations',
+    items: [
+      { label: 'Housekeeping', href: '/housekeeping', icon: 'sparkles', permission: 'housekeeping.manage', available: true },
+      { label: 'Inventory', href: '/inventory', icon: 'clipboard', permission: 'inventory.view', available: true },
+    ],
+  },
   // Basic reports of the active location for Admins and Managers (owner request 2026-11-16).
   { title: 'Reports', items: [{ label: 'Reports', href: '/reports', icon: 'reports', permission: 'reports.view', available: true }] },
   {
@@ -90,6 +97,36 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   { title: 'Marketing', items: [{ label: 'Ads', href: '/ads', icon: 'campaign', permission: 'ads.view', available: true }] },
 ];
+
+// Sidebar of the Classic Theme (owner request 2026-11-20): the same pages, grouped under plain headings the way front-desk
+// software is usually organised, so a receptionist can scan it. Items are picked from NAV_GROUPS by address (labels,
+// icons, and permissions are unchanged); anything not placed here is listed under "More".
+const CLASSIC_LAYOUT: { title: string; hrefs: string[] }[] = [
+  { title: 'Dashboard', hrefs: ['/dashboard', '/favourites'] },
+  { title: 'Front Desk', hrefs: ['/reservations', '/walk-ins', '/check-out', '/guests'] },
+  { title: 'Rooms', hrefs: ['/room-status', '/room-reservation', '/group-reservation', '/availability'] },
+  { title: 'Housekeeping & Inventory', hrefs: ['/housekeeping', '/inventory'] },
+  { title: 'Reports', hrefs: ['/reports'] },
+  { title: 'Staff', hrefs: ['/attendance', '/attendance/history', '#staff-management'] },
+  { title: 'Marketing', hrefs: ['/ads'] },
+];
+
+// The Classic Theme's sidebar groups.
+export function classicNavGroups(): NavGroup[] {
+  const items = new Map(NAV_GROUPS.flatMap((group) => group.items).map((item) => [item.href, item]));
+  const placed = new Set<string>();
+  const groups = CLASSIC_LAYOUT.map((group) => ({
+    title: group.title,
+    items: group.hrefs.flatMap((href) => {
+      const item = items.get(href);
+      if (!item) return [];
+      placed.add(href);
+      return [item];
+    }),
+  }));
+  const rest = [...items.values()].filter((item) => !placed.has(item.href));
+  return rest.length > 0 ? [...groups, { title: 'More', items: rest }] : groups;
+}
 
 // Titles for pages that are not sidebar entries.
 const EXTRA_TITLES: Record<string, string> = {

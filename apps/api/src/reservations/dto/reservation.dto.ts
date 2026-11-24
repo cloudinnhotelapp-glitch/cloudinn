@@ -28,6 +28,8 @@ import { CreateGuestDto } from '../../guests/dto/guest.dto.js';
 // "YYYY-MM-DD" dates and "HH:mm" times.
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+// A hotel-chosen reservation number: letters, digits, and - / _ . (stored in upper case).
+const RESERVATION_NUMBER = /^[A-Z0-9][A-Z0-9/_.-]*$/;
 
 // One room requested for the booking.
 export class ReservationRoomInputDto {
@@ -145,6 +147,18 @@ class ReservationFieldsDto {
 
 // New reservation: an existing guest (guestId) or a new one (guest), plus an optional advance payment.
 export class CreateReservationDto extends ReservationFieldsDto {
+  @ApiPropertyOptional({
+    maxLength: 30,
+    example: 'OTA-58213',
+    description: 'Reservation number chosen by the hotel (for example an OTA or register number); leave out for the next automatic number',
+  })
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() || null : value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(30, { message: 'The reservation number can be at most 30 characters.' })
+  @Matches(RESERVATION_NUMBER, { message: 'The reservation number can use letters, digits, and - / _ . only, starting with a letter or digit.' })
+  reservationNumber?: string | null;
+
   @ApiPropertyOptional({ format: 'uuid', description: 'Existing guest (or send "guest" to create one)' })
   @IsOptional()
   @IsUUID()
@@ -177,6 +191,16 @@ export class CancelReservationDto {
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @MinLength(5, { message: 'Enter a cancellation reason of at least 5 characters.' })
+  @MaxLength(500)
+  reason!: string;
+}
+
+// Deleting a reservation, walk-in, or stay from the lists, with a required reason (owner request 2026-11-20).
+export class DeleteReservationDto {
+  @ApiProperty({ minLength: 5, maxLength: 500 })
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(5, { message: 'Enter a reason for deleting of at least 5 characters.' })
   @MaxLength(500)
   reason!: string;
 }

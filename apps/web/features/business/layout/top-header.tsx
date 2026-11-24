@@ -1,8 +1,10 @@
-// Business-app top header: shared header bar with the page title, business name, location switcher, and the user menu.
+// Business-app top header: shared header bar with the page title, business name, location switcher, the Theme switcher
+// (Modern or Classic, owner request 2026-11-20), and the user menu.
 'use client';
 
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { UI_STYLES, UI_STYLE_LABELS, type UiStyle } from '@hms/shared';
 import { HeaderBar } from '@/components/layout/header-bar';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
@@ -22,7 +24,7 @@ export interface TopHeaderProps {
 
 // Renders the header; switching location asks the server, which checks the user's assignment.
 export function TopHeader({ onToggleSidebar, sidebarExpanded, ready, onLogout }: TopHeaderProps) {
-  const { info, switchLocation } = useBusinessSession();
+  const { info, switchLocation, uiStyle, setUiStyle } = useBusinessSession();
   const pathname = usePathname();
   const notify = useNotify();
   const [switching, setSwitching] = useState(false);
@@ -74,10 +76,30 @@ export function TopHeader({ onToggleSidebar, sidebarExpanded, ready, onLogout }:
         </div>
       )}
       {ready && locations.length === 1 && activeLocation && (
-        <span className="hidden items-center gap-1.5 rounded-full border border-shell-line bg-white px-4 py-2 text-sm font-semibold text-slate-800 sm:flex dark:border-slate-700 dark:text-slate-200">
+        <span title={activeLocation.name} className="hidden max-w-[12rem] min-w-0 items-center gap-1.5 rounded-full border border-shell-line bg-white px-4 py-2 text-sm font-semibold text-slate-800 sm:flex xl:max-w-none dark:border-slate-700 dark:text-slate-200">
           <Icon name="mapPin" className="h-4 w-4 text-slate-400" />
-          {activeLocation.name}
+          <span className="truncate">{activeLocation.name}</span>
         </span>
+      )}
+      {/* Modern (the CloudInn design) or Classic (plain internal-software look); saved for this user. */}
+      {info && (
+        <div className="hidden items-center gap-2 sm:flex">
+          <label htmlFor="ui-style-switcher" className="sr-only text-sm font-semibold text-slate-600 xl:not-sr-only dark:text-slate-300">
+            Theme:
+          </label>
+          <select
+            id="ui-style-switcher"
+            className="rounded-full border border-shell-line bg-white py-2 pl-4 pr-8 text-sm font-semibold text-slate-800 outline-none transition-colors focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            value={uiStyle}
+            onChange={(e) => setUiStyle(e.target.value as UiStyle)}
+          >
+            {UI_STYLES.map((style) => (
+              <option key={style} value={style}>
+                {UI_STYLE_LABELS[style]}
+              </option>
+            ))}
+          </select>
+        </div>
       )}
       {/* On phones the profile menu is the Account entry of the bottom bar (owner request 2026-11-16). */}
       <div className="hidden sm:block">

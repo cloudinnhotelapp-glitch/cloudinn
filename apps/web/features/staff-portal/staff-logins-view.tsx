@@ -139,7 +139,6 @@ function StaffLogins() {
     <section className="flex flex-col gap-5">
       <div>
         <h1 className="ui-page-title">Add Staff Login</h1>
-        <p className="text-sm text-slate-500">Staff sign in at /login/staff to record attendance. Receptionists use the business login with their email address.</p>
       </div>
       <SettingsPanel title={editingId ? 'Edit login' : 'Add login'}>
         {all.length === 0 ? (

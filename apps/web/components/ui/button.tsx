@@ -4,7 +4,7 @@ import type { ButtonHTMLAttributes } from 'react';
 import { Icon } from './icons';
 
 // Visual style of a button.
-// primary: solid emerald (Add/Create/Save); secondary: white with a slate-200 border (Cancel, Import, Exchange);
+// primary: solid emerald (Add/Create/Save); secondary: dark navy #0f172a with white text (Cancel, Import, Exchange);
 // soft: emerald-tinted (the reference's Excel button); danger: solid red (confirming a delete);
 // softDanger: red-tinted (the reference's PDF button; row-level Delete); ghost: text-only (red "Delete" link style).
 export type ButtonVariant = 'primary' | 'secondary' | 'soft' | 'danger' | 'softDanger' | 'ghost';
@@ -12,7 +12,7 @@ export type ButtonVariant = 'primary' | 'secondary' | 'soft' | 'danger' | 'softD
 // Tailwind classes for each variant; all colours come from the theme tokens.
 const VARIANTS: Record<ButtonVariant, string> = {
   primary: 'border border-transparent bg-brand-500 text-white hover:bg-brand-600 focus-visible:ring-brand-500/40',
-  secondary: 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-800 focus-visible:ring-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800',
+  secondary: 'border border-[#0f172a] bg-[#0f172a] text-white hover:bg-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600 focus-visible:ring-slate-400',
   soft: 'border border-brand-200 bg-brand-50 text-brand-600 hover:bg-brand-100 focus-visible:ring-brand-500/40',
   danger: 'border border-transparent bg-red-500 text-white hover:bg-red-600 focus-visible:ring-red-500/40',
   softDanger: 'border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 focus-visible:ring-red-500/40',
@@ -37,7 +37,7 @@ export function Button({ variant = 'primary', size = 'md', busy = false, disable
       type={type}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
-      className={`inline-flex items-center justify-center whitespace-nowrap transition-colors ${SIZES[size]} focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]} ${className}`}
+      className={`ui-btn ui-btn-${variant} inline-flex items-center justify-center whitespace-nowrap transition-colors ${SIZES[size]} focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]} ${className}`}
       {...rest}
     >
       {busy ? (

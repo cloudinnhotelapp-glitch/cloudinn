@@ -149,11 +149,6 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="ui-page-title">{group ? 'Group Reservation' : 'Room Reservation'}</h1>
-          <p className="text-sm text-slate-500">
-            {group
-              ? 'Tick the same available days in two or more rooms for one group, then confirm and fill in the group’s details.'
-              : 'Tick the available days of one or more rooms, then confirm and fill in the reservation details.'}
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {ticked.size > 0 && (

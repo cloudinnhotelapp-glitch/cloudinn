@@ -15,7 +15,7 @@
 // fails, nothing is kept. Rates, taxes, and room details always come from the database; business, location, and role come
 // from the session. Final bills and checkout belong to Phase 6.6.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { hasPermission, type CheckInArrival, type CheckInPreview, type CheckInResult, type RegistrationCard } from '@hms/shared';
+import { hasPermission, RESERVATION_LIMITS, type CheckInArrival, type CheckInPreview, type CheckInResult, type RegistrationCard } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { RoomAvailabilityService } from '../availability/room-availability.service.js';
@@ -97,6 +97,7 @@ export class CheckInService {
     const rows = await this.prisma.reservation.findMany({
       where: {
         ...scopeOf(access),
+        deletedAt: null,
         OR: [{ status: 'CONFIRMED' }, { status: 'CHECKED_IN', rooms: { some: { status: 'RESERVED' } } }],
         checkInDate: { lte: today },
         checkOutDate: { gt: today },
@@ -185,7 +186,7 @@ export class CheckInService {
     if (dto.payments?.length) requirePermission(access, 'payments.record', 'You do not have permission to record payments.');
 
     const existing = await this.prisma.reservation.findFirst({
-      where: { id, ...scopeOf(access) },
+      where: { id, ...scopeOf(access), deletedAt: null },
       include: {
         rooms: { include: { room: { select: { roomNumber: true, capacity: true, maxExtraBeds: true } } }, orderBy: { room: { roomNumber: 'asc' } } },
         guest: { select: { idDocumentType: true, idDocumentNumber: true, _count: { select: { documents: { where: { deletedAt: null } } } } } },
@@ -306,8 +307,22 @@ export class CheckInService {
   // Checks in a walk-in guest without a reservation: from today (hotel date and time) to the chosen check-out date, in
   // one room picked from the availability search. Creates the reservation (source "Walk-in", already checked in), the
   // stay, and the GRC together, and the guest too when a new one is entered.
+  // A group walk-in (owner request 2026-11-19) works the same way with two or more rooms: one walk-in reservation under the
+  // group leader, and a stay and GRC for each room with that room's own guests.
   async walkIn(access: ReservationAccess, dto: WalkInCheckInDto, actor: AuditActor): Promise<CheckInResult> {
     if (Boolean(dto.guestId) === Boolean(dto.guest)) throw new BadRequestException(['Choose an existing guest or enter a new guest (one of the two).']);
+    if (Boolean(dto.room) === Boolean(dto.rooms)) throw new BadRequestException(['Choose one room, or two or more rooms for a group check-in.']);
+    const group = Boolean(dto.rooms);
+    // Each room with its own guests (a single room takes the walk-in's adults and children).
+    const parts = dto.rooms
+      ? dto.rooms.map((input) => ({ input, adults: input.adults, children: input.children ?? 0, extraBeds: input.extraBeds ?? 0 }))
+      : [{ input: dto.room!, adults: dto.adults ?? 1, children: dto.children ?? 0, extraBeds: dto.room!.extraBeds ?? 0 }];
+    if (new Set(parts.map((p) => p.input.roomId)).size !== parts.length) throw new BadRequestException(['Each room can be chosen only once.']);
+    const totalAdults = parts.reduce((sum, p) => sum + p.adults, 0);
+    const totalChildren = parts.reduce((sum, p) => sum + p.children, 0);
+    if (totalAdults > RESERVATION_LIMITS.maxAdults || totalChildren > RESERVATION_LIMITS.maxChildren) {
+      throw new BadRequestException([`A check-in can have at most ${RESERVATION_LIMITS.maxAdults} adults and ${RESERVATION_LIMITS.maxChildren} children.`]);
+    }
     const location = await this.location(access);
     const today = todayInTimeZone(location.timezone);
     const nights = assertStayDates(today, dto.checkOutDate, today);
@@ -315,8 +330,6 @@ export class CheckInService {
     if (dto.payments?.length) requirePermission(access, 'payments.record', 'You do not have permission to record payments.');
     const arrivalTime = timeInTimeZone(location.timezone);
     const departureTime = dto.checkOutTime ?? location.standardCheckOutTime;
-    const children = dto.children ?? 0;
-    const extraBeds = dto.room.extraBeds ?? 0;
     const canOverrideId = hasPermission(access.role, 'checkIn.overrideIdDocument');
     // A new guest has no uploaded ID yet, so the property's upload rule is checked now; an existing guest inside the transaction.
     const newGuestOverride = dto.guest
@@ -328,7 +341,7 @@ export class CheckInService {
         )
       : false;
 
-    let result: { reservationId: string; reservationNumber: string; stay: IssuedStay } | undefined;
+    let result: { reservationId: string; reservationNumber: string; stays: IssuedStay[] } | undefined;
     try {
       result = await this.prisma.$transaction(
         async (tx) => {
@@ -343,19 +356,35 @@ export class CheckInService {
             });
             idOverridden = assertIdentity(known, known._count.documents, location.requireIdDocumentUpload, { reason: dto.idDocumentOverrideReason, allowed: canOverrideId });
           }
-          // Locks and checks the room for tonight onwards; it must also be empty now.
+          // Locks and checks the rooms for tonight onwards; they must also be empty now.
           const rooms = await this.availability.assertBookable(
             tx,
             scopeOf(access),
             { checkInDate: today, checkOutDate: dto.checkOutDate, checkInTime: arrivalTime, checkOutTime: departureTime },
-            [{ roomId: dto.room.roomId, extraBeds }],
+            parts.map((p) => ({ roomId: p.input.roomId, extraBeds: p.extraBeds })),
             today,
             { requireVacant: true },
           );
-          const room = rooms.get(dto.room.roomId)!;
-          assertOccupancy(dto.adults, children, [dto.room], rooms);
-          const price = priceRoom(access, dto.room, room);
-          const money = estimate([{ nightlyRate: price.nightlyRate, extraBedRate: room.extraBedRate, extraBeds }], nights, location.taxRatePercent, new Prisma.Decimal(0), location.currencyCode);
+          if (group) {
+            // Each room must sleep its own guests.
+            for (const p of parts) {
+              const room = rooms.get(p.input.roomId)!;
+              const sleeps = room.capacity + p.extraBeds;
+              if (p.adults + p.children > sleeps) {
+                throw new BadRequestException([`Room ${room.roomNumber} sleeps at most ${sleeps} guest${sleeps === 1 ? '' : 's'} (including extra beds). Add extra beds or move guests to another room.`]);
+              }
+            }
+          } else {
+            assertOccupancy(totalAdults, totalChildren, [parts[0]!.input], rooms);
+          }
+          const priced = parts.map((p) => ({ ...p, room: rooms.get(p.input.roomId)!, price: priceRoom(access, p.input, rooms.get(p.input.roomId)!) }));
+          const money = estimate(
+            priced.map((p) => ({ nightlyRate: p.price.nightlyRate, extraBedRate: p.room.extraBedRate, extraBeds: p.extraBeds })),
+            nights,
+            location.taxRatePercent,
+            new Prisma.Decimal(0),
+            location.currencyCode,
+          );
           assertWithinOutstanding(new Prisma.Decimal(money.outstanding), sumPayments(dto.payments), location.currencyCode);
 
           const reservationNumber = formatReservationNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'RESERVATION'));
@@ -369,28 +398,32 @@ export class CheckInService {
               checkOutDate: dateOnly(dto.checkOutDate),
               checkInTime: timeValue(arrivalTime),
               checkOutTime: timeValue(departureTime),
-              adults: dto.adults,
-              children,
+              adults: totalAdults,
+              children: totalChildren,
               source: 'WALK_IN',
               notes: dto.specialRequests ?? null,
               createdByUserId: actor.businessUserId!,
             },
           });
-          const allocation = await tx.reservationRoom.create({
-            data: {
-              ...scopeOf(access),
-              reservationId: reservation.id,
-              roomId: room.id,
-              startDate: dateOnly(today),
-              endDate: dateOnly(dto.checkOutDate),
-              status: 'CHECKED_IN',
-              extraBeds,
-              nightlyRate: price.nightlyRate,
-              extraBedRate: room.extraBedRate,
-              rateOverridden: price.rateOverridden,
-              rateOverrideReason: price.rateOverrideReason,
-            },
-          });
+          const allocations: string[] = [];
+          for (const p of priced) {
+            const allocation = await tx.reservationRoom.create({
+              data: {
+                ...scopeOf(access),
+                reservationId: reservation.id,
+                roomId: p.room.id,
+                startDate: dateOnly(today),
+                endDate: dateOnly(dto.checkOutDate),
+                status: 'CHECKED_IN',
+                extraBeds: p.extraBeds,
+                nightlyRate: p.price.nightlyRate,
+                extraBedRate: p.room.extraBedRate,
+                rateOverridden: p.price.rateOverridden,
+                rateOverrideReason: p.price.rateOverrideReason,
+              },
+            });
+            allocations.push(allocation.id);
+          }
           await this.audit.record(
             {
               ...actor,
@@ -403,45 +436,52 @@ export class CheckInService {
                 checkInDate: today,
                 checkOutDate: dto.checkOutDate,
                 nights,
-                adults: dto.adults,
-                children,
-                rooms: [room.roomNumber],
+                adults: totalAdults,
+                children: totalChildren,
+                rooms: priced.map((p) => p.room.roomNumber),
                 newGuest: Boolean(dto.guest),
-                rateOverridden: price.rateOverridden,
+                rateOverridden: priced.some((p) => p.price.rateOverridden),
                 walkIn: true,
+                ...(group ? { group: true } : {}),
               },
             },
             tx,
           );
           const guest = await tx.guest.findFirstOrThrow({ where: { id: guestId, businessId: access.businessId } });
-          const stay = await this.issueStay(tx, access, location, actor, guest, {
-            reservationRoomId: allocation.id,
-            roomNumber: room.roomNumber,
-            expectedCheckOutDate: dto.checkOutDate,
-            adults: dto.adults,
-            children,
-            extraBeds,
-            travel: travelOf(dto),
-          });
-          await tx.room.updateMany({ where: { id: room.id, ...scopeOf(access) }, data: { occupancyStatus: 'OCCUPIED' } });
+          // One stay and GRC per room, with that room's guests.
+          const stays: IssuedStay[] = [];
+          for (const [index, p] of priced.entries()) {
+            stays.push(
+              await this.issueStay(tx, access, location, actor, guest, {
+                reservationRoomId: allocations[index]!,
+                roomNumber: p.room.roomNumber,
+                expectedCheckOutDate: dto.checkOutDate,
+                adults: p.adults,
+                children: p.children,
+                extraBeds: p.extraBeds,
+                travel: travelOf(dto),
+              }),
+            );
+            await tx.room.updateMany({ where: { id: p.room.id, ...scopeOf(access) }, data: { occupancyStatus: 'OCCUPIED' } });
+          }
           await this.recordPayments(tx, access, reservation.id, reservationNumber, location.currencyCode, dto.payments, actor);
-          await this.auditCheckIn(tx, access, actor, reservation.id, reservationNumber, true, [stay], dto.adults, children, dto, { idOverridden, roomsStillReserved: 0 });
-          return { reservationId: reservation.id, reservationNumber, stay };
+          await this.auditCheckIn(tx, access, actor, reservation.id, reservationNumber, true, stays, totalAdults, totalChildren, dto, { idOverridden, roomsStillReserved: 0 });
+          return { reservationId: reservation.id, reservationNumber, stays };
         },
-        { maxWait: 10_000, timeout: 20_000 },
+        { maxWait: 10_000, timeout: 30_000 },
       );
     } catch (error) {
       asConflict(error);
     }
     const detail = await this.reservations.get(access, result!.reservationId);
-    return { reservationId: result!.reservationId, reservationNumber: result!.reservationNumber, walkIn: true, stays: [result!.stay], estimate: detail.estimate };
+    return { reservationId: result!.reservationId, reservationNumber: result!.reservationNumber, walkIn: true, stays: result!.stays, estimate: detail.estimate };
   }
 
   // Returns the printable GRCs of a reservation of the active location (one per checked-in room), with the ID number
   // masked and no link to any ID file.
   async registrationCards(access: ReservationAccess, reservationId: string): Promise<RegistrationCard[]> {
     const row = await this.prisma.reservation.findFirst({
-      where: { id: reservationId, ...scopeOf(access) },
+      where: { id: reservationId, ...scopeOf(access), deletedAt: null },
       include: {
         location: {
           select: { name: true, code: true, address: true, phone: true, timezone: true, currencyCode: true, taxRatePercent: true, standardCheckOutTime: true, business: { select: { name: true } } },

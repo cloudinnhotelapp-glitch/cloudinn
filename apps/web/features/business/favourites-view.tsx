@@ -16,7 +16,6 @@ export function FavouritesView() {
     <section className="flex flex-col gap-5">
       <div>
         <h1 className="ui-page-title">Favourites</h1>
-        <p className="text-sm text-slate-500">Your shortcuts to the pages you use most. Choose Manage to change them.</p>
       </div>
       <FavouritesPanel />
     </section>
