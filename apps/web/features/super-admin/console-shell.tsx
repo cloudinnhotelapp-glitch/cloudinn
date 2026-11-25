@@ -5,6 +5,7 @@
 import { InteractiveAfterHydration } from '@/components/layout/interactive-after-hydration';
 import { usePathname } from 'next/navigation';
 import { useCallback, useState, type ReactNode } from 'react';
+import { UI_STYLES, UI_STYLE_LABELS, type UiStyle } from '@hms/shared';
 import { HeaderBar } from '@/components/layout/header-bar';
 import { ProfileMenu } from '@/components/layout/profile-menu';
 import { SidebarShell, type ShellNavGroup } from '@/components/layout/sidebar-shell';
@@ -15,7 +16,7 @@ import { ConsoleSessionGate, useSuperAdminSession } from './super-admin-session'
 
 // Renders the console frame around a page.
 export function ConsoleShell({ children }: { children: ReactNode }) {
-  const { profile, logout, darkTheme, toggleTheme } = useSuperAdminSession();
+  const { profile, logout, darkTheme, toggleTheme, uiStyle, setUiStyle } = useSuperAdminSession();
   const pathname = usePathname();
   const sidebar = useAppSidebar('hms.console.sidebar.collapsed');
   const [loggingOut, setLoggingOut] = useState(false);
@@ -43,6 +44,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         homeHref="/super-admin"
         productSubtitle="Platform administration"
         groups={groups}
+        groupTitles={uiStyle === 'CLASSIC'}
         accountItems={ready ? [{ label: 'Change Password', href: CONSOLE_CHANGE_PASSWORD, icon: 'key', available: true, active: pathname === CONSOLE_CHANGE_PASSWORD }] : []}
         themeToggle={profile && ready ? { dark: darkTheme, onToggle: toggleTheme } : undefined}
         showNav={ready}
@@ -65,6 +67,26 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           subtitle="Platform administration"
           breadcrumbs={crumbs}
         >
+          {/* Modern or Classic, saved for this Super Admin (owner request 2026-11-24), as in the business app. */}
+          {profile && ready && (
+            <div className="hidden items-center gap-2 sm:flex">
+              <label htmlFor="console-ui-style-switcher" className="sr-only text-sm font-semibold text-slate-600 xl:not-sr-only dark:text-slate-300">
+                Theme:
+              </label>
+              <select
+                id="console-ui-style-switcher"
+                className="rounded-full border border-shell-line bg-white py-2 pl-4 pr-8 text-sm font-semibold text-slate-800 outline-none transition-colors focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                value={uiStyle}
+                onChange={(e) => setUiStyle(e.target.value as UiStyle)}
+              >
+                {UI_STYLES.map((style) => (
+                  <option key={style} value={style}>
+                    {UI_STYLE_LABELS[style]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <ProfileMenu
             initials={initials(name)}
             name={name}

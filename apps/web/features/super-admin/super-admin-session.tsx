@@ -1,5 +1,6 @@
 // Super Admin session context for the console: loads the logged-in Super Admin, sends expired sessions back to login,
-// forces the temporary-password change, and applies and saves the Super Admin's Light/Dark theme. Display only; the API
+// forces the temporary-password change, and applies and saves the Super Admin's Light/Dark theme and interface style
+// (Modern or Classic, owner request 2026-11-24). Display only; the API
 // enforces every permission on its own.
 //
 // The provider ALWAYS renders its children (the console frame and the page). It never swaps them for a "checking
@@ -12,11 +13,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { startFresh } from '@/lib/start-fresh';
-import type { SuperAdminProfile } from '@hms/shared';
+import type { SuperAdminProfile, UiStyle } from '@hms/shared';
 import { ApiError, apiGet, apiRequest, setUnauthorizedHandler } from '@/lib/api-client';
 import { useNotify } from '@/components/ui/notifications';
 import { ErrorState, LoadingState } from '@/components/ui/states';
-import { applyTheme, clearTheme, SUPER_ADMIN_THEME_KEY } from '@/features/business/theme';
+import { applyTheme, applyUiStyle, clearTheme, SUPER_ADMIN_THEME_KEY, SUPER_ADMIN_UI_KEY } from '@/features/business/theme';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
 // Console path that is allowed while a password change is pending.
@@ -36,6 +37,9 @@ interface SuperAdminSession {
   /** Whether the dark theme is showing, and the action that switches it. */
   darkTheme: boolean;
   toggleTheme: () => void;
+  /** The interface style: whether Classic is showing, and the action that sets it. */
+  uiStyle: UiStyle;
+  setUiStyle: (style: UiStyle) => void;
 }
 
 // Context shared by every console page.
@@ -63,6 +67,7 @@ export function SuperAdminSessionProvider({ children, initialProfile = null }: {
     latest.current = next;
     setProfileState(next);
     applyTheme(next.theme, SUPER_ADMIN_THEME_KEY);
+    applyUiStyle(next.uiStyle, SUPER_ADMIN_UI_KEY);
   }, []);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
@@ -72,7 +77,9 @@ export function SuperAdminSessionProvider({ children, initialProfile = null }: {
 
   // A profile read on the server: its saved theme is applied once in the browser.
   useEffect(() => {
-    if (serverProfile.current) applyTheme(serverProfile.current.theme, SUPER_ADMIN_THEME_KEY);
+    if (!serverProfile.current) return;
+    applyTheme(serverProfile.current.theme, SUPER_ADMIN_THEME_KEY);
+    applyUiStyle(serverProfile.current.uiStyle, SUPER_ADMIN_UI_KEY);
   }, []);
 
   // Loads the current Super Admin on first render (and on retry), unless the server already did.
@@ -125,6 +132,21 @@ export function SuperAdminSessionProvider({ children, initialProfile = null }: {
     });
   }, [darkTheme, notify, setProfile]);
 
+  // Switches the interface style at once (presentation only), and saves it for this Super Admin; a failed save puts it back.
+  const uiStyle: UiStyle = profile?.uiStyle ?? 'MODERN';
+  const setUiStyle = useCallback(
+    (style: UiStyle) => {
+      const current = latest.current;
+      if (!current || (current.uiStyle ?? 'MODERN') === style) return;
+      setProfile({ ...current, uiStyle: style });
+      apiRequest('PUT', '/super-admin/auth/ui-style', { body: { uiStyle: style } }).catch(() => {
+        setProfile(current);
+        notify('Your theme could not be saved. Please try again.', 'error');
+      });
+    },
+    [notify, setProfile],
+  );
+
   // Clears a load error and asks for the profile again.
   const retry = useCallback(() => {
     setLoadError(null);
@@ -132,7 +154,7 @@ export function SuperAdminSessionProvider({ children, initialProfile = null }: {
   }, []);
 
   const status: ConsoleSessionStatus = loadError ? 'error' : !profile ? 'loading' : redirecting ? 'redirecting' : 'ready';
-  return <SessionContext.Provider value={{ profile, status, loadError, retry, setProfile, logout, darkTheme, toggleTheme }}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider value={{ profile, status, loadError, retry, setProfile, logout, darkTheme, toggleTheme, uiStyle, setUiStyle }}>{children}</SessionContext.Provider>;
 }
 
 // Returns the Super Admin session; only usable inside the console layout.

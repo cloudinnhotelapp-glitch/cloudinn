@@ -234,7 +234,7 @@ export function SidebarShell(props: SidebarShellProps) {
           </div>
 
           {/* Footer (reference: px-4 py-4 border-t border-[#e2f2e9], items with 4px gaps): account links and logout. */}
-          <div className={`flex shrink-0 flex-col gap-0.5 border-t border-shell-line py-4 ${narrow ? 'px-2' : 'px-4'}`}>
+          <div className={`sidebar-footer flex shrink-0 flex-col gap-0.5 border-t border-shell-line py-4 ${narrow ? 'px-2' : 'px-4'}`}>
             {themeToggle && (
               <button
                 type="button"

@@ -357,7 +357,7 @@ function ClassicRoomCard({ row, timezone, abilities, onOpen }: { row: RoomBoardR
   const checkIn = row.boardStatus === 'AVAILABLE' && abilities.walkIn;
   const buttonClass = 'classic-room-button';
   return (
-    <li className="classic-room-card" style={{ borderColor: colour }} data-testid={`room-card-${row.roomNumber}`}>
+    <li className="classic-room-card" style={{ borderColor: colour, ['--room-colour' as string]: colour }} data-testid={`room-card-${row.roomNumber}`}>
       <div className="classic-room-body">
         <span className="sr-only">
           Room {row.roomNumber}, {style.label}
@@ -372,11 +372,11 @@ function ClassicRoomCard({ row, timezone, abilities, onOpen }: { row: RoomBoardR
       </div>
       <div className="classic-room-footer">
         {checkIn ? (
-          <Link href={`/check-in/walk-in?roomId=${row.id}`} aria-label={`Room ${row.roomNumber}, ${style.label}: check in a guest`} className={buttonClass} style={{ backgroundColor: colour }}>
+          <Link href={`/check-in/walk-in?roomId=${row.id}`} aria-label={`Room ${row.roomNumber}, ${style.label}: check in a guest`} className={buttonClass}>
             {row.roomNumber}
           </Link>
         ) : (
-          <button type="button" onClick={onOpen} aria-label={`Room ${row.roomNumber}, ${style.label}: details`} className={buttonClass} style={{ backgroundColor: colour }}>
+          <button type="button" onClick={onOpen} aria-label={`Room ${row.roomNumber}, ${style.label}: details`} className={buttonClass}>
             {row.roomNumber}
           </button>
         )}

@@ -98,7 +98,41 @@ test.describe.serial('Check-out', () => {
     await expect(review).toContainText(guestName);
     await review.getByRole('button', { name: 'Confirm checkout' }).click();
 
+    // Right after checkout, "Send on WhatsApp" opens by itself with the checkout details and the final bill (owner
+    // request 2026-11-24), to the guest's stored number.
+    await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1$/);
+    const whatsapp = page.getByRole('dialog', { name: `Send to ${guestName} on WhatsApp` });
+    await expect(whatsapp).toBeVisible();
+    await expect(whatsapp.getByLabel('Guest’s WhatsApp number')).toHaveValue('+91 98450 70002');
+    await expect(whatsapp).toContainText('To +919845070002');
+    const message = whatsapp.getByTestId('bill-whatsapp-message');
+    await expect(message).toContainText(`Hello ${guestName}, thank you for staying at`);
+    await expect(message).toContainText(/Bill: .+-B\d{6}/);
+    await expect(message).toContainText(`Room: ${room} · `);
+    await expect(message).toContainText('Checked out: ');
+    await expect(message).toContainText('Laundry');
+    await expect(message).toContainText('Tax (12%): ₹');
+    await expect(message).toContainText('Total: ₹3,472.00');
+    await expect(message).toContainText('Paid: ₹3,472.00 (');
+    await expect(message).toContainText('Cash ₹1,000.00');
+    await expect(message).toContainText('Cash ₹2,472.00');
+    await expect(message).toContainText('Balance due: nil (fully paid)');
+    await page.screenshot({ path: testInfo.outputPath('bill-whatsapp.png') });
+    // WhatsApp opens in a new tab with the message (the WhatsApp site is not contacted in the test); the popup then closes.
+    await page.context().route('https://wa.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>WhatsApp</p>' }));
+    const [tab] = await Promise.all([page.waitForEvent('popup'), whatsapp.getByRole('button', { name: 'Open WhatsApp' }).click()]);
+    await tab.waitForLoadState();
+    const link = new URL(tab.url());
+    expect(link.origin + link.pathname).toBe('https://wa.me/919845070002');
+    expect(link.searchParams.get('text')).toContain('Total: ₹3,472.00');
+    await tab.close();
+    await expect(whatsapp).toBeHidden();
+    // The marker is dropped, so a reload does not open the popup again; the button still offers it.
     await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}$/);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Send on WhatsApp' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: `Send to ${guestName} on WhatsApp` })).toHaveCount(0);
+
     const bill = page.getByRole('article', { name: /Bill .+-B\d{6}/ });
     await expect(bill).toContainText(guestName);
     await expect(bill).toContainText('Laundry');
@@ -140,6 +174,11 @@ test.describe.serial('Check-out', () => {
     await page.getByRole('button', { name: 'Review checkout' }).click();
     await page.getByRole('dialog', { name: `Confirm checkout of room ${room}` }).getByRole('button', { name: 'Confirm checkout' }).click();
 
+    // The WhatsApp popup shows the balance still due; staff may close it without sending.
+    const whatsapp = page.getByRole('dialog', { name: `Send to ${guestName} on WhatsApp` });
+    await expect(whatsapp.getByTestId('bill-whatsapp-message')).toContainText('Balance due: ₹3,360.00');
+    await whatsapp.getByRole('button', { name: 'Cancel' }).click();
+    await expect(whatsapp).toBeHidden();
     await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}$/);
     const bill = page.getByRole('article', { name: /Bill/ });
     await expect(bill).toContainText('Balance due');

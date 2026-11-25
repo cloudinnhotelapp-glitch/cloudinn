@@ -180,13 +180,18 @@ test.describe.serial('Check-in', () => {
     await expect(page.getByText('Choose an available room.')).toBeVisible();
     await expect(page.getByText('Choose a guest or add a new one.')).toBeVisible();
 
-    const free = page.getByRole('table', { name: 'Free rooms' });
-    await expect(free.getByRole('row')).not.toHaveCount(0);
-    // The room checked in by the previous test is occupied now and is not offered.
-    await expect(free.getByRole('radio', { name: `Room ${checkedInRoom}`, exact: true })).toHaveCount(0);
-    const choice = free.getByRole('radio').first();
+    // The same room grid as a group check-in (owner request 2026-11-24): free rooms green, the others red.
+    const free = page.getByRole('list', { name: 'Rooms' });
+    await expect(free.getByRole('listitem')).not.toHaveCount(0);
+    // The room checked in by the previous test is occupied now: shown in red and cannot be chosen.
+    await expect(free.getByRole('radio', { name: `Room ${checkedInRoom}`, exact: true })).toBeDisabled();
+    await expect(free.getByTestId(`walkin-room-${checkedInRoom}`).getByText(checkedInRoom, { exact: true })).toHaveClass(/bg-red-600/);
+    const choice = free.getByRole('radio', { disabled: false }).first();
     const room = ((await choice.getAttribute('aria-label')) ?? '').replace('Room ', '');
     await choice.check();
+    // The chosen tile turns dark green with a tick (its first span is the coloured tile).
+    await expect(free.getByTestId(`walkin-room-${room}`).locator('span').first()).toHaveClass(/bg-emerald-700/);
+    await expect(page.getByTestId('room-selection')).toContainText(`Room ${room} · `);
     const selected = page.getByRole('region', { name: 'Selected room' });
     await expect(selected).toContainText(room);
     await expect(selected).toContainText('Standard rate');

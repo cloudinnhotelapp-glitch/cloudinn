@@ -4,11 +4,8 @@
 // message; staff check the number and send it themselves from WhatsApp (nothing is sent or stored by CloudInn).
 'use client';
 
-import { useState } from 'react';
-import { normalizeWhatsAppPhone, PAYMENT_METHOD_LABELS, whatsAppLink, type RegistrationCard } from '@hms/shared';
-import { Button } from '@/components/ui/button';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { inputClass } from '@/components/ui/fields';
+import { PAYMENT_METHOD_LABELS, type RegistrationCard } from '@hms/shared';
+import { SendOnWhatsApp } from '@/components/whatsapp/send-on-whatsapp';
 import { formatDateTimeIn, formatDay, formatGuests, formatMoney } from '@/features/reservations/reservation-format';
 
 // The WhatsApp message for one card: greeting, stay details, and the bill so far.
@@ -44,52 +41,7 @@ export function buildCheckInBillMessage(card: RegistrationCard): string {
   return lines.join('\n');
 }
 
-// The button and its popup: the guest's number (editable, with the country code) and the message, then WhatsApp.
+// The button and its popup (shared with the bill): the guest's number (editable, with the country code) and the message.
 export function SendCardOnWhatsApp({ card, label }: { card: RegistrationCard; label: string }) {
-  const [open, setOpen] = useState(false);
-  const [phone, setPhone] = useState(card.guest.phone ?? '');
-  const message = buildCheckInBillMessage(card);
-  const number = normalizeWhatsAppPhone(phone);
-  return (
-    <>
-      <Button variant="secondary" onClick={() => setOpen(true)}>
-        {label}
-      </Button>
-      <ConfirmDialog
-        open={open}
-        size="lg"
-        title={`Send to ${card.guest.fullName} on WhatsApp`}
-        description="WhatsApp opens with this message ready; you send it yourself. CloudInn does not send it or track delivery."
-        confirmLabel="Open WhatsApp"
-        confirmDisabled={!number.ok}
-        onConfirm={async () => {
-          if (!number.ok) throw new Error(number.reason);
-          // Opened straight from the click so the browser does not block the new tab.
-          window.open(whatsAppLink(number.digits, message), '_blank', 'noopener,noreferrer');
-        }}
-        onClose={() => setOpen(false)}
-      >
-        <div className="flex flex-col gap-3">
-          <label htmlFor={`grc-whatsapp-${card.stay.id}`} className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Guest’s WhatsApp number
-          </label>
-          <input
-            id={`grc-whatsapp-${card.stay.id}`}
-            className={inputClass}
-            inputMode="tel"
-            placeholder="+91 98765 43210"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            aria-describedby={`grc-whatsapp-${card.stay.id}-hint`}
-          />
-          <p id={`grc-whatsapp-${card.stay.id}-hint`} className={`m-0 text-xs ${number.ok ? 'text-slate-500' : 'text-red-600'}`}>
-            {number.ok ? `To +${number.digits}` : number.reason}
-          </p>
-          <p className="m-0 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs text-slate-800 dark:bg-slate-800 dark:text-slate-100" data-testid="grc-whatsapp-message">
-            {message}
-          </p>
-        </div>
-      </ConfirmDialog>
-    </>
-  );
+  return <SendOnWhatsApp label={label} guestName={card.guest.fullName} phone={card.guest.phone} message={buildCheckInBillMessage(card)} idPrefix={`grc-whatsapp-${card.stay.id}`} messageTestId="grc-whatsapp-message" />;
 }

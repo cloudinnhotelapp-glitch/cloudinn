@@ -1,5 +1,5 @@
 // Types for the authenticated identity that guards attach to each request (always loaded from the database, never from the client).
-import type { AccountRole, ThemePreference } from '@hms/shared';
+import type { AccountRole, ThemePreference, UiStyle } from '@hms/shared';
 
 // Identity of a logged-in Super Admin.
 export interface SuperAdminAuthContext {
@@ -10,6 +10,8 @@ export interface SuperAdminAuthContext {
   mustChangePassword: boolean;
   /** The chosen colour theme (display only). */
   theme: ThemePreference | null;
+  /** The chosen interface style, Modern or Classic (display only). */
+  uiStyle: UiStyle | null;
   /** Raw session token from the cookie, kept only in memory for CSRF checks and session rotation. */
   sessionToken: string;
 }

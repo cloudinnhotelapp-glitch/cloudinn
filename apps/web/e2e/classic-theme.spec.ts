@@ -67,6 +67,17 @@ test.describe.serial('Classic Theme', () => {
     await expect(nav.getByRole('group', { name: 'Rooms' }).getByRole('link', { name: 'Room Status' })).toBeVisible();
     await expect(nav.getByRole('group', { name: 'Housekeeping & Inventory' }).getByRole('link', { name: 'Inventory' })).toBeVisible();
     await expect(nav.getByText('Front Desk', { exact: true })).toBeVisible();
+    // The current page is a solid #44287b row with white text (owner request 2026-11-24).
+    const current = nav.getByRole('link', { name: 'Dashboard' });
+    await expect(current).toHaveAttribute('aria-current', 'page');
+    expect(await current.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(68, 40, 123)');
+    expect(await current.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
+    // Hovering a menu entry shows the same colour (owner request 2026-11-24).
+    const reservationsLink = frontDesk.getByRole('link', { name: 'Reservations' });
+    await reservationsLink.hover();
+    await expect.poll(() => reservationsLink.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(68, 40, 123)');
+    expect(await reservationsLink.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
+    await page.mouse.move(800, 400);
 
     // The operations dashboard: today's figures, arrivals, departures with their action, and the room list.
     await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
@@ -97,6 +108,11 @@ test.describe.serial('Classic Theme', () => {
     await expect(occupiedCard).toContainText('Via:');
     await expect(occupiedCard).toContainText('Deluxe');
     expect(await occupiedCard.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(220, 20, 60)');
+    // Card filled with the status colour, white room-number button with the number in that colour (owner request 2026-11-24).
+    expect(await occupiedCard.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(220, 20, 60)');
+    const roomButton = occupiedCard.getByRole('button', { name: `Room ${rooms.occupied}, Occupied: details` });
+    expect(await roomButton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
+    expect(await roomButton.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(220, 20, 60)');
     await expect(occupiedCard.getByRole('button', { name: `Room ${rooms.occupied}, Occupied: details` })).toHaveText(rooms.occupied);
     await expect(roomList.getByTestId(`room-card-${rooms.free}`)).toContainText('Available');
     await expect(roomList.getByTestId(`room-card-${rooms.free}`).getByRole('link', { name: `Room ${rooms.free}, Available: check in a guest` })).toHaveText(rooms.free);

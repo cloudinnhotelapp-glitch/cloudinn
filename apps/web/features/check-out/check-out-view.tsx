@@ -315,7 +315,8 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
           try {
             const result = await apiRequest<CheckOutResult>('POST', `/check-out/stays/${stay.stayId}`, { body });
             notify(`Room ${stay.roomNumber} checked out. Bill ${result.billNumber}.`);
-            router.push(`/bills/${result.billId}`);
+            // The bill opens with "Send on WhatsApp" ready (owner request 2026-11-24).
+            router.push(`/bills/${result.billId}?checkedOut=1`);
           } catch (error) {
             reload();
             throw error;

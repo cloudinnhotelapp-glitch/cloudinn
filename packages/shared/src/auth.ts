@@ -31,6 +31,8 @@ export interface SuperAdminProfile {
   mustChangePassword: boolean;
   /** The chosen colour theme, or null to follow the device. */
   theme: ThemePreference | null;
+  /** The chosen interface style (Modern or Classic, owner request 2026-11-24), or null for Modern. */
+  uiStyle: UiStyle | null;
 }
 
 // One location the business user is assigned to.

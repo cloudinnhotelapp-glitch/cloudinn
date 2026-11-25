@@ -1,4 +1,4 @@
-// HTTP endpoints for Super Admin login, logout, current profile, colour theme, and password change (under /api/v1/super-admin/auth).
+// HTTP endpoints for Super Admin login, logout, current profile, colour theme, interface style, and password change (under /api/v1/super-admin/auth).
 import { Body, Controller, Get, HttpCode, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
@@ -6,7 +6,7 @@ import type { Request, Response } from 'express';
 import { SESSION_COOKIES, type SuperAdminProfile } from '@hms/shared';
 import type { SuperAdminAuthContext } from '../../auth/auth-context.js';
 import { AllowPendingPasswordChange, CurrentSuperAdmin } from '../../auth/decorators/auth.decorators.js';
-import { ChangePasswordDto, SetThemeDto, SuperAdminLoginDto } from '../../auth/dto/auth.dto.js';
+import { ChangePasswordDto, SetThemeDto, SetUiStyleDto, SuperAdminLoginDto } from '../../auth/dto/auth.dto.js';
 import { clearSessionCookies, setSessionCookies } from '../../auth/session/session-cookies.js';
 import { SessionSettingsService } from '../../auth/session/session-settings.service.js';
 import { deriveCsrfToken } from '../../auth/session/session-tokens.js';
@@ -45,7 +45,7 @@ export class SuperAdminAuthController {
   @ApiCookieAuth(SESSION_COOKIES.superAdmin.session)
   @ApiOperation({ summary: 'Current Super Admin' })
   me(@CurrentSuperAdmin() auth: SuperAdminAuthContext): SuperAdminProfile {
-    return { id: auth.superAdminId, email: auth.email, name: auth.name, mustChangePassword: auth.mustChangePassword, theme: auth.theme };
+    return { id: auth.superAdminId, email: auth.email, name: auth.name, mustChangePassword: auth.mustChangePassword, theme: auth.theme, uiStyle: auth.uiStyle };
   }
 
   // Saves the signed-in Super Admin's colour theme (requires the CSRF header).
@@ -56,6 +56,16 @@ export class SuperAdminAuthController {
   @ApiOperation({ summary: 'Save the colour theme of the current Super Admin' })
   async setTheme(@CurrentSuperAdmin() auth: SuperAdminAuthContext, @Body() body: SetThemeDto): Promise<void> {
     await this.authService.setTheme(auth, body.theme);
+  }
+
+  // Saves the signed-in Super Admin's interface style, Modern or Classic Theme (requires the CSRF header).
+  @Put('ui-style')
+  @HttpCode(204)
+  @UseGuards(SuperAdminSessionGuard)
+  @ApiCookieAuth(SESSION_COOKIES.superAdmin.session)
+  @ApiOperation({ summary: 'Save the interface style (Modern or Classic) of the current Super Admin' })
+  async setUiStyle(@CurrentSuperAdmin() auth: SuperAdminAuthContext, @Body() body: SetUiStyleDto): Promise<void> {
+    await this.authService.setUiStyle(auth, body.uiStyle);
   }
 
   // Ends the current session and clears the cookies (requires the CSRF header).

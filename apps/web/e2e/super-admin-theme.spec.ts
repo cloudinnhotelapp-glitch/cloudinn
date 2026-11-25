@@ -98,6 +98,49 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     await page.close();
   });
 
+  // Proves the Modern/Classic switch in the console header (owner request 2026-11-24): Classic applies at once (titled
+  // sidebar groups, square controls), is saved for the Super Admin, survives a reload, keeps its own browser copy apart
+  // from the business app's, and switching back to Modern is saved too.
+  test('switches between Modern and Classic', async ({ browser }, testInfo) => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await consoleLogin(page);
+    const html = page.locator('html');
+    const style = page.getByRole('banner').getByLabel('Theme:');
+    const savedStyle = async () => ((await (await page.request.get('/api/v1/super-admin/auth/me')).json()) as { uiStyle: string | null }).uiStyle;
+    if ((await style.inputValue()) === 'CLASSIC') await style.selectOption('MODERN');
+    await expect(html).not.toHaveAttribute('data-ui', /.+/);
+    const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
+    await expect(sidebar.getByRole('group', { name: 'Business Management' })).toHaveCount(0);
+
+    await style.selectOption('CLASSIC');
+    await expect(html).toHaveAttribute('data-ui', 'classic');
+    await expect(sidebar.getByRole('group', { name: 'Business Management' })).toBeVisible();
+    // The current page is a solid #44287b row with white text (owner request 2026-11-24).
+    const current = sidebar.getByRole('link', { name: 'Dashboard' });
+    await expect(current).toHaveAttribute('aria-current', 'page');
+    expect(await current.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(68, 40, 123)');
+    expect(await current.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
+    await expect.poll(savedStyle).toBe('CLASSIC');
+    expect(await page.evaluate(() => [localStorage.getItem('hms.console.ui'), localStorage.getItem('hms.ui')])).toEqual(['classic', null]);
+
+    await page.goto('/super-admin/businesses');
+    await expect(page.locator('main').getByRole('heading').first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    expect(await page.locator('main button').first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
+    // Classic primary actions are #44287b purple (owner request 2026-11-24, was blue #1f5fa6).
+    expect(await page.getByRole('link', { name: 'New business' }).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(68, 40, 123)');
+    await page.screenshot({ path: testInfo.outputPath('console-classic-businesses.png'), fullPage: true });
+    await page.reload();
+    await expect(html).toHaveAttribute('data-ui', 'classic');
+    await expect(page.getByRole('banner').getByLabel('Theme:')).toHaveValue('CLASSIC');
+
+    await page.getByRole('banner').getByLabel('Theme:').selectOption('MODERN');
+    await expect(html).not.toHaveAttribute('data-ui', /.+/);
+    await expect.poll(savedStyle).toBe('MODERN');
+    expect(await page.evaluate(() => localStorage.getItem('hms.console.ui'))).toBeNull();
+    await page.close();
+  });
+
   // Proves switching back to Light is saved, and logging out returns the page to the device's default.
   test('switches back to Light and clears the theme at logout', async ({ browser }) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });

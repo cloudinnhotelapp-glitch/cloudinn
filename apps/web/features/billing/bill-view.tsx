@@ -6,7 +6,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { BOOKING_SOURCE_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type BillDetail, type PaymentMethod } from '@hms/shared';
 import { BrandMark } from '@/components/brand/cloudinn-brand';
@@ -21,6 +21,7 @@ import { useBusinessSession } from '@/features/business/business-session';
 import { formatDateTimeIn, formatGuests, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
+import { SendBillOnWhatsApp } from './bill-whatsapp';
 
 // Where an applied payment came from, in words.
 const SOURCE_LABELS = { RESERVATION: 'Reservation payment', CHECKOUT: 'At checkout', LATER: 'After checkout' } as const;
@@ -35,6 +36,14 @@ export function BillView() {
   const allowed = can('billing.manage');
   const bill = useApiQuery<BillDetail>(info && allowed ? `/bills/${billId}` : null);
   const [paying, setPaying] = useState(false);
+  // Right after a checkout (?checkedOut=1) the WhatsApp popup opens by itself (owner request 2026-11-24); closing it
+  // drops the marker so a reload does not open it again.
+  const router = useRouter();
+  const [justCheckedOut, setJustCheckedOut] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the address once in the browser
+    setJustCheckedOut(new URLSearchParams(window.location.search).get('checkedOut') === '1');
+  }, []);
   if (!info) return <LoadingState />;
   if (!allowed) return <EmptyState message="You do not have access to bills." />;
   if (bill.error) return <ErrorState error={bill.error} onRetry={bill.reload} />;
@@ -57,6 +66,18 @@ export function BillView() {
               <Icon name="plus" className="h-[18px] w-[18px]" />
               Record payment
             </Button>
+          )}
+          {b.status === 'FINALIZED' && (
+            <SendBillOnWhatsApp
+              key={justCheckedOut ? 'after-checkout' : 'bill'}
+              bill={b}
+              initiallyOpen={justCheckedOut}
+              onClose={() => {
+                if (!justCheckedOut) return;
+                setJustCheckedOut(false);
+                router.replace(`/bills/${billId}`);
+              }}
+            />
           )}
           <Button onClick={() => window.print()}>
             <Icon name="file" className="h-[18px] w-[18px]" />

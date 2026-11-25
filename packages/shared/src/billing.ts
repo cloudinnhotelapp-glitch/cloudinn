@@ -110,7 +110,7 @@ export interface BillDetail {
   finalizedBy: string | null;
   currencyCode: string;
   taxRatePercent: string;
-  property: { businessName: string; locationName: string; locationCode: string; address: string | null; phone: string | null; taxNumber: string | null; timezone: string };
+  property: { businessName: string; locationName: string; locationCode: string; address: string | null; phone: string | null; taxNumber: string | null; timezone: string; guestFeedbackUrl: string | null };
   guest: { id: string; fullName: string; phone: string | null; email: string | null; address: string | null };
   reservation: { id: string; reservationNumber: string; source: BookingSource | null; walkIn: boolean; roomCount: number };
   room: { roomNumber: string; roomTypeName: string; floorName: string };

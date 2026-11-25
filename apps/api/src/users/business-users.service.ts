@@ -49,8 +49,11 @@ export class BusinessUsersService {
 
   // Returns one page of business users across all businesses (optionally one business), for the Super Admin's global list.
   async list(query: ListBusinessUsersQueryDto & { businessId?: string }): Promise<Paginated<BusinessUserDetail>> {
+    // Staff are left out (managed inside the business, PROJECT_PROGRESS §14a); the detail and actions already refuse them,
+    // so listing them only led to "User not found" (owner report 2026-11-25).
     const where: Prisma.BusinessUserWhereInput = {
       ...LIVE_BUSINESS_USER,
+      role: { not: 'STAFF' },
       ...(query.businessId ? { businessId: query.businessId } : {}),
       ...(query.role ? { role: query.role } : {}),
       ...(query.status ? { status: query.status } : {}),

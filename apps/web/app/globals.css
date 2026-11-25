@@ -550,6 +550,7 @@ select:not([multiple]):not([size]) {
 /* ===================================================================================================================
    Classic Theme (owner request 2026-11-20): a plain, compact, highly readable internal hotel-software look, chosen per
    user in the header (Theme: Modern / Classic) and applied as data-ui="classic" on <html> (features/business/theme.ts).
+   The Super Admin console offers the same choice (owner request 2026-11-24), so the rules cover both app containers.
    Presentation only: the same pages and components, restyled through their shared classes (ui-card, ui-table,
    ui-input, ui-btn, ui-badge, ui-alert, ui-dialog, the header and sidebar markers). Unlayered, so these rules win over
    Tailwind's utilities; the Modern design (no data-ui) is untouched. Light and dark colours come from the --classic-*
@@ -569,19 +570,20 @@ select:not([multiple]):not([size]) {
   --classic-hover: #edf3fb;
   --classic-active-bg: #dfeaf7;
   --classic-active-text: #12355b;
-  --classic-accent: #1f5fa6;
-  /* Primary actions in a calm, high-contrast blue (white text passes WCAG AA). */
-  --color-brand-50: #eef4fb;
-  --color-brand-100: #dbe7f6;
-  --color-brand-200: #b9cfec;
-  --color-brand-300: #8fb1de;
-  --color-brand-400: #4d84c4;
-  --color-brand-500: #1f5fa6;
-  --color-brand-600: #184c86;
-  --color-brand-700: #143f6f;
-  --color-brand-800: #10325a;
-  --color-brand-900: #0c2645;
-  --color-brand-950: #08192e;
+  --classic-accent: #44287b;
+  /* Primary actions in #44287b purple (owner request 2026-11-24, was blue #1f5fa6), with lighter and darker shades for
+     tints and hover; white text on it passes WCAG AA. */
+  --color-brand-50: #f4f1f9;
+  --color-brand-100: #e7e0f2;
+  --color-brand-200: #cfc1e5;
+  --color-brand-300: #ae96d2;
+  --color-brand-400: #7a5cad;
+  --color-brand-500: #44287b;
+  --color-brand-600: #3a2269;
+  --color-brand-700: #301c57;
+  --color-brand-800: #261646;
+  --color-brand-900: #1c1034;
+  --color-brand-950: #120a22;
 }
 :root[data-ui="classic"][data-theme="dark"] {
   --background: #0b1120;
@@ -625,25 +627,25 @@ select:not([multiple]):not([size]) {
 }
 
 /* Calm screens: no hover lifts, slides, or pulsing (spinners still turn so loading is visible). */
-:root[data-ui="classic"] .business-app * {
+:root[data-ui="classic"] :is(.business-app, .console-app) * {
   transition-duration: 0s !important;
 }
-:root[data-ui="classic"] .business-app .animate-heartbeat,
+:root[data-ui="classic"] :is(.business-app, .console-app) .animate-heartbeat,
 :root[data-ui="classic"] .toast-in {
   animation: none;
 }
-:root[data-ui="classic"] .business-app [class*="hover:-translate-y"]:hover {
+:root[data-ui="classic"] :is(.business-app, .console-app) [class*="hover:-translate-y"]:hover {
   transform: none;
 }
 
 /* Square-ish, flat surfaces: small radii and no soft shadows (popups and menus keep theirs to stand out). */
-:root[data-ui="classic"] .business-app :is(.rounded-3xl, .rounded-2xl, .rounded-xl) {
+:root[data-ui="classic"] :is(.business-app, .console-app) :is(.rounded-3xl, .rounded-2xl, .rounded-xl) {
   border-radius: 4px;
 }
-:root[data-ui="classic"] .business-app .rounded-lg {
+:root[data-ui="classic"] :is(.business-app, .console-app) .rounded-lg {
   border-radius: 3px;
 }
-:root[data-ui="classic"] .business-app :is(.shadow-sm, .shadow, .shadow-md, .shadow-lg) {
+:root[data-ui="classic"] :is(.business-app, .console-app) :is(.shadow-sm, .shadow, .shadow-md, .shadow-lg) {
   box-shadow: none;
 }
 
@@ -679,8 +681,14 @@ select:not([multiple]):not([size]) {
 :root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button) span {
   font-size: 13.5px;
 }
-:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button):hover {
-  background: var(--classic-hover);
+/* Hover (owner request 2026-11-24): the same #44287b as the current page, with white text and icon, on the menu and the
+   footer links (Log out keeps its red warning hover). */
+:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button, .sidebar-footer a, .sidebar-footer button:not([aria-label="Log out"])):hover {
+  background: #44287b;
+  color: #fff;
+}
+:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button, .sidebar-footer a, .sidebar-footer button:not([aria-label="Log out"])):hover * {
+  color: #fff;
 }
 :root[data-ui="classic"] [data-sidebar="app"] a[aria-current="page"] {
   background: var(--classic-active-bg);
@@ -702,71 +710,71 @@ select:not([multiple]):not([size]) {
 }
 
 /* Headings: clear hierarchy without oversized type. */
-:root[data-ui="classic"] .business-app .ui-page-title {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-page-title {
   font-size: 20px;
   font-weight: 700;
   letter-spacing: 0;
   color: var(--classic-text);
 }
-:root[data-ui="classic"] .business-app .ui-section-title {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-section-title {
   font-size: 16px;
   font-weight: 700;
   color: var(--classic-text);
 }
-:root[data-ui="classic"] .business-app :is(.ui-detail-label, .ui-field-label) {
+:root[data-ui="classic"] :is(.business-app, .console-app) :is(.ui-detail-label, .ui-field-label) {
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
   color: var(--classic-muted);
 }
-:root[data-ui="classic"] .business-app .ui-detail-value {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-detail-value {
   font-size: 14px;
   color: var(--classic-text);
 }
 
 /* Cards and list panels: white boxes with a hairline border. */
-:root[data-ui="classic"] .business-app :is(.ui-card, .ui-list-panel, .ui-empty) {
+:root[data-ui="classic"] :is(.business-app, .console-app) :is(.ui-card, .ui-list-panel, .ui-empty) {
   border-radius: 4px;
   border: 1px solid var(--classic-border);
   background: var(--classic-surface);
   box-shadow: none;
 }
-:root[data-ui="classic"] .business-app .ui-list-panel > .ui-list-header {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-list-panel > .ui-list-header {
   padding-top: 10px;
   padding-bottom: 10px;
 }
-:root[data-ui="classic"] .business-app .ui-empty {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-empty {
   padding-top: 28px;
   padding-bottom: 28px;
 }
 /* An empty state inside a card or panel needs no second box. */
-:root[data-ui="classic"] .business-app :is(.ui-card, .ui-list-panel) > .ui-empty {
+:root[data-ui="classic"] :is(.business-app, .console-app) :is(.ui-card, .ui-list-panel) > .ui-empty {
   border: 0;
   border-radius: 0;
   padding-top: 20px;
   padding-bottom: 20px;
 }
-:root[data-ui="classic"] .business-app .ui-empty > span:first-child {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-empty > span:first-child {
   width: 40px;
   height: 40px;
   margin-bottom: 8px;
 }
 
 /* Data tables: a shaded header row, column dividers, compact rows, light zebra stripes, and a clear hover. */
-:root[data-ui="classic"] .business-app .ui-table-wrap {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-table-wrap {
   border-radius: 3px;
   border-color: var(--classic-border);
   box-shadow: none;
 }
-:root[data-ui="classic"] .business-app .ui-table {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-table {
   font-size: 13px;
   color: var(--classic-text);
 }
-:root[data-ui="classic"] .business-app .ui-table thead {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-table thead {
   background: var(--classic-head);
 }
-:root[data-ui="classic"] .business-app .ui-table th {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-table th {
   padding: 7px 10px;
   font-size: 12.5px;
   font-weight: 700;
@@ -774,27 +782,27 @@ select:not([multiple]):not([size]) {
   border-bottom: 1px solid var(--classic-border-strong);
   border-right: 1px solid var(--classic-border);
 }
-:root[data-ui="classic"] .business-app .ui-table th:last-child {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-table th:last-child {
   border-right: 0;
 }
-:root[data-ui="classic"] .business-app .ui-table td {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-table td {
   padding: 6px 10px;
   font-size: 13px;
   color: var(--classic-text);
   border-bottom: 1px solid var(--classic-border);
 }
-:root[data-ui="classic"] .business-app .ui-table tbody tr {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-table tbody tr {
   background: var(--classic-surface);
 }
-:root[data-ui="classic"] .business-app .ui-table tbody tr:nth-child(even) {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-table tbody tr:nth-child(even) {
   background: var(--classic-row-alt);
 }
-:root[data-ui="classic"] .business-app .ui-table tbody tr:hover {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-table tbody tr:hover {
   background: var(--classic-hover);
 }
 
 /* Form fields: white, a clearly visible border, small radius, and a strong focus outline. */
-:root[data-ui="classic"] .business-app .ui-input {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-input {
   border-radius: 3px;
   border-color: var(--classic-border-strong);
   background-color: var(--classic-surface);
@@ -803,27 +811,27 @@ select:not([multiple]):not([size]) {
   padding-bottom: 6px;
   font-size: 14px;
 }
-:root[data-ui="classic"] .business-app .ui-input:focus {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-input:focus {
   border-color: var(--classic-accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--classic-accent) 30%, transparent);
 }
-:root[data-ui="classic"] .business-app .ui-input::placeholder {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-input::placeholder {
   color: #64748b;
 }
 
 /* Buttons: plain rectangles with clear labels; a visible keyboard focus ring everywhere. */
-:root[data-ui="classic"] .business-app :is(.ui-btn, .ui-chip-button, .ui-filter-pill) {
+:root[data-ui="classic"] :is(.business-app, .console-app) :is(.ui-btn, .ui-chip-button, .ui-filter-pill) {
   border-radius: 3px;
   box-shadow: none;
   font-weight: 600;
 }
-:root[data-ui="classic"] .business-app :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+:root[data-ui="classic"] :is(.business-app, .console-app) :is(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--classic-accent);
   outline-offset: 2px;
 }
 
 /* Status badges: readable words, not tiny capitals. */
-:root[data-ui="classic"] .business-app .ui-badge {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-badge {
   border-radius: 3px;
   font-size: 11.5px;
   font-weight: 600;
@@ -832,23 +840,23 @@ select:not([multiple]):not([size]) {
 }
 
 /* Messages and popups. */
-:root[data-ui="classic"] .business-app .ui-alert {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-alert {
   border-radius: 3px;
 }
-:root[data-ui="classic"] .business-app .ui-dialog {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-dialog {
   border-radius: 6px;
   border: 1px solid var(--classic-border);
 }
-:root[data-ui="classic"] .business-app .ui-dialog h2 {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-dialog h2 {
   font-size: 17px;
 }
 
 /* Row action menus: the word "Actions" instead of three dots (no icon-only actions in Classic). Drawn by CSS, so the
    page's text (and the button's spoken name, "Actions for …") stays the same in both themes. */
-:root[data-ui="classic"] .business-app .row-actions-trigger::after {
+:root[data-ui="classic"] :is(.business-app, .console-app) .row-actions-trigger::after {
   content: "Actions \25BE";
 }
-:root[data-ui="classic"] .business-app .row-actions-trigger {
+:root[data-ui="classic"] :is(.business-app, .console-app) .row-actions-trigger {
   width: auto;
   padding: 0 10px;
   gap: 4px;
@@ -859,7 +867,7 @@ select:not([multiple]):not([size]) {
   font-weight: 600;
   white-space: nowrap;
 }
-:root[data-ui="classic"] .business-app .row-actions-trigger > .material-symbols-outlined {
+:root[data-ui="classic"] :is(.business-app, .console-app) .row-actions-trigger > .material-symbols-outlined {
   display: none;
 }
 
@@ -917,8 +925,9 @@ select:not([multiple]):not([size]) {
   flex-direction: column;
   border: 2px solid;
   border-radius: 4px;
-  background: var(--classic-surface, #fff);
-  color: var(--classic-text, #1e293b);
+  /* Filled with the status colour (owner request 2026-11-24); the inline style sets it, white text on top. */
+  background: var(--room-colour, var(--classic-surface, #fff));
+  color: #fff;
 }
 .classic-room-body {
   flex: 1;
@@ -943,15 +952,17 @@ select:not([multiple]):not([size]) {
   display: flex;
   gap: 8px;
   padding: 12px 18px 14px;
-  border-top: 1px solid var(--classic-border, #cfd6df);
+  border-top: 1px solid rgb(255 255 255 / 0.35);
 }
+/* White room-number button with the number in the status colour (owner request 2026-11-24). */
 .classic-room-button {
   flex: 1;
   display: block;
   padding: 8px;
   border: 0;
   border-radius: 3px;
-  color: #fff;
+  background: #fff;
+  color: var(--room-colour, #1e293b);
   font-size: 19px;
   font-weight: 700;
   text-align: center;
@@ -963,10 +974,10 @@ select:not([multiple]):not([size]) {
 }
 .classic-room-details {
   padding: 8px 12px;
-  border: 1px solid var(--classic-border-strong, #94a3b8);
+  border: 1px solid #fff;
   border-radius: 3px;
-  background: var(--classic-surface, #fff);
-  color: var(--classic-text, #1e293b);
+  background: transparent;
+  color: #fff;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -1003,52 +1014,53 @@ select:not([multiple]):not([size]) {
   padding-top: 4px;
   color: #64748b;
 }
-:root[data-ui="classic"] [data-sidebar="app"] a[aria-current="page"] {
-  background: var(--classic-surface);
-  box-shadow:
-    inset 3px 0 0 var(--classic-accent),
-    0 0 0 1px var(--classic-border);
+/* The current page: a solid #44287b row with white text and icon (owner request 2026-11-24), in light and dark. */
+:root[data-ui="classic"] [data-sidebar="app"] a[aria-current="page"],
+:root[data-ui="classic"] [data-sidebar="app"] a[aria-current="page"]:hover {
+  background: #44287b;
+  color: #fff;
+  box-shadow: none;
 }
-:root[data-ui="classic"][data-theme="dark"] [data-sidebar="app"] a[aria-current="page"] {
-  background: var(--classic-active-bg);
+:root[data-ui="classic"] [data-sidebar="app"] a[aria-current="page"] * {
+  color: #fff;
 }
 
 /* Square buttons and filter pills everywhere (the round pills were the Modern look). Some pages force the pill with
    Tailwind's "rounded-full!"; an !important rule in an earlier layer (base) is the only thing that outranks an
    !important utility, so these two rules live in @layer base. */
 @layer base {
-  :root[data-ui="classic"] .business-app :is(button, a)[class*="rounded-full"],
-  :root[data-ui="classic"] .business-app :is(.ui-btn, .ui-chip-button, .ui-filter-pill) {
+  :root[data-ui="classic"] :is(.business-app, .console-app) :is(button, a)[class*="rounded-full"],
+  :root[data-ui="classic"] :is(.business-app, .console-app) :is(.ui-btn, .ui-chip-button, .ui-filter-pill) {
     border-radius: 3px !important;
   }
-  :root[data-ui="classic"] .business-app .ui-btn {
+  :root[data-ui="classic"] :is(.business-app, .console-app) .ui-btn {
     padding-top: 6px !important;
     padding-bottom: 6px !important;
   }
 }
 
 /* Panel structure: card and list titles sit on a light title bar separated by a line. */
-:root[data-ui="classic"] .business-app .classic-panel-head {
+:root[data-ui="classic"] :is(.business-app, .console-app) .classic-panel-head {
   background: var(--classic-head);
   border-color: var(--classic-border);
 }
-:root[data-ui="classic"] .business-app .ui-list-panel > .ui-list-header,
-:root[data-ui="classic"] .business-app .ui-list-panel > div:first-child:has(> .ui-section-title) {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-list-panel > .ui-list-header,
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-list-panel > div:first-child:has(> .ui-section-title) {
   background: var(--classic-head);
   border-bottom: 1px solid var(--classic-border);
 }
-:root[data-ui="classic"] .business-app .ui-card > .ui-section-title:first-child,
-:root[data-ui="classic"] .business-app .ui-card > div:first-child:not(.classic-panel-head):has(> .ui-section-title) {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-card > .ui-section-title:first-child,
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-card > div:first-child:not(.classic-panel-head):has(> .ui-section-title) {
   padding-bottom: 8px;
   border-bottom: 1px solid var(--classic-border);
 }
-:root[data-ui="classic"] .business-app .ui-card:is(a, button):hover {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-card:is(a, button):hover {
   border-color: var(--classic-accent);
   background: var(--classic-hover);
 }
 
 /* Counter and quick-link tiles: white with a status-coloured left edge instead of pastel striped blocks. */
-:root[data-ui="classic"] .business-app .pastel-tile {
+:root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile {
   height: 72px;
   border: 1px solid var(--classic-border);
   border-left: 4px solid var(--tile-edge, #64748b);
@@ -1056,29 +1068,29 @@ select:not([multiple]):not([size]) {
   background: var(--classic-surface) !important;
   background-image: none !important;
 }
-:root[data-ui="classic"] .business-app .pastel-tile-value {
+:root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile-value {
   font-size: 24px;
   color: var(--classic-text);
 }
-:root[data-ui="classic"] .business-app .pastel-tile-label {
+:root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile-label {
   color: var(--classic-muted);
 }
-:root[data-ui="classic"] .business-app .pastel-tile-icon {
+:root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile-icon {
   width: 24px;
   height: 24px;
   font-size: 24px;
   color: var(--tile-edge, #64748b);
 }
-:root[data-ui="classic"] .business-app .pastel-tile[data-tone="blue"] { --tile-edge: #1f5fa6; }
-:root[data-ui="classic"] .business-app .pastel-tile[data-tone="peach"] { --tile-edge: #c2570c; }
-:root[data-ui="classic"] .business-app .pastel-tile[data-tone="green"] { --tile-edge: #15803d; }
-:root[data-ui="classic"] .business-app .pastel-tile[data-tone="lavender"] { --tile-edge: #5b4bb7; }
-:root[data-ui="classic"] .business-app .pastel-tile[data-tone="red"] { --tile-edge: #b91c1c; }
-:root[data-ui="classic"] .business-app .pastel-tile[data-tone="pink"] { --tile-edge: #a21caf; }
-:root[data-ui="classic"] .business-app .pastel-tile[data-tone="slate"] { --tile-edge: #475569; }
+:root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile[data-tone="blue"] { --tile-edge: #44287b; }
+:root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile[data-tone="peach"] { --tile-edge: #c2570c; }
+:root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile[data-tone="green"] { --tile-edge: #15803d; }
+:root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile[data-tone="lavender"] { --tile-edge: #5b4bb7; }
+:root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile[data-tone="red"] { --tile-edge: #b91c1c; }
+:root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile[data-tone="pink"] { --tile-edge: #a21caf; }
+:root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile[data-tone="slate"] { --tile-edge: #475569; }
 
 /* Icon chips: one neutral style instead of a different pastel colour on every card. */
-:root[data-ui="classic"] .business-app .ui-icon-chip {
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-icon-chip {
   border-radius: 3px;
   background: var(--classic-head) !important;
   color: var(--classic-accent) !important;

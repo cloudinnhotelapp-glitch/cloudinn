@@ -458,5 +458,14 @@ describe('Staff accounts and Staff login (e2e)', () => {
     const saLogin = await request(app.getHttpServer()).post('/api/v1/super-admin/auth/login').send({ email: superAdmin.email, password: superAdmin.password }).expect(200);
     const sa = captureSession(saLogin, SESSION_COOKIES.superAdmin);
     await request(app.getHttpServer()).get(`/api/v1/super-admin/users/${account.id}`).set(sessionHeaders(sa)).expect(404);
+    // The lists and counts leave Staff out too (owner report 2026-11-25: a listed Staff user could not be deleted, "User not found").
+    const all = await request(app.getHttpServer()).get('/api/v1/super-admin/users').query({ businessId: tenant.businessId, pageSize: 100 }).set(sessionHeaders(sa)).expect(200);
+    const listed = (all.body as { items: { id: string; role: string }[]; total: number });
+    expect(listed.items.map((u) => u.id)).not.toContain(account.id);
+    expect(listed.items.every((u) => u.role !== 'STAFF')).toBe(true);
+    const ofBusiness = await request(app.getHttpServer()).get(`/api/v1/super-admin/businesses/${tenant.businessId}/users`).query({ pageSize: 100 }).set(sessionHeaders(sa)).expect(200);
+    expect((ofBusiness.body as { items: { id: string }[] }).items.map((u) => u.id)).not.toContain(account.id);
+    const business = await request(app.getHttpServer()).get(`/api/v1/super-admin/businesses/${tenant.businessId}`).set(sessionHeaders(sa)).expect(200);
+    expect(business.body).toMatchObject({ userCount: listed.total });
   });
 });

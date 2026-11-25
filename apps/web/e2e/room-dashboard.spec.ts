@@ -79,7 +79,7 @@ test.describe.serial('Room Dashboard', () => {
     const selected = page.getByRole('region', { name: 'Selected room' });
     await expect(selected).toContainText(room);
     await expect(selected).toContainText(/Room charges \(1 night\)/);
-    await expect(page.getByRole('table', { name: 'Free rooms' })).toHaveCount(0);
+    await expect(page.getByRole('list', { name: 'Rooms' })).toHaveCount(0);
     await expect(page.getByRole('combobox', { name: 'Floor' })).toHaveCount(0);
     // The chosen room comes first on the page (owner request 2026-11-20): step 1 Room, then step 2 Stay.
     const steps = page.getByRole('heading', { level: 2 });
@@ -88,7 +88,7 @@ test.describe.serial('Room Dashboard', () => {
     await page.screenshot({ path: testInfo.outputPath('walk-in-from-dashboard.png'), fullPage: true });
     // "Change room" brings the list back with the room still chosen.
     await page.getByRole('button', { name: 'Change room' }).click();
-    await expect(page.getByRole('table', { name: 'Free rooms' })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Rooms' })).toBeVisible();
     await expect(page.getByRole('radio', { name: `Room ${room}`, exact: true })).toBeChecked();
     await expect(page.getByRole('button', { name: 'Change room' })).toHaveCount(0);
 

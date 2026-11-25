@@ -14,7 +14,7 @@ import type { CreateBusinessDto, ListBusinessesQueryDto, SuspendBusinessDto, Upd
 type BusinessWithCounts = Business & { _count: { locations: number; users: number } };
 
 // Counts loaded with every business (archived locations and users are not counted).
-const WITH_COUNTS = { _count: { select: { locations: { where: { archivedAt: null } }, users: { where: { archivedAt: null } } } } } as const;
+const WITH_COUNTS = { _count: { select: { locations: { where: { archivedAt: null } }, users: { where: { archivedAt: null, role: { not: 'STAFF' } } } } } } as const;
 
 // Database client or open transaction used for the deletion check.
 type Reader = Pick<Prisma.TransactionClient, 'location' | 'businessUser' | 'reservation' | 'room' | 'bill' | 'payment'>;

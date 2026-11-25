@@ -1,0 +1,67 @@
+// "Send on WhatsApp" button and popup, shared by the Guest Registration Card (after check-in) and the bill (after checkout,
+// owner request 2026-11-24). Staff check the guest's number (editable, with the country code) and the prepared message, then
+// WhatsApp's "click to chat" link opens with it; staff send it themselves. CloudInn sends nothing and stores nothing.
+'use client';
+
+import { useState } from 'react';
+import { normalizeWhatsAppPhone, whatsAppLink } from '@hms/shared';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { inputClass } from '@/components/ui/fields';
+
+export interface SendOnWhatsAppProps {
+  label: string;
+  guestName: string;
+  phone: string | null;
+  message: string;
+  /** Prefix of the number field's id (unique on the page). */
+  idPrefix: string;
+  messageTestId: string;
+  /** Opens the popup straight away (the bill right after checkout). */
+  initiallyOpen?: boolean;
+  onClose?: () => void;
+}
+
+// The button and its popup.
+export function SendOnWhatsApp({ label, guestName, phone: initialPhone, message, idPrefix, messageTestId, initiallyOpen = false, onClose }: SendOnWhatsAppProps) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const [phone, setPhone] = useState(initialPhone ?? '');
+  const number = normalizeWhatsAppPhone(phone);
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        {label}
+      </Button>
+      <ConfirmDialog
+        open={open}
+        size="lg"
+        title={`Send to ${guestName} on WhatsApp`}
+        description="WhatsApp opens with this message ready; you send it yourself. CloudInn does not send it or track delivery."
+        confirmLabel="Open WhatsApp"
+        confirmDisabled={!number.ok}
+        onConfirm={async () => {
+          if (!number.ok) throw new Error(number.reason);
+          // Opened straight from the click so the browser does not block the new tab.
+          window.open(whatsAppLink(number.digits, message), '_blank', 'noopener,noreferrer');
+        }}
+        onClose={() => {
+          setOpen(false);
+          onClose?.();
+        }}
+      >
+        <div className="flex flex-col gap-3">
+          <label htmlFor={idPrefix} className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Guest’s WhatsApp number
+          </label>
+          <input id={idPrefix} className={inputClass} inputMode="tel" placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} aria-describedby={`${idPrefix}-hint`} />
+          <p id={`${idPrefix}-hint`} className={`m-0 text-xs ${number.ok ? 'text-slate-500' : 'text-red-600'}`}>
+            {number.ok ? `To +${number.digits}` : number.reason}
+          </p>
+          <p className="m-0 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs text-slate-800 dark:bg-slate-800 dark:text-slate-100" data-testid={messageTestId}>
+            {message}
+          </p>
+        </div>
+      </ConfirmDialog>
+    </>
+  );
+}

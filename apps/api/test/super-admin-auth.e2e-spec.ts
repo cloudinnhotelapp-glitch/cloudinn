@@ -41,7 +41,7 @@ describe('Super Admin authentication (e2e)', () => {
   it('logs in, sets HttpOnly SameSite=Strict cookies, and stores only the token hash', async () => {
     const admin = await createSuperAdmin(prisma);
     const response = await login(admin.email.toUpperCase(), admin.password).expect(200);
-    expect(response.body).toEqual({ id: admin.id, email: admin.email, name: 'Test Super Admin', mustChangePassword: true, theme: null });
+    expect(response.body).toEqual({ id: admin.id, email: admin.email, name: 'Test Super Admin', mustChangePassword: true, theme: null, uiStyle: null });
     expect(JSON.stringify(response.body)).not.toMatch(/hash|token/i);
 
     const cookies = parseSetCookies(response);
@@ -120,6 +120,29 @@ describe('Super Admin authentication (e2e)', () => {
     await request(app.getHttpServer()).put('/api/v1/super-admin/auth/theme').send({ theme: 'LIGHT' }).expect(401);
     await put({ theme: 'LIGHT' }).expect(204);
     expect((await prisma.superAdmin.findUniqueOrThrow({ where: { id: admin.id } })).themePreference).toBe('LIGHT');
+  });
+
+  // Proves the interface style (Modern or Classic, owner request 2026-11-24) is saved per Super Admin with the CSRF header,
+  // follows them into a new session, is validated, and waits for the temporary password to be changed.
+  it('saves the interface style for the signed-in Super Admin only', async () => {
+    const pending = await loginOk(await createSuperAdmin(prisma));
+    await request(app.getHttpServer()).put('/api/v1/super-admin/auth/ui-style').set(sessionHeaders(pending, true)).send({ uiStyle: 'CLASSIC' }).expect(403);
+
+    const admin = await createSuperAdmin(prisma, false);
+    const other = await createSuperAdmin(prisma, false);
+    const session = await loginOk(admin);
+    const put = (body: object, csrf = true) => request(app.getHttpServer()).put('/api/v1/super-admin/auth/ui-style').set(sessionHeaders(session, csrf)).send(body);
+    expect((await request(app.getHttpServer()).get('/api/v1/super-admin/auth/me').set(sessionHeaders(session)).expect(200)).body.uiStyle).toBeNull();
+    await put({ uiStyle: 'CLASSIC' }, false).expect(403);
+    await put({ uiStyle: 'RETRO' }).expect(400);
+    await put({ uiStyle: 'CLASSIC', superAdminId: other.id }).expect(400);
+    await put({ uiStyle: 'CLASSIC' }).expect(204);
+    expect((await request(app.getHttpServer()).get('/api/v1/super-admin/auth/me').set(sessionHeaders(session)).expect(200)).body.uiStyle).toBe('CLASSIC');
+    expect((await login(admin.email, admin.password).expect(200)).body.uiStyle).toBe('CLASSIC');
+    expect((await login(other.email, other.password).expect(200)).body.uiStyle).toBeNull();
+    await request(app.getHttpServer()).put('/api/v1/super-admin/auth/ui-style').send({ uiStyle: 'MODERN' }).expect(401);
+    await put({ uiStyle: 'MODERN' }).expect(204);
+    expect((await prisma.superAdmin.findUniqueOrThrow({ where: { id: admin.id } })).uiStyle).toBe('MODERN');
   });
 
   it('changes the password, revokes every old session, and issues a new one', async () => {

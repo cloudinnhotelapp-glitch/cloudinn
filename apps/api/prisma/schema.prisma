@@ -289,6 +289,8 @@ model SuperAdmin {
   lastLoginAt        DateTime?        @db.Timestamptz(3)
   /// The Super Admin's chosen colour theme; a display preference only, never used for authorization. No value follows the device.
   themePreference    ThemePreference?
+  /// The Super Admin's chosen interface style (Modern or Classic, owner request 2026-11-24); display only. No value means Modern.
+  uiStyle            UiStyle?
   createdAt          DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime         @updatedAt @db.Timestamptz(3)
 
