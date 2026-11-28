@@ -1,6 +1,7 @@
-// Shapes for the Super Admin's Delete action on management records (businesses, business users, locations, floors,
-// room types, rooms). Records are deleted physically only when nothing refers to them; records with history are
-// archived (kept, but hidden from normal lists and no longer usable); records that cannot be removed safely are blocked.
+// Shapes for the Delete action on management records (businesses, business users, locations, floors, room types, rooms,
+// employees, advertisements, reservations). Since the owner request of 2026-11-27, Delete always archives the record
+// (status Archived, hidden from normal lists, shown in the Archived list) or is blocked while it is in use; "Delete
+// permanently" in the Archived list then removes it from the database. The same shapes answer both steps.
 
 // What a Delete would do to the record right now.
 export type DeletionAction = 'DELETE' | 'ARCHIVE' | 'BLOCKED';

@@ -5,7 +5,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { DeletionCheck, DeletionResult, Paginated, RoomDetail } from '@hms/shared';
 import type { Prisma, Room } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
-import { assertNotBlocked, countOf, decide, LIVE_ROOM, nonZero, OPEN_RESERVATION_ROOM_STATUSES } from '../common/database/archive.js';
+import { assertNotBlocked, countOf, decide, LIVE_ROOM, nonZero, OPEN_RESERVATION_ROOM_STATUSES, ARCHIVED_NOTE } from '../common/database/archive.js';
 import { isUniqueViolation } from '../common/database/prisma-errors.js';
 import { pageArgs, toPage } from '../common/http/pagination.js';
 import type { AuditActor, PropertyScope } from '../common/tenancy/property-scope.js';
@@ -23,6 +23,9 @@ type Reader = Pick<Prisma.TransactionClient, 'reservationRoom' | 'housekeepingTa
 
 // Message for a duplicate room number in the same location.
 const DUPLICATE = 'A room with this number already exists in this location.';
+
+// Message when the number belongs to an archived room.
+const DUPLICATE_ARCHIVED = 'An archived room has this number. Delete it permanently from the Archived list first, or choose another number.';
 
 // Service holding the room rules shared by business Admins and the Super Admin.
 @Injectable()
@@ -94,7 +97,7 @@ export class RoomsService {
       });
       return toDetail(room);
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictException(DUPLICATE);
+      if (isUniqueViolation(error)) throw new ConflictException(await this.duplicateMessage(scope, dto.roomNumber));
       throw error;
     }
   }
@@ -146,48 +149,42 @@ export class RoomsService {
       });
       return toDetail(room);
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictException(DUPLICATE);
+      if (isUniqueViolation(error)) throw new ConflictException(await this.duplicateMessage(scope, dto.roomNumber ?? existing.roomNumber));
       throw error;
     }
   }
 
-  // Says what Delete would do: delete a room without history, archive a room with history, or refuse while it is in use.
+  // Says what Delete would do: archive the room, or refuse while it is occupied or booked.
   async deletionCheck(scope: PropertyScope, id: string): Promise<DeletionCheck> {
     const room = await this.findOrThrow(scope, id);
     return this.inspect(this.prisma, room);
   }
 
-  // Deletes a room without history, or archives a room with reservation or housekeeping history (inactive, hidden from
-  // lists and the status board; reservations, stays, bills, and payments are kept). Occupied or booked rooms are refused.
+  // Deletes a room by archiving it (owner request 2026-11-27: every Delete archives first): it becomes inactive, is hidden
+  // from the lists and the status board, and moves to the Archived list, where the Super Admin can delete it permanently.
+  // Reservations, stays, bills, and payments are kept. Occupied or booked rooms are refused.
   async remove(scope: PropertyScope, id: string, actor: AuditActor): Promise<DeletionResult> {
     const existing = await this.findOrThrow(scope, id);
-    const check = await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       const current = await this.inspect(tx, existing);
       assertNotBlocked(current);
-      if (current.action === 'ARCHIVE') {
-        await tx.room.update({ where: { id }, data: { archivedAt: new Date(), operationalStatus: 'INACTIVE' } });
-      } else {
-        await tx.room.delete({ where: { id } });
-      }
+      await tx.room.update({ where: { id }, data: { archivedAt: new Date(), operationalStatus: 'INACTIVE' } });
       await this.audit.record(
         {
           ...actor,
           ...scope,
-          action: current.action === 'ARCHIVE' ? 'room.archived' : 'room.deleted',
+          action: 'room.archived',
           entityType: 'Room',
           entityId: id,
           metadata: { roomNumber: existing.roomNumber, keptRecords: Object.fromEntries(current.linked.map((item) => [item.label, item.count])) },
         },
         tx,
       );
-      return current;
     });
-    return check.action === 'ARCHIVE'
-      ? { outcome: 'ARCHIVED', message: `Room ${existing.roomNumber} was archived. Its booking history is kept.` }
-      : { outcome: 'DELETED', message: `Room ${existing.roomNumber} was deleted.` };
+    return { outcome: 'ARCHIVED', message: `Room ${existing.roomNumber} was moved to the Archived list.` };
   }
 
-  // Looks at the room's bookings and housekeeping history and decides between delete, archive, and blocked.
+  // Looks at the room's bookings and housekeeping history and decides between archive and blocked.
   private async inspect(db: Reader, room: Room): Promise<DeletionCheck> {
     const scope = { businessId: room.businessId, locationId: room.locationId };
     // Sequential reads: inside a transaction they share one connection.
@@ -201,28 +198,31 @@ export class RoomsService {
       { label: 'Bookings', count: bookings },
       { label: 'Housekeeping tasks', count: tasks },
     ]);
-    const allowed: DeletionCheck =
-      bookings + tasks > 0
-        ? {
-            action: 'ARCHIVE',
-            summary: 'This room has booking or housekeeping history, so it will be archived: it becomes inactive and is hidden from lists and the status board. Historical reservation and billing records are preserved.',
-            blockers: [],
-            linked: [],
-          }
-        : { action: 'DELETE', summary: 'The room has no booking history and will be permanently deleted. The audit log keeps a record of the deletion.', blockers: [], linked: [] };
+    const allowed: DeletionCheck = {
+      action: 'ARCHIVE',
+      summary: `The room will be archived: it becomes inactive and is hidden from lists and the status board. Its reservation and billing records are kept. ${ARCHIVED_NOTE}`,
+      blockers: [],
+      linked: [],
+    };
     return decide(blockers, allowed, linked, 'This room cannot be deleted right now.');
+  }
+
+  // Says why a room number is taken: by a current room, or by an archived one.
+  private async duplicateMessage(scope: PropertyScope, roomNumber: string): Promise<string> {
+    const archived = await this.prisma.room.count({ where: { ...scope, roomNumber, archivedAt: { not: null } } });
+    return archived > 0 ? DUPLICATE_ARCHIVED : DUPLICATE;
   }
 
   // Rejects a floor that is not an active floor of this location (other locations' floors look the same as missing ones).
   private async assertFloorUsable(scope: PropertyScope, floorId: string): Promise<void> {
-    const floor = await this.prisma.floor.findFirst({ where: { id: floorId, ...scope }, select: { isActive: true } });
+    const floor = await this.prisma.floor.findFirst({ where: { id: floorId, ...scope, archivedAt: null }, select: { isActive: true } });
     if (!floor) throw new BadRequestException(['The selected floor does not exist in this location.']);
     if (!floor.isActive) throw new BadRequestException(['The selected floor is inactive.']);
   }
 
   // Returns an active room type of this location, or rejects the request.
   private async findUsableRoomType(scope: PropertyScope, roomTypeId: string) {
-    const roomType = await this.prisma.roomType.findFirst({ where: { id: roomTypeId, ...scope } });
+    const roomType = await this.prisma.roomType.findFirst({ where: { id: roomTypeId, ...scope, archivedAt: null } });
     if (!roomType) throw new BadRequestException(['The selected room type does not exist in this location.']);
     if (!roomType.isActive) throw new BadRequestException(['The selected room type is inactive.']);
     return roomType;

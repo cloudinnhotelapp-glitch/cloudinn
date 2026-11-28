@@ -84,7 +84,6 @@ describe('Cross-business and cross-location security matrix (e2e)', () => {
     const guestName = `Matrix Guest ${uniqueSuffix()}`;
     const guestId = await guest(guestName);
     const reservation = await reserve(guestId, homeRooms[0]!, 5, 7);
-    await prisma.location.update({ where: { id: victim.locations[1]!.id }, data: { guestFeedbackUrl: 'https://feedback.test/form' } });
     const inHouse = await reserve(await guest(undefined, '+919845012345'), homeRooms[1]!, 0, 2);
     const checkedIn = await ok<{ stays: { stayId: string }[] }>(send(admin, { method: 'post', url: `/check-in/reservations/${inHouse.id}`, body: { noPaymentReceived: true } }), 201);
     const finished = await reserve(await guest(), homeRooms[2]!, 0, 2);
@@ -120,7 +119,6 @@ describe('Cross-business and cross-location security matrix (e2e)', () => {
     { name: 'reservation', method: 'get', url: `/reservations/${records.reservationId}` },
     { name: 'check-in preview', method: 'get', url: `/check-in/reservations/${records.reservationId}` },
     { name: 'checkout preview', method: 'get', url: `/check-out/stays/${records.stayId}` },
-    { name: 'feedback link', method: 'get', url: `/stays/${records.stayId}/whatsapp-feedback` },
     { name: 'bill', method: 'get', url: `/bills/${records.billId}` },
   ];
 
@@ -134,7 +132,6 @@ describe('Cross-business and cross-location security matrix (e2e)', () => {
     { name: 'reassign room', method: 'post', url: `/reservations/${records.reservationId}/rooms/${records.reservationRoomId}/reassign`, body: { roomId: homeRooms[3] } },
     { name: 'check in', method: 'post', url: `/check-in/reservations/${records.reservationId}`, body: { noPaymentReceived: true } },
     { name: 'check out', method: 'post', url: `/check-out/stays/${records.stayId}`, body: { outstandingReason: 'Attempted from outside' } },
-    { name: 'feedback opened', method: 'post', url: `/stays/${records.stayId}/whatsapp-feedback/opened`, body: {} },
     { name: 'bill payment', method: 'post', url: `/bills/${records.billId}/payments`, body: { amount: '100', method: 'CASH' } },
     { name: 'mark room cleaned', method: 'post', url: `/housekeeping/rooms/${records.dirtyRoomId}/mark-clean`, body: {} },
   ];

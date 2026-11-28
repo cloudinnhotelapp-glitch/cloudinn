@@ -121,8 +121,8 @@ export class RoomAvailabilityService {
         select: BOOKABLE_ROOM_SELECT,
         orderBy: [{ floor: { sortOrder: 'asc' } }, { roomNumber: 'asc' }],
       }),
-      this.prisma.floor.findMany({ where: scope, select: { id: true, name: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
-      this.prisma.roomType.findMany({ where: scope, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      this.prisma.floor.findMany({ where: { ...scope, archivedAt: null }, select: { id: true, name: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
+      this.prisma.roomType.findMany({ where: { ...scope, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     ]);
 
     const verdicts = await this.verdicts(this.prisma, scope, rooms, stay, today);

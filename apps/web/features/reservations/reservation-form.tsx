@@ -336,7 +336,7 @@ function ReservationFormBody({
               <div className="flex flex-col gap-3">
                 {guest && (
                   <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 dark:border-emerald-900 dark:bg-emerald-950">
-                    <Icon name="user" className="h-5 w-5 text-emerald-700" />
+                    <Icon name="user" className="h-5 w-5 text-brand-700" />
                     <div className="min-w-0 flex-1">
                       <p className="m-0 text-sm font-semibold text-slate-900 dark:text-white">{guest.fullName}</p>
                       <p className="m-0 text-xs text-slate-500">{[guest.phone, guest.email].filter(Boolean).join(' · ') || 'No contact details'}</p>
@@ -652,7 +652,7 @@ function Step({ number, title, children }: { number: number; title: string; chil
   return (
     <section aria-label={title} className="ui-card p-5">
       <h2 className="ui-section-title m-0 mb-4 flex items-center gap-2">
-        <span className="grid h-7 w-7 place-items-center rounded-full bg-emerald-50 text-sm font-bold text-emerald-700 dark:bg-emerald-950">{number}</span>
+        <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-50 text-sm font-bold text-brand-700 dark:bg-brand-950">{number}</span>
         {title}
       </h2>
       {children}

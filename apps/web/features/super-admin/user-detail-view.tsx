@@ -29,14 +29,13 @@ export function UserDetailView() {
   if (loading && !user) return <LoadingState />;
   if (!user) return null;
   const deactivating = user.status === 'ACTIVE';
+  // Staff are managed in the hotel app; here they can be viewed, activated or deactivated, and deleted (owner request 2026-11-25).
+  const staff = user.role === 'STAFF';
 
   return (
     <section className="flex flex-col gap-6">
       <div className="flex flex-wrap gap-4 text-sm text-slate-500">
-        <Link href="/super-admin/business-users" className="hover:underline">
-          ← All business users
-        </Link>
-        <Link href={`/super-admin/businesses/${user.businessId}`} className="hover:underline">
+        <Link href={`/super-admin/businesses/${user.businessId}?step=users`} className="hover:underline">
           ← Back to business
         </Link>
       </div>
@@ -45,9 +44,11 @@ export function UserDetailView() {
         <span className="text-sm text-slate-500">{titleCase(user.role)}</span>
         <StatusBadge status={user.status} />
         <div className="ml-auto flex gap-2">
-          <Button variant="secondary" onClick={() => setDialog('reset')}>
-            Reset password
-          </Button>
+          {!staff && (
+            <Button variant="secondary" onClick={() => setDialog('reset')}>
+              Reset password
+            </Button>
+          )}
           <Button variant={deactivating ? 'danger' : 'primary'} onClick={() => setDialog('status')}>
             {deactivating ? 'Deactivate' : 'Activate'}
           </Button>
@@ -69,7 +70,7 @@ export function UserDetailView() {
         </div>
         <div>
           <dt className="ui-detail-label">Email</dt>
-          <dd className="ui-detail-value">{user.email}</dd>
+          <dd className="ui-detail-value">{user.email || '—'}</dd>
         </div>
         <div>
           <dt className="ui-detail-label">Created</dt>
@@ -93,8 +94,16 @@ export function UserDetailView() {
         </div>
       </dl>
 
-      <ProfileForm key={`${user.id}-${user.name}-${user.email}`} user={user} onSaved={reload} />
-      <LocationAssignment key={user.locations.map((l) => l.id).join(',')} user={user} onSaved={reload} />
+      {staff ? (
+        <p role="note" className="m-0 max-w-xl text-sm text-slate-500">
+          Staff are managed by the hotel in the Staff page of the hotel app (details, locations, and login).
+        </p>
+      ) : (
+        <>
+          <ProfileForm key={`${user.id}-${user.name}-${user.email}`} user={user} onSaved={reload} />
+          <LocationAssignment key={user.locations.map((l) => l.id).join(',')} user={user} onSaved={reload} />
+        </>
+      )}
 
       <ConfirmDialog
         open={dialog === 'status'}

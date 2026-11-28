@@ -1,5 +1,5 @@
-// Integration tests for the Super Admin's Delete action: physical delete only when nothing refers to a record, archive
-// when it has history (business, location, business user, room with bookings), blocked deletion with reasons, Super Admin
+// Integration tests for the Super Admin's Delete action: Delete always archives (owner request 2026-11-27: the record moves
+// to the Archived list, see archive.e2e-spec.ts for "Delete permanently"), blocked deletion with reasons, Super Admin
 // only (business users always get 403), tenant isolation, audit entries, and preservation of reservations, payments,
 // guests, and audit history. Runs only against hotel_management_test.
 import { randomUUID } from 'node:crypto';
@@ -150,8 +150,8 @@ describe('Delete and archive (e2e)', () => {
   });
 
   describe('floors and room types', () => {
-    // Proves a floor or room type used by rooms is blocked with reasons, and an unused one is physically deleted and audited.
-    it('blocks used floors and room types and deletes unused ones', async () => {
+    // Proves a floor or room type used by rooms is blocked with reasons, and an unused one is archived (hidden, kept) and audited.
+    it('blocks used floors and room types and archives unused ones', async () => {
       const tenant = await createTenant(prisma);
       const { base, floorId, roomTypeId } = await setup(tenant);
 
@@ -164,36 +164,42 @@ describe('Delete and archive (e2e)', () => {
 
       const spareFloor = (await post(`${base}/floors`, { name: `Spare ${uniqueSuffix()}` }).expect(201)).body as FloorDetail;
       const spareType = (await post(`${base}/room-types`, { name: `Spare ${uniqueSuffix()}`, defaultCapacity: 2, defaultStandardRate: '1000' }).expect(201)).body as RoomTypeDetail;
-      expect((await check(`${base}/floors/${spareFloor.id}`)).action).toBe('DELETE');
-      expect((await del(`${base}/floors/${spareFloor.id}`).expect(200)).body).toMatchObject({ outcome: 'DELETED' } satisfies Partial<DeletionResult>);
-      expect((await del(`${base}/room-types/${spareType.id}`).expect(200)).body.outcome).toBe('DELETED');
-      expect(await prisma.floor.count({ where: { id: spareFloor.id } })).toBe(0);
-      expect(await prisma.roomType.count({ where: { id: spareType.id } })).toBe(0);
+      const floorPreview = await check(`${base}/floors/${spareFloor.id}`);
+      expect(floorPreview.action).toBe('ARCHIVE');
+      expect(floorPreview.summary).toContain('Archived list');
+      expect((await del(`${base}/floors/${spareFloor.id}`).expect(200)).body).toMatchObject({ outcome: 'ARCHIVED', message: `Floor "${spareFloor.name}" was moved to the Archived list.` } satisfies Partial<DeletionResult>);
+      expect((await del(`${base}/room-types/${spareType.id}`).expect(200)).body.outcome).toBe('ARCHIVED');
+      expect(await prisma.floor.findUniqueOrThrow({ where: { id: spareFloor.id } })).toMatchObject({ archivedAt: expect.any(Date), isActive: false });
+      expect(await prisma.roomType.findUniqueOrThrow({ where: { id: spareType.id } })).toMatchObject({ archivedAt: expect.any(Date), isActive: false });
       await del(`${base}/floors/${spareFloor.id}`).expect(404);
+      expect(((await get(`${base}/floors`).expect(200)).body as FloorDetail[]).map((floor) => floor.id)).not.toContain(spareFloor.id);
+      expect(((await get(`${base}/room-types`).expect(200)).body as RoomTypeDetail[]).map((type) => type.id)).not.toContain(spareType.id);
+      // The archived name stays taken until the floor is deleted permanently, and the message says so.
+      expect((await post(`${base}/floors`, { name: spareFloor.name }).expect(409)).body.message).toContain('An archived floor has this name');
 
-      const audits = await prisma.auditLog.findMany({ where: { entityId: { in: [spareFloor.id, spareType.id] }, action: { in: ['floor.deleted', 'room_type.deleted'] } } });
+      const audits = await prisma.auditLog.findMany({ where: { entityId: { in: [spareFloor.id, spareType.id] }, action: { in: ['floor.archived', 'room_type.archived'] } } });
       expect(audits).toHaveLength(2);
       expect(audits.every((entry) => entry.actorType === 'SUPER_ADMIN' && entry.businessId === tenant.businessId)).toBe(true);
     });
   });
 
   describe('rooms', () => {
-    // Proves a room without history is deleted, a room with past bookings is archived with its booking and payment kept,
-    // and archived rooms disappear from every list and the status board.
-    it('deletes rooms without history and archives rooms with history', async () => {
+    // Proves rooms are archived with or without history, bookings and payments are kept, and archived rooms disappear
+    // from every list and the status board.
+    it('archives rooms with and without history', async () => {
       const tenant = await createTenant(prisma, { roomsPerLocation: 3 });
       const { base, floorId } = await setup(tenant);
       const [plainRoom, historyRoom] = tenant.locations[0]!.roomIds as [string, string, string];
 
-      expect((await check(`${base}/rooms/${plainRoom}`)).action).toBe('DELETE');
-      expect((await del(`${base}/rooms/${plainRoom}`).expect(200)).body.outcome).toBe('DELETED');
-      expect(await prisma.room.count({ where: { id: plainRoom } })).toBe(0);
+      expect((await check(`${base}/rooms/${plainRoom}`)).action).toBe('ARCHIVE');
+      expect((await del(`${base}/rooms/${plainRoom}`).expect(200)).body.outcome).toBe('ARCHIVED');
+      expect(await prisma.room.findUniqueOrThrow({ where: { id: plainRoom } })).toMatchObject({ archivedAt: expect.any(Date) });
 
       const reservationId = await book(tenant, historyRoom, '2020-02-01', '2020-02-03', 'CHECKED_OUT', 'CHECKED_OUT');
       const payment = await pay(tenant, reservationId);
       const roomCheck = await check(`${base}/rooms/${historyRoom}`);
       expect(roomCheck).toMatchObject({ action: 'ARCHIVE', linked: [{ label: 'Bookings', count: 1 }] });
-      expect(roomCheck.summary).toContain('Historical reservation and billing records are preserved');
+      expect(roomCheck.summary).toContain('Its reservation and billing records are kept');
       expect((await del(`${base}/rooms/${historyRoom}`).expect(200)).body).toMatchObject({ outcome: 'ARCHIVED' });
 
       const archived = await prisma.room.findUniqueOrThrow({ where: { id: historyRoom } });
@@ -213,12 +219,13 @@ describe('Delete and archive (e2e)', () => {
       const board = (await request(app.getHttpServer()).get('/api/v1/rooms/status-board').set(sessionHeaders(session)).expect(200)).body;
       expect(JSON.stringify(board)).not.toContain(historyRoom);
 
-      // The floor still has the archived room (with history), so it can never be deleted; deactivation is suggested.
+      // The floor still has one room in use, so it cannot be archived; the archived rooms are listed for context.
       const floorCheck = await check(`${base}/floors/${floorId}`);
       expect(floorCheck.action).toBe('BLOCKED');
-      expect(floorCheck.blockers.join(' ')).toContain('archived room');
+      expect(floorCheck.blockers.join(' ')).toContain('It is used by 1 room');
+      expect(floorCheck.linked).toEqual(expect.arrayContaining([{ label: 'Archived rooms', count: 2 }]));
       expect(await prisma.auditLog.count({ where: { entityId: historyRoom, action: 'room.archived', actorType: 'SUPER_ADMIN' } })).toBe(1);
-      expect(await prisma.auditLog.count({ where: { entityId: plainRoom, action: 'room.deleted' } })).toBe(1);
+      expect(await prisma.auditLog.count({ where: { entityId: plainRoom, action: 'room.archived' } })).toBe(1);
     });
 
     // Proves rooms that are booked now or occupied cannot be deleted.

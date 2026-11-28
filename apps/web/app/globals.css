@@ -140,7 +140,13 @@ body {
   input[type='radio']:not(:disabled),
   input[type='file']:not(:disabled),
   input[type='submit']:not(:disabled),
-  input[type='button']:not(:disabled) {
+  input[type='button']:not(:disabled),
+  /* Date and time boxes open their picker from anywhere in the box (lib/picker-inputs.ts). */
+  input[type='date']:not(:disabled):not([readonly]),
+  input[type='time']:not(:disabled):not([readonly]),
+  input[type='datetime-local']:not(:disabled):not([readonly]),
+  input[type='month']:not(:disabled):not([readonly]),
+  input[type='week']:not(:disabled):not([readonly]) {
     cursor: pointer;
   }
   button:disabled,
@@ -323,16 +329,18 @@ body {
 .role-popup-backdrop {
   background: var(--login-background);
 }
-/* Thin mint scrollbar for the sidebar's navigation list (reference: 4px, #cbe8d8). */
+/* Thin light grey scrollbar for the sidebar's navigation list (4px; owner request 2026-11-27 "scrollbar color change to
+   lightgrey", in both themes; it was mint #cbe8d8). */
 .sidebar-scroll {
+  --sidebar-scroll-thumb: #d1d5db;
   scrollbar-width: thin;
-  scrollbar-color: #cbe8d8 transparent;
+  scrollbar-color: var(--sidebar-scroll-thumb) transparent;
 }
 .sidebar-scroll::-webkit-scrollbar {
   width: 4px;
 }
 .sidebar-scroll::-webkit-scrollbar-thumb {
-  background: #cbe8d8;
+  background: var(--sidebar-scroll-thumb);
   border-radius: 10px;
 }
 
@@ -811,9 +819,11 @@ select:not([multiple]):not([size]) {
   padding-bottom: 6px;
   font-size: 14px;
 }
+/* One border only when a field is focused: it turns the accent colour, with no glow or outline around it (owner
+   request 2026-11-27 "input fields click double border remove", site-wide). */
 :root[data-ui="classic"] :is(.business-app, .console-app) .ui-input:focus {
   border-color: var(--classic-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--classic-accent) 30%, transparent);
+  box-shadow: none;
 }
 :root[data-ui="classic"] :is(.business-app, .console-app) .ui-input::placeholder {
   color: #64748b;
@@ -828,6 +838,10 @@ select:not([multiple]):not([size]) {
 :root[data-ui="classic"] :is(.business-app, .console-app) :is(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--classic-accent);
   outline-offset: 2px;
+}
+/* Typing fields and lists show focus with their own border only (no second outline outside it). */
+:root[data-ui="classic"] :is(.business-app, .console-app) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea):focus-visible {
+  outline: none;
 }
 
 /* Status badges: readable words, not tiny capitals. */
@@ -925,45 +939,68 @@ select:not([multiple]):not([size]) {
   flex-direction: column;
   border: 2px solid;
   border-radius: 4px;
-  /* Filled with the status colour (owner request 2026-11-24); the inline style sets it, white text on top. */
-  background: var(--room-colour, var(--classic-surface, #fff));
-  color: #fff;
+  /* White card with dark text and only the border in the status colour (owner screenshot 2026-11-27; it was filled
+     with the status colour on 2026-11-24). Dark mode uses the dark surface and light text. */
+  background: var(--classic-surface, #fff);
+  color: var(--classic-text, #1f2937);
+}
+/* The room number and type at the top left, as on the Modern card (owner request 2026-11-27); it opens the room. */
+.classic-room-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  width: 100%;
+  padding: 10px 12px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.classic-room-number {
+  color: var(--room-colour, #1e293b);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.1;
 }
 .classic-room-body {
   flex: 1;
-  padding: 16px 14px 12px;
+  padding: 4px 12px 8px;
   text-align: center;
 }
 .classic-room-title {
-  margin: 0 0 4px;
-  font-size: 16px;
+  margin: 0 0 2px;
+  font-size: 13.5px;
   font-weight: 700;
 }
 .classic-room-line {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.55;
+  font-size: 12px;
+  line-height: 1.5;
 }
 .classic-room-type {
-  margin: 8px 0 0;
-  font-size: 17px;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 500;
 }
 .classic-room-footer {
   display: flex;
-  gap: 8px;
-  padding: 12px 18px 14px;
-  border-top: 1px solid rgb(255 255 255 / 0.35);
+  gap: 6px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--classic-border, #e2e8f0);
 }
-/* White room-number button with the number in the status colour (owner request 2026-11-24). */
+/* Room-number button filled with the status colour and white text (owner screenshot 2026-11-27). */
 .classic-room-button {
   flex: 1;
   display: block;
-  padding: 8px;
+  padding: 5px 8px;
   border: 0;
   border-radius: 3px;
-  background: #fff;
-  color: var(--room-colour, #1e293b);
-  font-size: 19px;
+  background: var(--room-colour, #1e293b);
+  color: #fff;
+  font-size: 12.5px;
   font-weight: 700;
   text-align: center;
   text-decoration: none;
@@ -972,15 +1009,24 @@ select:not([multiple]):not([size]) {
 .classic-room-button:hover {
   filter: brightness(0.9);
 }
+.classic-room-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
 .classic-room-details {
-  padding: 8px 12px;
-  border: 1px solid #fff;
+  padding: 5px 10px;
+  border: 1px solid var(--room-colour, #1e293b);
   border-radius: 3px;
   background: transparent;
-  color: #fff;
-  font-size: 13px;
+  color: var(--room-colour, #1e293b);
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+}
+/* With no action on the card, Details fills the row (as on the Modern card). */
+.classic-room-details:only-child {
+  flex: 1;
+  font-size: 12.5px;
 }
 
 /* Classic Theme refresh (owner request 2026-11-21, "clean colors and styles with more user-friendly internal management

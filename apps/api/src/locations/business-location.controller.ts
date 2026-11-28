@@ -31,7 +31,7 @@ export class BusinessLocationController {
     return this.locations.getForBusiness(businessPropertyScope(auth));
   }
 
-  // Edits the active location's details (name, address, phone, tax rate, check-in/out times, ID rule, feedback link).
+  // Edits the active location's details (name, address, phone, tax rate, check-in/out times, Google review link).
   @Patch()
   @ApiOperation({ summary: "Edit the active location's details" })
   update(@CurrentBusinessUser() auth: BusinessAuthContext, @Body() body: UpdateBusinessLocationDto, @Req() req: Request): Promise<BusinessLocationSettings> {

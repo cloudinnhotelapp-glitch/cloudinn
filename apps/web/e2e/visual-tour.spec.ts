@@ -6,7 +6,13 @@ import { fixture } from './fixture';
 
 // Checks a page rendered: the header title (or a heading) is visible and no error alert is shown, then saves a screenshot.
 async function capture(page: Page, name: string, title: string | null, outputPath: (name: string) => string) {
-  if (title) await expect(page.getByTestId('page-title').filter({ visible: true })).toHaveText(title);
+  if (title) {
+    // Phones show the logo instead of the header title (owner request 2026-11-28); the title is still the right page.
+    const phone = (page.viewportSize()?.width ?? 1440) < 640;
+    await expect(page.getByTestId('page-title')).toHaveText(title);
+    if (phone) await expect(page.getByTestId('header-logo')).toBeVisible();
+    else await expect(page.getByTestId('page-title')).toBeVisible();
+  }
   // Wait until no loading indicator is left (other role=status elements, such as notices, may stay).
   await expect(page.getByRole('status').filter({ hasText: /Loading|Checking/ })).toHaveCount(0, { timeout: 10_000 });
   // Next.js adds an empty, always-present route announcer with role="alert"; only alerts with text are errors.
@@ -45,11 +51,11 @@ test.describe('Visual tour', () => {
       ['/super-admin', 'sa-dashboard', 'Dashboard'],
       ['/super-admin/businesses', 'sa-businesses', 'Businesses'],
       [`/super-admin/businesses/${hotel.businessId}`, 'sa-business-details', 'Business Details'],
-      ['/super-admin/business-users', 'sa-business-users', 'Business Users'],
+      [`/super-admin/businesses/${hotel.businessId}?step=users`, 'sa-business-users', 'Business Details'],
       [`/super-admin/users/${user.id}`, 'sa-user-details', 'User Details'],
-      ['/super-admin/locations', 'sa-locations', 'Locations'],
-      [`/super-admin/property-setup/floors${query}`, 'sa-property-floors', 'Floors'],
-      [`/super-admin/property-setup/room-types${query}`, 'sa-property-room-types', 'Room Types'],
+      [`/super-admin/businesses/${hotel.businessId}?step=locations`, 'sa-locations', 'Business Details'],
+      [`/super-admin/businesses/${hotel.businessId}?step=floors`, 'sa-property-floors', 'Business Details'],
+      [`/super-admin/businesses/${hotel.businessId}?step=room-types`, 'sa-property-room-types', 'Business Details'],
       [`/super-admin/property-setup/rooms${query}`, 'sa-property-rooms', 'Rooms'],
       ['/super-admin/audit-logs', 'sa-audit-logs', 'Audit Logs'],
       ['/super-admin/change-password', 'sa-change-password', 'Change Password'],
@@ -61,8 +67,8 @@ test.describe('Visual tour', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/super-admin');
     await capture(page, 'sa-dashboard-mobile', 'Dashboard', out);
-    await page.goto('/super-admin/business-users');
-    await capture(page, 'sa-business-users-mobile', 'Business Users', out);
+    await page.goto(`/super-admin/businesses/${hotel.businessId}?step=users`);
+    await capture(page, 'sa-business-users-mobile', 'Business Details', out);
   });
 
   // Proves every business page renders for an Admin on desktop, and the main ones on a phone.

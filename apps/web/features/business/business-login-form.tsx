@@ -9,6 +9,7 @@ import { useSearchParams } from 'next/navigation';
 import { startFresh } from '@/lib/start-fresh';
 import type { BusinessSessionInfo } from '@hms/shared';
 import { AuthError, AuthField, AuthSubmit } from '@/components/auth/auth-fields';
+import { RememberMe, useRememberedLogin } from '@/components/auth/remember-me';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 import { BUSINESS_PATHS } from './business-session';
 import { safeNextPath, type RoleOption } from './login/business-roles';
@@ -31,7 +32,8 @@ function validate(email: string, password: string): FieldErrors {
 // Renders email, password (with show/hide), and the sign-in button, then sends the user to the right first page.
 export function BusinessLoginForm({ option }: { option: RoleOption }) {
   const searchParams = useSearchParams();
-  const [email, setEmail] = useState('');
+  // The email (never the password) can be remembered in this browser, separately for each role's page.
+  const { value: email, setValue: setEmail, remember, setRemember, commit } = useRememberedLogin(`business.${option.role}`);
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [errors, setErrors] = useState<string[]>([]);
@@ -50,6 +52,7 @@ export function BusinessLoginForm({ option }: { option: RoleOption }) {
         body: { role: option.role, email: email.trim(), password },
       });
       setPassword('');
+      commit(email.trim());
       // A full page load, so nothing kept in memory from an earlier session shows (see lib/start-fresh.ts).
       if (!info.activeLocationId && info.locations.length > 1) startFresh(BUSINESS_PATHS.selectLocation);
       else startFresh(safeNextPath(searchParams.get('next')) ?? BUSINESS_PATHS.dashboard);
@@ -85,6 +88,7 @@ export function BusinessLoginForm({ option }: { option: RoleOption }) {
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
+      <RememberMe id="remember-me" checked={remember} onChange={setRemember} />
       <AuthError messages={errors} />
       <AuthSubmit busy={busy} busyLabel="Signing in…">
         Sign In

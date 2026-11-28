@@ -162,7 +162,7 @@ test.describe('sidebar and dashboard', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInWithLocation(page, fixture().hotel.users.ADMIN);
     const footer = () => page.getByText(/Showing \d+ to \d+ of \d+ entries/).filter({ visible: true }).first();
-    for (const path of ['/staff-management', '/staff-management/logins', '/salary', '/attendance/report', '/guests', '/property/rooms']) {
+    for (const path of ['/staff-management', '/salary', '/attendance/report', '/guests', '/property/rooms']) {
       await page.goto(path);
       await expect(footer(), path).toBeVisible();
     }
@@ -178,7 +178,8 @@ test.describe('sidebar and dashboard', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInWithLocation(page, fixture().hotel.users.ADMIN);
     const nav = page.getByRole('navigation', { name: 'Main' });
-    await expect(nav.getByRole('link', { name: 'Room Status', exact: true })).toBeVisible();
+    // Room Status is not in the menu (owner request 2026-11-27); the board is on the Dashboard.
+    await expect(nav.getByRole('link', { name: 'Room Status', exact: true })).toHaveCount(0);
     // Admins keep no attendance of their own (owner decision 2026-11-10).
     for (const label of ['Attendance', 'My Attendance']) await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
     // Floors, room types, and rooms are one menu item, Property Setup (owner decision 2026-11-10).
@@ -297,6 +298,9 @@ test.describe('sidebar and dashboard', () => {
     expect(counters.x - main.x).toBeLessThan(40);
     expect(main.x + main.width - (counters.x + counters.width)).toBeLessThan(40);
     expect(counters.width).toBeGreaterThan(1400);
+    // The six counters fill the row, with no empty column on the right (owner request 2026-11-27).
+    const lastCounter = (await page.getByRole('list', { name: 'Status counts' }).locator(':scope > li').last().boundingBox())!;
+    expect(counters.x + counters.width - (lastCounter.x + lastCounter.width)).toBeLessThan(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('dashboard-full-width.png') });
   });
@@ -340,9 +344,9 @@ test.describe('sidebar and dashboard', () => {
     await signIn(page, fixture().hotel.users.RECEPTIONIST);
     await expect(page).toHaveURL(/\/dashboard$/);
     const nav = page.getByRole('navigation', { name: 'Main' });
-    await expect(nav.getByRole('link', { name: 'Room Status', exact: true })).toBeVisible();
-    // The room board also has its own page (owner decision 2026-11-12).
-    await nav.getByRole('link', { name: 'Room Status', exact: true }).click();
+    // Room Status left the menu (owner request 2026-11-27), but its page still opens with its title.
+    await expect(nav.getByRole('link', { name: 'Room Status', exact: true })).toHaveCount(0);
+    await page.goto('/room-status');
     await expect(page).toHaveURL(/\/room-status$/);
     await expect(page.getByRole('heading', { name: 'Room Status', level: 1 })).toBeVisible();
     await expect(page.getByTestId('page-title')).toHaveText('Room Status');

@@ -17,8 +17,8 @@ export class PlatformStatsService {
       this.prisma.location.count({ where: LIVE_LOCATION }),
       this.prisma.location.count({ where: { ...LIVE_LOCATION, status: 'ACTIVE' } }),
       this.prisma.room.count({ where: { archivedAt: null, location: LIVE_LOCATION } }),
-      this.prisma.businessUser.count({ where: { ...LIVE_BUSINESS_USER, role: { not: 'STAFF' } } }),
-      this.prisma.businessUser.count({ where: { ...LIVE_BUSINESS_USER, role: { not: 'STAFF' }, status: 'ACTIVE' } }),
+      this.prisma.businessUser.count({ where: LIVE_BUSINESS_USER }),
+      this.prisma.businessUser.count({ where: { ...LIVE_BUSINESS_USER, status: 'ACTIVE' } }),
     ]);
     return {
       businesses: { total: businesses, active: activeBusinesses, suspended: businesses - activeBusinesses },

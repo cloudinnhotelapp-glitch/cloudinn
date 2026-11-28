@@ -64,9 +64,20 @@ test.describe.serial('Classic Theme', () => {
     for (const [index, name] of ['Reservations', 'Check-in', 'Check-out', 'Guests'].entries()) {
       await expect(frontDesk.getByRole('link').nth(index)).toHaveAccessibleName(name);
     }
-    await expect(nav.getByRole('group', { name: 'Rooms' }).getByRole('link', { name: 'Room Status' })).toBeVisible();
+    // Room Status is not in the menu (owner request 2026-11-27); the Rooms group starts with Room Reservation.
+    await expect(nav.getByRole('link', { name: 'Room Status', exact: true })).toHaveCount(0);
+    await expect(nav.getByRole('group', { name: 'Rooms' }).getByRole('link').first()).toHaveAccessibleName('Room Reservation');
     await expect(nav.getByRole('group', { name: 'Housekeeping & Inventory' }).getByRole('link', { name: 'Inventory' })).toBeVisible();
     await expect(nav.getByText('Front Desk', { exact: true })).toBeVisible();
+    // The sidebar's scrollbar is light grey (owner request 2026-11-27).
+    expect(await page.locator('#business-sidebar .sidebar-scroll').evaluate((el) => getComputedStyle(el).scrollbarColor)).toMatch(/^rgb\(209, 213, 219\)/);
+    // Menu names fit on one line in full, also in the Classic theme's larger text (owner request 2026-11-27).
+    await nav.getByRole('button', { name: 'Staff Management', exact: true }).click();
+    for (const label of ['Attendance Report', 'Staff Registration', 'Salary Details', 'Room Reservation', 'Group Reservation', 'Room Availability']) {
+      const text = nav.getByRole('link', { name: label, exact: true }).locator('span').last();
+      expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().height < parseFloat(getComputedStyle(el).fontSize) * 1.8), label).toBe(true);
+    }
+    await nav.getByRole('button', { name: 'Staff Management', exact: true }).click();
     // The current page is a solid #44287b row with white text (owner request 2026-11-24).
     const current = nav.getByRole('link', { name: 'Dashboard' });
     await expect(current).toHaveAttribute('aria-current', 'page');
@@ -108,15 +119,41 @@ test.describe.serial('Classic Theme', () => {
     await expect(occupiedCard).toContainText('Via:');
     await expect(occupiedCard).toContainText('Deluxe');
     expect(await occupiedCard.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(220, 20, 60)');
-    // Card filled with the status colour, white room-number button with the number in that colour (owner request 2026-11-24).
-    expect(await occupiedCard.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(220, 20, 60)');
-    const roomButton = occupiedCard.getByRole('button', { name: `Room ${rooms.occupied}, Occupied: details` });
-    expect(await roomButton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
-    expect(await roomButton.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(220, 20, 60)');
-    await expect(occupiedCard.getByRole('button', { name: `Room ${rooms.occupied}, Occupied: details` })).toHaveText(rooms.occupied);
-    await expect(roomList.getByTestId(`room-card-${rooms.free}`)).toContainText('Available');
-    await expect(roomList.getByTestId(`room-card-${rooms.free}`).getByRole('link', { name: `Room ${rooms.free}, Available: check in a guest` })).toHaveText(rooms.free);
+    // White card with dark text (owner screenshot 2026-11-27).
+    expect(await occupiedCard.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
+    expect(await occupiedCard.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(31, 41, 55)');
+    // As on the Modern card (owner request 2026-11-27): the room number and type at the top, above the details…
+    const roomHeader = occupiedCard.getByRole('button', { name: `Room ${rooms.occupied}, Occupied: details` });
+    await expect(roomHeader).toContainText(rooms.occupied);
+    await expect(roomHeader).toContainText('Deluxe');
+    expect((await roomHeader.boundingBox())!.y).toBeLessThan((await occupiedCard.getByText(`Name: ${classicTheme.guest.guestName}`).boundingBox())!.y);
+    // …and the actions named at the bottom, in the status colour with white text.
+    const checkOut = occupiedCard.getByRole('link', { name: `Check out room ${rooms.occupied}` });
+    await expect(checkOut).toHaveText('Check out');
+    expect(await checkOut.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(220, 20, 60)');
+    expect(await checkOut.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
+    await expect(occupiedCard.getByRole('button', { name: `Details of room ${rooms.occupied}` })).toHaveText('Details');
+    const freeCard = roomList.getByTestId(`room-card-${rooms.free}`);
+    await expect(freeCard).toContainText('Available');
+    await expect(freeCard.getByRole('link', { name: `Room ${rooms.free}, Available: check in a guest` })).toContainText(rooms.free);
+    await expect(freeCard.getByRole('link', { name: 'Check in', exact: true })).toBeVisible();
+    // At most 5 room boxes per row, also on a very wide screen (owner request 2026-11-27 "row set 5 boxes").
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await expect.poll(() => roomList.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(5);
+    if (viewport) await page.setViewportSize(viewport);
+    // A clicked field shows one border only, no outline or glow around it (owner request 2026-11-27).
+    const search = page.getByPlaceholder('Room, guest, GRC, or reservation').filter({ visible: true });
+    await search.click();
+    const focusStyle = await search.evaluate((el) => ({ outline: getComputedStyle(el).outlineStyle, shadow: getComputedStyle(el).boxShadow, border: getComputedStyle(el).borderTopColor }));
+    expect(focusStyle.outline).toBe('none');
+    expect(focusStyle.shadow).toBe('none');
+    expect(focusStyle.border).toBe('rgb(68, 40, 123)');
     // The counters: the number in a coloured circle with the status underneath.
+    // Six counters fill the row, with no empty column on the right (owner request 2026-11-27).
+    const counterList = page.getByRole('list', { name: 'Status counts' });
+    await expect(counterList.locator(':scope > li')).toHaveCount(6);
+    expect(await counterList.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(6);
     const occupiedCounter = page.getByRole('list', { name: 'Status counts' }).getByRole('button', { name: '1 Occupied' });
     expect(await occupiedCounter.locator('.classic-counter-circle').evaluate((el) => getComputedStyle(el).borderRadius)).toBe('9999px');
     await expect(page.getByRole('list', { name: 'Status counts' }).getByRole('button', { name: '1 Occupied' })).toBeVisible();

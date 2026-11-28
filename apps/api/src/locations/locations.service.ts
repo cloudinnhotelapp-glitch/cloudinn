@@ -4,7 +4,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { BusinessLocationSettings, DeletionCheck, DeletionResult, LocationDetail, Paginated } from '@hms/shared';
 import type { Location, Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
-import { assertNotBlocked, countOf, decide, LIVE_BUSINESS, LIVE_LOCATION, nonZero, OPEN_RESERVATION_STATUSES } from '../common/database/archive.js';
+import { ARCHIVED_NOTE, assertNotBlocked, countOf, decide, LIVE_BUSINESS, LIVE_LOCATION, nonZero, OPEN_RESERVATION_STATUSES } from '../common/database/archive.js';
 import { isUniqueViolation } from '../common/database/prisma-errors.js';
 import { pageArgs, toPage } from '../common/http/pagination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -207,7 +207,7 @@ export class LocationsService {
         tx,
       );
     });
-    return { outcome: 'ARCHIVED', message: `${existing.name} was archived. Its history is kept.` };
+    return { outcome: 'ARCHIVED', message: `${existing.name} was moved to the Archived list.` };
   }
 
   // Counts what depends on the location and decides whether archiving is safe right now.
@@ -241,7 +241,7 @@ export class LocationsService {
       {
         action: 'ARCHIVE',
         summary:
-          'The location will be archived: it becomes inactive, users can no longer work in it, and it is hidden from lists. Its floors, room types, rooms, reservations, bills, payments, and audit history are kept.',
+          `The location will be archived: it becomes inactive, users can no longer work in it, and it is hidden from lists. Its floors, room types, rooms, reservations, bills, payments, and audit history are kept. ${ARCHIVED_NOTE}`,
         blockers: [],
         linked: [],
       },
@@ -300,7 +300,7 @@ function toDetail(row: LocationWithCounts): LocationDetail {
     standardCheckInTime: row.standardCheckInTime,
     standardCheckOutTime: row.standardCheckOutTime,
     requireIdDocumentUpload: row.requireIdDocumentUpload,
-    guestFeedbackUrl: row.guestFeedbackUrl,
+    googleReviewUrl: row.googleReviewUrl,
     attendanceLatitude: row.attendanceLatitude?.toFixed(6) ?? null,
     attendanceLongitude: row.attendanceLongitude?.toFixed(6) ?? null,
     attendanceRadiusMeters: row.attendanceRadiusMeters,
@@ -334,7 +334,7 @@ function toBusinessSettings(row: LocationWithCounts): BusinessLocationSettings {
     standardCheckInTime: row.standardCheckInTime,
     standardCheckOutTime: row.standardCheckOutTime,
     requireIdDocumentUpload: row.requireIdDocumentUpload,
-    guestFeedbackUrl: row.guestFeedbackUrl,
+    googleReviewUrl: row.googleReviewUrl,
     updatedAt: row.updatedAt.toISOString(),
   };
 }

@@ -1,5 +1,5 @@
-// Super Admin Property Setup: choose a business and one of its locations, then manage that location's floors, room types,
-// or rooms. The selected location is confirmed by the server (its real business is shown), and every change goes through the
+// Super Admin Property Setup: choose a business and one of its locations, then manage that location's rooms (Floors and
+// Room Types left the menu on 2026-11-27, owner request; they are managed on each business's page). The selected location is confirmed by the server (its real business is shown), and every change goes through the
 // Super Admin API, which reads the business from the location itself.
 'use client';
 
@@ -12,18 +12,11 @@ import { Icon } from '@/components/ui/icons';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useApiQuery } from '@/hooks/use-api-query';
-import { FloorsManager } from '@/features/property/floors-manager';
 import { RoomsManager } from '@/features/property/rooms-manager';
-import { RoomTypesManager } from '@/features/property/room-types-manager';
 import { BusinessSelect } from './business-select';
 
-// The three property sections and their routes.
-export type PropertySetupSection = 'floors' | 'room-types' | 'rooms';
-const SECTIONS: { id: PropertySetupSection; label: string }[] = [
-  { id: 'floors', label: 'Floors' },
-  { id: 'room-types', label: 'Room Types' },
-  { id: 'rooms', label: 'Rooms' },
-];
+// The property section shown in the console (only Rooms since 2026-11-27).
+export type PropertySetupSection = 'rooms';
 
 // Browser-session key remembering the last chosen business and location (a convenience only; the URL is the source of truth).
 const SELECTION_KEY = 'hms.console.property.selection';
@@ -80,11 +73,8 @@ export function PropertySetupView({ section }: { section: PropertySetupSection }
   // tabs for that stale location sent requests with an empty location id ("Validation failed (uuid is expected)").
   const location = locationId && confirmed.data?.id === locationId ? confirmed.data : undefined;
   const mismatch = location && businessId && location.businessId !== businessId;
-  const query = businessId || locationId ? `?${new URLSearchParams({ ...(businessId ? { businessId } : {}), ...(locationId ? { locationId } : {}) })}` : '';
 
   const managers: Record<PropertySetupSection, ReactNode> = {
-    floors: <FloorsManager apiBase={`/super-admin/locations/${locationId}`} canManage />,
-    'room-types': <RoomTypesManager apiBase={`/super-admin/locations/${locationId}`} canManage />,
     rooms: <RoomsManager apiBase={`/super-admin/locations/${locationId}`} canManage />,
   };
 
@@ -154,18 +144,6 @@ export function PropertySetupView({ section }: { section: PropertySetupSection }
               <StatusBadge status={location.status} />
             </span>
           </div>
-          <nav aria-label="Property sections" className="flex flex-wrap items-center gap-2 overflow-x-auto pb-1">
-            {SECTIONS.map((item) => (
-              <Link
-                key={item.id}
-                href={`/super-admin/property-setup/${item.id}${query}`}
-                aria-current={item.id === section ? 'page' : undefined}
-                className="ui-filter-pill"
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
           <div key={`${section}-${locationId}`}>{managers[section]}</div>
         </>
       )}

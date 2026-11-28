@@ -46,6 +46,9 @@ export interface AssignedLocation {
   standardCheckInTime: string;
   standardCheckOutTime: string;
   requireIdDocumentUpload: boolean;
+  /** True when the location has at least one active conference hall; the Conference Hall menu is shown only then, since
+   * not every hotel has one (owner request 2026-11-27). */
+  hasConferenceHalls: boolean;
 }
 
 // Staff session details returned after login and by the Staff "me" endpoint (all decided by the server).

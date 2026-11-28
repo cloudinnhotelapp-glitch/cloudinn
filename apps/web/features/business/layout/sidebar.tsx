@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { SidebarShell, type ShellNavGroup, type ShellNavItem } from '@/components/layout/sidebar-shell';
 import { initials, titleCase } from '@/lib/format';
 import { useBusinessSession } from '../business-session';
-import { classicNavGroups, NAV_GROUPS } from './nav-config';
+import { classicNavGroups, NAV_GROUPS, navItemInUse } from './nav-config';
 
 // Props: sidebar state from the frame, whether app pages are reachable, and the logout state.
 export interface SidebarProps {
@@ -30,10 +30,11 @@ export function Sidebar({ collapsed, isDesktop, mobileOpen, onCloseMobile, onTog
   const pathname = usePathname();
   // The Classic Theme groups the same entries under headings (owner request 2026-11-20).
   const classic = uiStyle === 'CLASSIC';
+  const activeLocation = info?.locations.find((l) => l.id === info.activeLocationId);
   const groups: ShellNavGroup[] = (classic ? classicNavGroups() : NAV_GROUPS).map((group) => ({
     title: group.title,
     items: group.items
-      .filter((item) => can(item.permission))
+      .filter((item) => can(item.permission) && navItemInUse(item, activeLocation))
       .map((item): ShellNavItem => {
         // A main menu keeps only the sub-menus the user may open, and is active when one of them is.
         const children = item.children?.filter((child) => can(child.permission)).map((child): ShellNavItem => ({ ...child, children: undefined, active: isActive(pathname, child.href, child.exact) }));

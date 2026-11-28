@@ -1,6 +1,6 @@
 // Response shapes for the Super Admin console API, shared so the web app reads them with correct types.
 // Dates are ISO strings and money/percentages are decimal strings, exactly as they arrive in JSON.
-import type { BusinessRole } from './roles.js';
+import type { AccountRole } from './roles.js';
 
 // One page of results plus the numbers needed to draw pagination controls.
 export interface Paginated<T> {
@@ -62,8 +62,8 @@ export interface LocationDetail {
   standardCheckInTime: string;
   standardCheckOutTime: string;
   requireIdDocumentUpload: boolean;
-  /** Link to the guest feedback form (https), used in WhatsApp feedback messages; null when not set. */
-  guestFeedbackUrl: string | null;
+  /** Link to the hotel's Google review page (https), added to the bill's WhatsApp message; null when not set. */
+  googleReviewUrl: string | null;
   /** Area staff must be inside to mark attendance; all null when not set up. */
   attendanceLatitude: string | null;
   attendanceLongitude: string | null;
@@ -89,7 +89,8 @@ export interface BusinessUserDetail {
   business: { id: string; name: string };
   email: string;
   name: string;
-  role: BusinessRole;
+  // Staff (managed in the hotel app) are listed too, so the Super Admin can view, deactivate, or delete them.
+  role: AccountRole;
   status: BusinessUserStatus;
   lockedUntil: string | null;
   lastLoginAt: string | null;

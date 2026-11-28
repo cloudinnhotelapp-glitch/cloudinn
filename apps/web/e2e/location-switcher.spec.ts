@@ -314,3 +314,27 @@ test.describe.serial('when locations stop being usable', () => {
     expect((await api(page, 'GET', '/auth/me')).status()).toBe(200);
   });
 });
+
+// Owner request 2026-11-28: after choosing a location the list did not go away until the dashboard opened. The switch
+// request is held back here so the in-between state can be checked: the list is gone and "Opening <name>…" shows, then
+// the dashboard opens.
+test('choosing a location hides the list at once and opens the dashboard', async ({ page }) => {
+  const { hotel } = fixture();
+  await signIn(page, hotel.users.ADMIN);
+  if (page.url().endsWith('/dashboard')) await page.goto('/select-location');
+  await expect(page.getByRole('heading', { name: 'Choose a location' })).toBeVisible();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/auth/active-location', async (route) => {
+    await held;
+    await route.continue();
+  });
+  const name = hotel.locations[1]!.name;
+  await page.getByRole('button', { name }).click();
+  await expect(page.getByTestId('opening-location')).toContainText(`Opening ${name}…`);
+  await expect(page.getByRole('heading', { name: 'Choose a location' })).toBeHidden();
+  await expect(page.getByRole('button', { name: hotel.locations[0]!.name })).toHaveCount(0);
+  release();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.unroute('**/api/v1/auth/active-location');
+});

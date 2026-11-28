@@ -13,7 +13,7 @@ function subscribe(onChange: () => void): () => void {
 }
 
 const BUTTON =
-  'grid h-8 w-8 place-items-center rounded-lg border-none bg-transparent text-slate-600 transition-colors hover:bg-emerald-100/60 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:text-slate-300 dark:hover:bg-slate-800';
+  'grid h-8 w-8 place-items-center rounded-lg border-none bg-transparent text-slate-600 transition-colors hover:bg-brand-100/60 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:text-slate-300 dark:hover:bg-slate-800';
 
 // Renders the three buttons.
 export function ZoomControl() {

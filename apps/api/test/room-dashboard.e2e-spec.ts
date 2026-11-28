@@ -1,8 +1,7 @@
 // Integration tests for the Room Dashboard against the test database: one card per room with the details of its status
 // (reserved today, guest in house with GRC and money, cleaning task, out-of-service notes), the counters, search by room,
-// guest, GRC, and reservation number, partly checked-in multi-room reservations, the WhatsApp feedback link (stored
-// phone number, configured link, encoding, refusals, audit without the message), the location's feedback-link setting,
-// Mark cleaned, and business and location isolation.
+// guest, GRC, and reservation number, partly checked-in multi-room reservations, the removal of the WhatsApp feedback
+// link (owner request 2026-11-28), Mark cleaned, and business and location isolation.
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { SESSION_COOKIES, type BusinessRole, type RoomBoardRow } from '@hms/shared';
@@ -105,7 +104,9 @@ describe('Room Dashboard (e2e)', () => {
     const data = await board();
     expect(data.timezone).toBe('Asia/Kolkata');
     const byId = (id: string) => data.rows.find((row) => row.id === id)!;
-    expect(byId(r[0]!)).toMatchObject({ boardStatus: 'AVAILABLE', currentReservation: null, stay: null, money: null, housekeeping: null, feedback: null });
+    expect(byId(r[0]!)).toMatchObject({ boardStatus: 'AVAILABLE', currentReservation: null, stay: null, money: null, housekeeping: null });
+    // The guest feedback link and its WhatsApp message were removed (owner request 2026-11-28).
+    expect(data.rows.every((row) => !('feedback' in row))).toBe(true);
     expect(byId(r[1]!)).toMatchObject({
       boardStatus: 'RESERVED',
       stay: null,
@@ -117,7 +118,6 @@ describe('Room Dashboard (e2e)', () => {
       currentReservation: { reservationId: walkIn.reservationId, guestName: occupant.name, guestId: occupant.id, status: 'CHECKED_IN', arrivingToday: false },
       stay: { id: inHouse.stayId, grcNumber: inHouse.grcNumber, expectedCheckOutDate: d(1), overdue: false, adults: 1 },
       money: { total: '3360.00', paid: '1000.00', outstanding: '2360.00' },
-      feedback: { available: false, reason: expect.stringContaining('No guest feedback link') },
     });
     expect(byId(r[3]!)).toMatchObject({ boardStatus: 'NEEDS_CLEANING', currentReservation: null, housekeeping: { source: 'CHECKOUT', status: 'PENDING', notes: expect.stringContaining('room 104') } });
     expect(byId(r[4]!)).toMatchObject({ boardStatus: 'OUT_OF_SERVICE', notes: 'Air conditioner repair' });
@@ -158,48 +158,21 @@ describe('Room Dashboard (e2e)', () => {
     expect(await states()).toEqual(['NEEDS_CLEANING', 'OCCUPIED', 'RESERVED']);
   });
 
-  // Proves the WhatsApp feedback link uses the stored phone number and the location's link, is encoded, is refused with a
-  // reason when it cannot be made, and that opening it is audited without the message or phone number.
-  it('prepares the WhatsApp feedback link', async () => {
-    const url = `/stays/${inHouse.stayId}/whatsapp-feedback`;
-    expect((await ok<{ message: string }>(as('RECEPTIONIST').get(url), 409)).message).toContain('No guest feedback link');
-
-    // The Super Admin sets the link per location (https only).
+  // Proves the guest feedback link is gone (owner request 2026-11-28): no feedback routes, and the location settings
+  // refuse the old field.
+  it('has no guest feedback link any more', async () => {
+    await as('RECEPTIONIST').get(`/stays/${inHouse.stayId}/whatsapp-feedback`).expect(404);
+    await as('RECEPTIONIST').post(`/stays/${inHouse.stayId}/whatsapp-feedback/opened`, {}).expect(404);
     const admin = await createSuperAdmin(prisma, false);
     const saLogin = await request(app.getHttpServer()).post('/api/v1/super-admin/auth/login').send({ email: admin.email, password: admin.password }).expect(200);
     const sa = captureSession(saLogin, SESSION_COOKIES.superAdmin);
-    const patch = (body: object) => request(app.getHttpServer()).patch(`/api/v1/super-admin/locations/${tenant.locations[0]!.id}`).set(sessionHeaders(sa, true)).send(body);
-    await patch({ guestFeedbackUrl: 'http://example.com/feedback' }).expect(400);
-    await patch({ guestFeedbackUrl: 'not a link' }).expect(400);
-    const set = await patch({ guestFeedbackUrl: 'https://feedback.example.com/stay?h=1&src=wa' }).expect(200);
-    expect(set.body.guestFeedbackUrl).toBe('https://feedback.example.com/stay?h=1&src=wa');
-    expect((await prisma.location.findUniqueOrThrow({ where: { id: tenant.locations[1]!.id } })).guestFeedbackUrl).toBeNull();
-
-    expect((await card(r[2]!)).feedback).toEqual({ available: true, reason: null });
-    const business = await prisma.business.findUniqueOrThrow({ where: { id: tenant.businessId } });
-    const prepared = await ok<{ phone: string; message: string; url: string }>(as('RECEPTIONIST').get(url), 200);
-    expect(prepared.phone).toBe('919845011111');
-    expect(prepared.message).toBe(`Hello ${inHouse.guestName}, thank you for staying with ${business.name}. We would appreciate your feedback about your stay: https://feedback.example.com/stay?h=1&src=wa`);
-    expect(prepared.url.startsWith('https://wa.me/919845011111?text=')).toBe(true);
-    expect(decodeURIComponent(prepared.url.split('?text=')[1]!)).toBe(prepared.message);
-    expect(prepared.url.split('?text=')[1]).not.toMatch(/[ &?#]/);
-
-    await ok(as('RECEPTIONIST').post(`${url}/opened`, {}), 204);
-    const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: inHouse.stayId, action: 'stay.whatsapp_feedback_opened' } });
-    expect(audit.metadata).toMatchObject({ roomNumber: '103' });
-    expect(JSON.stringify(audit.metadata)).not.toMatch(/9845011111|feedback\.example|Hello/);
-
-    // A number without a country code is refused (never guessed), and so is a stay that is not in house.
-    const local = await guest('98450 22222');
-    const walkIn = await ok<{ stays: { stayId: string }[] }>(as('RECEPTIONIST').post('/check-in/walk-in', { guestId: local.id, checkOutDate: d(1), adults: 1, room: { roomId: r[0] }, noPaymentReceived: true }), 201);
-    expect((await card(r[0]!)).feedback).toEqual({ available: false, reason: expect.stringContaining('country code') });
-    expect((await ok<{ message: string }>(as('RECEPTIONIST').get(`/stays/${walkIn.stays[0]!.stayId}/whatsapp-feedback`), 409)).message).toContain('country code');
-    await ok(as('MANAGER').post(`/check-out/stays/${walkIn.stays[0]!.stayId}`, { outstandingReason: 'Pays at the end' }), 201);
-    await as('RECEPTIONIST').get(`/stays/${walkIn.stays[0]!.stayId}/whatsapp-feedback`).expect(404);
+    await request(app.getHttpServer()).patch(`/api/v1/super-admin/locations/${tenant.locations[0]!.id}`).set(sessionHeaders(sa, true)).send({ guestFeedbackUrl: 'https://feedback.example.com' }).expect(400);
+    const location = (await request(app.getHttpServer()).get(`/api/v1/super-admin/locations/${tenant.locations[0]!.id}`).set(sessionHeaders(sa)).expect(200)).body as Record<string, unknown>;
+    expect(location).not.toHaveProperty('guestFeedbackUrl');
   });
 
   // Proves Mark cleaned makes a room available once (a repeat is refused), and that other businesses and unassigned
-  // users reach nothing: the board, the stays, the feedback link, and the cleaning action.
+  // users reach nothing: the board, the stays, and the cleaning action.
   it('marks rooms cleaned and keeps the dashboard inside the business and location', async () => {
     await ok(as('RECEPTIONIST').post(`/housekeeping/rooms/${r[3]}/mark-clean`, {}), 200);
     expect((await card(r[3]!)).boardStatus).toBe('AVAILABLE');
@@ -209,12 +182,9 @@ describe('Room Dashboard (e2e)', () => {
     const theirs = await board('', otherAdmin);
     expect(theirs.rows.map((row) => row.id)).not.toEqual(expect.arrayContaining([r[0]]));
     expect(JSON.stringify(theirs)).not.toContain(inHouse.grcNumber);
-    await as(otherAdmin).get(`/stays/${inHouse.stayId}/whatsapp-feedback`).expect(404);
-    await as(otherAdmin).post(`/stays/${inHouse.stayId}/whatsapp-feedback/opened`, {}).expect(404);
     await as(otherAdmin).post(`/housekeeping/rooms/${r[3]}/mark-clean`, {}).expect(404);
     await as(otherAdmin).get(`/check-out/stays/${inHouse.stayId}`).expect(404);
     await request(app.getHttpServer()).get('/api/v1/rooms/status-board').expect(401);
-    await request(app.getHttpServer()).post(`/api/v1/stays/${inHouse.stayId}/whatsapp-feedback/opened`).set(sessionHeaders(sessions.RECEPTIONIST)).send({}).expect(403);
 
     // The Receptionist (first location only) never sees the second location's rooms.
     const receptionist = await board();

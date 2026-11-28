@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { UI_STYLES, UI_STYLE_LABELS, type UiStyle } from '@hms/shared';
 import { HeaderBar } from '@/components/layout/header-bar';
+import { MobileThemeControls } from '@/components/layout/mobile-theme-controls';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { errorMessages } from '@/lib/api-client';
@@ -24,7 +25,7 @@ export interface TopHeaderProps {
 
 // Renders the header; switching location asks the server, which checks the user's assignment.
 export function TopHeader({ onToggleSidebar, sidebarExpanded, ready, onLogout }: TopHeaderProps) {
-  const { info, switchLocation, uiStyle, setUiStyle } = useBusinessSession();
+  const { info, switchLocation, uiStyle, setUiStyle, darkTheme, toggleTheme } = useBusinessSession();
   const pathname = usePathname();
   const notify = useNotify();
   const [switching, setSwitching] = useState(false);
@@ -55,14 +56,14 @@ export function TopHeader({ onToggleSidebar, sidebarExpanded, ready, onLogout }:
       {/* Rooms due to check out today, on every page (owner request 2026-11-16). */}
       {ready && <CheckoutAlerts />}
       {ready && locations.length > 1 && (
-        <div className="relative">
-          <Icon name="mapPin" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <div className="relative min-w-0 shrink sm:shrink-0">
+          <Icon name="mapPin" className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 sm:left-3" />
           <label htmlFor="location-switcher" className="sr-only">
             Location
           </label>
           <select
             id="location-switcher"
-            className="max-w-[9.5rem] rounded-full border border-shell-line bg-white py-2 pl-9 pr-8 text-sm font-semibold text-slate-800 outline-none transition-colors focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 disabled:opacity-60 sm:max-w-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            className="w-full max-w-[9.5rem] truncate rounded-full border border-shell-line bg-white py-2 pl-8 pr-7 text-sm sm:w-auto sm:pl-9 sm:pr-8 font-semibold text-slate-800 outline-none transition-colors focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 disabled:opacity-60 sm:max-w-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             value={info?.activeLocationId ?? ''}
             disabled={switching}
             onChange={(e) => void onSwitch(e.target.value)}
@@ -101,6 +102,8 @@ export function TopHeader({ onToggleSidebar, sidebarExpanded, ready, onLogout }:
           </select>
         </div>
       )}
+      {/* On phones: Modern/Classic and Dark/Light in the header (owner request 2026-11-28). */}
+      {info && <MobileThemeControls idPrefix="business" uiStyle={uiStyle} onUiStyle={setUiStyle} dark={darkTheme} onToggleDark={toggleTheme} />}
       {/* On phones the profile menu is the Account entry of the bottom bar (owner request 2026-11-16). */}
       <div className="hidden sm:block">
         <UserMenu onLogout={onLogout} />

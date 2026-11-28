@@ -1,10 +1,10 @@
 // Builds the room status board (the Room Dashboard) for one location: every room with one derived status, plus what the
 // front desk needs on its card: the booking covering today (or the guest in house, also an overdue one), the stay and
-// GRC number, the reservation's estimated charges and payments, the open housekeeping task, the room's notes, and whether
-// a WhatsApp feedback message can be prepared. Never ID details. Everything is read in one consistent pass of a few
+// GRC number, the reservation's estimated charges and payments, the open housekeeping task, and the room's notes (the WhatsApp
+// feedback message was removed with the guest feedback link, owner request 2026-11-28). Never ID details. Everything is read in one consistent pass of a few
 // queries (no per-room queries) and limited to the business and active location from the session.
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { normalizeWhatsAppPhone, ROOM_BOARD_STATUSES, type BookingSource, type RoomBoardRow, type RoomBoardStatus, type RoomStatusBoard } from '@hms/shared';
+import { ROOM_BOARD_STATUSES, type BookingSource, type RoomBoardRow, type RoomBoardStatus, type RoomStatusBoard } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { dateOnly, formatDateOnly, todayInTimeZone } from '../common/time/location-date.js';
 import type { PropertyScope } from '../common/tenancy/property-scope.js';
@@ -12,9 +12,6 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { billableRooms, estimate, formatTime, nightsBetween } from '../reservations/reservation-rules.js';
 import type { RoomBoardQueryDto } from './dto/room.dto.js';
 import { deriveBoardStatus } from './room-board-status.js';
-
-// Why no feedback link can be prepared when the location has none.
-const NO_FEEDBACK_LINK = 'No guest feedback link is set for this location. The platform administrator can add one in the location settings.';
 
 // Service that reads rooms, today's bookings, and open housekeeping tasks and combines them.
 @Injectable()
@@ -26,7 +23,7 @@ export class RoomStatusBoardService {
   async board(scope: PropertyScope, query: RoomBoardQueryDto): Promise<RoomStatusBoard> {
     const location = await this.prisma.location.findFirst({
       where: { id: scope.locationId, businessId: scope.businessId },
-      select: { timezone: true, standardCheckOutTime: true, currencyCode: true, taxRatePercent: true, guestFeedbackUrl: true },
+      select: { timezone: true, standardCheckOutTime: true, currencyCode: true, taxRatePercent: true },
     });
     if (!location) throw new NotFoundException('Location not found.');
     const today = todayInTimeZone(location.timezone);
@@ -104,11 +101,6 @@ export class RoomStatusBoardService {
         const e = estimate(billableRooms(reservation.rooms), nightsBetween(checkIn, checkOut), location.taxRatePercent, paid, location.currencyCode);
         money = { currencyCode: e.currencyCode, total: e.total, paid: e.paid, outstanding: e.outstanding };
       }
-      let feedback: RoomBoardRow['feedback'] = null;
-      if (stay && reservation) {
-        const phone = normalizeWhatsAppPhone(reservation.guest.phone);
-        feedback = !location.guestFeedbackUrl ? { available: false, reason: NO_FEEDBACK_LINK } : phone.ok ? { available: true, reason: null } : { available: false, reason: phone.reason };
-      }
       return {
         id: room.id,
         roomNumber: room.roomNumber,
@@ -158,7 +150,6 @@ export class RoomStatusBoardService {
           ? { taskId: task.id, source: task.source, status: task.status, createdAt: task.createdAt.toISOString(), notes: task.notes, assignedStaffName: task.assignedStaff?.name ?? null }
           : null,
         notes: room.notes,
-        feedback,
       };
     });
 

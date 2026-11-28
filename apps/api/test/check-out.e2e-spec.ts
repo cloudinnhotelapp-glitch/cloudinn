@@ -143,12 +143,13 @@ describe('Checkout and billing (e2e)', () => {
     await prisma.location.update({ where: { id: tenant.locations[0]!.id }, data: { taxNumber: '29ABCDE1234F1Z5' } });
     expect((await as('RECEPTIONIST').get(`/bills/${done.billId}`).expect(200)).body.property.taxNumber).toBe('29ABCDE1234F1Z5');
     await prisma.location.update({ where: { id: tenant.locations[0]!.id }, data: { taxNumber: null } });
-    // The location's feedback link comes with the bill, for the WhatsApp message after checkout (owner request 2026-11-24).
-    const { guestFeedbackUrl } = await prisma.location.findUniqueOrThrow({ where: { id: tenant.locations[0]!.id }, select: { guestFeedbackUrl: true } });
-    expect(bill.property.guestFeedbackUrl).toBe(guestFeedbackUrl);
-    await prisma.location.update({ where: { id: tenant.locations[0]!.id }, data: { guestFeedbackUrl: 'https://example.com/feedback' } });
-    expect((await as('RECEPTIONIST').get(`/bills/${done.billId}`).expect(200)).body.property.guestFeedbackUrl).toBe('https://example.com/feedback');
-    await prisma.location.update({ where: { id: tenant.locations[0]!.id }, data: { guestFeedbackUrl } });
+    // The guest feedback link no longer comes with the bill (removed at the owner's request, 2026-11-28).
+    expect(bill.property).not.toHaveProperty('guestFeedbackUrl');
+    // And the Google review link (owner request 2026-11-28).
+    expect(bill.property.googleReviewUrl).toBeNull();
+    await prisma.location.update({ where: { id: tenant.locations[0]!.id }, data: { googleReviewUrl: 'https://g.page/r/example/review' } });
+    expect((await as('RECEPTIONIST').get(`/bills/${done.billId}`).expect(200)).body.property.googleReviewUrl).toBe('https://g.page/r/example/review');
+    await prisma.location.update({ where: { id: tenant.locations[0]!.id }, data: { googleReviewUrl: null } });
     expect(bill.lines.map((l: { type: string; quantity: string; amount: string }) => [l.type, l.quantity, l.amount])).toEqual([
       ['ROOM', '2.00', '6000.00'],
       ['ADDITIONAL', '1.00', '100.00'],

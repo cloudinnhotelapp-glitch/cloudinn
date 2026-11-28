@@ -2,6 +2,7 @@
 import type { Metadata } from 'next';
 import { Google_Sans } from 'next/font/google';
 import { EXTENSION_ATTRIBUTE_SCRIPT } from '@/lib/extension-attributes';
+import { PICKER_INPUT_SCRIPT } from '@/lib/picker-inputs';
 import { ZOOM_BOOT_SCRIPT } from '@/lib/zoom';
 import './globals.css';
 
@@ -25,6 +26,8 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <script dangerouslySetInnerHTML={{ __html: ZOOM_BOOT_SCRIPT }} />
         {/* Removes marker attributes that form-filling browser extensions add before React loads (see lib/extension-attributes.ts). */}
         <script dangerouslySetInnerHTML={{ __html: EXTENSION_ATTRIBUTE_SCRIPT }} />
+        {/* Opens a date or time box's picker from a click anywhere in the box, not only its icon (see lib/picker-inputs.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: PICKER_INPUT_SCRIPT }} />
       </head>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>

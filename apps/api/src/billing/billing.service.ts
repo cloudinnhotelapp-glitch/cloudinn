@@ -76,7 +76,7 @@ export class BillingService {
     const bill = await this.prisma.bill.findFirst({
       where: { id: billId, ...scopeOf(access), stay: { reservationRoom: { reservation: { deletedAt: null } } } },
       include: {
-        location: { select: { name: true, code: true, address: true, phone: true, taxNumber: true, timezone: true, guestFeedbackUrl: true, business: { select: { name: true } } } },
+        location: { select: { name: true, code: true, address: true, phone: true, taxNumber: true, timezone: true, googleReviewUrl: true, business: { select: { name: true } } } },
         finalizedBy: { select: { name: true } },
         charges: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
         allocations: { include: { payment: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
@@ -118,7 +118,7 @@ export class BillingService {
         taxNumber: bill.location.taxNumber,
         timezone: bill.location.timezone,
         // For the WhatsApp message after checkout (owner request 2026-11-24).
-        guestFeedbackUrl: bill.location.guestFeedbackUrl,
+        googleReviewUrl: bill.location.googleReviewUrl,
       },
       guest: {
         id: guest.id,

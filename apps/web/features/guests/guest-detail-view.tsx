@@ -49,7 +49,7 @@ export function GuestDetailView() {
       </Link>
 
       <div className="flex flex-wrap items-center gap-3">
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-950">
           <Icon name="user" className="h-6 w-6" />
         </span>
         <div className="min-w-0">

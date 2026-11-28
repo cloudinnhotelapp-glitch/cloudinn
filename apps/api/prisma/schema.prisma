@@ -393,6 +393,8 @@ model Location {
   requireIdDocumentUpload      Boolean                  @default(false)
   /// Link to the hotel's guest feedback form (https), sent in the WhatsApp feedback message (Room Dashboard); empty = no link.
   guestFeedbackUrl             String?                  @db.VarChar(500)
+  /// The hotel's Google review page (https), added to the bill's WhatsApp message after checkout (owner request 2026-11-28); empty = left out.
+  googleReviewUrl              String?                  @db.VarChar(500)
   /// Centre of the area staff must be inside to mark attendance; all three attendance fields are set together or not at all.
   attendanceLatitude           Decimal?                 @db.Decimal(9, 6)
   attendanceLongitude          Decimal?                 @db.Decimal(9, 6)
@@ -444,6 +446,11 @@ model Location {
   stayServiceCharges    StayServiceCharge[]
   inventoryMovements    InventoryMovement[]
   stayConsumptions      StayConsumption[]
+  conferenceHalls       ConferenceHall[]
+  hallBookings          ConferenceHallBooking[]
+  expenseTypes          ExpenseType[]
+  payees                Payee[]
+  payouts               Payout[]
 
   @@unique([id, businessId])
   @@unique([businessId, name])
@@ -525,6 +532,11 @@ model BusinessUser {
   createdServiceCharges  StayServiceCharge[]      @relation("StayServiceChargeCreatedBy")
   updatedServiceCharges  StayServiceCharge[]      @relation("StayServiceChargeUpdatedBy")
   voidedServiceCharges   StayServiceCharge[]      @relation("StayServiceChargeVoidedBy")
+  createdHallBookings    ConferenceHallBooking[]  @relation("HallBookingCreatedBy")
+  updatedHallBookings    ConferenceHallBooking[]  @relation("HallBookingUpdatedBy")
+  cancelledHallBookings  ConferenceHallBooking[]  @relation("HallBookingCancelledBy")
+  createdPayouts         Payout[]                 @relation("PayoutCreatedBy")
+  updatedPayouts         Payout[]                 @relation("PayoutUpdatedBy")
   advertisements         Advertisement[]
   adWhatsAppSends        AdWhatsAppSend[]
   salary                 StaffSalary?             @relation("SalaryOfStaff")
@@ -591,15 +603,17 @@ model BusinessUserSession {
 
 /// Stores one floor of a location.
 model Floor {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  businessId String   @db.Uuid
-  locationId String   @db.Uuid
-  name       String   @db.VarChar(60)
+  id         String    @id @default(uuid(7)) @db.Uuid
+  businessId String    @db.Uuid
+  locationId String    @db.Uuid
+  name       String    @db.VarChar(60)
   /// Display order (for example 0 for ground floor).
-  sortOrder  Int      @default(0)
-  isActive   Boolean  @default(true)
-  createdAt  DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+  sortOrder  Int       @default(0)
+  isActive   Boolean   @default(true)
+  /// Set when the floor is deleted: it moves to the Archived list until it is deleted permanently.
+  archivedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
 
   location Location @relation(fields: [locationId, businessId], references: [id, businessId])
   rooms    Room[]
@@ -611,17 +625,19 @@ model Floor {
 
 /// Stores one room category of a location, with default capacity and rates for new rooms.
 model RoomType {
-  id                  String   @id @default(uuid(7)) @db.Uuid
-  businessId          String   @db.Uuid
-  locationId          String   @db.Uuid
-  name                String   @db.VarChar(80)
-  description         String?  @db.VarChar(500)
-  defaultCapacity     Int      @default(2)
-  defaultStandardRate Decimal  @db.Decimal(12, 2)
-  defaultExtraBedRate Decimal  @default(0) @db.Decimal(12, 2)
-  isActive            Boolean  @default(true)
-  createdAt           DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  businessId          String    @db.Uuid
+  locationId          String    @db.Uuid
+  name                String    @db.VarChar(80)
+  description         String?   @db.VarChar(500)
+  defaultCapacity     Int       @default(2)
+  defaultStandardRate Decimal   @db.Decimal(12, 2)
+  defaultExtraBedRate Decimal   @default(0) @db.Decimal(12, 2)
+  isActive            Boolean   @default(true)
+  /// Set when the room type is deleted: it moves to the Archived list until it is deleted permanently.
+  archivedAt          DateTime? @db.Timestamptz(3)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
 
   location Location @relation(fields: [locationId, businessId], references: [id, businessId])
   rooms    Room[]
@@ -1698,4 +1714,169 @@ model StayServiceCharge {
 
   @@index([stayId, status])
   @@map("stay_service_charges")
+}
+
+// ───────────────────────────── Conference halls ─────────────────────────────
+
+/// How the price of a conference hall booking is worked out (owner request 2026-11-27).
+enum HallRateType {
+  HOURLY
+  HALF_DAY
+  FULL_DAY
+}
+
+/// State of a conference hall booking: booked, held (completed), or cancelled with a reason.
+enum HallBookingStatus {
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+/// Stores one conference or meeting hall of a location, with its seats and rates (owner request 2026-11-27).
+model ConferenceHall {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  businessId  String   @db.Uuid
+  locationId  String   @db.Uuid
+  name        String   @db.VarChar(80)
+  /// Seats; a booking cannot have more attendees.
+  capacity    Int
+  hourlyRate  Decimal  @db.Decimal(12, 2)
+  halfDayRate Decimal  @db.Decimal(12, 2)
+  fullDayRate Decimal  @db.Decimal(12, 2)
+  notes       String?  @db.VarChar(500)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  location Location                @relation(fields: [locationId, businessId], references: [id, businessId])
+  bookings ConferenceHallBooking[]
+
+  @@unique([id, locationId])
+  @@unique([locationId, name])
+  @@map("conference_halls")
+}
+
+/// Stores one booking of a conference hall on one day, from a start to an end time in hotel time (owner request
+/// 2026-11-27). Bookings of one hall never overlap unless cancelled (checked under a per-location lock). Billing is its
+/// own: amount (before tax) + tax at the location's rate when booked = total; paid and balance; no link to room bills.
+model ConferenceHallBooking {
+  id                String            @id @default(uuid(7)) @db.Uuid
+  businessId        String            @db.Uuid
+  locationId        String            @db.Uuid
+  hallId            String            @db.Uuid
+  /// Number per location, shown as CH-0001.
+  bookingNumber     Int
+  status            HallBookingStatus @default(CONFIRMED)
+  date              DateTime          @db.Date
+  /// "HH:mm", hotel time; the end is later on the same day.
+  startTime         String            @db.VarChar(5)
+  endTime           String            @db.VarChar(5)
+  /// The exact start and end moments, for overlap checks and ordering.
+  startsAt          DateTime          @db.Timestamptz(3)
+  endsAt            DateTime          @db.Timestamptz(3)
+  rateType          HallRateType
+  guestName         String            @db.VarChar(120)
+  companyName       String?           @db.VarChar(160)
+  phone             String            @db.VarChar(40)
+  attendees         Int
+  purpose           String?           @db.VarChar(200)
+  amount            Decimal           @db.Decimal(12, 2)
+  taxRatePercent    Decimal           @db.Decimal(5, 2)
+  taxAmount         Decimal           @db.Decimal(12, 2)
+  total             Decimal           @db.Decimal(12, 2)
+  paidAmount        Decimal           @default(0) @db.Decimal(12, 2)
+  notes             String?           @db.VarChar(500)
+  completedAt       DateTime?         @db.Timestamptz(3)
+  cancelledAt       DateTime?         @db.Timestamptz(3)
+  cancelReason      String?           @db.VarChar(500)
+  cancelledByUserId String?           @db.Uuid
+  createdByUserId   String?           @db.Uuid
+  updatedByUserId   String?           @db.Uuid
+  createdAt         DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @db.Timestamptz(3)
+
+  location    Location       @relation(fields: [locationId, businessId], references: [id, businessId])
+  hall        ConferenceHall @relation(fields: [hallId, locationId], references: [id, locationId])
+  createdBy   BusinessUser?  @relation("HallBookingCreatedBy", fields: [createdByUserId], references: [id])
+  updatedBy   BusinessUser?  @relation("HallBookingUpdatedBy", fields: [updatedByUserId], references: [id])
+  cancelledBy BusinessUser?  @relation("HallBookingCancelledBy", fields: [cancelledByUserId], references: [id])
+
+  @@unique([locationId, bookingNumber])
+  @@index([hallId, startsAt])
+  @@index([locationId, date])
+  @@map("conference_hall_bookings")
+}
+
+// ───────────────────────────── Payouts ─────────────────────────────
+
+/// One kind of expense of a location (for example Electricity or Laundry), chosen on a payout (owner request 2026-11-27).
+model ExpenseType {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  businessId String   @db.Uuid
+  locationId String   @db.Uuid
+  name       String   @db.VarChar(80)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId, businessId], references: [id, businessId])
+  payouts  Payout[]
+
+  @@unique([id, locationId])
+  @@unique([locationId, name])
+  @@map("expense_types")
+}
+
+/// Someone a location pays (a supplier or vendor), chosen on a payout as "Paid To" (owner request 2026-11-27).
+model Payee {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  businessId String   @db.Uuid
+  locationId String   @db.Uuid
+  name       String   @db.VarChar(120)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId, businessId], references: [id, businessId])
+  payouts  Payout[]
+
+  @@unique([id, locationId])
+  @@unique([locationId, name])
+  @@map("payees")
+}
+
+/// Money paid out by a location (an expense), recorded by a business Admin (owner request 2026-11-27).
+model Payout {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  businessId      String        @db.Uuid
+  locationId      String        @db.Uuid
+  payoutDate      DateTime      @db.Date
+  /// The person who received the money, and their mobile number.
+  name            String        @db.VarChar(120)
+  mobile          String?       @db.VarChar(40)
+  expenseTypeId   String        @db.Uuid
+  payeeId         String        @db.Uuid
+  description     String?       @db.VarChar(500)
+  /// With GST: gstAmount = amount × gstRatePercent / 100 (half up); without GST, both are 0.
+  withGst         Boolean       @default(false)
+  gstRatePercent  Decimal       @default(0) @db.Decimal(5, 2)
+  amount          Decimal       @db.Decimal(12, 2)
+  gstAmount       Decimal       @default(0) @db.Decimal(12, 2)
+  total           Decimal       @db.Decimal(12, 2)
+  method          PaymentMethod
+  createdByUserId String        @db.Uuid
+  updatedByUserId String?       @db.Uuid
+  /// Set when the payout is deleted: it moves to the Archived list until it is deleted permanently.
+  archivedAt      DateTime?     @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @db.Timestamptz(3)
+
+  location    Location      @relation(fields: [locationId, businessId], references: [id, businessId])
+  expenseType ExpenseType   @relation(fields: [expenseTypeId, locationId], references: [id, locationId])
+  payee       Payee         @relation(fields: [payeeId, locationId], references: [id, locationId])
+  createdBy   BusinessUser  @relation("PayoutCreatedBy", fields: [createdByUserId, businessId], references: [id, businessId])
+  updatedBy   BusinessUser? @relation("PayoutUpdatedBy", fields: [updatedByUserId], references: [id])
+
+  @@index([locationId, payoutDate])
+  @@map("payouts")
 }

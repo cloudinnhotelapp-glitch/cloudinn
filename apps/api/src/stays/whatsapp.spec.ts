@@ -1,9 +1,10 @@
-// Unit tests for the shared WhatsApp feedback helpers (Room Dashboard): international phone numbers only (never guessed),
-// the message text, and a safely encoded "click to chat" link.
-import { buildFeedbackMessage, normalizeWhatsAppPhone, whatsAppLink } from '@hms/shared';
+// Unit tests for the shared WhatsApp helpers used by the GRC and bill messages: international phone numbers only (never
+// guessed) and a safely encoded "click to chat" link. (The feedback message helper was removed with the guest feedback
+// link, owner request 2026-11-28.)
+import { normalizeWhatsAppPhone, whatsAppLink } from '@hms/shared';
 
 // Tests for the WhatsApp helpers.
-describe('WhatsApp feedback helpers', () => {
+describe('WhatsApp helpers', () => {
   // Proves international numbers are read with spaces and signs removed, and anything else is refused with a reason.
   it('reads only international phone numbers', () => {
     expect(normalizeWhatsAppPhone('+91 98450 12345')).toEqual({ ok: true, digits: '919845012345' });
@@ -17,10 +18,9 @@ describe('WhatsApp feedback helpers', () => {
     expect(normalizeWhatsAppPhone('+1234567890123456')).toMatchObject({ ok: false });
   });
 
-  // Proves the message names the guest, the hotel, and the link, and the link encodes it (spaces, &, ?, #, accents).
+  // Proves the link encodes the whole message (spaces, &, ?, #, accents).
   it('builds an encoded click-to-chat link', () => {
-    const message = buildFeedbackMessage('Anna & José', 'Sea View Hotel', 'https://example.com/f?h=1#x');
-    expect(message).toBe('Hello Anna & José, thank you for staying with Sea View Hotel. We would appreciate your feedback about your stay: https://example.com/f?h=1#x');
+    const message = 'Hello Anna & José, thank you for staying with Sea View Hotel. Please review us on Google: https://example.com/f?h=1#x';
     const link = whatsAppLink('919845012345', message);
     expect(link.startsWith('https://wa.me/919845012345?text=')).toBe(true);
     // The encoded text has no raw space, "#", "&", or "?" that could cut the link short or start a new parameter.

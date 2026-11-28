@@ -38,8 +38,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Check-in', href: '/walk-ins', icon: 'key', permission: 'reservations.manage', available: true },
       // Check-out with its list of guests in house (owner decision 2026-11-12, replacing "no Check-out menu item" of 2026-11-10).
       { label: 'Check-out', href: '/check-out', icon: 'departures', permission: 'stays.checkInOut', available: true },
-      // The room board on its own page as well as on the Dashboard (owner decision 2026-11-12).
-      { label: 'Room Status', href: '/room-status', icon: 'roomStatus', permission: 'roomStatus.view', available: true },
+      // Room Status left the menu (owner request 2026-11-27); the room board is on the Dashboard, and /room-status still opens.
     ],
   },
   // Property Setup is no longer a menu item: it is opened from the Settings page at the bottom of the sidebar (owner
@@ -56,6 +55,8 @@ export const NAV_GROUPS: NavGroup[] = [
       // Room Availability has two tabs, Availability Status and Calendar (/availability/calendar); the Calendar has no menu
       // item of its own (owner decision 2026-11-11).
       { label: 'Room Availability', href: '/availability', icon: 'roomSearch', permission: 'reservations.manage', available: true },
+      // Conference hall bookings: list, day view, and the hall bill (owner request 2026-11-27).
+      { label: 'Conference Hall', href: '/conference-hall', icon: 'hall', permission: 'reservations.manage', available: true },
       // Check-in and Check-out are not menu items (owner decision 2026-11-10): they are opened from the dashboard's room
       // cards, from reservations, and from favourites.
     ],
@@ -67,6 +68,8 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Housekeeping', href: '/housekeeping', icon: 'sparkles', permission: 'housekeeping.manage', available: true },
       { label: 'Inventory', href: '/inventory', icon: 'clipboard', permission: 'inventory.view', available: true },
+      // Money paid out for expenses, for Admins only (owner request 2026-11-27).
+      { label: 'Payouts', href: '/payouts', icon: 'payments', permission: 'payouts.manage', available: true },
     ],
   },
   // Basic reports of the active location for Admins and Managers (owner request 2026-11-16).
@@ -86,11 +89,12 @@ export const NAV_GROUPS: NavGroup[] = [
         children: [
           { label: 'Staff Registration', href: '/staff-management', icon: 'idCard', permission: 'staff.manage', available: true, exact: true },
           { label: 'Staff Settings', href: '/staff-management/settings', icon: 'tag', permission: 'staff.manage', available: true },
-          { label: 'Add Staff Login', href: '/staff-management/logins', icon: 'key', permission: 'staff.manage', available: true },
+          // Logins are set in Staff Registration (owner request 2026-11-27); there is no separate Add Staff Login page.
           { label: 'Staff Attendance', href: '/attendance/manage', icon: 'clipboard', permission: 'attendance.viewStaff', available: true },
-          { label: 'Staff Attendance Report', href: '/attendance/report', icon: 'list', permission: 'attendance.viewStaff', available: true },
-          { label: 'Staff Salary Details', href: '/salary', icon: 'payments', permission: 'salary.manage', available: true, exact: true },
-          { label: 'Staff Salary Report', href: '/salary/report', icon: 'list', permission: 'salary.manage', available: true },
+          // Shorter names without 'Staff', which the Staff Management menu already says (owner request 2026-11-27).
+          { label: 'Attendance Report', href: '/attendance/report', icon: 'list', permission: 'attendance.viewStaff', available: true },
+          { label: 'Salary Details', href: '/salary', icon: 'payments', permission: 'salary.manage', available: true, exact: true },
+          { label: 'Salary Report', href: '/salary/report', icon: 'list', permission: 'salary.manage', available: true },
         ],
       },
     ],
@@ -104,9 +108,9 @@ export const NAV_GROUPS: NavGroup[] = [
 const CLASSIC_LAYOUT: { title: string; hrefs: string[] }[] = [
   { title: 'Dashboard', hrefs: ['/dashboard', '/favourites'] },
   { title: 'Front Desk', hrefs: ['/reservations', '/walk-ins', '/check-out', '/guests'] },
-  { title: 'Rooms', hrefs: ['/room-status', '/room-reservation', '/group-reservation', '/availability'] },
+  { title: 'Rooms', hrefs: ['/room-reservation', '/group-reservation', '/availability', '/conference-hall'] },
   { title: 'Housekeeping & Inventory', hrefs: ['/housekeeping', '/inventory'] },
-  { title: 'Reports', hrefs: ['/reports'] },
+  { title: 'Reports', hrefs: ['/reports', '/payouts'] },
   { title: 'Staff', hrefs: ['/attendance', '/attendance/history', '#staff-management'] },
   { title: 'Marketing', hrefs: ['/ads'] },
 ];
@@ -128,10 +132,18 @@ export function classicNavGroups(): NavGroup[] {
   return rest.length > 0 ? [...groups, { title: 'More', items: rest }] : groups;
 }
 
+// False for an entry the active location does not use: the Conference Hall menu needs at least one active hall, because
+// not every hotel has one (owner request 2026-11-27). Halls are added in Settings → Property Setup.
+export function navItemInUse(item: Pick<NavItem, 'href'>, location: { hasConferenceHalls?: boolean } | undefined): boolean {
+  return item.href !== '/conference-hall' || Boolean(location?.hasConferenceHalls);
+}
+
 // Titles for pages that are not sidebar entries.
 const EXTRA_TITLES: Record<string, string> = {
   '/change-password': 'Change Password',
   '/settings': 'Settings',
+  '/archived': 'Archived',
+  '/room-status': 'Room Status',
   '/select-location': 'Choose a Location',
 };
 

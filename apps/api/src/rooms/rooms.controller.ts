@@ -133,7 +133,7 @@ export class SuperAdminRoomsController {
     return this.rooms.deletionCheck(await superAdminPropertyScope(this.prisma, locationId), roomId);
   }
 
-  // Deletes (or, when it has history, archives) a room of the location; 409 when deletion is blocked.
+  // Deletes a room of the location by archiving it (it moves to the Archived list); 409 when deletion is blocked.
   @Delete(':roomId')
   @ApiOperation({ summary: 'Delete a room of a location' })
   async remove(

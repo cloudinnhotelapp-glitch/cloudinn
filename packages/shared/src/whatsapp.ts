@@ -1,5 +1,6 @@
-// WhatsApp helpers shared by the API and the web app. Guest feedback (Room Dashboard) only prepares a "click to chat"
-// link (https://wa.me/<number>?text=<message>) that staff open themselves. Advertisements (owner decision 2026-11-11)
+// WhatsApp helpers shared by the API and the web app. The GRC and bill messages only prepare a "click to chat" link
+// (https://wa.me/<number>?text=<message>) that staff open themselves (the guest feedback link and its Room Dashboard
+// message were removed at the owner's request, 2026-11-28). Advertisements (owner decision 2026-11-11)
 // are sent by the server through the business's own WhatsApp Business Platform account, only to guests who agreed.
 
 // Result of reading a phone number for WhatsApp.
@@ -17,11 +18,6 @@ export function normalizeWhatsAppPhone(raw: string | null | undefined): WhatsApp
   if (!international) return { ok: false, reason: 'Add the country code to the guest’s phone number (for example +91 98765 43210).' };
   if (digits.length < 8 || digits.length > 15) return { ok: false, reason: 'The guest’s phone number is not a valid international number.' };
   return { ok: true, digits };
-}
-
-// The feedback message (the link is added only when the property has one configured).
-export function buildFeedbackMessage(guestName: string, propertyName: string, feedbackUrl: string): string {
-  return `Hello ${guestName}, thank you for staying with ${propertyName}. We would appreciate your feedback about your stay: ${feedbackUrl}`;
 }
 
 // The WhatsApp "click to chat" link with the message safely encoded.
@@ -63,12 +59,4 @@ export function explainWhatsAppError(message: string | null | undefined): string
     default:
       return null;
   }
-}
-
-// What the API returns for a WhatsApp feedback request (opened by staff; never sent automatically).
-export interface WhatsAppFeedback {
-  /** The international number used (digits only), shown so staff can check it. */
-  phone: string;
-  message: string;
-  url: string;
 }

@@ -449,23 +449,46 @@ describe('Staff accounts and Staff login (e2e)', () => {
     await as(admin).get('/attendance/report?month=2026-13').expect(400);
   });
 
-  // Proves existing business logins keep working and the Super Admin user list leaves Staff out.
-  it('leaves the existing logins and the Super Admin list unchanged', async () => {
+  // Proves existing business logins keep working, and the Super Admin sees Staff in Business Users (owner request 2026-11-25,
+  // "display staff in business users"; before, a listed Staff user could not be deleted: "User not found"): Staff can be
+  // filtered, viewed, deactivated, and deleted (archived, login off, sessions ended, history kept); editing, locations, and
+  // password resets stay in the hotel app.
+  it('shows Staff to the Super Admin and lets them be deactivated and deleted', async () => {
     const tenant = await tenantWithArea();
     for (const role of ['ADMIN', 'MANAGER', 'RECEPTIONIST'] as const) await as(await login(tenant.users[role])).get('/auth/me').expect(200);
-    const { account } = await readyStaff(tenant);
+    const { account, session, username, password } = await readyStaff(tenant);
     const superAdmin = await createSuperAdmin(prisma, false);
     const saLogin = await request(app.getHttpServer()).post('/api/v1/super-admin/auth/login').send({ email: superAdmin.email, password: superAdmin.password }).expect(200);
     const sa = captureSession(saLogin, SESSION_COOKIES.superAdmin);
-    await request(app.getHttpServer()).get(`/api/v1/super-admin/users/${account.id}`).set(sessionHeaders(sa)).expect(404);
-    // The lists and counts leave Staff out too (owner report 2026-11-25: a listed Staff user could not be deleted, "User not found").
-    const all = await request(app.getHttpServer()).get('/api/v1/super-admin/users').query({ businessId: tenant.businessId, pageSize: 100 }).set(sessionHeaders(sa)).expect(200);
-    const listed = (all.body as { items: { id: string; role: string }[]; total: number });
-    expect(listed.items.map((u) => u.id)).not.toContain(account.id);
-    expect(listed.items.every((u) => u.role !== 'STAFF')).toBe(true);
-    const ofBusiness = await request(app.getHttpServer()).get(`/api/v1/super-admin/businesses/${tenant.businessId}/users`).query({ pageSize: 100 }).set(sessionHeaders(sa)).expect(200);
-    expect((ofBusiness.body as { items: { id: string }[] }).items.map((u) => u.id)).not.toContain(account.id);
-    const business = await request(app.getHttpServer()).get(`/api/v1/super-admin/businesses/${tenant.businessId}`).set(sessionHeaders(sa)).expect(200);
-    expect(business.body).toMatchObject({ userCount: listed.total });
+    const asSa = (method: 'get' | 'post' | 'patch' | 'delete', path: string) => request(app.getHttpServer())[method](`/api/v1/super-admin${path}`).set(sessionHeaders(sa, method !== 'get')); // writes carry the CSRF header
+
+    // Listed (all roles and the Staff filter), counted, and viewable.
+    const all = (await asSa('get', '/users').query({ businessId: tenant.businessId, pageSize: 100 }).expect(200)).body as { items: { id: string; role: string }[]; total: number };
+    expect(all.items.find((u) => u.id === account.id)).toMatchObject({ role: 'STAFF' });
+    const staffOnly = (await asSa('get', '/users').query({ businessId: tenant.businessId, role: 'STAFF' }).expect(200)).body as { items: { id: string; role: string }[] };
+    expect(staffOnly.items.map((u) => u.id)).toEqual([account.id]);
+    const ofBusiness = (await asSa('get', `/businesses/${tenant.businessId}/users`).query({ pageSize: 100 }).expect(200)).body as { items: { id: string }[] };
+    expect(ofBusiness.items.map((u) => u.id)).toContain(account.id);
+    expect((await asSa('get', `/businesses/${tenant.businessId}`).expect(200)).body).toMatchObject({ userCount: all.total });
+    expect((await asSa('get', `/users/${account.id}`).expect(200)).body).toMatchObject({ id: account.id, role: 'STAFF' });
+
+    // Editing, locations, and password resets stay in the hotel app.
+    await asSa('patch', `/users/${account.id}`).send({ name: 'Changed Name' }).expect(404);
+    await asSa('post', `/users/${account.id}/reset-password`).expect(404);
+
+    // Deactivate and activate again.
+    await asSa('post', `/users/${account.id}/deactivate`).expect(200);
+    await asStaff(session).get('/staff-auth/me').expect(401);
+    await asSa('post', `/users/${account.id}/activate`).expect(200);
+
+    // Delete: archived with the login turned off; the Staff member can no longer sign in, and the list no longer shows them.
+    expect((await asSa('get', `/users/${account.id}/deletion-check`).expect(200)).body).toMatchObject({ action: 'ARCHIVE', blockers: [] });
+    expect((await asSa('delete', `/users/${account.id}`).expect(200)).body).toMatchObject({ outcome: 'ARCHIVED' });
+    const archived = await prisma.businessUser.findUniqueOrThrow({ where: { id: account.id } });
+    expect(archived).toMatchObject({ status: 'INACTIVE', loginEnabled: false });
+    expect(archived.archivedAt).not.toBeNull();
+    expect((await staffLogin(username, password)).status).toBeGreaterThanOrEqual(400);
+    const after = (await asSa('get', '/users').query({ businessId: tenant.businessId, pageSize: 100 }).expect(200)).body as { items: { id: string }[] };
+    expect(after.items.map((u) => u.id)).not.toContain(account.id);
   });
 });

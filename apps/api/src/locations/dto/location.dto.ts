@@ -106,12 +106,12 @@ export class CreateLocationDto {
   @IsBoolean()
   requireIdDocumentUpload?: boolean;
 
-  @ApiPropertyOptional({ maxLength: 500, example: 'https://example.com/feedback', description: 'Link to the guest feedback form (https), used in WhatsApp feedback messages; empty or null clears it' })
+  @ApiPropertyOptional({ maxLength: 500, example: 'https://g.page/r/example/review', description: 'Link to the hotel Google review page (https), added to the WhatsApp bill message; empty or null clears it' })
   @Transform(trimOrNull)
   @IsOptional()
-  @IsUrl({ protocols: ['https'], require_protocol: true }, { message: 'guestFeedbackUrl must be an https link' })
+  @IsUrl({ protocols: ['https'], require_protocol: true }, { message: 'googleReviewUrl must be an https link' })
   @MaxLength(500)
-  guestFeedbackUrl?: string | null;
+  googleReviewUrl?: string | null;
 
   @ApiPropertyOptional({ example: '9.931233', description: 'Latitude of the attendance area (set together with longitude and radius); empty or null clears it' })
   @Transform(coordinateInput)

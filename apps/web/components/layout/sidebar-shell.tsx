@@ -69,7 +69,8 @@ type TipHandler = (label: string | null, target?: HTMLElement) => void;
 
 // Shared item classes (reference: flex items-center gap-3 px-4 py-2 rounded-xl text-slate-700 font-medium transition-all
 // duration-200 hover:bg-emerald-100/40 hover:text-slate-900).
-const ITEM = 'group relative flex items-center gap-3 rounded-xl py-2 font-medium transition-all duration-200';
+// Labels stay on one line; the spacing is tight enough that the menu names fit (owner request 2026-11-27 "single line").
+const ITEM = 'group relative flex items-center gap-2.5 rounded-xl py-2 font-medium transition-all duration-200';
 
 // Hover/focus handlers that show the rail tooltip while collapsed.
 function tipHandlers(collapsed: boolean, label: string, onTip?: TipHandler) {
@@ -84,7 +85,7 @@ function tipHandlers(collapsed: boolean, label: string, onTip?: TipHandler) {
 
 // One navigation entry: a link with the active page highlighted, or a disabled "Soon" entry (less padding inside a sub-menu).
 export function SidebarNavItem({ item, collapsed, nested = false, onTip }: { item: ShellNavItem; collapsed: boolean; nested?: boolean; onTip?: TipHandler }) {
-  const spacing = collapsed ? 'justify-center px-0' : nested ? 'px-3' : 'px-4';
+  const spacing = collapsed ? 'justify-center px-0' : nested ? 'px-2' : 'px-3';
   if (!item.available) {
     return (
       <span
@@ -94,7 +95,7 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip }: { ite
         className={`${ITEM} ${spacing} cursor-not-allowed text-slate-400`}
       >
         <Icon name={item.icon} className="h-[18px] w-[18px]" />
-        <span className={collapsed ? 'sr-only' : 'flex-1 truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
+        <span className={collapsed ? 'sr-only' : 'min-w-0 flex-1 truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
         {!collapsed && <span className="rounded-full border border-shell-line bg-white px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-400">Soon</span>}
       </span>
     );
@@ -109,7 +110,7 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip }: { ite
       }`}
     >
       <Icon name={item.icon} filled={item.active} className="h-[18px] w-[18px]" />
-      <span className={collapsed ? 'sr-only' : 'truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
+      <span className={collapsed ? 'sr-only' : 'min-w-0 truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
     </Link>
   );
 }
@@ -129,16 +130,16 @@ function SidebarNavMenu({ item, collapsed, onTip }: { item: ShellNavItem; collap
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setChoice(!open)}
-        className={`${ITEM} w-full border-none bg-transparent px-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+        className={`${ITEM} w-full border-none bg-transparent px-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
           item.active ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-700 hover:bg-emerald-100/40 hover:text-slate-900 dark:text-slate-300'
         }`}
       >
         <Icon name={item.icon} filled={item.active} className="h-[18px] w-[18px]" />
-        <span className="flex-1 truncate whitespace-nowrap text-[13px]">{item.label}</span>
+        <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[13px]">{item.label}</span>
         <Icon name="chevronDown" className={`h-[18px] w-[18px] transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div id={listId} className="ml-[22px] flex flex-col gap-0.5 border-l border-shell-line pl-1.5">
+        <div id={listId} className="ml-[18px] flex flex-col gap-0.5 border-l border-shell-line pl-1">
           {children.map((child) => (
             <SidebarNavItem key={child.href} item={child} collapsed={false} nested onTip={onTip} />
           ))}
@@ -208,7 +209,7 @@ export function SidebarShell(props: SidebarShellProps) {
           </div>
 
           {/* Menu: compact spacing (owner request 2026-11-11 "remove extra spacing"): the same 2px between every item, with no group headings or extra gaps between groups (owner requests 2026-11-19). */}
-          <div className="sidebar-scroll flex-1 overflow-y-auto overflow-x-hidden px-4 py-4">
+          <div className="sidebar-scroll flex-1 overflow-y-auto overflow-x-hidden px-3 py-4">
             {showNav ? (
               <nav aria-label={navLabel} className="flex flex-col gap-0.5">
                 {groups.map((group) => (
@@ -234,13 +235,13 @@ export function SidebarShell(props: SidebarShellProps) {
           </div>
 
           {/* Footer (reference: px-4 py-4 border-t border-[#e2f2e9], items with 4px gaps): account links and logout. */}
-          <div className={`sidebar-footer flex shrink-0 flex-col gap-0.5 border-t border-shell-line py-4 ${narrow ? 'px-2' : 'px-4'}`}>
+          <div className={`sidebar-footer flex shrink-0 flex-col gap-0.5 border-t border-shell-line py-4 ${narrow ? 'px-2' : 'px-3'}`}>
             {themeToggle && (
               <button
                 type="button"
                 onClick={themeToggle.onToggle}
                 {...tipHandlers(narrow, themeToggle.dark ? 'Light theme' : 'Dark theme', onTip)}
-                className={`${ITEM} ${narrow ? 'justify-center px-0' : 'px-4'} w-full border-none bg-transparent text-left text-slate-700 hover:bg-emerald-100/40 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white`}
+                className={`${ITEM} ${narrow ? 'justify-center px-0' : 'px-3'} w-full border-none bg-transparent text-left text-slate-700 hover:bg-emerald-100/40 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white`}
               >
                 <Icon name={themeToggle.dark ? 'lightMode' : 'darkMode'} className="h-[18px] w-[18px]" />
                 <span className={narrow ? 'sr-only' : 'truncate text-[13px]'}>{themeToggle.dark ? 'Light theme' : 'Dark theme'}</span>
@@ -256,7 +257,7 @@ export function SidebarShell(props: SidebarShellProps) {
               aria-label="Log out"
               title={narrow ? undefined : `Signed in as ${user.name} (${user.subtitle})`}
               {...tipHandlers(narrow, 'Log out', onTip)}
-              className={`${ITEM} ${narrow ? 'justify-center px-0' : 'px-4'} w-full border-none bg-transparent text-left text-slate-700 hover:bg-red-50 hover:text-red-500 disabled:opacity-50`}
+              className={`${ITEM} ${narrow ? 'justify-center px-0' : 'px-3'} w-full border-none bg-transparent text-left text-slate-700 hover:bg-red-50 hover:text-red-500 disabled:opacity-50`}
             >
               <Icon name="logOut" className="h-[18px] w-[18px]" />
               <span className={narrow ? 'sr-only' : 'truncate text-[13px]'}>Log out</span>

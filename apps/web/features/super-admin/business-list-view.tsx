@@ -1,5 +1,6 @@
 // Business list for the Super Admin: search, status filter, pagination, the "New business" button (it opens the setup page
-// /super-admin/businesses/new, owner request 2026-11-16; old ?add=1 links open it too), and Delete (archive).
+// /super-admin/businesses/new, owner request 2026-11-16; old ?add=1 links open it too), and Delete (archive). The status
+// filter's "Archived" shows archived businesses with "Delete permanently" (owner request 2026-11-27).
 'use client';
 
 import Link from 'next/link';
@@ -14,6 +15,7 @@ import { Pagination } from '@/components/ui/pagination';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { ArchivedTable } from '@/features/archive/archived-list-view';
 import { formatDateTime } from '@/lib/format';
 
 // Loads and shows one page of businesses with the chosen filters.
@@ -31,7 +33,8 @@ export function BusinessListView() {
   // Original page size of this list (users can change it with "Rows per page").
   const [pageSize, setPageSize] = useState<number>(20);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
-  const { data, error, loading, reload } = useApiQuery<Paginated<BusinessSummary>>('/super-admin/businesses', {
+  const showArchived = status === 'ARCHIVED';
+  const { data, error, loading, reload } = useApiQuery<Paginated<BusinessSummary>>(showArchived ? null : '/super-admin/businesses', {
     search,
     status,
     page,
@@ -88,6 +91,7 @@ export function BusinessListView() {
             <option value="">All statuses</option>
             <option value="ACTIVE">Active</option>
             <option value="SUSPENDED">Suspended</option>
+            <option value="ARCHIVED">Archived</option>
           </select>
           <button type="submit" className="inline-flex items-center rounded-full px-4 py-2 text-sm font-semibold transition-colors border border-[#0f172a] bg-[#0f172a] text-white hover:bg-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600">
             Search
@@ -96,8 +100,9 @@ export function BusinessListView() {
   
         {error ? <ErrorState error={error} onRetry={reload} /> : null}
         {loading && !data ? <LoadingState /> : null}
-        {data && data.items.length === 0 && <EmptyState message="No businesses match these filters." />}
-        {data && data.items.length > 0 && (
+        {showArchived && <ArchivedTable apiBase="/super-admin/archived" kind="BUSINESS" search={search} canPurge />}
+        {!showArchived && data && data.items.length === 0 && <EmptyState message="No businesses match these filters." />}
+        {!showArchived && data && data.items.length > 0 && (
           <div className="ui-table-wrap">
             <table className="ui-table">
               <thead>
@@ -130,7 +135,7 @@ export function BusinessListView() {
                         <RowActions
                           label={`Actions for business ${business.name}`}
                           actions={[
-                            { label: 'View business', icon: 'eye', tone: 'blue', href: `/super-admin/businesses/${business.id}` },
+                            { label: 'Edit business', icon: 'edit', tone: 'blue', href: `/super-admin/businesses/${business.id}` },
                             { label: 'Delete business', icon: 'trash', tone: 'red', onSelect: () => setDeleting({
                             kind: 'business',
                             name: business.name,
@@ -147,7 +152,7 @@ export function BusinessListView() {
             </table>
           </div>
         )}
-        {data && <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={(size) => {
+        {!showArchived && data && <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={(size) => {
               setPageSize(size);
               setPage(1);
             }} />}

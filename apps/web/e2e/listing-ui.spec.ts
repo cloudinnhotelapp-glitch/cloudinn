@@ -156,11 +156,12 @@ test.describe.serial('List pages', () => {
 
   // Proves pagination and rows per page load the right records from the API, and that a search returns to page 1.
   test('paginates with rows per page and keeps working with search', async () => {
-    await page.goto('/super-admin/locations');
+    // (The Businesses list: the Locations menu page was removed on 2026-11-27.)
+    await page.goto('/super-admin/businesses');
     const footer = page.getByRole('navigation', { name: 'Pagination' });
-    const total = ((await (await page.request.get('/api/v1/super-admin/locations?pageSize=1')).json()) as { total: number }).total;
+    const total = ((await (await page.request.get('/api/v1/super-admin/businesses?pageSize=1')).json()) as { total: number }).total;
     expect(total).toBeGreaterThan(20);
-    // The Locations list keeps its original page size of 20.
+    // The Businesses list keeps its original page size of 20.
     await expect(footer).toContainText(`Showing 1 to 20 of ${total} entries`);
     await expect(page.getByRole('table').getByRole('row')).toHaveCount(21);
     await expect(footer.getByRole('combobox', { name: 'Rows per page' })).toHaveValue('20');
@@ -181,8 +182,8 @@ test.describe.serial('List pages', () => {
     // Searching narrows the results and starts again at page 1 with the chosen page size.
     await footer.getByRole('button', { name: 'Page 2', exact: true }).click();
     const { hotel } = fixture();
-    await page.locator('#location-search').fill(hotel.locations[0]!.name);
-    await page.locator('#location-search').press('Enter');
+    await page.locator('#business-search').fill(hotel.businessName);
+    await page.locator('#business-search').press('Enter');
     await expect(page.getByRole('table').getByRole('row')).toHaveCount(2);
     await expect(footer).toContainText('Showing 1 to 1 of 1 entries');
   });
@@ -200,9 +201,9 @@ test.describe.serial('List pages', () => {
     await expect(menu).toBeVisible();
     // Matched by accessible name: each item's icon is a hidden ligature, so its raw text also contains the icon word.
     await expect(menu.getByRole('menuitem')).toHaveCount(2);
-    await expect(menu.getByRole('menuitem', { name: 'View business', exact: true })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Edit business', exact: true })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Delete business', exact: true })).toBeVisible();
-    await expect(menu.getByRole('menuitem', { name: 'View business' })).toBeFocused();
+    await expect(menu.getByRole('menuitem', { name: 'Edit business' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(menu.getByRole('menuitem', { name: 'Delete business' })).toBeFocused();
     await page.keyboard.press('Escape');
@@ -229,12 +230,12 @@ test.describe.serial('List pages', () => {
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // "View business" opens the business details page. (Scroll first: the menu closes on scroll by design.)
+    // "Edit business" opens the business page. (Scroll first: the menu closes on scroll by design.)
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect(first).toBeInViewport();
     await first.click();
     await expect(page.getByRole('menu', { name: firstLabel })).toBeVisible();
-    await page.getByRole('menu', { name: firstLabel }).getByRole('menuitem', { name: 'View business' }).click();
+    await page.getByRole('menu', { name: firstLabel }).getByRole('menuitem', { name: 'Edit business' }).click();
     await expect(page).toHaveURL(/\/super-admin\/businesses\/[0-9a-f-]+$/);
   });
 });
@@ -254,15 +255,17 @@ test('business sidebar is 240px wide and 72px collapsed', async ({ page }) => {
   await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(72);
 });
 
-// Proves popups scroll inside their rounded card: in a short window the Add business user popup itself does not scroll (its
+// Proves popups scroll inside their rounded card: in a short window the Add room type popup itself does not scroll (its
 // four rounded corners stay intact), only its body does, and the header and buttons stay visible.
 test('popup content scrolls inside the rounded card', async ({ page }, testInfo) => {
-  // (New business is a page now, owner request 2026-11-16; this longer popup is used instead. Its header has a longer
-  // description, so the short window is 560 px instead of 480 px; its body still has to scroll.)
-  await page.setViewportSize({ width: 1024, height: 560 });
+  // (The Add business user popup went with the Business Users menu page on 2026-11-27; the Add room type popup is used, in
+  // a window short enough that its body has to scroll.)
+  const { hotel } = fixture();
+  await page.setViewportSize({ width: 1024, height: 360 });
   await consoleLogin(page);
-  await page.goto('/super-admin/business-users?add=1');
-  const popup = page.getByRole('dialog', { name: 'Add business user' });
+  await page.goto(`/super-admin/businesses/${hotel.businessId}?step=room-types`);
+  await page.getByRole('button', { name: 'Add room type' }).first().click();
+  const popup = page.getByRole('dialog', { name: 'Add room type' });
   await expect(popup).toBeVisible();
   const shape = await popup.evaluate((dialog) => {
     const body = dialog.querySelector('.ui-scroll') as HTMLElement;
@@ -278,7 +281,7 @@ test('popup content scrolls inside the rounded card', async ({ page }, testInfo)
   expect(shape.bodyScrolls).toBe(true);
   expect(shape.bodyOverflow).toBe('auto');
   expect(new Set(shape.radius)).toEqual(new Set(['16px']));
-  await expect(popup.getByRole('heading', { name: 'Add business user' })).toBeInViewport();
-  await expect(popup.getByRole('button', { name: 'Create user' })).toBeInViewport();
+  await expect(popup.getByRole('heading', { name: 'Add room type' })).toBeInViewport();
+  await expect(popup.getByRole('button', { name: 'Add room type' })).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('popup-scroll.png') });
 });

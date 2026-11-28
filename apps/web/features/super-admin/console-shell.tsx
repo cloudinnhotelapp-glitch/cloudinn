@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useState, type ReactNode } from 'react';
 import { UI_STYLES, UI_STYLE_LABELS, type UiStyle } from '@hms/shared';
 import { HeaderBar } from '@/components/layout/header-bar';
+import { MobileThemeControls } from '@/components/layout/mobile-theme-controls';
 import { ProfileMenu } from '@/components/layout/profile-menu';
 import { SidebarShell, type ShellNavGroup } from '@/components/layout/sidebar-shell';
 import { useAppSidebar } from '@/hooks/use-app-sidebar';
@@ -44,7 +45,6 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         homeHref="/super-admin"
         productSubtitle="Platform administration"
         groups={groups}
-        groupTitles={uiStyle === 'CLASSIC'}
         accountItems={ready ? [{ label: 'Change Password', href: CONSOLE_CHANGE_PASSWORD, icon: 'key', available: true, active: pathname === CONSOLE_CHANGE_PASSWORD }] : []}
         themeToggle={profile && ready ? { dark: darkTheme, onToggle: toggleTheme } : undefined}
         showNav={ready}
@@ -87,6 +87,8 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
               </select>
             </div>
           )}
+          {/* On phones: Modern/Classic and Dark/Light in the header (owner request 2026-11-28). */}
+          {profile && ready && <MobileThemeControls idPrefix="console" uiStyle={uiStyle} onUiStyle={setUiStyle} dark={darkTheme} onToggleDark={toggleTheme} />}
           <ProfileMenu
             initials={initials(name)}
             name={name}

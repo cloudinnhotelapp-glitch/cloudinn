@@ -24,10 +24,12 @@ export interface BusinessUserFormProps {
   businessId: string;
   onCreated: (user: BusinessUserDetail) => void;
   onCancel?: () => void;
+  /** Uses the full width: the fields sit in two or three columns instead of one column. */
+  wide?: boolean;
 }
 
 // The new-user form: validates locally, then creates the user through the API.
-export function BusinessUserForm({ businessId, onCreated, onCancel }: BusinessUserFormProps) {
+export function BusinessUserForm({ businessId, onCreated, onCancel, wide = false }: BusinessUserFormProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -65,6 +67,8 @@ export function BusinessUserForm({ businessId, onCreated, onCancel }: BusinessUs
 
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" noValidate>
+      {/* Wide: the fields flow into two or three columns; otherwise they stay in one column. */}
+      <div className={wide ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'contents'}>
       <Field id="user-name" label="Full name" error={fieldErrors.name} required>
         <input id="user-name" className={inputClass} aria-invalid={!!fieldErrors.name} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
@@ -96,6 +100,7 @@ export function BusinessUserForm({ businessId, onCreated, onCancel }: BusinessUs
           ))}
         </select>
       </Field>
+      </div>
       <LocationChecklist businessId={businessId} selected={locationIds} onChange={setLocationIds} />
       <FormErrors messages={errors} />
       <div className="flex gap-2">

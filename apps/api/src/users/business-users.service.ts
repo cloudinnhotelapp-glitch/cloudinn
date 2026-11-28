@@ -4,7 +4,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { BusinessUserDetail, DeletionCheck, DeletionResult, Paginated, TemporaryPasswordResult } from '@hms/shared';
 import type { BusinessUser, Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
-import { LIVE_BUSINESS, LIVE_BUSINESS_USER, nonZero } from '../common/database/archive.js';
+import { ARCHIVED_NOTE, LIVE_BUSINESS, LIVE_BUSINESS_USER, nonZero } from '../common/database/archive.js';
 import { hashPassword } from '../auth/password/argon2id.js';
 import { checkPasswordPolicy } from '../auth/password/password-policy.js';
 import { generateTemporaryPassword } from '../auth/password/temporary-password.js';
@@ -49,11 +49,8 @@ export class BusinessUsersService {
 
   // Returns one page of business users across all businesses (optionally one business), for the Super Admin's global list.
   async list(query: ListBusinessUsersQueryDto & { businessId?: string }): Promise<Paginated<BusinessUserDetail>> {
-    // Staff are left out (managed inside the business, PROJECT_PROGRESS §14a); the detail and actions already refuse them,
-    // so listing them only led to "User not found" (owner report 2026-11-25).
     const where: Prisma.BusinessUserWhereInput = {
       ...LIVE_BUSINESS_USER,
-      role: { not: 'STAFF' },
       ...(query.businessId ? { businessId: query.businessId } : {}),
       ...(query.role ? { role: query.role } : {}),
       ...(query.status ? { status: query.status } : {}),
@@ -70,7 +67,7 @@ export class BusinessUsersService {
 
   // Returns one business user or a 404.
   async get(id: string): Promise<BusinessUserDetail> {
-    return toDetail(await this.findOrThrow(id));
+    return toDetail(await this.findOrThrow(id, { staff: true }));
   }
 
   // Creates a user with a fixed role, the initial password the Super Admin entered (checked against the password policy and
@@ -178,7 +175,7 @@ export class BusinessUsersService {
 
   // Activates or deactivates a user; deactivation also ends all of the user's sessions immediately.
   async setStatus(id: string, status: 'ACTIVE' | 'INACTIVE', actor: SuperAdminActor): Promise<BusinessUserDetail> {
-    const existing = await this.findOrThrow(id);
+    const existing = await this.findOrThrow(id, { staff: true });
     if (existing.status === status) {
       throw new ConflictException(`This user is already ${status === 'ACTIVE' ? 'active' : 'inactive'}.`);
     }
@@ -244,11 +241,11 @@ export class BusinessUsersService {
 
   // Says what Delete would do: a business user is always archived (audit history names them), never physically deleted.
   async deletionCheck(id: string): Promise<DeletionCheck> {
-    await this.findOrThrow(id);
+    await this.findOrThrow(id, { staff: true });
     return {
       action: 'ARCHIVE',
       summary:
-        'The user will be archived: the account is deactivated, every session ends, and it is hidden from lists. Reservations, payments, and audit entries that name this user are kept.',
+        `The user will be archived: the account is deactivated, every session ends, and it is hidden from lists. Reservations, payments, and audit entries that name this user are kept. ${ARCHIVED_NOTE}`,
       blockers: [],
       linked: await this.linkedRecords(id),
     };
@@ -256,10 +253,11 @@ export class BusinessUsersService {
 
   // Deletes a business user by archiving the account: deactivated, sessions ended, hidden from lists; history is kept.
   async archive(id: string, actor: SuperAdminActor): Promise<DeletionResult> {
-    const existing = await this.findOrThrow(id);
+    const existing = await this.findOrThrow(id, { staff: true });
     await this.prisma.$transaction(async (tx) => {
       const now = new Date();
-      await tx.businessUser.update({ where: { id }, data: { archivedAt: now, status: 'INACTIVE' } });
+      // Staff also lose their login, as when the hotel removes them (Staff › Remove).
+      await tx.businessUser.update({ where: { id }, data: { archivedAt: now, status: 'INACTIVE', ...(existing.role === 'STAFF' ? { loginEnabled: false } : {}) } });
       const revoked = await tx.businessUserSession.updateMany({
         where: { userId: id, revokedAt: null },
         data: { revokedAt: now, revokedReason: 'user_archived' },
@@ -276,7 +274,7 @@ export class BusinessUsersService {
         tx,
       );
     });
-    return { outcome: 'ARCHIVED', message: `${existing.name} was archived. Their history is kept.` };
+    return { outcome: 'ARCHIVED', message: `${existing.name} was moved to the Archived list.` };
   }
 
   // Records that name the user and stay unchanged when the user is archived.
@@ -309,8 +307,11 @@ export class BusinessUsersService {
   }
 
   // Loads a user with assigned locations, or throws 404 (archived users, or users of archived businesses, count as missing).
-  private async findOrThrow(id: string): Promise<UserWithLocations> {
-    const user = await this.prisma.businessUser.findFirst({ where: { id, ...LIVE_BUSINESS_USER, role: { not: 'STAFF' } }, include: WITH_LOCATIONS });
+  // Staff (managed in the hotel app) are listed for the Super Admin too, so they can be viewed, activated or deactivated, and
+  // deleted (owner request 2026-11-25: deleting a Staff user said "User not found"); editing, locations, and password resets
+  // of Staff stay in the hotel app.
+  private async findOrThrow(id: string, options: { staff?: boolean } = {}): Promise<UserWithLocations> {
+    const user = await this.prisma.businessUser.findFirst({ where: { id, ...LIVE_BUSINESS_USER, ...(options.staff ? {} : { role: { not: 'STAFF' } }) }, include: WITH_LOCATIONS });
     if (!user) throw new NotFoundException('User not found.');
     return user;
   }

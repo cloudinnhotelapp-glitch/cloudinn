@@ -31,7 +31,7 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
   await page.getByRole('link', { name: 'Create business' }).click();
   await expect(page).toHaveURL(/\/super-admin\/businesses\/new$/);
   const steps = page.getByRole('navigation', { name: 'Setup steps' });
-  for (const label of ['Business details', 'Locations', 'Floors', 'Room types', 'Rooms', 'Business users']) await expect(steps.getByRole('button', { name: new RegExp(label) })).toBeVisible();
+  for (const label of ['Business details', 'Locations', 'Floors', 'Room types', 'Rooms', 'Conference halls \\(optional\\)', 'Business users']) await expect(steps.getByRole('button', { name: new RegExp(label) })).toBeVisible();
 
   // 1. Business details.
   await page.getByLabel('Business name').fill(businessName);
@@ -47,7 +47,7 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
 
   // Floors need a location first.
   await steps.getByRole('button', { name: /Floors/ }).click();
-  await expect(page.getByText('Add a location first: floors, room types, and rooms belong to a location.')).toBeVisible();
+  await expect(page.getByText('Add a location first: floors, room types, rooms, and conference halls belong to a location.')).toBeVisible();
   await steps.getByRole('button', { name: /Locations/ }).click();
 
   // 2. Locations.
@@ -92,7 +92,20 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
   await expect(roomDialog).toBeHidden();
   await expect(page.getByRole('cell', { name: '101', exact: true })).toBeVisible();
 
-  // 6. Business users.
+  // 6. Conference halls (owner request 2026-11-27).
+  await page.getByRole('button', { name: 'Next: Conference halls' }).click();
+  await page.getByRole('button', { name: 'Add hall' }).first().click();
+  const hallDialog = page.getByRole('dialog', { name: 'Add conference hall' });
+  await hallDialog.getByLabel('Name').fill('Banquet Hall');
+  await hallDialog.getByLabel('Seats').fill('80');
+  await hallDialog.getByLabel('Hourly rate').fill('1500');
+  await hallDialog.getByLabel('Half-day rate').fill('5000');
+  await hallDialog.getByLabel('Full-day rate').fill('9000');
+  await hallDialog.getByRole('button', { name: 'Add hall' }).click();
+  await expect(hallDialog).toBeHidden();
+  await expect(page.getByRole('row').filter({ hasText: 'Banquet Hall' })).toContainText('80');
+
+  // 7. Business users.
   await page.getByRole('button', { name: 'Next: Business users' }).click();
   await page.locator('#user-name').fill('Setup Admin');
   await page.locator('#user-email').fill(adminEmail);
@@ -107,18 +120,36 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
   // Finish: the business page lists the location and the user.
   await page.getByRole('button', { name: 'Finish setup' }).click();
   await expect(page.getByRole('heading', { name: businessName })).toBeVisible();
-  await expect(page.getByText(locationName).first()).toBeVisible();
-  await expect(page.getByText(adminEmail).first()).toBeVisible();
+  // The business page has the same numbered steps as the setup page (owner request 2026-11-26).
+  const sections = page.getByRole('navigation', { name: 'Business sections' });
+  const openStep = (label: RegExp) => sections.getByRole('button', { name: label }).click();
+  // All eight steps on one line with full labels and no sideways scrolling at desktop width (owner request 2026-11-27).
+  const layout = await sections.getByTestId('step-row').evaluate((row) => {
+    const buttons = [...row.querySelectorAll('button')];
+    return {
+      count: buttons.length,
+      tops: new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().top))).size,
+      cut: buttons.filter((button) => button.scrollWidth > button.clientWidth + 1).map((button) => button.textContent),
+      scrolls: row.scrollWidth > row.clientWidth + 1,
+    };
+  });
+  expect(layout).toEqual({ count: 8, tops: 1, cut: [], scrolls: false });
+  await sections.screenshot({ path: testInfo.outputPath('business-sections-row.png') });
+  await openStep(/Locations/);
+  await expect(page.getByRole('region', { name: 'Locations of this business' })).toContainText(locationName);
+  await openStep(/Business users/);
+  await expect(page.getByRole('region', { name: 'Users of this business' })).toContainText(adminEmail);
 
-  // The business page shows the floors, room types, and rooms of the location too, and they can be changed there.
-  const property = page.getByRole('region', { name: 'Floors, room types & rooms' });
+  // The floors, room types, and rooms of the location are shown and can be changed there too.
+  // (The setup page stays hidden in the document after leaving it, so only the visible step card is used.)
+  const property = page.getByTestId('business-step').filter({ visible: true });
+  await openStep(/Room types/);
   await expect(property.getByLabel('Location', { exact: true })).toHaveValue(/.+/);
-  await expect(property.getByRole('cell', { name: 'Ground', exact: true })).toBeVisible();
-  await property.getByRole('tab', { name: 'Room types' }).click();
   await expect(property.getByRole('cell', { name: 'Deluxe', exact: true })).toBeVisible();
-  await property.getByRole('tab', { name: 'Rooms' }).click();
+  await openStep(/Rooms$/);
   await expect(property.getByRole('cell', { name: '101', exact: true })).toBeVisible();
-  await property.getByRole('tab', { name: 'Floors' }).click();
+  await openStep(/Floors/);
+  await expect(property.getByRole('cell', { name: 'Ground', exact: true })).toBeVisible();
   await property.getByRole('button', { name: 'Add floor' }).first().click();
   const firstFloor = page.getByRole('dialog', { name: 'Add floor' });
   await firstFloor.getByLabel('Floor name').fill('First');

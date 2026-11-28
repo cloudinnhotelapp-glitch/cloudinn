@@ -19,6 +19,9 @@ import { BillingModule } from './billing/billing.module.js';
 import { HousekeepingModule } from './housekeeping/housekeeping.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { StayServicesModule } from './stay-services/stay-services.module.js';
+import { ConferenceHallsModule } from './conference-halls/conference-halls.module.js';
+import { ArchiveModule } from './archive/archive.module.js';
+import { PayoutsModule } from './payouts/payouts.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { DataTransferModule } from './data-transfer/data-transfer.module.js';
 import { CalendarModule } from './calendar/calendar.module.js';
@@ -71,6 +74,9 @@ const ROOT_ENV_FILE = fileURLToPath(new URL('../../../.env', import.meta.url));
     HousekeepingModule,
     InventoryModule,
     StayServicesModule,
+    ConferenceHallsModule,
+    ArchiveModule,
+    PayoutsModule,
     ReportsModule,
     DataTransferModule,
     CalendarModule,

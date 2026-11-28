@@ -58,6 +58,12 @@ export interface UiFixture {
   inventory: FixtureTenant;
   /** Three rooms for the Food & Services tests. */
   foodServices: FixtureTenant;
+  /** One room; its Admin and Manager set up conference halls, and its users book them. */
+  halls: FixtureTenant;
+  /** Two rooms; a floor and a booking are deleted, then deleted permanently from the Archived lists. */
+  archive: FixtureTenant;
+  /** One room; its Admin records payouts (owner request 2026-11-27). */
+  payouts: FixtureTenant;
   /** Four rooms for the Classic Theme tests; one guest (room index 0) is due to leave today. */
   classicTheme: FixtureTenant & { guest: { roomNumber: string; guestName: string } };
   /** One room; its Admin edits the location's details in Settings (name, tax rate, times). */

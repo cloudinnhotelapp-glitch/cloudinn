@@ -14,9 +14,10 @@ import { Pagination } from '@/components/ui/pagination';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { DataTransferButtons } from '@/features/data-transfer/data-transfer-buttons';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { ArchivedTable, superAdminLocationId } from '@/features/archive/archived-list-view';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { titleCase } from '@/lib/format';
-import { OPERATIONAL_LABELS } from '@/lib/room-status';
+import { OPERATIONAL_LABELS, operationalLabel } from '@/lib/room-status';
 import type { PropertyManagerProps } from './floors-manager';
 
 // Same rules as the server.
@@ -61,11 +62,14 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
   const [page, setPage] = useState(1);
   // Original page size of this list (users can change it with "Rows per page").
   const [pageSize, setPageSize] = useState<number>(25);
+  // Super Admin lists also show the location's archived rooms (status filter "Archived", owner request 2026-11-27).
+  const archivedAt = canDelete ? superAdminLocationId(apiBase) : null;
+  const showArchived = archivedAt !== null && statusFilter === 'ARCHIVED';
   const rooms = useApiQuery<Paginated<RoomDetail>>(`${apiBase}/rooms`, {
     search: search.trim().toUpperCase(),
     floorId: floorFilter,
     roomTypeId: typeFilter,
-    operationalStatus: statusFilter,
+    operationalStatus: showArchived ? '' : statusFilter,
     page,
     pageSize,
   });
@@ -172,6 +176,7 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
               {label}
             </option>
           ))}
+          {archivedAt && <option value="ARCHIVED">Archived</option>}
         </select>
         {/* Export and Import (CSV, including old data) for business Admins and Managers (owner request 2026-11-19). */}
         {canTransfer && (
@@ -199,8 +204,9 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
 
       {rooms.error ? <ErrorState error={rooms.error} onRetry={rooms.reload} /> : null}
       {rooms.loading && !rooms.data ? <LoadingState /> : null}
-      {rooms.data && rooms.data.items.length === 0 && <EmptyState message="No rooms match these filters." />}
-      {rooms.data && rooms.data.items.length > 0 && (
+      {showArchived && <ArchivedTable apiBase="/super-admin/archived" kind="ROOM" locationId={archivedAt!} search={search} canPurge />}
+      {!showArchived && rooms.data && rooms.data.items.length === 0 && <EmptyState message="No rooms match these filters." />}
+      {!showArchived && rooms.data && rooms.data.items.length > 0 && (
         <div className="ui-table-wrap">
           <table className="ui-table">
             <thead>
@@ -229,7 +235,7 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
                   </td>
                   <td className="tabular-nums">{room.standardRate}</td>
                   <td className="tabular-nums">{room.extraBedRate}</td>
-                  <td>{OPERATIONAL_LABELS[room.operationalStatus]}</td>
+                  <td>{operationalLabel(room.operationalStatus)}</td>
                   <td>{titleCase(room.occupancyStatus)}</td>
                   <td>{titleCase(room.housekeepingStatus)}</td>
                   {canManage && (
@@ -268,7 +274,7 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
                                       setDeleting({
                                         kind: 'room',
                                         name: `Room ${room.roomNumber}`,
-                                        details: [`${room.floor.name} · ${room.roomType.name}`, `${OPERATIONAL_LABELS[room.operationalStatus]} · ${titleCase(room.occupancyStatus)}`],
+                                        details: [`${room.floor.name} · ${room.roomType.name}`, `${operationalLabel(room.operationalStatus)} · ${titleCase(room.occupancyStatus)}`],
                                         checkPath: `${apiBase}/rooms/${room.id}/deletion-check`,
                                         deletePath: `${apiBase}/rooms/${room.id}`,
                                       }),
@@ -287,7 +293,7 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
           </table>
         </div>
       )}
-      {rooms.data && <Pagination page={rooms.data.page} pageSize={rooms.data.pageSize} total={rooms.data.total} onPageChange={setPage} onPageSizeChange={(size) => {
+      {!showArchived && rooms.data && <Pagination page={rooms.data.page} pageSize={rooms.data.pageSize} total={rooms.data.total} onPageChange={setPage} onPageSizeChange={(size) => {
             setPageSize(size);
             setPage(1);
           }} />}

@@ -1,4 +1,4 @@
-// Browser tests against the test database for Staff Management: departments and designations in Staff Settings, Staff Registration, Add Staff Login, the separate Staff login with its forced password change, the Staff attendance page with the camera (a simulated camera and position), Staff kept out of business pages, deactivation, removal, the monthly reports, and the Receptionist's lack of access.
+// Browser tests against the test database for Staff Management: departments and designations in Staff Settings, Staff Registration (with the login, since 2026-11-27), the separate Staff login with its forced password change, the Staff attendance page with the camera (a simulated camera and position), Staff kept out of business pages, deactivation, removal, the monthly reports, and the Receptionist's lack of access.
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { fixture, type FixtureUser } from './fixture';
@@ -78,9 +78,19 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await signIn(page, staffPortal.users.ADMIN);
     const nav = page.getByRole('navigation', { name: 'Main' });
     await nav.getByRole('button', { name: 'Staff Management', exact: true }).click();
-    for (const label of ['Staff Registration', 'Staff Settings', 'Add Staff Login', 'Staff Attendance', 'Staff Attendance Report', 'Staff Salary Details', 'Staff Salary Report']) {
+    for (const label of ['Staff Registration', 'Staff Settings', 'Staff Attendance', 'Attendance Report', 'Salary Details', 'Salary Report']) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
+    // Every label fits on one line in full, with no ellipsis (owner requests 2026-11-27: full text, single line).
+    for (const label of ['Attendance Report', 'Salary Details', 'Salary Report', 'Staff Registration', 'Staff Attendance']) {
+      const text = nav.getByRole('link', { name: label, exact: true }).locator('span').last();
+      const fit = await text.evaluate((el) => ({ full: el.scrollWidth <= el.clientWidth + 1, oneLine: el.getBoundingClientRect().height < parseFloat(getComputedStyle(el).fontSize) * 1.8 }));
+      expect(fit, label).toEqual({ full: true, oneLine: true });
+    }
+    const menuText = nav.getByRole('button', { name: 'Staff Management', exact: true }).locator('span').nth(1);
+    expect(await menuText.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    // Logins are set in Staff Registration; there is no separate Add Staff Login page (owner request 2026-11-27).
+    await expect(nav.getByRole('link', { name: 'Add Staff Login', exact: true })).toHaveCount(0);
     await nav.getByRole('link', { name: 'Staff Settings', exact: true }).click();
     await expect(page).toHaveURL(/\/staff-management\/settings$/);
     await expect(page.getByRole('heading', { name: 'Staff Settings', level: 1 })).toBeVisible();
@@ -120,6 +130,14 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(page.getByText('Choose a department.')).toBeVisible();
     await expect(page.getByText('Enter the name.')).toBeVisible();
 
+    // The "+" next to Department adds a department and selects it (owner request 2026-11-27).
+    const newDepartment = `Front Office ${runId}`;
+    await page.getByRole('button', { name: 'Add department' }).click();
+    const departmentPopup = page.getByRole('dialog', { name: 'Add department' });
+    await departmentPopup.locator('#new-department').fill(newDepartment);
+    await departmentPopup.getByRole('button', { name: 'Add department' }).click();
+    await expect(departmentPopup).toBeHidden();
+    await expect(page.locator('#reg-department option:checked')).toHaveText(newDepartment);
     await page.locator('#reg-department').selectOption({ label: positions.department });
     await page.locator('#reg-designation').selectOption({ label: positions.designation });
     // The "+" button adds a designation to the chosen department and selects it.
@@ -132,31 +150,34 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await page.locator('#reg-designation').selectOption({ label: positions.designation });
 
     await page.locator('#reg-name').fill(staff.name);
-    await page.locator('#reg-dob').fill('1995-04-12');
-    await page.getByRole('radio', { name: 'Male', exact: true }).check();
+    // No date of birth, gender, or address (owner request 2026-11-27).
+    for (const id of ['#reg-dob', '#reg-address']) await expect(page.locator(id)).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: 'Male', exact: true })).toHaveCount(0);
     await page.locator('#reg-mobile').fill('+91 98450 22222');
-    await page.locator('#reg-address').fill('12 Lake Road, Kochi');
     await page.locator('#reg-join').fill('2026-01-15');
     await page.locator('#reg-code').fill(staff.employeeCode);
     await page.screenshot({ path: testInfo.outputPath('staff-registration.png'), fullPage: true });
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByText(`${staff.name} was registered.`, { exact: false })).toBeVisible();
+    await expect(page.getByText(`${staff.name} was registered without a login.`)).toBeVisible();
 
     const row = page.getByRole('table', { name: 'Registered staff' }).getByRole('row').filter({ hasText: staff.name });
     await expect(row).toContainText(positions.department);
     await expect(row).toContainText(positions.designation);
-    await expect(row).toContainText('Male');
-    await expect(row).toContainText('12 Lake Road, Kochi');
+    await expect(row).toContainText('+91 98450 22222');
+    for (const column of ['Date of birth', 'Gender', 'Address']) await expect(page.getByRole('table', { name: 'Registered staff' }).getByRole('columnheader', { name: column, exact: true })).toHaveCount(0);
     await expect(row).toContainText('No login');
+    // The list and its page controls share one box, with no gap between them (owner request 2026-11-27).
+    const staffTable = page.getByRole('table', { name: 'Registered staff' });
+    await expect(page.locator('.ui-list-panel').filter({ has: staffTable })).toContainText(/Showing \d+ to \d+ of \d+ entries/);
     await expect(row.getByRole('cell').nth(3)).toHaveText('Staff');
     expect(await fitsWidth(page)).toBe(true);
 
     // Editing fills the form and saves the change.
     await page.getByRole('button', { name: `Edit ${staff.name}` }).click();
     await expect(page.locator('#reg-name')).toHaveValue(staff.name);
-    await page.locator('#reg-address').fill('14 Lake Road, Kochi');
+    await page.locator('#reg-mobile').fill('+91 98450 22223');
     await page.getByRole('button', { name: 'Update' }).click();
-    await expect(row).toContainText('14 Lake Road, Kochi');
+    await expect(row).toContainText('+91 98450 22223');
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
 
     // A Receptionist is registered with the Receptionist role, which needs an email address; then removed again.
@@ -171,7 +192,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(page.getByText('Enter the email address. Receptionists sign in with it.')).toBeVisible();
     await page.locator('#reg-email').fill(`desk.${runId}@hotel.test`);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByText(`${desk} was registered.`, { exact: false })).toBeVisible();
+    await expect(page.getByText(`${desk} was registered without a login.`)).toBeVisible();
     await expect(page.getByRole('table', { name: 'Registered staff' }).getByRole('row').filter({ hasText: desk }).getByRole('cell').nth(3)).toHaveText('Receptionist');
     await page.getByRole('button', { name: `Remove ${desk}` }).click();
     await page.getByRole('dialog', { name: 'Remove employee' }).getByRole('button', { name: 'Remove' }).click();
@@ -184,58 +205,50 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await other.close();
   });
 
-  // Proves an Admin gives the registered employee a Staff login from Add Staff Login.
-  test('Admin adds a Staff login', async ({ page }, testInfo) => {
+  // Proves an Admin gives the registered employee a Staff login in Staff Registration (owner request 2026-11-27: there is no
+  // separate Add Staff Login page), changes the temporary password, and that the role then stays fixed.
+  test('Admin adds a Staff login in Staff Registration', async ({ page }, testInfo) => {
     const { staffPortal } = fixture();
     await signIn(page, staffPortal.users.ADMIN);
-    await openStaffMenu(page, 'Add Staff Login');
-    await expect(page.getByRole('heading', { name: 'Add Staff Login', level: 1 })).toBeVisible();
-    // The owner's reference layout: Department, Name, Username, Password, and Save, above the table of logins.
-    const form = page.getByRole('region', { name: 'Add login' });
-    const logins = page.getByRole('table', { name: 'Staff logins' });
-    await expect(page.getByRole('row', { name: staff.name })).toHaveCount(0);
-    await form.locator('#login-department').selectOption({ label: positions.department });
-    await form.locator('#login-name').selectOption({ label: `${staff.name} (${staff.employeeCode})` });
-    // The login follows the role chosen at registration.
-    await expect(form.getByTestId('login-role')).toContainText('Role: Staff');
-    await form.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(form.getByText('Enter a username or an email address.')).toBeVisible();
-    await expect(form.getByText('Enter a temporary password of at least 12 characters.')).toBeVisible();
-    await form.getByLabel('Username').fill(staff.username);
-    await form.getByLabel('Password').fill(staff.temporary);
-    await form.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByText(`Login added for ${staff.name}.`, { exact: false })).toBeVisible();
-    const row = logins.getByRole('row', { name: staff.name });
-    await expect(row.getByTestId('login-username')).toHaveText(staff.username);
-    // Passwords are stored as a hash and never shown; the table says whether it is still the temporary one.
-    await expect(row.getByTestId('login-password-state')).toHaveText('Temporary (changed at first sign-in)');
-    await expect(row).not.toContainText(staff.temporary);
-    await expect(row).toContainText(`ID ${staff.employeeCode}`);
-    await expect(row).toContainText(positions.department);
-    // Someone with a login is no longer offered in the Name list.
-    await expect(form.locator('#login-name option', { hasText: staff.name })).toHaveCount(0);
+    await openStaffMenu(page, 'Staff Registration');
+    const registered = page.getByRole('table', { name: 'Registered staff' }).getByRole('row').filter({ hasText: staff.name });
+    await expect(registered.getByTestId('login-username')).toHaveText('No login');
+    await page.getByRole('button', { name: `Edit ${staff.name}` }).click();
+    const login = page.getByRole('group', { name: 'Login' });
+    await expect(login.getByTestId('login-help')).toContainText('Signs in at the Staff login');
+    // A username needs a password, and the password needs 12 characters.
+    await login.getByLabel('Username').fill(staff.username);
+    await page.getByRole('button', { name: 'Update' }).click();
+    await expect(page.getByText('Enter a temporary password to create the login, or clear the username.')).toBeVisible();
+    await login.getByLabel('Temporary password').fill('short');
+    await page.getByRole('button', { name: 'Update' }).click();
+    await expect(page.getByText('Enter a temporary password of at least 12 characters, or leave it empty.')).toBeVisible();
+    await login.getByLabel('Temporary password').fill(staff.temporary);
+    // The eye button shows and hides the typed password (owner request 2026-11-27).
+    await expect(login.getByLabel('Temporary password')).toHaveAttribute('type', 'password');
+    await login.getByRole('button', { name: 'Show password' }).click();
+    await expect(login.getByLabel('Temporary password')).toHaveAttribute('type', 'text');
+    await login.getByRole('button', { name: 'Hide password' }).click();
+    await expect(login.getByLabel('Temporary password')).toHaveAttribute('type', 'password');
+    await page.getByRole('button', { name: 'Update' }).click();
+    await expect(page.getByText(`${staff.name} was updated. Give them the temporary password in person.`)).toBeVisible();
+    // Passwords are stored as a hash and never shown; the table shows the login name.
+    await expect(registered.getByTestId('login-username')).toHaveText(staff.username);
+    await expect(registered).not.toContainText(staff.temporary);
+    // No Password column (owner request 2026-11-27).
+    await expect(page.getByRole('table', { name: 'Registered staff' }).getByRole('columnheader', { name: 'Password', exact: true })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('add-staff-login.png'), fullPage: true });
 
-    // Edit: the pencil loads the login into the form; a new temporary password can be set there.
-    await row.getByRole('button', { name: `Edit login for ${staff.name}` }).click();
-    const editForm = page.getByRole('region', { name: 'Edit login' });
-    await expect(editForm.locator('#login-name')).toBeDisabled();
-    await expect(editForm.getByLabel('Username')).toHaveValue(staff.username);
-    await editForm.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(editForm.getByText('Change the username or enter a new temporary password.')).toBeVisible();
-    await editForm.getByLabel('Password').fill(staff.temporary);
-    await editForm.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByText(`Login saved for ${staff.name}.`, { exact: false })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Add login' })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-    await page.goto('/staff-management');
-    const registered = page.getByRole('table', { name: 'Registered staff' }).getByRole('row').filter({ hasText: staff.name });
-    await expect(registered.getByRole('cell').nth(3)).toHaveText('Staff');
-    await expect(registered.getByRole('cell').nth(10)).toHaveText('Yes');
-    // With a login, the role cannot be changed until the login is removed.
+    // Editing again: the login is there, a new temporary password replaces it, and the role cannot change.
     await page.getByRole('button', { name: `Edit ${staff.name}` }).click();
+    await expect(login.getByLabel('Username')).toHaveValue(staff.username);
+    await expect(login.getByTestId('login-help')).toContainText('Has a login (temporary password, changed at first sign-in)');
     await expect(page.getByRole('radio', { name: /^Receptionist/ })).toBeDisabled();
-    await expect(page.getByText('This employee has a login. Remove it in Add Staff Login to change the role.')).toBeVisible();
+    await expect(page.getByText('This employee has a login. Remove the login below to change the role.')).toBeVisible();
+    await login.getByLabel('New temporary password').fill(staff.temporary);
+    await page.getByRole('button', { name: 'Update' }).click();
+    await expect(page.getByText(`${staff.name} was updated. Give them the temporary password in person.`)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   });
 
   // Proves a Staff member cannot use the business login, and gets the generic error for a wrong password.
@@ -373,8 +386,6 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(receptionist.getByText('You do not have access to Staff Management.')).toBeVisible();
     await receptionist.goto('/staff-management/settings');
     await expect(receptionist.getByText('You do not have access to Staff Settings.')).toBeVisible();
-    await receptionist.goto('/staff-management/logins');
-    await expect(receptionist.getByText('You do not have access to Staff Management.')).toBeVisible();
     await receptionist.goto('/attendance/report');
     await expect(receptionist.getByText('You do not have access to the attendance report.')).toBeVisible();
     await receptionist.goto('/salary/report');
@@ -388,13 +399,13 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await openStaffMenu(manager, 'Staff Registration');
     await expect(manager.getByRole('table', { name: 'Registered staff' }).getByRole('row').filter({ hasText: staff.name })).toBeVisible();
     // Today's punch-in without a punch-out is still in progress: neither present nor incomplete until the day is over.
-    await openStaffMenu(manager, 'Staff Attendance Report');
+    await openStaffMenu(manager, 'Attendance Report');
     await expect(manager.getByRole('heading', { name: 'Staff Attendance Report', level: 1 })).toBeVisible();
     const attendanceRow = manager.getByRole('table', { name: 'Attendance report' }).getByRole('row').filter({ hasText: staff.name });
     await expect(attendanceRow).toContainText(staff.employeeCode);
     await expect(attendanceRow.getByRole('cell').nth(2)).toHaveText('0');
     await expect(attendanceRow.getByRole('cell').nth(4)).toHaveText('0');
-    await openStaffMenu(manager, 'Staff Salary Report');
+    await openStaffMenu(manager, 'Salary Report');
     await expect(manager.getByRole('heading', { name: 'Staff Salary Report', level: 1 })).toBeVisible();
     await expect(manager.getByRole('table', { name: 'Salary report' }).getByRole('row').filter({ hasText: staff.name })).toContainText('No salary set');
     await expect(manager.getByRole('button', { name: 'Print' })).toBeVisible();
@@ -409,10 +420,12 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(staffPage).toHaveURL(/\/staff\/attendance$/);
 
     await signIn(page, staffPortal.users.ADMIN);
-    await page.goto('/staff-management/logins');
+    // Activate/Deactivate is on the Staff Registration table (the Add Staff Login page was removed on 2026-11-27).
+    await page.goto('/staff-management');
+    const staffRow = page.getByRole('table', { name: 'Registered staff' }).getByRole('row').filter({ hasText: staff.name });
     await page.getByRole('button', { name: `Deactivate ${staff.name}` }).click();
     await page.getByRole('dialog', { name: 'Deactivate account' }).getByRole('button', { name: 'Deactivate' }).click();
-    await expect(page.getByRole('table', { name: 'Staff logins' }).getByRole('row', { name: staff.name })).toContainText('Inactive');
+    await expect(staffRow).toContainText('(inactive)');
 
     await staffPage.reload();
     await expect(staffPage).toHaveURL(/\/login\/staff$/);
@@ -421,7 +434,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
 
     await page.getByRole('button', { name: `Activate ${staff.name}` }).click();
     await page.getByRole('dialog', { name: 'Activate account' }).getByRole('button', { name: 'Activate' }).click();
-    await expect(page.getByRole('table', { name: 'Staff logins' }).getByRole('row', { name: staff.name })).toContainText('Active');
+    await expect(staffRow).not.toContainText('(inactive)');
     await staffSignIn(staffPage, staff.username, staff.password);
     await expect(staffPage).toHaveURL(/\/staff\/attendance$/);
     await staffPage.close();
@@ -435,12 +448,13 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(staffPage).toHaveURL(/\/staff\/attendance$/);
 
     await signIn(page, staffPortal.users.ADMIN);
-    await page.goto('/staff-management/logins');
-    await page.getByRole('button', { name: `Remove login for ${staff.name}` }).click();
+    // The login is removed from the employee's edit form in Staff Registration (owner request 2026-11-27).
+    await page.goto('/staff-management');
+    await page.getByRole('button', { name: `Edit ${staff.name}` }).click();
+    await page.getByRole('group', { name: 'Login' }).getByRole('button', { name: 'Remove login' }).click();
     await page.getByRole('dialog', { name: 'Remove login' }).getByRole('button', { name: 'Remove login' }).click();
-    // The employee leaves the table and is offered again in the Name list.
-    await expect(page.getByRole('table', { name: 'Staff logins' }).getByRole('row', { name: staff.name })).toHaveCount(0);
-    await expect(page.locator('#login-name option', { hasText: staff.name })).toHaveCount(1);
+    // The employee stays registered, with no login.
+    await expect(page.getByRole('table', { name: 'Registered staff' }).getByRole('row').filter({ hasText: staff.name }).getByTestId('login-username')).toHaveText('No login');
     await staffPage.reload();
     await expect(staffPage).toHaveURL(/\/login\/staff$/);
     await staffSignIn(staffPage, staff.username, staff.password);
@@ -452,7 +466,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(table.getByRole('row').filter({ hasText: staff.name })).toContainText('No login');
     await page.getByRole('button', { name: `Remove ${staff.name}` }).click();
     await page.getByRole('dialog', { name: 'Remove employee' }).getByRole('button', { name: 'Remove' }).click();
-    await expect(page.getByText(`${staff.name} was removed.`)).toBeVisible();
+    await expect(page.getByText(`${staff.name} was moved to the Archived list.`)).toBeVisible();
     await expect(page.getByRole('button', { name: `Edit ${staff.name}` })).toHaveCount(0);
   });
 });

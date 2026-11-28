@@ -53,8 +53,8 @@ test.describe('CloudInn branding', () => {
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
     await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeLessThanOrEqual(80);
     await expect(sidebar.getByRole('link', { name: 'Home' })).not.toContainText('CloudInn');
-    await sidebar.getByRole('link', { name: 'Room Status', exact: true }).hover();
-    await expect(page.getByRole('tooltip')).toHaveText('Room Status');
+    await sidebar.getByRole('link', { name: 'Guests', exact: true }).hover();
+    await expect(page.getByRole('tooltip')).toHaveText('Guests');
     await page.screenshot({ path: testInfo.outputPath('cloudinn-business-collapsed.png') });
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
 

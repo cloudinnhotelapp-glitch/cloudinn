@@ -53,7 +53,7 @@ test.describe.serial('Advertisements on WhatsApp', () => {
     await page.getByLabel('Password', { exact: true }).fill(consoleAdmin.password);
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page).toHaveURL(/\/super-admin$/);
-    await page.goto(`/super-admin/businesses/${whatsapp.businessId}`);
+    await page.goto(`/super-admin/businesses/${whatsapp.businessId}?step=whatsapp`);
 
     const section = page.getByRole('region', { name: 'WhatsApp' });
     await expect(section).toContainText('Not set up');

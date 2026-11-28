@@ -22,6 +22,7 @@ export type Tone = keyof typeof TONES;
 const STATUS_TONES: Record<string, Tone> = {
   ACTIVE: 'emerald',
   INACTIVE: 'slate',
+  ARCHIVED: 'amber',
   SUSPENDED: 'rose',
   AVAILABLE: 'emerald',
   RESERVED: 'blue',

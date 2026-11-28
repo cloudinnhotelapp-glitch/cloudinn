@@ -2,7 +2,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsEmail, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
-import { BUSINESS_ROLES, type BusinessRole } from '@hms/shared';
+import { ACCOUNT_ROLES, BUSINESS_ROLES, type AccountRole, type BusinessRole } from '@hms/shared';
 import { trim, trimOrNull } from '../../businesses/dto/business.dto.js';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../../auth/password/password-policy.js';
 import { PaginationQueryDto } from '../../common/http/pagination.js';
@@ -80,10 +80,11 @@ export class ListBusinessUsersQueryDto extends PaginationQueryDto {
   @MaxLength(100)
   search?: string | null;
 
-  @ApiPropertyOptional({ enum: BUSINESS_ROLES })
+  // Staff are listed too (owner request 2026-11-25), so the list can be filtered to them.
+  @ApiPropertyOptional({ enum: ACCOUNT_ROLES })
   @IsOptional()
-  @IsIn(BUSINESS_ROLES)
-  role?: BusinessRole;
+  @IsIn(ACCOUNT_ROLES)
+  role?: AccountRole;
 
   @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE'] })
   @IsOptional()

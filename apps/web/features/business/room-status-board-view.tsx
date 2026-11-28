@@ -5,7 +5,8 @@
 // of service. Each card leads into the existing workflows, never copies of them:
 // - Available → the walk-in check-in with the room preselected (/check-in/walk-in?roomId=…);
 // - Reserved → the reservation, and its check-in;
-// - Occupied → the stay details, checkout (/check-out/stays/:id), the GRC, and a WhatsApp feedback link;
+// - Occupied → the stay details, checkout (/check-out/stays/:id), and the GRC (the WhatsApp feedback link was removed, owner request
+//   2026-11-28);
 // - Needs cleaning → Mark cleaned (the existing housekeeping action);
 // - Out of service / inactive → the room's information only (no check-in).
 // Actions are shown only to roles that may use them; the server checks every action again, and refuses outdated ones
@@ -19,7 +20,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BOOKING_SOURCE_LABELS, ROOM_BOARD_STATUSES, type RoomAvailability, type RoomBoardRow, type RoomBoardStatus, type RoomStatusBoard, type StayExtraBedResult, type StayRoomShiftResult, type WhatsAppFeedback } from '@hms/shared';
+import { BOOKING_SOURCE_LABELS, ROOM_BOARD_STATUSES, type RoomAvailability, type RoomBoardRow, type RoomBoardStatus, type RoomStatusBoard, type StayExtraBedResult, type StayRoomShiftResult } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { compactInputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon, type IconName } from '@/components/ui/icons';
@@ -30,15 +31,19 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
 import { addDays, formatDateTimeIn, formatDay, formatMoney, hotelToday } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
-import { apiGet, apiRequest, errorMessages } from '@/lib/api-client';
+import { apiRequest, errorMessages } from '@/lib/api-client';
 import { BOARD_STATUS_STYLES } from '@/lib/room-status';
 
 // How often the dashboard refreshes itself.
 const REFRESH_MS = 30_000;
 
+// The statuses shown on the board, in its order: every status except Inactive, which is not shown on the website (owner
+// request 2026-11-27 "remove inactive room status from website"; the API still reports it).
+const SHOWN_STATUSES = ROOM_BOARD_STATUSES.filter((value) => value !== 'INACTIVE');
+
 // Reads a valid status from the URL (for example an old /room-status?status=… link, now redirected here), or none.
 function initialStatus(value: string | null): RoomBoardStatus | '' {
-  return value && (ROOM_BOARD_STATUSES as readonly string[]).includes(value) ? (value as RoomBoardStatus) : '';
+  return value && (SHOWN_STATUSES as readonly string[]).includes(value) ? (value as RoomBoardStatus) : '';
 }
 
 // What the current user may do from the dashboard (the server checks each action again).
@@ -87,7 +92,8 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
   }, [reload]);
 
   // Keeps the details popup in step with the latest data (or closes it when the room is no longer listed).
-  const rows = board.data?.rows;
+  // Inactive rooms are not shown on the website (owner request 2026-11-27 "remove inactive room status").
+  const rows = useMemo(() => board.data?.rows.filter((row) => row.boardStatus !== 'INACTIVE'), [board.data]);
   const current = selected ? (rows?.find((row) => row.id === selected.id) ?? null) : null;
 
   // Groups the visible rows by floor, keeping the floor order.
@@ -139,7 +145,7 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
   }
 
   const counts = board.data?.counts;
-  const total = counts ? Object.values(counts).reduce((sum, n) => sum + n, 0) : 0;
+  const total = counts ? SHOWN_STATUSES.reduce((sum, value) => sum + counts[value], 0) : 0;
 
   return (
     <section className="flex flex-col gap-4">
@@ -160,7 +166,7 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
       </div>
 
       {counts && classic && (
-        <ul aria-label="Status counts" className="classic-counters m-0 grid list-none grid-cols-4 gap-3 p-0 sm:grid-cols-7">
+        <ul aria-label="Status counts" className="classic-counters m-0 grid list-none grid-cols-3 gap-3 p-0 sm:grid-cols-6">
           <ClassicCounter label="Total rooms" colour={CLASSIC_COLOURS.TOTAL} count={total} pressed={status === ''} onClick={() => setStatus('')} />
           {CLASSIC_ORDER.map((value) => (
             <ClassicCounter key={value} label={BOARD_STATUS_STYLES[value].label} colour={CLASSIC_COLOURS[value]} count={counts[value]} pressed={status === value} onClick={() => setStatus(status === value ? '' : value)} />
@@ -168,9 +174,9 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
         </ul>
       )}
       {counts && !classic && (
-        <ul aria-label="Status counts" className="m-0 grid list-none grid-cols-2 gap-4 p-0 sm:grid-cols-4 lg:grid-cols-7">
+        <ul aria-label="Status counts" className="m-0 grid list-none grid-cols-2 gap-4 p-0 sm:grid-cols-3 lg:grid-cols-6">
           <Counter label="Total rooms" count={total} look={COUNTER_TILES.TOTAL} pressed={status === ''} onClick={() => setStatus('')} />
-          {ROOM_BOARD_STATUSES.map((value) => (
+          {SHOWN_STATUSES.map((value) => (
             <Counter key={value} label={BOARD_STATUS_STYLES[value].label} count={counts[value]} look={COUNTER_TILES[value]} pressed={status === value} onClick={() => setStatus(status === value ? '' : value)} />
           ))}
         </ul>
@@ -231,7 +237,7 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
           </label>
           <select id={`${idPrefix}-status`} className={compactInputClass} value={status} onChange={(e) => setStatus(e.target.value as RoomBoardStatus | '')}>
             <option value="">All statuses</option>
-            {ROOM_BOARD_STATUSES.map((value) => (
+            {SHOWN_STATUSES.map((value) => (
               <option key={value} value={value}>
                 {BOARD_STATUS_STYLES[value].label}
               </option>
@@ -241,9 +247,9 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
 
         {board.error ? <ErrorState error={board.error} onRetry={reload} /> : null}
         {board.loading && !board.data ? <LoadingState /> : null}
-        {board.data && board.data.rows.length === 0 && <EmptyState message="No rooms match these filters." />}
-        {classic && board.data && board.data.rows.length > 0 && (
-          <ClassicRoomCards rows={board.data.rows} timezone={board.data.timezone} abilities={abilities} onOpen={setSelected} />
+        {board.data && rows && rows.length === 0 && <EmptyState message="No rooms match these filters." />}
+        {classic && board.data && rows && rows.length > 0 && (
+          <ClassicRoomCards rows={rows} timezone={board.data.timezone} abilities={abilities} onOpen={setSelected} onClean={markClean} />
         )}
         {!classic &&
           groups.map((group) => (
@@ -286,8 +292,8 @@ const CLASSIC_COLOURS: Record<RoomBoardStatus | 'TOTAL', string> = {
 };
 
 // Counter order of the Classic board (as in the owner's screenshot: total, occupied, vacant, blocked, housekeeping,
-// maintenance), then inactive rooms.
-const CLASSIC_ORDER: RoomBoardStatus[] = ['OCCUPIED', 'AVAILABLE', 'RESERVED', 'NEEDS_CLEANING', 'OUT_OF_SERVICE', 'INACTIVE'];
+// maintenance). Inactive rooms are not shown (owner request 2026-11-27).
+const CLASSIC_ORDER: RoomBoardStatus[] = ['OCCUPIED', 'AVAILABLE', 'RESERVED', 'NEEDS_CLEANING', 'OUT_OF_SERVICE'];
 
 // One counter of the Classic Theme: the number in a coloured circle with the status underneath; it filters the rooms.
 function ClassicCounter({ label, colour, count, pressed, onClick }: { label: string; colour: string; count: number; pressed: boolean; onClick: () => void }) {
@@ -309,11 +315,23 @@ function nightsOf(start: string, end: string): number {
 }
 
 // The rooms of the Classic Theme as cards (owner screenshot 2026-11-20): three to four per row.
-function ClassicRoomCards({ rows, timezone, abilities, onOpen }: { rows: RoomBoardRow[]; timezone: string; abilities: Abilities; onOpen: (row: RoomBoardRow) => void }) {
+function ClassicRoomCards({
+  rows,
+  timezone,
+  abilities,
+  onOpen,
+  onClean,
+}: {
+  rows: RoomBoardRow[];
+  timezone: string;
+  abilities: Abilities;
+  onOpen: (row: RoomBoardRow) => void;
+  onClean: (row: RoomBoardRow) => Promise<void>;
+}) {
   return (
-    <ul aria-label="Rooms" className="m-0 grid list-none grid-cols-1 gap-5 pb-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+    <ul aria-label="Rooms" className="m-0 grid list-none grid-cols-2 gap-3 pb-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
       {rows.map((row) => (
-        <ClassicRoomCard key={row.id} row={row} timezone={timezone} abilities={abilities} onOpen={() => onOpen(row)} />
+        <ClassicRoomCard key={row.id} row={row} timezone={timezone} abilities={abilities} onOpen={() => onOpen(row)} onClean={onClean} />
       ))}
     </ul>
   );
@@ -322,9 +340,22 @@ function ClassicRoomCards({ rows, timezone, abilities, onOpen }: { rows: RoomBoa
 // One Classic room card: a border in the status colour; the GRC or booking number, guest, check-in, days, given rent, and
 // source (or what the status needs); the room type; and a full-width room-number button in the status colour. The button
 // checks a guest into a free room, and opens the room's details (check-out, Food & Services, GRC, cleaning) otherwise.
-function ClassicRoomCard({ row, timezone, abilities, onOpen }: { row: RoomBoardRow; timezone: string; abilities: Abilities; onOpen: () => void }) {
+function ClassicRoomCard({
+  row,
+  timezone,
+  abilities,
+  onOpen,
+  onClean,
+}: {
+  row: RoomBoardRow;
+  timezone: string;
+  abilities: Abilities;
+  onOpen: () => void;
+  onClean: (row: RoomBoardRow) => Promise<void>;
+}) {
   const style = BOARD_STATUS_STYLES[row.boardStatus];
   const colour = CLASSIC_COLOURS[row.boardStatus];
+  const [busy, setBusy] = useState(false);
   const r = row.currentReservation;
   const currency = row.money?.currencyCode ?? 'INR';
   const lines: { label?: string; value: string; strong?: boolean }[] = [];
@@ -354,10 +385,29 @@ function ClassicRoomCard({ row, timezone, abilities, onOpen }: { row: RoomBoardR
     lines.push({ value: style.label, strong: true });
     lines.push({ value: row.notes ?? 'Not available for guests.' });
   }
+  // As on the Modern card (owner request 2026-11-27): the room number and type at the top (opening the room), and the
+  // actions with their names at the bottom, each shown only when the user may do it.
   const checkIn = row.boardStatus === 'AVAILABLE' && abilities.walkIn;
-  const buttonClass = 'classic-room-button';
+  const checkOut = row.boardStatus === 'OCCUPIED' && Boolean(row.stay) && abilities.checkInOut;
+  const checkInReservation = row.boardStatus === 'RESERVED' && Boolean(r) && abilities.checkInOut;
+  const clean = row.boardStatus === 'NEEDS_CLEANING' && abilities.clean;
+  const header = (
+    <>
+      <span className="classic-room-number">{row.roomNumber}</span>
+      <span className="classic-room-type">{row.roomType.name}</span>
+    </>
+  );
   return (
     <li className="classic-room-card" style={{ borderColor: colour, ['--room-colour' as string]: colour }} data-testid={`room-card-${row.roomNumber}`}>
+      {checkIn ? (
+        <Link href={`/check-in/walk-in?roomId=${row.id}`} aria-label={`Room ${row.roomNumber}, ${style.label}: check in a guest`} className="classic-room-header">
+          {header}
+        </Link>
+      ) : (
+        <button type="button" onClick={onOpen} aria-label={`Room ${row.roomNumber}, ${style.label}: details`} className="classic-room-header">
+          {header}
+        </button>
+      )}
       <div className="classic-room-body">
         <span className="sr-only">
           Room {row.roomNumber}, {style.label}
@@ -368,23 +418,45 @@ function ClassicRoomCard({ row, timezone, abilities, onOpen }: { row: RoomBoardR
             {line.value}
           </p>
         ))}
-        <p className="classic-room-type">{row.roomType.name}</p>
       </div>
       <div className="classic-room-footer">
-        {checkIn ? (
-          <Link href={`/check-in/walk-in?roomId=${row.id}`} aria-label={`Room ${row.roomNumber}, ${style.label}: check in a guest`} className={buttonClass}>
-            {row.roomNumber}
-          </Link>
-        ) : (
-          <button type="button" onClick={onOpen} aria-label={`Room ${row.roomNumber}, ${style.label}: details`} className={buttonClass}>
-            {row.roomNumber}
-          </button>
-        )}
         {checkIn && (
-          <button type="button" onClick={onOpen} aria-label={`Details of room ${row.roomNumber}`} className="classic-room-details">
-            Details
+          <Link href={`/check-in/walk-in?roomId=${row.id}`} className="classic-room-button">
+            Check in
+          </Link>
+        )}
+        {checkOut && (
+          <Link href={`/check-out/stays/${row.stay!.id}`} aria-label={`Check out room ${row.roomNumber}`} className="classic-room-button">
+            Check out
+          </Link>
+        )}
+        {checkInReservation && (
+          <Link href={`/check-in/reservations/${r!.reservationId}`} aria-label={`Check in reservation ${r!.reservationNumber}`} className="classic-room-button">
+            Check in
+          </Link>
+        )}
+        {clean && (
+          <button
+            type="button"
+            disabled={busy}
+            aria-busy={busy || undefined}
+            aria-label={`Mark room ${row.roomNumber} cleaned`}
+            className="classic-room-button"
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await onClean(row);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? 'Saving…' : 'Mark cleaned'}
           </button>
         )}
+        <button type="button" onClick={onOpen} aria-label={`Details of room ${row.roomNumber}`} className="classic-room-details">
+          Details
+        </button>
       </div>
     </li>
   );
@@ -725,7 +797,6 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
                 }}
               />
             )}
-            {row.boardStatus === 'OCCUPIED' && row.stay && abilities.checkInOut && <FeedbackSection row={row} />}
           </div>
           <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 p-4 dark:border-slate-800">
             {r && abilities.reservations && (
@@ -933,70 +1004,6 @@ function ExtraBedSection({ row, onAdded }: { row: RoomBoardRow; onAdded: () => v
         <p role="alert" className="m-0 mt-2 text-sm text-red-700 dark:text-red-300">
           {error}
         </p>
-      )}
-    </section>
-  );
-}
-
-// The WhatsApp feedback part of an occupied room's details: prepared by the server from the guest's stored phone number
-// and the location's feedback link; staff open WhatsApp themselves (CloudInn sends nothing and cannot know delivery).
-function FeedbackSection({ row }: { row: RoomBoardRow }) {
-  const [prepared, setPrepared] = useState<WhatsAppFeedback | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const feedback = row.feedback;
-  // Starts again when another room is shown.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the prepared link for a different stay
-    setPrepared(null);
-    setError(null);
-  }, [row.stay?.id]);
-  return (
-    <section aria-label="WhatsApp feedback" className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="m-0 text-sm font-bold">WhatsApp feedback</h3>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!feedback?.available}
-          busy={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              setPrepared(await apiGet<WhatsAppFeedback>(`/stays/${row.stay!.id}/whatsapp-feedback`));
-            } catch (caught) {
-              setError(errorMessages(caught).join(' '));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          Prepare message
-        </Button>
-      </div>
-      {!feedback?.available && <p className="m-0 mt-2 text-xs text-slate-500">{feedback?.reason ?? 'Not available.'}</p>}
-      {error && <p className="m-0 mt-2 text-xs text-red-600">{error}</p>}
-      {prepared && (
-        <div className="mt-3 flex flex-col gap-2">
-          <p className="m-0 text-xs text-slate-500">To +{prepared.phone}</p>
-          <p className="m-0 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-800" data-testid="whatsapp-message">
-            {prepared.message}
-          </p>
-          <a
-            href={prepared.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => {
-              // Records that the link was opened (no message or phone number is stored); failures do not block WhatsApp.
-              void apiRequest('POST', `/stays/${row.stay!.id}/whatsapp-feedback/opened`, { body: {} }).catch(() => undefined);
-            }}
-            className="inline-flex w-fit items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-semibold text-white no-underline hover:bg-emerald-700"
-          >
-            Open WhatsApp
-          </a>
-          <p className="m-0 text-xs text-slate-500">WhatsApp opens with the message ready; you send it yourself. CloudInn does not send it or track delivery.</p>
-        </div>
       )}
     </section>
   );

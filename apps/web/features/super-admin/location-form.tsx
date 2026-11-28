@@ -7,6 +7,7 @@ import type { LocationDetail } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Field, FormErrors, inputClass } from '@/components/ui/fields';
 import { errorMessages } from '@/lib/api-client';
+import { readPosition } from '@/features/attendance/attendance-parts';
 
 // Values the form edits.
 export interface LocationFormValues {
@@ -21,7 +22,7 @@ export interface LocationFormValues {
   standardCheckInTime: string;
   standardCheckOutTime: string;
   requireIdDocumentUpload: boolean;
-  guestFeedbackUrl: string;
+  googleReviewUrl: string;
   attendanceLatitude: string;
   attendanceLongitude: string;
   attendanceRadiusMeters: string;
@@ -48,7 +49,7 @@ export function locationFormValues(location?: LocationDetail): LocationFormValue
     standardCheckInTime: location?.standardCheckInTime ?? '14:00',
     standardCheckOutTime: location?.standardCheckOutTime ?? '11:00',
     requireIdDocumentUpload: location?.requireIdDocumentUpload ?? false,
-    guestFeedbackUrl: location?.guestFeedbackUrl ?? '',
+    googleReviewUrl: location?.googleReviewUrl ?? '',
     attendanceLatitude: location?.attendanceLatitude ?? '',
     attendanceLongitude: location?.attendanceLongitude ?? '',
     attendanceRadiusMeters: location?.attendanceRadiusMeters?.toString() ?? '',
@@ -81,7 +82,7 @@ function validate(values: LocationFormValues): FieldErrors {
   if (taxNumber && !/^[A-Z0-9](?:[A-Z0-9 /-]{0,28}[A-Z0-9])?$/.test(taxNumber)) errors.taxNumber = 'Use up to 30 letters, digits, spaces, dashes, or slashes, or leave it empty.';
   if (!TIME.test(values.standardCheckInTime)) errors.standardCheckInTime = 'Enter a time such as 14:00.';
   if (!TIME.test(values.standardCheckOutTime)) errors.standardCheckOutTime = 'Enter a time such as 11:00.';
-  if (values.guestFeedbackUrl.trim() && !/^https:\/\/\S+$/.test(values.guestFeedbackUrl.trim())) errors.guestFeedbackUrl = 'Enter a full https link, or leave it empty.';
+  if (values.googleReviewUrl.trim() && !/^https:\/\/\S+$/.test(values.googleReviewUrl.trim())) errors.googleReviewUrl = 'Enter a full https link, or leave it empty.';
   if (values.attendanceShiftStart && !TIME.test(values.attendanceShiftStart)) errors.attendanceShiftStart = 'Enter a time such as 09:00.';
   if (!/^\d{1,3}$/.test(values.attendanceLateGraceMinutes) || Number(values.attendanceLateGraceMinutes) > 240) errors.attendanceLateGraceMinutes = 'Enter 0 to 240 minutes.';
   if (Boolean(values.attendanceCheckInFrom) !== Boolean(values.attendanceCheckInUntil)) errors.attendanceCheckInUntil = 'Enter both ends of the window, or neither.';
@@ -104,24 +105,56 @@ export interface LocationFormProps {
   submitLabel: string;
   onSubmit: (values: LocationFormValues) => Promise<void>;
   onCancel?: () => void;
+  /** Uses the full width: the fields sit in two or three columns instead of one narrow column. */
+  wide?: boolean;
 }
 
 // Renders the location fields with validation and server error display.
-export function LocationForm({ initial, submitLabel, onSubmit, onCancel }: LocationFormProps) {
+export function LocationForm({ initial, submitLabel, onSubmit, onCancel, wide = false }: LocationFormProps) {
   const [values, setValues] = useState(initial);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locateNote, setLocateNote] = useState<{ tone: 'ok' | 'warn' | 'error'; text: string } | null>(null);
 
-  // Time zones offered in the list (always including the current value, which may be an alias such as Asia/Kolkata).
+  // This device's current time zone (the default for new locations).
+  const deviceZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
+  // Time zones offered in the list (always including the current value and this device's zone, which may be aliases such as Asia/Kolkata).
   const timeZones = useMemo(() => {
-    const zones = new Set([...Intl.supportedValuesOf('timeZone'), 'UTC']);
+    const zones = new Set([...Intl.supportedValuesOf('timeZone'), 'UTC', deviceZone]);
     if (initial.timezone) zones.add(initial.timezone);
     return [...zones].sort();
-  }, [initial.timezone]);
+  }, [initial.timezone, deviceZone]);
 
   // Updates one field.
   const set = (key: Exclude<keyof LocationFormValues, 'requireIdDocumentUpload' | 'attendanceEnabled'>) => (value: string) => setValues((current) => ({ ...current, [key]: value }));
+
+  // Fills the attendance latitude and longitude from this device's current position (6 decimals), noting how accurate it was.
+  async function useCurrentLocation() {
+    setLocating(true);
+    setLocateNote(null);
+    try {
+      const position = await readPosition();
+      const accuracy = Math.round(position.accuracy);
+      setValues((current) => ({
+        ...current,
+        attendanceLatitude: position.latitude.toFixed(6),
+        attendanceLongitude: position.longitude.toFixed(6),
+        attendanceRadiusMeters: current.attendanceRadiusMeters.trim() || '100',
+      }));
+      setFieldErrors((current) => ({ ...current, attendanceLatitude: undefined, attendanceLongitude: undefined, attendanceRadiusMeters: undefined }));
+      setLocateNote(
+        accuracy > 50
+          ? { tone: 'warn', text: `Location filled, but this device is only accurate to about ${accuracy} m. For a precise point, do this on a phone at the property.` }
+          : { tone: 'ok', text: `Location filled (accurate to about ${accuracy} m). Save to keep it.` },
+      );
+    } catch (error) {
+      setLocateNote({ tone: 'error', text: errorMessages(error).join(' ') });
+    } finally {
+      setLocating(false);
+    }
+  }
 
   // Validates and submits the form.
   async function submit(event: FormEvent) {
@@ -132,7 +165,7 @@ export function LocationForm({ initial, submitLabel, onSubmit, onCancel }: Locat
     setBusy(true);
     setErrors([]);
     try {
-      await onSubmit({ ...values, code: values.code.trim().toUpperCase(), currencyCode: values.currencyCode.trim().toUpperCase(), guestFeedbackUrl: values.guestFeedbackUrl.trim(), taxNumber: values.taxNumber.trim().toUpperCase() });
+      await onSubmit({ ...values, code: values.code.trim().toUpperCase(), currencyCode: values.currencyCode.trim().toUpperCase(), googleReviewUrl: values.googleReviewUrl.trim(), taxNumber: values.taxNumber.trim().toUpperCase() });
     } catch (error) {
       setErrors(errorMessages(error));
     } finally {
@@ -141,11 +174,13 @@ export function LocationForm({ initial, submitLabel, onSubmit, onCancel }: Locat
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex max-w-xl flex-col gap-4" noValidate>
+    <form onSubmit={(event) => void submit(event)} className={`flex flex-col gap-4 ${wide ? '' : 'max-w-xl'}`} noValidate>
+      {/* Wide: the main fields flow into two or three columns; otherwise they stay in one column. */}
+      <div className={wide ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'contents'}>
       <Field id="location-name" label="Location name" error={fieldErrors.name} required>
         <input id="location-name" className={inputClass} aria-invalid={!!fieldErrors.name} maxLength={160} value={values.name} onChange={(e) => set('name')(e.target.value)} />
       </Field>
-      <Field id="location-code" label="Code" hint="Short code used on printed GRC and bill numbers." error={fieldErrors.code} required>
+      <Field id="location-code" label="Code" hint="Short code used on printed GRC and bill numbers, for example ERN (2–12 letters, digits, or dashes)." error={fieldErrors.code} required>
         <input id="location-code" className={`${inputClass} uppercase`} aria-invalid={!!fieldErrors.code} maxLength={12} value={values.code} onChange={(e) => set('code')(e.target.value)} />
       </Field>
       <Field id="location-address" label="Address">
@@ -154,16 +189,24 @@ export function LocationForm({ initial, submitLabel, onSubmit, onCancel }: Locat
       <Field id="location-phone" label="Phone">
         <input id="location-phone" className={inputClass} maxLength={40} value={values.phone} onChange={(e) => set('phone')(e.target.value)} />
       </Field>
-      <Field id="location-timezone" label="Time zone" error={fieldErrors.timezone} required>
-        <select id="location-timezone" className={inputClass} value={values.timezone} onChange={(e) => set('timezone')(e.target.value)}>
-          {timeZones.map((zone) => (
-            <option key={zone} value={zone}>
-              {zone}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="flex flex-col gap-1">
+        <Field id="location-timezone" label="Time zone" hint={`This device's time zone is ${deviceZone}; new locations start with it.`} error={fieldErrors.timezone} required>
+          <select id="location-timezone" className={inputClass} value={values.timezone} onChange={(e) => set('timezone')(e.target.value)}>
+            {timeZones.map((zone) => (
+              <option key={zone} value={zone}>
+                {zone}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {/* One click back to this device's current time zone (owner request 2026-11-26: "time zone based on current zone"). */}
+        {values.timezone !== deviceZone && (
+          <button type="button" className="w-fit cursor-pointer border-none bg-transparent p-0 text-xs font-semibold text-brand-700 underline-offset-2 hover:underline dark:text-brand-300" onClick={() => set('timezone')(deviceZone)}>
+            Use {deviceZone}
+          </button>
+        )}
+      </div>
+      <div className={wide ? 'contents' : 'grid grid-cols-2 gap-4'}>
         <Field id="location-currency" label="Currency" error={fieldErrors.currencyCode} required>
           <input
             id="location-currency"
@@ -197,9 +240,10 @@ export function LocationForm({ initial, submitLabel, onSubmit, onCancel }: Locat
           />
         </Field>
       </div>
+      </div>
       <fieldset className="m-0 flex flex-col gap-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
         <legend className="px-1 text-sm font-semibold text-slate-700 dark:text-slate-200">Front desk settings</legend>
-        <div className="grid grid-cols-2 gap-4">
+        <div className={`grid grid-cols-2 gap-4 ${wide ? 'lg:grid-cols-3' : ''}`}>
           <Field id="location-check-in-time" label="Standard check-in time" error={fieldErrors.standardCheckInTime} required>
             <input id="location-check-in-time" type="time" className={inputClass} value={values.standardCheckInTime} onChange={(e) => set('standardCheckInTime')(e.target.value)} />
           </Field>
@@ -207,29 +251,18 @@ export function LocationForm({ initial, submitLabel, onSubmit, onCancel }: Locat
             <input id="location-check-out-time" type="time" className={inputClass} value={values.standardCheckOutTime} onChange={(e) => set('standardCheckOutTime')(e.target.value)} />
           </Field>
         </div>
-        <label htmlFor="location-require-id" className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
+        {/* The "Require an uploaded ID document" option is no longer shown here (owner request 2026-11-26); the saved value is kept as it is. */}
+        {/* The guest feedback link was removed everywhere (owner request 2026-11-28). */}
+        <Field id="location-google-review-url" label="Google review link" hint="Added to the bill's WhatsApp message after checkout. Must start with https://. Leave empty for none." error={fieldErrors.googleReviewUrl}>
           <input
-            id="location-require-id"
-            type="checkbox"
-            className="mt-0.5 h-4 w-4 accent-emerald-600"
-            checked={values.requireIdDocumentUpload}
-            onChange={(e) => setValues((current) => ({ ...current, requireIdDocumentUpload: e.target.checked }))}
-          />
-          <span>
-            Require an uploaded ID document before check-in
-            <span className="block text-xs text-slate-500">The ID type and number are always required. Admins and Managers may override this with a reason, which is audited.</span>
-          </span>
-        </label>
-        <Field id="location-feedback-url" label="Guest feedback link" hint="Sent in the WhatsApp feedback message from the Room Dashboard. Must start with https://. Leave empty for none." error={fieldErrors.guestFeedbackUrl}>
-          <input
-            id="location-feedback-url"
+            id="location-google-review-url"
             type="url"
             inputMode="url"
             maxLength={500}
             placeholder="https://"
             className={inputClass}
-            value={values.guestFeedbackUrl}
-            onChange={(e) => set('guestFeedbackUrl')(e.target.value)}
+            value={values.googleReviewUrl}
+            onChange={(e) => set('googleReviewUrl')(e.target.value)}
           />
         </Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -242,6 +275,16 @@ export function LocationForm({ initial, submitLabel, onSubmit, onCancel }: Locat
           <Field id="location-attendance-radius" label="Allowed radius (metres)" error={fieldErrors.attendanceRadiusMeters}>
             <input id="location-attendance-radius" inputMode="numeric" className={inputClass} value={values.attendanceRadiusMeters} onChange={(e) => set('attendanceRadiusMeters')(e.target.value)} />
           </Field>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="soft" size="sm" busy={locating} onClick={useCurrentLocation}>
+            Use my current location
+          </Button>
+          {locateNote ? (
+            <p role="status" data-testid="locate-note" className={`text-xs ${locateNote.tone === 'ok' ? 'text-emerald-700 dark:text-emerald-400' : locateNote.tone === 'warn' ? 'text-amber-700 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}`}>
+              {locateNote.text}
+            </p>
+          ) : null}
         </div>
         <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
           <input type="checkbox" className="mt-0.5 h-4 w-4 accent-emerald-600" checked={values.attendanceEnabled} onChange={(e) => setValues((current) => ({ ...current, attendanceEnabled: e.target.checked }))} />

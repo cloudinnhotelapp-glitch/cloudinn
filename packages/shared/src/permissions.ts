@@ -8,7 +8,7 @@ export const PERMISSIONS = [
   'property.view',
   'property.manage', // Add, edit, activate, and deactivate floors, room types, and rooms
   'property.delete', // Delete them (Super Admin only)
-  'location.manage', // Edit the active location's details: name, address, phone, tax rate, check-in/out times, ID rule, feedback link (owner request 2026-11-24)
+  'location.manage', // Edit the active location's details: name, address, phone, tax rate, check-in/out times, Google review link (owner requests 2026-11-24, 2026-11-28)
   'roomStatus.view',
   'calendar.view', // (Phase 6)
   'guests.manage', // Phase 6.1
@@ -44,6 +44,9 @@ export const PERMISSIONS = [
   'data.transfer', // Import and export guests and rooms as CSV files, including old data (owner request 2026-11-19)
   'inventory.view', // See the inventory of the active location and its stock history (owner request 2026-11-20)
   'inventory.manage', // Add and edit inventory items and adjust their stock (owner request 2026-11-20)
+  'conferenceHalls.manage', // Add, edit, activate, and deactivate the location's conference halls (owner request 2026-11-27)
+  'payouts.manage', // Record, edit, and delete the location's payouts (expenses) (owner request 2026-11-27)
+  'archive.purge', // Delete archived employees, advertisements, and reservations permanently (owner request 2026-11-27)
 ] as const;
 
 // One permission name.
@@ -115,6 +118,15 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   // adjust stock. Recording what a guest used is part of check-in/out ("stays.checkInOut").
   'inventory.view': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'inventory.manage': ['ADMIN', 'MANAGER'],
+  // Conference halls (owner request 2026-11-27): Admins and Managers set up the halls and their rates. Booking a hall uses
+  // "reservations.manage" (every front-desk role) and cancelling a booking "reservations.cancel" (Admins and Managers).
+  'conferenceHalls.manage': ['ADMIN', 'MANAGER'],
+  // Archived list (owner request 2026-11-27): Delete archives a record; whoever may delete it sees it in Settings → Archived
+  // (employees: "staff.manage", advertisements: "ads.delete", reservations: "reservations.delete"). Only Admins delete
+  // archived records permanently, which removes them from the database.
+  'archive.purge': ['ADMIN'],
+  // Payouts (owner request 2026-11-27, "payout menu for business admin only").
+  'payouts.manage': ['ADMIN'],
 };
 
 // The roles whose attendance is kept: they punch in and out, and appear in attendance, shift, and salary lists.

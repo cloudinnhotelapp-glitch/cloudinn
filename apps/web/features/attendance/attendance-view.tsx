@@ -35,7 +35,7 @@ export function AttendanceView() {
 function Stat({ label, value, icon }: { label: string; value: string; icon: IconName }) {
   return (
     <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-950 dark:text-brand-300">
         <Icon name={icon} className="h-5 w-5" />
       </span>
       <div className="min-w-0">
@@ -240,7 +240,7 @@ export function AttendanceDashboard({ timezone, showManageLink = false, embedded
 
       {state && (
         <>
-          <div className="rounded-2xl bg-emerald-700 p-4 text-white shadow-sm">
+          <div className="rounded-2xl bg-brand-700 p-4 text-white shadow-sm">
             <p className="m-0 text-lg font-bold">{new Date(`${state.date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}</p>
             <p className="m-0 text-sm">{formatDay(state.date)}</p>
             <p className="m-0 mt-1 flex items-center gap-1 text-sm">

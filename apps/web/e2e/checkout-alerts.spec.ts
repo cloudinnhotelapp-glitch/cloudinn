@@ -71,7 +71,8 @@ test.describe('Check-outs today notification', () => {
     const { departures } = fixture();
     await signIn(page, departures, departures.users.MANAGER);
     await expect(bell(page)).toBeInViewport();
-    await expect(page.getByTestId('page-title')).toBeVisible();
+    // On phones the header shows the logo in place of the page title (owner request 2026-11-28).
+    await expect(page.getByTestId('header-logo')).toBeInViewport();
     // Users who ask their system for less motion get a still bell, even with rooms due.
     await expect(bell(page).getByTestId('checkout-alert-bell')).toHaveCSS('animation-name', 'heartbeat');
     await page.emulateMedia({ reducedMotion: 'reduce' });

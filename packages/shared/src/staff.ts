@@ -20,7 +20,7 @@ export interface StaffAccount {
   address: string | null;
   joiningDate: string | null;
   status: 'ACTIVE' | 'INACTIVE';
-  /** False until a login is added with Add Staff Login. */
+  /** False until a login is added (a temporary password in Staff Registration). */
   loginEnabled: boolean;
   mustChangePassword: boolean;
   lastLoginAt: string | null;

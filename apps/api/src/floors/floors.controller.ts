@@ -157,7 +157,7 @@ export class SuperAdminFloorsController {
     return this.floors.deletionCheck(await superAdminPropertyScope(this.prisma, locationId), floorId);
   }
 
-  // Deletes (or, when it has history, archives) a floor of the location; 409 when deletion is blocked.
+  // Deletes a floor of the location by archiving it (it moves to the Archived list); 409 when deletion is blocked.
   @Delete(':floorId')
   @ApiOperation({ summary: 'Delete a floor of a location' })
   async remove(

@@ -59,7 +59,7 @@ describe('Business location settings (e2e)', () => {
       standardCheckInTime: '12:00',
       standardCheckOutTime: '10:30',
       requireIdDocumentUpload: true,
-      guestFeedbackUrl: 'https://example.com/feedback',
+      googleReviewUrl: 'https://g.page/r/example/review',
     };
     const after = (await as(admin).patch('/location', changes).expect(200)).body as BusinessLocationSettings;
     expect(after).toMatchObject({ ...changes, taxRatePercent: '5.00', taxNumber: '29ABCDE1234F1Z5', code: before.code, timezone: 'Asia/Kolkata', currencyCode: 'INR' });
@@ -76,8 +76,8 @@ describe('Business location settings (e2e)', () => {
     expect(other.taxRatePercent.toFixed(2)).toBe('12.00');
 
     // Clearing optional fields works; sending nothing new changes nothing.
-    const cleared = (await as(admin).patch('/location', { address: '', phone: null, guestFeedbackUrl: '', taxNumber: '' }).expect(200)).body as BusinessLocationSettings;
-    expect(cleared).toMatchObject({ address: null, phone: null, guestFeedbackUrl: null, taxNumber: null, name: changes.name });
+    const cleared = (await as(admin).patch('/location', { address: '', phone: null, googleReviewUrl: ' ', taxNumber: '' }).expect(200)).body as BusinessLocationSettings;
+    expect(cleared).toMatchObject({ address: null, phone: null, googleReviewUrl: null, taxNumber: null, name: changes.name });
     await as(admin).patch('/location', {}).expect(200);
   });
 
@@ -113,7 +113,10 @@ describe('Business location settings (e2e)', () => {
       { taxRatePercent: null },
       { standardCheckInTime: '25:00' },
       { requireIdDocumentUpload: 'yes' },
-      { guestFeedbackUrl: 'http://example.com/feedback' },
+      // The guest feedback link was removed (owner request 2026-11-28); the field is refused.
+      { guestFeedbackUrl: 'https://example.com/feedback' },
+      { googleReviewUrl: 'http://example.com/review' },
+      { googleReviewUrl: 'not a link' },
       { taxNumber: 'GST#123' },
       { taxNumber: 'A'.repeat(31) },
       { taxNumber: '-29ABCDE' },

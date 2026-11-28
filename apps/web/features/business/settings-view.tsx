@@ -1,7 +1,8 @@
 // Business Settings page (/settings), opened from the Settings item at the bottom of the sidebar (owner decision
 // 2026-11-16). It gathers what used to be separate sidebar items: Property Setup (Floors, Room Types, and Rooms, for users
 // who may view the property), Location Details (Admins: the active location's name, address, tax rate, and check-in and
-// check-out times; owner request 2026-11-24), and Change Password (every business user).
+// check-out times; owner request 2026-11-24), and Change Password (every business user). The Archived card was removed at the
+// owner's request (2026-11-27); deleted bookings are found with the Archived status filter of the booking lists.
 'use client';
 
 import Link from 'next/link';
@@ -17,6 +18,8 @@ const PROPERTY_LINKS: { label: string; href: string; icon: IconName; tone: Paste
   { label: 'Floors', href: '/property/floors', icon: 'floors', tone: 'blue' },
   { label: 'Room Types', href: '/property/room-types', icon: 'tag', tone: 'lavender' },
   { label: 'Rooms', href: '/property/rooms', icon: 'hotel', tone: 'green' },
+  // Conference halls and their rates (owner request 2026-11-27).
+  { label: 'Conference Halls', href: '/property/conference-halls', icon: 'hall', tone: 'peach' },
 ];
 
 // One titled card of the Settings page.
@@ -39,7 +42,7 @@ export function SettingsView() {
       <h1 className="ui-page-title">Settings</h1>
       {can('property.view') && (
         <SettingsCard id="settings-property" title="Property Setup">
-          <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-3">
+          <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
             {PROPERTY_LINKS.map((item) => (
               <li key={item.href}>
                 <Link href={item.href} className="group block rounded-2xl no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">

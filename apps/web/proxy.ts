@@ -55,6 +55,11 @@ export const config = {
     '/select-location',
     '/change-password',
     '/settings',
+    // Archived list and conference hall pages (owner requests 2026-11-27).
+    '/archived',
+    '/payouts',
+    '/conference-hall',
+    '/conference-hall/:path*',
     '/housekeeping',
     '/inventory',
     '/reports',

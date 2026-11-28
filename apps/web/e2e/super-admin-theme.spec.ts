@@ -65,11 +65,11 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
       '/super-admin',
       '/super-admin/businesses',
       `/super-admin/businesses/${hotel.businessId}`,
-      '/super-admin/business-users',
-      '/super-admin/locations',
+      `/super-admin/businesses/${hotel.businessId}?step=users`,
+      `/super-admin/businesses/${hotel.businessId}?step=locations`,
       `/super-admin/locations/${hotel.locations[0]!.id}`,
-      `/super-admin/property-setup/floors${query}`,
-      `/super-admin/property-setup/room-types${query}`,
+      `/super-admin/businesses/${hotel.businessId}?step=floors`,
+      `/super-admin/businesses/${hotel.businessId}?step=room-types`,
       `/super-admin/property-setup/rooms${query}`,
       '/super-admin/audit-logs',
       '/super-admin/change-password',
@@ -83,9 +83,10 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
       await page.screenshot({ path: testInfo.outputPath(`console-dark${path.split('?')[0]!.replace(/\//g, '-')}.png`), fullPage: true });
     }
     // Popups and menus are themed too.
-    await page.goto('/super-admin/business-users');
-    await page.getByRole('button', { name: 'Add Business User' }).click();
-    await expect(page.getByRole('dialog', { name: 'Add business user' })).toBeVisible();
+    // (The Add room type popup: the Add business user popup went with the Business Users menu page on 2026-11-27.)
+    await page.goto(`/super-admin/businesses/${hotel.businessId}?step=room-types`);
+    await page.getByRole('button', { name: 'Add room type' }).first().click();
+    await expect(page.getByRole('dialog', { name: 'Add room type' })).toBeVisible();
     const popupProblems = await page.evaluate(darkThemeProblems, '.console-app');
     if (popupProblems.length > 0) found.popup = popupProblems;
     await page.screenshot({ path: testInfo.outputPath('console-dark-popup.png') });
@@ -98,8 +99,8 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     await page.close();
   });
 
-  // Proves the Modern/Classic switch in the console header (owner request 2026-11-24): Classic applies at once (titled
-  // sidebar groups, square controls), is saved for the Super Admin, survives a reload, keeps its own browser copy apart
+  // Proves the Modern/Classic switch in the console header (owner request 2026-11-24): Classic applies at once (square
+  // controls; the console sidebar has no headings since 2026-11-27), is saved for the Super Admin, survives a reload, keeps its own browser copy apart
   // from the business app's, and switching back to Modern is saved too.
   test('switches between Modern and Classic', async ({ browser }, testInfo) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -111,10 +112,16 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     await expect(html).not.toHaveAttribute('data-ui', /.+/);
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
     await expect(sidebar.getByRole('group', { name: 'Business Management' })).toHaveCount(0);
+    // Section icons follow the theme colour: green in Modern, purple in Classic (owner request 2026-11-27).
+    const panelIcon = page.getByRole('region', { name: 'Recent Activity' }).locator('span').first();
+    const modernIcon = await panelIcon.evaluate((el) => getComputedStyle(el).color);
 
     await style.selectOption('CLASSIC');
     await expect(html).toHaveAttribute('data-ui', 'classic');
-    await expect(sidebar.getByRole('group', { name: 'Business Management' })).toBeVisible();
+    await expect.poll(() => panelIcon.evaluate((el) => getComputedStyle(el).color)).not.toBe(modernIcon);
+    // The console sidebar has no section headings or separator lines in Classic either (owner requests 2026-11-27).
+    await expect(sidebar.getByText('Business Management', { exact: true })).toHaveCount(0);
+    await expect(sidebar.locator('nav .sidebar-group')).toHaveCount(1);
     // The current page is a solid #44287b row with white text (owner request 2026-11-24).
     const current = sidebar.getByRole('link', { name: 'Dashboard' });
     await expect(current).toHaveAttribute('aria-current', 'page');
@@ -137,6 +144,9 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     await page.getByRole('banner').getByLabel('Theme:').selectOption('MODERN');
     await expect(html).not.toHaveAttribute('data-ui', /.+/);
     await expect.poll(savedStyle).toBe('MODERN');
+    // Back in Modern, the section icon is green again.
+    await page.goto('/super-admin');
+    await expect.poll(() => panelIcon.evaluate((el) => getComputedStyle(el).color)).toBe(modernIcon);
     expect(await page.evaluate(() => localStorage.getItem('hms.console.ui'))).toBeNull();
     await page.close();
   });

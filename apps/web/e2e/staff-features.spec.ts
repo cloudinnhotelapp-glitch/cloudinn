@@ -531,6 +531,22 @@ test.describe('Attendance', () => {
     await expect(page.getByText(/shift 09:00, grace 10 min/)).toBeVisible();
     await expect(page.getByText(/kept 180 days/)).toBeVisible();
   });
+
+  // Proves "Use my current location" fills the area from the device's position at full precision.
+  test('fills the attendance area from the current location', async ({ browser }) => {
+    const { solo } = fixture();
+    const context = await deviceAt(browser, { latitude: 24.291234, longitude: 54.654321 });
+    const page = await context.newPage();
+    await signInConsole(page);
+    await page.goto(`/super-admin/locations/${solo.locations[0]!.id}`);
+    await page.getByRole('button', { name: /^Edit/ }).first().click();
+    await page.getByRole('button', { name: 'Use my current location' }).click();
+    await expect(page.getByLabel('Attendance latitude')).toHaveValue('24.291234');
+    await expect(page.getByLabel('Attendance longitude')).toHaveValue('54.654321');
+    await expect(page.getByLabel('Allowed radius (metres)')).not.toHaveValue('');
+    await expect(page.getByTestId('locate-note')).toHaveText('Location filled (accurate to about 10 m). Save to keep it.');
+    await context.close();
+  });
 });
 
 test.describe.serial('Favourites', () => {
@@ -751,13 +767,13 @@ test.describe('Salary', () => {
     const manager = await browser.newPage();
     await signIn(manager, office.users.MANAGER, location);
     await manager.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Staff Management', exact: true }).click();
-    await manager.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Staff Salary Details', exact: true }).click();
+    await manager.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Salary Details', exact: true }).click();
     await expect(manager.getByRole('table', { name: 'Staff salaries' })).toBeVisible();
     await manager.close();
 
     const receptionist = await browser.newPage();
     await signIn(receptionist, office.users.RECEPTIONIST, location);
-    await expect(receptionist.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Staff Salary Details', exact: true })).toHaveCount(0);
+    await expect(receptionist.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Salary Details', exact: true })).toHaveCount(0);
     await receptionist.goto('/salary');
     await expect(receptionist.getByText('You do not have access to salary information.')).toBeVisible();
     expect((await receptionist.request.get('/api/v1/salary?period=2026-11')).status()).toBe(403);

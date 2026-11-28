@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { startFresh } from '@/lib/start-fresh';
 import type { SuperAdminProfile } from '@hms/shared';
 import { AuthError, AuthField, AuthSubmit } from '@/components/auth/auth-fields';
+import { RememberMe, useRememberedLogin } from '@/components/auth/remember-me';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 import { CHANGE_PASSWORD_PATH } from './super-admin-session';
 
@@ -18,7 +19,8 @@ function safeNext(next: string | null): string {
 // Renders the form and redirects after a successful login (to the password change first, if required).
 export function SuperAdminLoginForm() {
   const searchParams = useSearchParams();
-  const [email, setEmail] = useState('');
+  // The email (never the password) can be remembered in this browser.
+  const { value: email, setValue: setEmail, remember, setRemember, commit } = useRememberedLogin('super-admin');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -35,6 +37,7 @@ export function SuperAdminLoginForm() {
     try {
       const profile = await apiRequest<SuperAdminProfile>('POST', '/super-admin/auth/login', { body: { email: email.trim(), password } });
       setPassword('');
+      commit(email.trim());
       // A full page load, so nothing kept in memory from an earlier session shows (see lib/start-fresh.ts).
       startFresh(profile.mustChangePassword ? CHANGE_PASSWORD_PATH : safeNext(searchParams.get('next')));
     } catch (error) {
@@ -57,6 +60,7 @@ export function SuperAdminLoginForm() {
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
+      <RememberMe id="remember-me" checked={remember} onChange={setRemember} />
       <AuthError messages={errors} />
       <AuthSubmit busy={busy} busyLabel="Signing in…">
         Log in

@@ -1,6 +1,6 @@
 // New business setup page for the Super Admin (/super-admin/businesses/new, owner request 2026-11-16: a page instead of
-// the popup, with everything a new hotel needs). Six steps: Business details, Locations, Floors, Room types, Rooms, and
-// Business users. The business is created in the first step; the others open once it exists, and the address keeps
+// the popup, with everything a new hotel needs). Seven steps: Business details, Locations, Floors, Room types, Rooms,
+// Conference halls (owner request 2026-11-27), and Business users. The business is created in the first step; the others open once it exists, and the address keeps
 // the business and the step (?id=…&step=…) so a reload or a shared link continues where it was. Every step uses the
 // existing forms and managers and the existing Super Admin API, with the same rules as the business and location pages.
 'use client';
@@ -10,11 +10,11 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import type { BusinessDetail, BusinessUserDetail, LocationDetail, Paginated } from '@hms/shared';
 import { Button } from '@/components/ui/button';
-import { compactInputClass } from '@/components/ui/fields';
 import { Icon, type IconName } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { HallsManager } from '@/features/conference-halls/halls-manager';
 import { FloorsManager } from '@/features/property/floors-manager';
 import { RoomsManager } from '@/features/property/rooms-manager';
 import { RoomTypesManager } from '@/features/property/room-types-manager';
@@ -24,6 +24,7 @@ import { titleCase } from '@/lib/format';
 import { BusinessForm, businessFormValues } from './business-form';
 import { LocationForm, locationFormValues } from './location-form';
 import { BusinessUserForm } from './user-create-view';
+import { StepCard as SharedStepCard, StepLocationPicker, StepNav } from './business-steps';
 
 // The steps, in setup order.
 const STEPS = [
@@ -32,23 +33,14 @@ const STEPS = [
   { id: 'floors', label: 'Floors', icon: 'floors' },
   { id: 'room-types', label: 'Room types', icon: 'tag' },
   { id: 'rooms', label: 'Rooms', icon: 'bed' },
+  { id: 'halls', label: 'Conference halls (optional)', icon: 'hall' },
   { id: 'users', label: 'Business users', icon: 'users' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName }[];
 type StepId = (typeof STEPS)[number]['id'];
 
-// One step's card: a numbered title, a short explanation, and its content.
-function StepCard({ number, title, children }: { number: number; title: string; children: ReactNode }) {
-  return (
-    <section aria-labelledby="setup-step-title" className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-      <div>
-        <p className="m-0 text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-300">Step {number} of {STEPS.length}</p>
-        <h2 id="setup-step-title" className="m-0 mt-1 text-lg font-extrabold text-slate-900 dark:text-white">
-          {title}
-        </h2>
-      </div>
-      {children}
-    </section>
-  );
+// One step's card (shared with the business page).
+function StepCard(props: { number: number; title: string; children: ReactNode }) {
+  return <SharedStepCard total={STEPS.length} {...props} />;
 }
 
 // Renders the setup page.
@@ -79,22 +71,9 @@ export function BusinessSetupView() {
   if (businessId && !business.data) return <LoadingState />;
 
   // The location picker of the floor, room type, and room steps.
-  const locationPicker = (
-    <div className="flex flex-wrap items-center gap-2">
-      <label htmlFor="setup-location" className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-        Location
-      </label>
-      <select id="setup-location" className={`${compactInputClass} w-auto min-w-56`} value={locationId} onChange={(e) => setChosenLocation(e.target.value)}>
-        {locationList.map((location) => (
-          <option key={location.id} value={location.id}>
-            {location.name}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
+  const locationPicker = <StepLocationPicker id="setup-location" locations={locationList} value={locationId} onChange={setChosenLocation} />;
   const needsLocation = locationList.length === 0 && (
-    <EmptyState message="Add a location first: floors, room types, and rooms belong to a location." />
+    <EmptyState message="Add a location first: floors, room types, rooms, and conference halls belong to a location." />
   );
   const apiBase = `/super-admin/locations/${locationId}`;
 
@@ -107,40 +86,13 @@ export function BusinessSetupView() {
         <h1 className="ui-page-title">{business.data ? `Set up ${business.data.name}` : 'New business'}</h1>
       </div>
 
-      <nav aria-label="Setup steps">
-        <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-3 lg:grid-cols-6">
-          {STEPS.map((item, i) => {
-            const current = item.id === step;
-            const locked = !businessId && item.id !== 'business';
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  disabled={locked}
-                  aria-current={current ? 'step' : undefined}
-                  onClick={() => go(item.id)}
-                  className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                    current
-                      ? 'border-brand-500 bg-brand-50 text-brand-800 dark:border-brand-400 dark:bg-brand-950 dark:text-brand-100'
-                      : 'border-slate-200 bg-white text-slate-600 hover:border-brand-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
-                  }`}
-                >
-                  <span aria-hidden="true" className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold ${current ? 'bg-brand-500 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
-                    {i + 1}
-                  </span>
-                  <Icon name={item.icon} className="h-[18px] w-[18px] shrink-0" />
-                  <span className="truncate">{item.label}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
+      <StepNav label="Setup steps" steps={STEPS} current={step} onSelect={(id) => go(id)} isLocked={(item) => !businessId && item.id !== 'business'} />
 
       {step === 'business' && (
         <StepCard number={1} title="Business details">
-          <div className="max-w-xl">
+          <div>
             <BusinessForm
+              wide
               key={business.data?.updatedAt ?? 'new'}
               initial={businessFormValues(business.data ?? undefined)}
               submitLabel={business.data ? 'Save details' : 'Create business and continue'}
@@ -229,8 +181,20 @@ export function BusinessSetupView() {
         </StepCard>
       )}
 
+      {/* Conference halls of the location (owner request 2026-11-27); optional, a hotel without halls skips this step. */}
+      {step === 'halls' && (
+        <StepCard number={6} title="Conference halls">
+          {needsLocation || (
+            <>
+              {locationPicker}
+              <HallsManager key={locationId} apiBase={apiBase} canManage />
+            </>
+          )}
+        </StepCard>
+      )}
+
       {step === 'users' && (
-        <StepCard number={6} title="Business users">
+        <StepCard number={7} title="Business users">
           {users.error ? <ErrorState error={users.error} onRetry={users.reload} /> : null}
           {(users.data?.items.length ?? 0) > 0 && (
             <ul aria-label="Users of this business" className="m-0 flex list-none flex-col gap-2 p-0">

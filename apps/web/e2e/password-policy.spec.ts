@@ -41,17 +41,17 @@ test.describe.serial('Business user password policy', () => {
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page).toHaveURL(/\/super-admin$/);
 
-    await page.goto(`/super-admin/business-users?businessId=${pending.businessId}`);
+    // Users are added on the business page's Business users step (the Business Users menu page was removed on 2026-11-27).
+    await page.goto(`/super-admin/businesses/${pending.businessId}?step=users`);
     for (const account of ACCOUNTS) {
-      await page.getByRole('button', { name: 'Add Business User' }).click();
-      const dialog = page.getByRole('dialog', { name: 'Add business user' });
-      await dialog.getByLabel('Full name').fill(account.name);
-      await dialog.getByLabel('Email address').fill(account.email);
-      await dialog.locator('#new-user-password').fill(account.initial);
-      await dialog.locator('#new-user-password-confirm').fill(account.initial);
-      await dialog.getByLabel('Role').selectOption(account.role);
-      await dialog.getByRole('checkbox', { name: new RegExp(pending.locations[0]!.name) }).check();
-      await dialog.getByRole('button', { name: 'Create user' }).click();
+      await page.getByRole('button', { name: 'Add user' }).click();
+      await page.getByLabel('Full name').fill(account.name);
+      await page.getByLabel('Email (used to log in)').fill(account.email);
+      await page.locator('#user-password').fill(account.initial);
+      await page.locator('#user-password-confirm').fill(account.initial);
+      await page.locator('#user-role').selectOption(account.role);
+      await page.getByRole('checkbox', { name: new RegExp(pending.locations[0]!.name) }).check();
+      await page.getByRole('button', { name: 'Create user' }).click();
       await expect(page.getByText(`User ${account.email} created. They can sign in with the initial password.`)).toBeVisible();
       await expect(page.getByTestId('temporary-password')).toHaveCount(0);
     }

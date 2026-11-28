@@ -1,4 +1,5 @@
-// Search box plus an active/inactive filter for short lists that are loaded in full (such as floors and room types).
+// Search box plus an active/inactive filter for short lists that are loaded in full (such as floors and room types). Lists
+// whose records can be deleted also offer "Archived" (owner request 2026-11-27); the list then shows its archived records.
 'use client';
 
 import { useMemo, useState } from 'react';
@@ -9,7 +10,7 @@ import { DEFAULT_PAGE_SIZE } from './pagination';
 // rows-per-page choices as the server-paged lists. Changing a filter or the page size returns to the first page.
 export function useListFilter<T extends { isActive: boolean }>(items: T[] | undefined, text: (item: T) => string) {
   const [search, setSearchValue] = useState('');
-  const [status, setStatusValue] = useState<'' | 'ACTIVE' | 'INACTIVE'>('');
+  const [status, setStatusValue] = useState<ListStatus>('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSizeValue] = useState<number>(DEFAULT_PAGE_SIZE);
   const visible = useMemo(() => {
@@ -17,7 +18,8 @@ export function useListFilter<T extends { isActive: boolean }>(items: T[] | unde
     return (items ?? []).filter(
       (item) =>
         (!needle || text(item).toLowerCase().includes(needle)) &&
-        (!status || (status === 'ACTIVE') === item.isActive),
+        (!status || (status === 'ACTIVE') === item.isActive) &&
+        status !== 'ARCHIVED',
     );
   }, [items, search, status, text]);
   // Keeps the page in range when the list shrinks (for example after a delete).
@@ -28,7 +30,7 @@ export function useListFilter<T extends { isActive: boolean }>(items: T[] | unde
     setSearchValue(value);
     setPage(1);
   };
-  const setStatus = (value: '' | 'ACTIVE' | 'INACTIVE') => {
+  const setStatus = (value: ListStatus) => {
     setStatusValue(value);
     setPage(1);
   };
@@ -38,18 +40,22 @@ export function useListFilter<T extends { isActive: boolean }>(items: T[] | unde
   };
   return { search, setSearch, status, setStatus, visible, paged, page: currentPage, setPage, pageSize, setPageSize };
 }
-// Props: an id prefix, a label for the search box, and the state from useListFilter.
+// A status filter value; ARCHIVED shows the list's archived records instead of its current ones.
+export type ListStatus = '' | 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+
+// Props: an id prefix, a label for the search box, the state from useListFilter, and whether "Archived" is offered.
 export interface ListFiltersProps {
   idPrefix: string;
   searchLabel: string;
   search: string;
   onSearch: (value: string) => void;
-  status: '' | 'ACTIVE' | 'INACTIVE';
-  onStatus: (value: '' | 'ACTIVE' | 'INACTIVE') => void;
+  status: ListStatus;
+  onStatus: (value: ListStatus) => void;
+  archived?: boolean;
 }
 
 // Renders the search box and status filter in one responsive row.
-export function ListFilters({ idPrefix, searchLabel, search, onSearch, status, onStatus }: ListFiltersProps) {
+export function ListFilters({ idPrefix, searchLabel, search, onSearch, status, onStatus, archived = false }: ListFiltersProps) {
   return (
     <div className="flex flex-wrap gap-2">
       <SearchField
@@ -64,10 +70,11 @@ export function ListFilters({ idPrefix, searchLabel, search, onSearch, status, o
         <label htmlFor={`${idPrefix}-status`} className="sr-only">
           Status
         </label>
-        <select id={`${idPrefix}-status`} className={`${compactInputClass} w-full sm:w-44`} value={status} onChange={(e) => onStatus(e.target.value as '' | 'ACTIVE' | 'INACTIVE')}>
+        <select id={`${idPrefix}-status`} className={`${compactInputClass} w-full sm:w-44`} value={status} onChange={(e) => onStatus(e.target.value as ListStatus)}>
           <option value="">All statuses</option>
           <option value="ACTIVE">Active</option>
           <option value="INACTIVE">Inactive</option>
+          {archived && <option value="ARCHIVED">Archived</option>}
         </select>
       </div>
     </div>

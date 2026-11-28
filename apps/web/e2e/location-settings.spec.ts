@@ -42,12 +42,12 @@ test.describe.serial('Location Details in Settings', () => {
 
     // Mistakes are explained and nothing is saved.
     await card.getByLabel('Tax Rate (%)').fill('120');
-    await card.getByLabel('Guest Feedback Link').fill('http://example.com');
+    await card.getByLabel('Google Review Link').fill('http://example.com');
     await card.getByLabel('Tax Number (GSTIN)').fill('GST#1');
     await card.getByRole('button', { name: 'Save Location Details' }).click();
     await expect(card).toContainText('Tax rate: enter a percentage from 0 to 100');
     await expect(card).toContainText('Tax number: use up to 30 letters, digits, spaces, dashes, or slashes');
-    await expect(card).toContainText('Guest feedback link: enter a link starting with https://');
+    await expect(card).toContainText('Google review link: enter a link starting with https://');
 
     // Saved details: the header shows the new name, and a reload shows the saved values.
     const newName = `City Central ${runId}`;
@@ -56,10 +56,12 @@ test.describe.serial('Location Details in Settings', () => {
     await card.getByLabel('Phone').fill('+91 80 1234 5678');
     await card.getByLabel('Tax Rate (%)').fill('5');
     await card.getByLabel('Tax Number (GSTIN)').fill('29abcde1234f1z5');
-    await card.getByLabel('Guest Feedback Link').fill('https://example.com/feedback');
+    await card.getByLabel('Google Review Link').fill('https://g.page/r/example/review');
     await card.getByLabel('Standard Check-in Time').fill('12:00');
     await card.getByLabel('Standard Check-out Time').fill('10:30');
-    await card.getByLabel('Require an ID upload before check-in').check();
+    // The ID upload rule (owner request 2026-11-27) and the guest feedback link (2026-11-28) are not on this form.
+    await expect(card.getByText('Require an ID upload before check-in')).toHaveCount(0);
+    await expect(card.getByText('Guest Feedback Link')).toHaveCount(0);
     await card.getByRole('button', { name: 'Save Location Details' }).click();
     await expect(page.getByRole('status').filter({ hasText: `${newName} saved.` })).toBeVisible();
     await expect(card.getByLabel('Tax Rate (%)')).toHaveValue('5.00');
@@ -74,8 +76,7 @@ test.describe.serial('Location Details in Settings', () => {
     await expect(reloaded.getByLabel('Tax Number (GSTIN)')).toHaveValue('29ABCDE1234F1Z5');
     await expect(reloaded.getByLabel('Standard Check-in Time')).toHaveValue('12:00');
     await expect(reloaded.getByLabel('Standard Check-out Time')).toHaveValue('10:30');
-    await expect(reloaded.getByLabel('Require an ID upload before check-in')).toBeChecked();
-    await expect(reloaded.getByLabel('Guest Feedback Link')).toHaveValue('https://example.com/feedback');
+    await expect(reloaded.getByLabel('Google Review Link')).toHaveValue('https://g.page/r/example/review');
   });
 
   // Proves Managers and Receptionists keep Property Setup and Change Password but get no Location Details.

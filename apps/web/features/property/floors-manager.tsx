@@ -16,6 +16,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { ListFilters, useListFilter } from '@/components/ui/list-filters';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { ArchivedTable, superAdminLocationId } from '@/features/archive/archived-list-view';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 
 // Props: the API base path ("" for the active location, or "/super-admin/locations/:id") and whether changes are allowed.
@@ -38,7 +39,10 @@ type Editing = { floor: FloorDetail | null } | null;
 export function FloorsManager({ apiBase, canManage, canDelete = canManage, editButton = false }: PropertyManagerProps) {
   const notify = useNotify();
   const { data, error, loading, reload } = useApiQuery<FloorDetail[]>(`${apiBase}/floors`);
+  // Super Admin lists also show the location's archived records (status filter "Archived", owner request 2026-11-27).
+  const archivedAt = canDelete ? superAdminLocationId(apiBase) : null;
   const filters = useListFilter(data, floorText);
+  const showArchived = archivedAt !== null && filters.status === 'ARCHIVED';
   const [editing, setEditing] = useState<Editing>(null);
   const [name, setName] = useState('');
   const [sortOrder, setSortOrder] = useState('0');
@@ -80,7 +84,7 @@ export function FloorsManager({ apiBase, canManage, canDelete = canManage, editB
       </div>
       {error ? <ErrorState error={error} onRetry={reload} /> : null}
       {loading && !data ? <LoadingState /> : null}
-      {data && data.length > 0 && (
+      {data && (data.length > 0 || archivedAt) && (
         <ListFilters
           idPrefix="floors"
           searchLabel="Search floors"
@@ -88,10 +92,12 @@ export function FloorsManager({ apiBase, canManage, canDelete = canManage, editB
           onSearch={filters.setSearch}
           status={filters.status}
           onStatus={filters.setStatus}
+          archived={archivedAt !== null}
         />
       )}
-      {data && data.length === 0 && <EmptyState message="No floors yet." />}
-      {data && data.length > 0 && filters.visible.length === 0 && <EmptyState message="No floors match these filters." />}
+      {data && data.length === 0 && !showArchived && <EmptyState message="No floors yet." />}
+      {showArchived && <ArchivedTable apiBase="/super-admin/archived" kind="FLOOR" locationId={archivedAt!} search={filters.search} canPurge />}
+      {data && data.length > 0 && !showArchived && filters.visible.length === 0 && <EmptyState message="No floors match these filters." />}
       {filters.visible.length > 0 && (
         <div className="ui-table-wrap">
           <table className="ui-table">
@@ -155,7 +161,7 @@ export function FloorsManager({ apiBase, canManage, canDelete = canManage, editB
           </table>
         </div>
       )}
-      <Pagination page={filters.page} pageSize={filters.pageSize} total={filters.visible.length} onPageChange={filters.setPage} onPageSizeChange={filters.setPageSize} />
+      {!showArchived && <Pagination page={filters.page} pageSize={filters.pageSize} total={filters.visible.length} onPageChange={filters.setPage} onPageSizeChange={filters.setPageSize} />}
 
       <ConfirmDialog
         open={editing !== null}

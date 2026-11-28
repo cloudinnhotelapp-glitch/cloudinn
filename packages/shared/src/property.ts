@@ -106,8 +106,6 @@ export interface RoomBoardRow {
   housekeeping: { taskId: string; source: 'CHECKOUT' | 'MANUAL'; status: string; createdAt: string; notes: string | null; assignedStaffName: string | null } | null;
   /** The room's own notes (for example why it is out of service). */
   notes: string | null;
-  /** Whether a WhatsApp feedback message can be prepared for the guest in house, and why not. */
-  feedback: { available: boolean; reason: string | null } | null;
 }
 
 // The whole status board: the location's "today", the rows, and a count per board status.
@@ -147,7 +145,8 @@ export interface BusinessLocationSettings {
   standardCheckInTime: string;
   standardCheckOutTime: string;
   requireIdDocumentUpload: boolean;
-  guestFeedbackUrl: string | null;
+  // Google review page, added to the bill's WhatsApp message (owner request 2026-11-28); null = left out.
+  googleReviewUrl: string | null;
   updatedAt: string;
 }
 
@@ -161,5 +160,5 @@ export const BUSINESS_LOCATION_EDITABLE_FIELDS = [
   'standardCheckInTime',
   'standardCheckOutTime',
   'requireIdDocumentUpload',
-  'guestFeedbackUrl',
+  'googleReviewUrl',
 ] as const;

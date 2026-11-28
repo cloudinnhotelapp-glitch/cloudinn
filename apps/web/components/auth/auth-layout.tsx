@@ -52,11 +52,12 @@ export interface AuthLayoutProps {
 export function AuthLayout({ footnote, homeHref = '/login', children }: AuthLayoutProps) {
   return (
     <div className="theme-auth flex min-h-screen w-full items-center justify-center bg-slate-100 p-4 font-sans lg:px-4 lg:py-8">
-      {/* Smaller card (owner request 2026-11-24 "reduce width and height of outer box"): up to 1024px wide (was 1280px)
-          and 64% of the screen height, at most 600px (was 85%; 75%/720px on the first pass, reduced again the same day). */}
-      <div className="relative flex w-full max-w-5xl flex-col overflow-hidden rounded-3xl bg-white shadow-[0_50px_100px_-20px_rgba(0,0,0,0.15)] lg:h-[64vh] lg:max-h-[600px] lg:min-h-[520px] lg:w-[88vw] lg:flex-row lg:rounded-[36px]">
+      {/* Smaller card (owner request 2026-11-24 "reduce width and height of outer box"): up to 1024px wide (was 1280px).
+          The card grows with the form (at least 520px tall on large screens), so the form never gets its own scrollbar
+          (owner request 2026-11-27 "remove scroll", after Remember me and error messages made it taller). */}
+      <div className="relative flex w-full max-w-5xl flex-col overflow-hidden rounded-3xl bg-white shadow-[0_50px_100px_-20px_rgba(0,0,0,0.15)] lg:min-h-[520px] lg:w-[88vw] lg:flex-row lg:rounded-[36px]">
         <BrandPanel footnote={footnote} homeHref={homeHref} />
-        <div className="flex flex-1 flex-col items-center overflow-y-auto px-6 py-10 sm:px-10">
+        <div className="flex flex-1 flex-col items-center px-6 py-10 sm:px-10">
           <div className="my-auto flex w-full max-w-md flex-col">
             {/* Small screens: the brand panel is hidden, so the logo sits above the form (reference: centred logo). */}
             <Link href={homeHref} aria-label={`${PRODUCT_NAME} home`} className="mb-8 flex flex-col items-center gap-3 no-underline lg:hidden">

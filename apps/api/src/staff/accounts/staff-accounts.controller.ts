@@ -104,7 +104,7 @@ class StaffAccountFieldsDto {
   locationIds?: string[];
 }
 
-// A new employee. Without a temporary password the employee is registered with no login; Add Staff Login gives one later.
+// A new employee. Without a temporary password the employee is registered with no login; one can be added later in Staff Registration.
 export class CreateStaffAccountDto extends StaffAccountFieldsDto {
   @ApiPropertyOptional({ enum: MANAGED_ACCOUNT_ROLES, default: 'STAFF' })
   @IsOptional()
@@ -274,10 +274,10 @@ export class StaffAccountsService {
     const email = dto.email === undefined ? existing.email : dto.email;
     const realUsername = existing.username && !existing.username.startsWith(PLACEHOLDER_PREFIX) ? existing.username : null;
     const username = dto.username === undefined ? realUsername : dto.username;
-    if (dto.username !== undefined && !existing.loginEnabled) throw new BadRequestException(['Add a login first with Add Staff Login.']);
+    if (dto.username !== undefined && !existing.loginEnabled) throw new BadRequestException(['Add a login first (a temporary password in Staff Registration).']);
     if (existing.loginEnabled && existing.role === 'STAFF' && !email && !username) throw new BadRequestException(['Keep an email address or a username for the Staff login.']);
     const role = dto.role ?? (existing.role as ManagedAccountRole);
-    if (role !== existing.role && existing.loginEnabled) throw new BadRequestException(['Remove the login first (Add Staff Login), then change the role.']);
+    if (role !== existing.role && existing.loginEnabled) throw new BadRequestException(['Remove the login first, then change the role.']);
     if (role === 'RECEPTIONIST' && !email) throw new BadRequestException(['Receptionists sign in with an email address. Keep one.']);
     if (dto.name === null) throw new BadRequestException(['Enter a name of at least 2 characters.']);
     for (const value of [dto.joiningDate, dto.dateOfBirth]) assertRealDate(value ?? null);
@@ -388,7 +388,7 @@ export class StaffAccountsService {
   // Sets a new temporary password, ends the employee's sessions, and makes Staff change it at next login.
   async resetPassword(auth: BusinessAuthContext, id: string, temporaryPassword: string, meta: ClientMeta): Promise<void> {
     const existing = await this.findManaged(auth, id);
-    if (!existing.loginEnabled) throw new ConflictException('This employee has no login. Add one with Add Staff Login.');
+    if (!existing.loginEnabled) throw new ConflictException('This employee has no login. Add one with a temporary password in Staff Registration.');
     assertPassword(temporaryPassword, { name: existing.name, email: existing.email, username: existing.username });
     const passwordHash = await hashPassword(temporaryPassword);
     await this.prisma.$transaction(async (tx) => {

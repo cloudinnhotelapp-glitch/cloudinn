@@ -12,8 +12,6 @@ import { formatDateTime, titleCase } from '@/lib/format';
 // Shortcuts to the most common console tasks.
 const QUICK_ACTIONS: { href: string; label: string; icon: IconName }[] = [
   { href: '/super-admin/businesses/new', label: 'Create business', icon: 'building' },
-  { href: '/super-admin/business-users?add=1', label: 'Add business user', icon: 'users' },
-  { href: '/super-admin/locations', label: 'View locations', icon: 'mapPin' },
   { href: '/super-admin/audit-logs', label: 'Review audit trail', icon: 'clipboard' },
 ];
 
@@ -72,9 +70,9 @@ export function DashboardView() {
           <SummaryCard label="Total businesses" value={data.businesses.total} icon="building" tone="blue" detail="All tenants on the platform" href="/super-admin/businesses" />
           <SummaryCard label="Active businesses" value={data.businesses.active} icon="checkCircle" tone="green" detail="Can sign in and operate" href="/super-admin/businesses" />
           <SummaryCard label="Suspended businesses" value={data.businesses.suspended} icon="alertTriangle" tone="rose" detail="Sign-in blocked, data kept" href="/super-admin/businesses" />
-          <SummaryCard label="Locations" value={data.locations.total} icon="mapPin" tone="violet" detail={`${data.locations.active} active`} href="/super-admin/locations" />
+          <SummaryCard label="Locations" value={data.locations.total} icon="mapPin" tone="violet" detail={`${data.locations.active} active`} />
           <SummaryCard label="Rooms" value={data.rooms} icon="bed" tone="sky" detail="Across all locations" />
-          <SummaryCard label="Business users" value={data.businessUsers.total} icon="users" tone="indigo" detail={`${data.businessUsers.active} active`} href="/super-admin/business-users" />
+          <SummaryCard label="Business users" value={data.businessUsers.total} icon="users" tone="indigo" detail={`${data.businessUsers.active} active`} />
         </dl>
       )}
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">

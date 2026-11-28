@@ -35,7 +35,7 @@ export function FavouritesPanel() {
           {data.favourites.map((item) => (
             <li key={item.key}>
               <Link href={item.href} className="flex min-h-24 flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-sm font-semibold text-slate-700 transition hover:-translate-y-0.5 hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
-                <Icon name={item.icon as IconName} className="h-6 w-6 text-brand-700 dark:text-emerald-300" />
+                <Icon name={item.icon as IconName} className="h-6 w-6 text-brand-700 dark:text-brand-300" />
                 {item.label}
               </Link>
             </li>
@@ -89,7 +89,7 @@ function ManageDialog({ data, onClose, onSaved }: { data: FavouritesResponse; on
               const item = find(key);
               return (
                 <li key={key} className="flex items-center gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
-                  <Icon name={item.icon as IconName} className="h-5 w-5 shrink-0 text-brand-700 dark:text-emerald-300" />
+                  <Icon name={item.icon as IconName} className="h-5 w-5 shrink-0 text-brand-700 dark:text-brand-300" />
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800 dark:text-slate-100">{item.label}</span>
                   <button type="button" className={iconButton} aria-label={`Move ${item.label} up`} disabled={index === 0} onClick={() => move(index, -1)}>
                     <Icon name="arrowUp" className="h-[18px] w-[18px]" />

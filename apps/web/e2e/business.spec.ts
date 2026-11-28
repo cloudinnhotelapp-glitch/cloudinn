@@ -65,8 +65,8 @@ test.describe('Receptionist', () => {
     await expect(page.getByTestId('signed-in-as')).toContainText('Receptionist');
 
     const nav = page.getByRole('navigation', { name: 'Main' });
-    // Room Status has its own menu item again (owner decision 2026-11-12), besides the board on the dashboard.
-    await expect(nav.getByRole('link', { name: 'Room Status', exact: true })).toBeVisible();
+    // Room Status is not in the menu (owner request 2026-11-27); the board is on the dashboard.
+    await expect(nav.getByRole('link', { name: 'Room Status', exact: true })).toHaveCount(0);
     // Property Setup is opened from Settings at the bottom of the sidebar (owner decision 2026-11-16).
     await expect(page.locator('#business-sidebar').getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
     await expect(page.getByLabel('Location')).toHaveCount(0);

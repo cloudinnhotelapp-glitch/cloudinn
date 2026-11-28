@@ -350,10 +350,24 @@ export class BusinessAuthService implements OnModuleInit {
   private async loadAssignedLocations(userId: string, businessId: string): Promise<AssignedLocation[]> {
     const assignments = await this.prisma.userLocationAssignment.findMany({
       where: { userId, businessId, location: { status: 'ACTIVE', businessId } },
-      include: { location: { select: { id: true, name: true, code: true, timezone: true, standardCheckInTime: true, standardCheckOutTime: true, requireIdDocumentUpload: true } } },
+      include: {
+        location: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            timezone: true,
+            standardCheckInTime: true,
+            standardCheckOutTime: true,
+            requireIdDocumentUpload: true,
+            // Conference halls are optional (owner request 2026-11-27): the app shows their menu only where one is active.
+            _count: { select: { conferenceHalls: { where: { isActive: true } } } },
+          },
+        },
+      },
       orderBy: { location: { name: 'asc' } },
     });
-    return assignments.map(({ location }) => location);
+    return assignments.map(({ location: { _count, ...location } }) => ({ ...location, hasConferenceHalls: _count.conferenceHalls > 0 }));
   }
 
   // Picks where a session goes when its location stops being usable: the first assigned active location by name, or none.

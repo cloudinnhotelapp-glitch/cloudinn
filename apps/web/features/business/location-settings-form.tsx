@@ -1,5 +1,8 @@
 // "Location Details" card of the Settings page (owner request 2026-11-24): a business Admin edits the active location's
-// name, address, phone, tax rate, tax number (owner request 2026-11-24), standard check-in and check-out times, ID upload rule, and guest feedback link. The
+// name, address, phone, tax rate, tax number (owner request 2026-11-24), standard check-in and check-out times, and Google
+// review link (owner request 2026-11-28). The ID upload rule (2026-11-27) and the guest feedback link (2026-11-28) left this
+// form at the owner's request; the form no longer sends them, so each location's saved values are unchanged (the Super
+// Admin still sets the feedback link on the location form). The
 // code, time zone, and currency are shown for reference; they stay with the Super Admin, like the attendance area.
 'use client';
 
@@ -22,8 +25,7 @@ interface Values {
   taxNumber: string;
   standardCheckInTime: string;
   standardCheckOutTime: string;
-  requireIdDocumentUpload: boolean;
-  guestFeedbackUrl: string;
+  googleReviewUrl: string;
 }
 
 // Fills the form from the saved details.
@@ -36,8 +38,7 @@ function valuesOf(location: BusinessLocationSettings): Values {
     taxNumber: location.taxNumber ?? '',
     standardCheckInTime: location.standardCheckInTime,
     standardCheckOutTime: location.standardCheckOutTime,
-    requireIdDocumentUpload: location.requireIdDocumentUpload,
-    guestFeedbackUrl: location.guestFeedbackUrl ?? '',
+    googleReviewUrl: location.googleReviewUrl ?? '',
   };
 }
 
@@ -51,8 +52,8 @@ function problemsOf(values: Values): string[] {
   if (taxNumber && !/^[A-Z0-9](?:[A-Z0-9 /-]{0,28}[A-Z0-9])?$/.test(taxNumber)) problems.push('Tax number: use up to 30 letters, digits, spaces, dashes, or slashes, or leave it empty.');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(values.standardCheckInTime)) problems.push('Enter the standard check-in time.');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(values.standardCheckOutTime)) problems.push('Enter the standard check-out time.');
-  const link = values.guestFeedbackUrl.trim();
-  if (link && !/^https:\/\/\S+$/i.test(link)) problems.push('Guest feedback link: enter a link starting with https://, or leave it empty.');
+  const review = values.googleReviewUrl.trim();
+  if (review && !/^https:\/\/\S+$/i.test(review)) problems.push('Google review link: enter a link starting with https://, or leave it empty.');
   return problems;
 }
 
@@ -94,8 +95,7 @@ export function LocationSettingsForm() {
           taxNumber: values.taxNumber.trim().toUpperCase(),
           standardCheckInTime: values.standardCheckInTime,
           standardCheckOutTime: values.standardCheckOutTime,
-          requireIdDocumentUpload: values.requireIdDocumentUpload,
-          guestFeedbackUrl: values.guestFeedbackUrl.trim(),
+          googleReviewUrl: values.googleReviewUrl.trim(),
         },
       });
       setValues(valuesOf(saved));
@@ -145,8 +145,8 @@ export function LocationSettingsForm() {
           <input id="location-tax-number" className={`${inputClass} uppercase`} value={values.taxNumber} maxLength={30} autoComplete="off" onChange={(e) => set('taxNumber', e.target.value)} />
         </Field>
         <div className="md:col-span-2">
-          <Field id="location-feedback" label="Guest Feedback Link" hint="Sent in WhatsApp feedback messages. Must start with https://.">
-            <input id="location-feedback" type="url" inputMode="url" className={inputClass} value={values.guestFeedbackUrl} maxLength={500} placeholder="https://" onChange={(e) => set('guestFeedbackUrl', e.target.value)} />
+          <Field id="location-google-review" label="Google Review Link" hint="Added to the bill's WhatsApp message after checkout. Must start with https://. Leave empty for none.">
+            <input id="location-google-review" type="url" inputMode="url" className={inputClass} value={values.googleReviewUrl} maxLength={500} placeholder="https://g.page/r/…/review" onChange={(e) => set('googleReviewUrl', e.target.value)} />
           </Field>
         </div>
         <Field id="location-check-in" label="Standard Check-in Time" required>
@@ -156,14 +156,6 @@ export function LocationSettingsForm() {
           <input id="location-check-out" type="time" className={inputClass} value={values.standardCheckOutTime} onChange={(e) => set('standardCheckOutTime', e.target.value)} />
         </Field>
       </div>
-
-      <label htmlFor="location-require-id" className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
-        <input id="location-require-id" type="checkbox" className="mt-0.5 h-4 w-4" checked={values.requireIdDocumentUpload} onChange={(e) => set('requireIdDocumentUpload', e.target.checked)} />
-        <span>
-          <span className="font-semibold">Require an ID upload before check-in</span>
-          <span className="block text-xs text-slate-500">Admins and Managers can still check a guest in without it, with a reason.</span>
-        </span>
-      </label>
 
       <FormErrors messages={errors} />
       <div>

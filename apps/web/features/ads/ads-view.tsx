@@ -89,11 +89,11 @@ export function AdsView() {
         open={removing !== null}
         tone="danger"
         title="Delete advertisement"
-        description={removing ? `Delete “${removing.title}”? Its image will be removed.` : ''}
+        description={removing ? `Delete “${removing.title}”? It moves to the Archived list (Settings → Archived), where an Admin can delete it and its image permanently.` : ''}
         confirmLabel="Delete"
         onConfirm={async () => {
           await apiRequest('DELETE', `/ads/${removing!.id}`);
-          notify('Advertisement deleted.');
+          notify('Advertisement moved to the Archived list.');
           ads.reload();
         }}
         onClose={() => setRemoving(null)}

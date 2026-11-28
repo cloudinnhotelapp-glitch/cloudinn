@@ -1,7 +1,7 @@
 // Browser tests for the Room Dashboard against the test database (Manager at the second fixture location, which other
 // specs barely use): an available room opens the walk-in check-in with that room preselected and becomes occupied; the
-// occupied room's details show the stay and a WhatsApp feedback link built from the guest's phone number and the
-// location's feedback link (set here by the Super Admin through the API); its Check out opens that stay's checkout and the
+// occupied room's details show the stay and no WhatsApp feedback section (the feedback link was removed, owner request
+// 2026-11-28); its Check out opens that stay's checkout and the
 // room then needs cleaning until Mark cleaned; a reserved room arriving today opens its reservation; counters filter the
 // cards; and the page fits a phone screen.
 import { randomBytes } from 'node:crypto';
@@ -111,26 +111,24 @@ test.describe.serial('Room Dashboard', () => {
     await expect(page.getByTestId(`room-tile-${room}`).filter({ visible: true })).toContainText(guestName);
   });
 
-  // Proves the occupied room's details show the stay and a WhatsApp link with the guest's number and the configured
-  // feedback link, and that Check out opens that stay's checkout; afterwards the room needs cleaning until Mark cleaned.
-  test('shows the stay, the WhatsApp feedback link, and checks the room out', async ({ browser }) => {
+  // Proves the occupied room's details show the stay (and no WhatsApp feedback section any more), and that Check out opens that stay's checkout; afterwards the room needs cleaning until Mark cleaned.
+  test('shows the stay and checks the room out', async ({ browser }) => {
     const tile = page.getByTestId(`room-tile-${room}`).filter({ visible: true });
     await tile.getByRole('button', { name: `Details of room ${room}` }).click();
     const details = page.getByRole('dialog', { name: `Room ${room}` });
     await expect(details).toContainText(guestName);
     await expect(details).toContainText('GRC');
-    await expect(details.getByRole('region', { name: 'WhatsApp feedback' })).toContainText('No guest feedback link is set for this location');
-    await expect(details.getByRole('button', { name: 'Prepare message' })).toBeDisabled();
+    await expect(details.getByRole('region', { name: 'WhatsApp feedback' })).toHaveCount(0);
+    await expect(details.getByRole('button', { name: 'Prepare message' })).toHaveCount(0);
     await details.getByRole('button', { name: 'Close' }).click();
 
-    // The Super Admin sets the second location's feedback link.
+    // The Super Admin changes the room through the API.
     const consolePage = await browser.newPage();
     await consolePage.goto('/super-admin/login');
     await consolePage.getByLabel('Email').fill(fixture().consoleAdmin.email);
     await consolePage.getByLabel('Password', { exact: true }).fill(fixture().consoleAdmin.password);
     await consolePage.getByRole('button', { name: 'Log in' }).click();
     await expect(consolePage).toHaveURL(/\/super-admin$/);
-    await api(consolePage, 'PATCH', `/super-admin/locations/${fixture().hotel.locations[1]!.id}`, { guestFeedbackUrl: `https://feedback.example.com/${runId}` }, 'hms_sa_csrf');
     // The room first takes no extra beds (for the "add an extra bed after check-in" steps below).
     const boardRows = (await api<{ rows: { id: string; roomNumber: string }[] }>(page, 'GET', '/rooms/status-board')).rows;
     const roomId = boardRows.find((row) => row.roomNumber === room)!.id;
@@ -155,13 +153,6 @@ test.describe.serial('Room Dashboard', () => {
     await beds.getByRole('button', { name: 'Add extra bed' }).click();
     await expect(page.getByText(`1 extra bed added to room ${room}. Charged from tonight.`)).toBeVisible();
     await expect(beds).toContainText('1 of 2 in the room');
-    await details.getByRole('button', { name: 'Prepare message' }).click();
-    await expect(details.getByTestId('whatsapp-message')).toContainText(`Hello ${guestName}, thank you for staying with`);
-    await expect(details.getByTestId('whatsapp-message')).toContainText(`https://feedback.example.com/${runId}`);
-    await expect(details).toContainText('To +919847077777');
-    const href = await details.getByRole('link', { name: 'Open WhatsApp' }).getAttribute('href');
-    expect(href).toMatch(/^https:\/\/wa\.me\/919847077777\?text=/);
-    expect(decodeURIComponent(href!.split('?text=')[1]!)).toContain(guestName);
 
     // The second bed is added from the Walk-in Check-ins list (owner request 2026-11-17: the list speaks of the stay and
     // its menu offers View stay, Add extra bed, Check out, and Record payment).

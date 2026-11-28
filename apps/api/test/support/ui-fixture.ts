@@ -50,6 +50,8 @@ async function main(): Promise<void> {
   const superAdmin = await createSuperAdmin(prisma, true);
   const consoleAdmin = await createSuperAdmin(prisma, false);
   const hotel = await createTenant(prisma, { locationCount: 2, roomsPerLocation: 3, assignments: { RECEPTIONIST: [0] } });
+  // Its first location has a Google review link, which the checkout WhatsApp message includes (owner request 2026-11-28).
+  await prisma.location.update({ where: { id: hotel.locations[0]!.id }, data: { googleReviewUrl: 'https://g.page/r/cloudinn-test/review' } });
   await prisma.room.update({ where: { id: hotel.locations[0]!.roomIds[1]! }, data: { housekeepingStatus: 'DIRTY' } });
   const pending = await createTenant(prisma, { mustChangePassword: true });
   // For the location-switcher and calendar tests, kept apart so their bookings and deactivations cannot disturb other tests.
@@ -88,6 +90,12 @@ async function main(): Promise<void> {
   const inventory = await createTenant(prisma, { roomsPerLocation: 3 });
   // For the Food & Services tests (charges added to a guest in house).
   const foodServices = await createTenant(prisma, { roomsPerLocation: 3 });
+  // Conference halls and their bookings (owner request 2026-11-27).
+  const halls = await createTenant(prisma, { roomsPerLocation: 1 });
+  // Archived lists: its Super Admin deletes a floor and its Admin deletes a booking, then both delete them permanently.
+  const archive = await createTenant(prisma, { roomsPerLocation: 2 });
+  // Payouts: its Admin records, edits, and deletes payouts; its Manager has no Payouts menu.
+  const payouts = await createTenant(prisma, { roomsPerLocation: 1 });
   // For the Classic Theme tests (its users switch their interface style; one guest is due to leave today).
   const classicTheme = await createTenant(prisma, { roomsPerLocation: 4 });
   const classicGuest = await inHouseStay(classicTheme, 0, -1, 0, 'Classic Guest');
@@ -152,6 +160,9 @@ async function main(): Promise<void> {
       deletions: extra(deletions),
       inventory: extra(inventory),
       foodServices: extra(foodServices),
+      halls: extra(halls),
+      archive: extra(archive),
+      payouts: extra(payouts),
       classicTheme: { ...extra(classicTheme), guest: classicGuest },
       locationSettings: extra(locationSettings),
       housekeeping: { ...extra(housekeeping), staff: housekeepingStaff },

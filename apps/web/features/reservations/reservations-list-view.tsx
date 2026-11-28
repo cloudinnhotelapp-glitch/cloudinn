@@ -8,6 +8,9 @@
 // confusing"): a walk-in is saved as a reservation, but its guest is already in the room, so the list shows "Booking no.",
 // "Total" and "Paid / Balance" instead of "Reservation", "Estimated total" and "Advance", leaves out the Source column
 // (always "Walk-in"), and its row menu offers View stay, Add extra bed, Check out, and Record payment.
+//
+// For Admins (who delete bookings), the status filter's "Archived" shows the location's deleted bookings with "Delete
+// permanently" (owner request 2026-11-27).
 'use client';
 
 import Link from 'next/link';
@@ -31,6 +34,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
 import { DataTransferButtons } from '@/features/data-transfer/data-transfer-buttons';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { ArchivedTable } from '@/features/archive/archived-list-view';
 import { advanceBadge, formatDay, formatGuests, formatMoney, nightsBetween } from './reservation-format';
 import { AddExtraBedsDialog, extraBedsAddedMessage, type ExtraBedTarget } from './add-extra-beds-dialog';
 import { CancelReservationDialog, DeleteBookingDialog, PaymentDialog, type DeleteTarget, type ReservationSummary } from './reservation-dialogs';
@@ -79,7 +83,8 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
   const [addingBeds, setAddingBeds] = useState<ExtraBedTarget | null>(null);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const walkIn = kind === 'WALK_IN';
-  const reservations = useApiQuery<Paginated<ReservationListItem>>(allowed ? '/reservations' : null, { kind, search, status, from, to, roomTypeId, sort, page, pageSize });
+  const showArchived = status === 'ARCHIVED' && can('reservations.delete');
+  const reservations = useApiQuery<Paginated<ReservationListItem>>(allowed && !showArchived ? '/reservations' : null, { kind, search, status, from, to, roomTypeId, sort, page, pageSize });
   const roomTypes = useApiQuery<RoomTypeDetail[]>(allowed ? '/room-types' : null);
 
   if (!info) return <LoadingState />;
@@ -148,6 +153,7 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
                   {RESERVATION_STATUS_LABELS[value]}
                 </option>
               ))}
+              {can('reservations.delete') && <option value="ARCHIVED">Archived</option>}
             </select>
           </div>
           <div className="w-full sm:w-44">
@@ -188,10 +194,11 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
 
         {reservations.error ? <ErrorState error={reservations.error} onRetry={reservations.reload} /> : null}
         {reservations.loading && !reservations.data ? <LoadingState /> : null}
-        {reservations.data && reservations.data.items.length === 0 && (
+        {showArchived && <ArchivedTable apiBase="/archived" kind="RESERVATION" search={search} canPurge={can('archive.purge')} />}
+        {!showArchived && reservations.data && reservations.data.items.length === 0 && (
           <EmptyState message={filtered ? (walkIn ? 'No walk-ins match these filters.' : 'No reservations match these filters.') : page_.empty} />
         )}
-        {reservations.data && reservations.data.items.length > 0 && (
+        {!showArchived && reservations.data && reservations.data.items.length > 0 && (
           <div className="ui-table-wrap">
             <table className="ui-table">
               <thead>
@@ -304,7 +311,7 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
             </table>
           </div>
         )}
-        {reservations.data && (
+        {!showArchived && reservations.data && (
           <Pagination
             page={reservations.data.page}
             pageSize={reservations.data.pageSize}

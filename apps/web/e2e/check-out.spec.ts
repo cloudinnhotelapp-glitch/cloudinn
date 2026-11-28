@@ -117,6 +117,8 @@ test.describe.serial('Check-out', () => {
     await expect(message).toContainText('Cash ₹1,000.00');
     await expect(message).toContainText('Cash ₹2,472.00');
     await expect(message).toContainText('Balance due: nil (fully paid)');
+    // The location's Google review link (set by the test fixture; owner request 2026-11-28).
+    await expect(message).toContainText('Please review us on Google: https://g.page/r/cloudinn-test/review');
     await page.screenshot({ path: testInfo.outputPath('bill-whatsapp.png') });
     // WhatsApp opens in a new tab with the message (the WhatsApp site is not contacted in the test); the popup then closes.
     await page.context().route('https://wa.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>WhatsApp</p>' }));
@@ -207,7 +209,8 @@ test.describe.serial('Check-out', () => {
     await consolePage.goto(`/super-admin/locations/${fixture().hotel.locations[0]!.id}`);
     await expect(consolePage.getByText('Standard check-in / check-out')).toBeVisible();
     await expect(consolePage.getByText('14:00 / 11:00')).toBeVisible();
-    await expect(consolePage.getByText('Not required')).toBeVisible();
+    // The "Uploaded ID before check-in" line was removed from the Super Admin location page (owner request 2026-11-26).
+    await expect(consolePage.getByText('Uploaded ID before check-in')).toHaveCount(0);
     await consolePage.close();
 
     const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });

@@ -55,7 +55,7 @@ export function CheckInHomeView() {
         </a>
         {can('reservations.manage') && (
           <Link href="/check-in/walk-in" className="ui-card flex items-start gap-4 p-5 no-underline transition-colors hover:border-emerald-300">
-            <span className="ui-icon-chip grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950">
+            <span className="ui-icon-chip grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-950">
               <Icon name="key" className="h-6 w-6" />
             </span>
             <span>

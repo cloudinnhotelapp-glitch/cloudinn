@@ -31,7 +31,7 @@ export function LocationDetailView() {
 
   return (
     <section className="flex flex-col gap-6">
-      <Link href={`/super-admin/businesses/${location.businessId}`} className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-slate-500 transition-colors hover:text-brand-700">
+      <Link href={`/super-admin/businesses/${location.businessId}?step=locations`} className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-slate-500 transition-colors hover:text-brand-700">
         ← Back to business
       </Link>
       <div className="flex flex-wrap items-center gap-3">
@@ -87,12 +87,8 @@ export function LocationDetailView() {
             </dd>
           </div>
           <div>
-            <dt className="ui-detail-label">Uploaded ID before check-in</dt>
-            <dd className="ui-detail-value">{location.requireIdDocumentUpload ? 'Required' : 'Not required'}</dd>
-          </div>
-          <div>
-            <dt className="ui-detail-label">Guest feedback link</dt>
-            <dd className="ui-detail-value break-all">{location.guestFeedbackUrl ?? 'Not set'}</dd>
+            <dt className="ui-detail-label">Google review link</dt>
+            <dd className="ui-detail-value break-all">{location.googleReviewUrl ?? 'Not set'}</dd>
           </div>
           <div>
             <dt className="ui-detail-label">Attendance</dt>

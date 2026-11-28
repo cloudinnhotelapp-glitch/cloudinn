@@ -18,9 +18,14 @@ export const BOARD_STATUS_STYLES: Record<RoomBoardStatus, BoardStatusStyle> = {
   OUT_OF_SERVICE: { label: 'Out of service', tile: 'border-rose-200 bg-rose-50/60 dark:bg-rose-950', dot: TONES.rose.dot },
   INACTIVE: { label: 'Inactive', tile: 'border-slate-200 bg-slate-50 opacity-70 dark:bg-slate-900', dot: TONES.slate.dot },
 };
-// Readable names for the operational status a user can set on a room.
+// Readable names for the operational status a user can set on a room. "Inactive" is not offered on the website (owner
+// request 2026-11-27); a room the API reports as inactive is shown as out of service.
 export const OPERATIONAL_LABELS: Record<string, string> = {
   ACTIVE: 'Active',
   OUT_OF_SERVICE: 'Out of service',
-  INACTIVE: 'Inactive',
 };
+
+// The label for any operational status the API reports (Inactive reads as "Out of service").
+export function operationalLabel(status: string): string {
+  return OPERATIONAL_LABELS[status] ?? OPERATIONAL_LABELS.OUT_OF_SERVICE!;
+}

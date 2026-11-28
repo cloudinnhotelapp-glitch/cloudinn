@@ -1,10 +1,10 @@
 // Super Admin business management: list, create, view, edit, suspend, reactivate, and delete (archive) businesses.
-// Businesses are never physically deleted: Delete archives them (suspended and hidden), keeping every record and audit entry.
+// Delete archives a business (suspended and hidden, every record kept); from the Archived list the Super Admin can then delete it permanently (archive/purge.service.ts).
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { BusinessDetail, BusinessSummary, DeletionCheck, DeletionResult, Paginated } from '@hms/shared';
 import type { Business, Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
-import { assertNotBlocked, countOf, decide, LIVE_BUSINESS, nonZero, OPEN_RESERVATION_STATUSES } from '../common/database/archive.js';
+import { ARCHIVED_NOTE, assertNotBlocked, countOf, decide, LIVE_BUSINESS, nonZero, OPEN_RESERVATION_STATUSES } from '../common/database/archive.js';
 import { pageArgs, toPage } from '../common/http/pagination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SuperAdminActor } from '../super-admin/super-admin-audit.js';
@@ -14,7 +14,7 @@ import type { CreateBusinessDto, ListBusinessesQueryDto, SuspendBusinessDto, Upd
 type BusinessWithCounts = Business & { _count: { locations: number; users: number } };
 
 // Counts loaded with every business (archived locations and users are not counted).
-const WITH_COUNTS = { _count: { select: { locations: { where: { archivedAt: null } }, users: { where: { archivedAt: null, role: { not: 'STAFF' } } } } } } as const;
+const WITH_COUNTS = { _count: { select: { locations: { where: { archivedAt: null } }, users: { where: { archivedAt: null } } } } } as const;
 
 // Database client or open transaction used for the deletion check.
 type Reader = Pick<Prisma.TransactionClient, 'location' | 'businessUser' | 'reservation' | 'room' | 'bill' | 'payment'>;
@@ -173,7 +173,7 @@ export class BusinessesService {
         tx,
       );
     });
-    return { outcome: 'ARCHIVED', message: `${existing.name} was archived. Its history is kept.` };
+    return { outcome: 'ARCHIVED', message: `${existing.name} was moved to the Archived list.` };
   }
 
   // Counts what depends on the business and decides whether archiving is safe right now.
@@ -203,7 +203,7 @@ export class BusinessesService {
       {
         action: 'ARCHIVE',
         summary:
-          'The business will be archived: it is suspended, its users can no longer sign in, and it is hidden from lists. Its locations, users, reservations, bills, payments, and audit history are kept.',
+          `The business will be archived: it is suspended, its users can no longer sign in, and it is hidden from lists. Its locations, users, reservations, bills, payments, and audit history are kept. ${ARCHIVED_NOTE}`,
         blockers: [],
         linked: [],
       },

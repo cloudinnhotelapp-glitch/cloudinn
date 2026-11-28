@@ -244,7 +244,7 @@ function Timeline({ cal, canBook }: { cal: ReservationCalendar; canBook: boolean
               const bookings = byRoom.get(room.id) ?? [];
               const lane = lanes(bookings);
               const laneCount = Math.max(1, ...[...lane.values()].map((l) => l + 1));
-              const state = room.operationalStatus !== 'ACTIVE' ? (room.operationalStatus === 'OUT_OF_SERVICE' ? 'Out of service' : 'Inactive') : room.occupancyStatus === 'OCCUPIED' ? 'Occupied' : room.housekeepingStatus !== 'CLEAN' ? 'Needs cleaning' : null;
+              const state = room.operationalStatus !== 'ACTIVE' ? 'Out of service' : room.occupancyStatus === 'OCCUPIED' ? 'Occupied' : room.housekeepingStatus !== 'CLEAN' ? 'Needs cleaning' : null;
               return (
                 <div
                   key={room.id}

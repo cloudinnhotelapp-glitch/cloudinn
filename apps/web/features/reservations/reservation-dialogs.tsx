@@ -108,8 +108,8 @@ export function DeleteBookingDialog({ target, onClose, onDone }: { target: Delet
       title={`Delete ${what} ${target?.reservationNumber ?? ''}?`}
       description={
         target?.inHouse
-          ? 'The guest is taken out of the room and the room becomes free. It is removed from all lists and reports. This cannot be undone here.'
-          : 'It is removed from all lists and reports, and its rooms become free. This cannot be undone here.'
+          ? 'The guest is taken out of the room and the room becomes free. It is removed from all lists and reports and moves to the Archived list (Settings → Archived), where an Admin can delete it permanently.'
+          : 'It is removed from all lists and reports, and its rooms become free. It moves to the Archived list (Settings → Archived), where an Admin can delete it permanently.'
       }
       confirmLabel={`Delete ${what}`}
       onClose={onClose}

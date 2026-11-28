@@ -123,14 +123,14 @@ export class AdsService {
     return { fileName: ad.originalFileName, contentType: ad.imageContentType, content };
   }
 
-  // Marks an advertisement deleted (kept for the audit trail) and removes its image.
+  // Deletes an advertisement by archiving it (owner request 2026-11-27): it leaves the lists and moves to the Archived list,
+  // where an Admin can delete it, and its image, permanently.
   async remove(auth: BusinessAuthContext, id: string, meta: ClientMeta): Promise<void> {
     const ad = await this.findOrThrow(auth, id);
     await this.prisma.$transaction(async (tx) => {
       await tx.advertisement.update({ where: { id: ad.id }, data: { deletedAt: new Date() } });
       await this.audit.record({ ...businessUserActor(auth, meta), businessId: auth.businessId, action: 'advertisement.deleted', entityType: 'Advertisement', entityId: ad.id }, tx);
     });
-    await this.storage.delete(ad.imageStorageKey).catch(() => this.logger.warn(`Could not remove the stored image of deleted advertisement ${ad.id}.`));
   }
 
   // Loads a current advertisement of the caller's business, or answers 404.

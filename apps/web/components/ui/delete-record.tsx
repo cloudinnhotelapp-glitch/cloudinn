@@ -1,6 +1,7 @@
-// The Super Admin's Delete action, shared by every management table: a trash-icon button and a confirmation dialog that
-// first asks the server what Delete would do (delete, archive, or blocked and why), then performs it. The server makes
-// the decision and enforces it again on DELETE; the dialog only explains it.
+// The Delete action shared by every management table: a trash-icon button and a confirmation dialog that first asks the
+// server what Delete would do (archive, or blocked and why), then performs it. The server makes the decision and enforces
+// it again on DELETE; the dialog only explains it. The same dialog, with permanent set, is "Delete permanently" in the
+// Archived list (owner request 2026-11-27: delete → Archived list → delete permanently).
 'use client';
 
 import type { DeletionCheck, DeletionResult } from '@hms/shared';
@@ -24,6 +25,8 @@ export interface DeleteTarget {
   checkPath: string;
   /** API path that DELETE removes or archives. */
   deletePath: string;
+  /** True for "Delete permanently" from the Archived list. */
+  permanent?: boolean;
 }
 
 // Table action button with the shared trash icon; its accessible name names the record ("Delete room 101").
@@ -56,6 +59,7 @@ export function DeleteRecordDialog({ target, onClose, onDeleted }: { target: Del
   const check = useApiQuery<DeletionCheck>(target ? target.checkPath : null);
   const action = check.data?.action;
   const kind = target?.kind ?? 'record';
+  const permanent = target?.permanent ?? false;
 
   // Sends DELETE; the dialog stays open with the error (and an error notification) if the server refuses.
   async function confirm() {
@@ -74,14 +78,14 @@ export function DeleteRecordDialog({ target, onClose, onDeleted }: { target: Del
   return (
     <ConfirmDialog
       open={target !== null}
-      title={`Delete ${kind}?`}
+      title={permanent ? `Delete ${kind} permanently?` : `Delete ${kind}?`}
       tone="danger"
       icon="trash"
-      confirmLabel={action === 'ARCHIVE' ? `Archive ${kind}` : `Delete ${kind}`}
+      confirmLabel={permanent ? 'Delete permanently' : action === 'ARCHIVE' ? `Archive ${kind}` : `Delete ${kind}`}
       confirmDisabled={!check.data || action === 'BLOCKED'}
       onConfirm={confirm}
       onClose={onClose}
-      description={<p>Are you sure you want to delete this {kind}?</p>}
+      description={<p>{permanent ? `This removes the ${kind} from the database.` : `Are you sure you want to delete this ${kind}?`}</p>}
     >
       {target && (
         <div className="flex flex-col gap-3 text-sm">
@@ -99,7 +103,7 @@ export function DeleteRecordDialog({ target, onClose, onDeleted }: { target: Del
             <div
               data-testid="delete-check"
               className={`rounded-xl px-3.5 py-3 ring-1 ${
-                action === 'BLOCKED'
+                action === 'BLOCKED' || permanent
                   ? 'bg-red-50 text-red-800 ring-red-200 dark:bg-red-950 dark:text-red-200 dark:ring-red-900'
                   : action === 'ARCHIVE'
                     ? 'bg-amber-50 text-amber-900 ring-amber-200 dark:bg-amber-950 dark:text-amber-100 dark:ring-amber-900'
@@ -107,7 +111,7 @@ export function DeleteRecordDialog({ target, onClose, onDeleted }: { target: Del
               }`}
             >
               <p className="flex items-start gap-2 font-medium">
-                <Icon name={action === 'BLOCKED' ? 'alertTriangle' : 'shield'} className="mt-0.5 h-4 w-4 shrink-0" />
+                <Icon name={action === 'BLOCKED' || permanent ? 'alertTriangle' : 'shield'} className="mt-0.5 h-4 w-4 shrink-0" />
                 {check.data.summary}
               </p>
               {check.data.blockers.length > 0 && (
@@ -118,7 +122,7 @@ export function DeleteRecordDialog({ target, onClose, onDeleted }: { target: Del
                 </ul>
               )}
               {check.data.linked.length > 0 && (
-                <p className="mt-2 text-xs opacity-80">Linked records kept: {check.data.linked.map((item) => `${item.label}: ${item.count}`).join(' · ')}</p>
+                <p className="mt-2 text-xs opacity-80">{permanent ? 'Deleted with it' : 'Linked records kept'}: {check.data.linked.map((item) => `${item.label}: ${item.count}`).join(' · ')}</p>
               )}
             </div>
           )}

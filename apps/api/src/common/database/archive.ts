@@ -1,6 +1,7 @@
-// Shared rules for archived records and the Super Admin's Delete action. Archived businesses, locations, business users,
-// and rooms stay in the database (their history and audit entries are kept) but are hidden from normal lists and can no
-// longer be opened, changed, or used. A location or user also counts as archived when its business is archived.
+// Shared rules for archived records and the Delete action. Delete archives a record (owner request 2026-11-27): archived
+// businesses, locations, business users, floors, room types, and rooms stay in the database but are hidden from normal
+// lists and can no longer be opened, changed, or used; they are listed in the Archived list, where "Delete permanently"
+// removes them (see archive/purge.service.ts). A location or user also counts as archived when its business is archived.
 import { ConflictException } from '@nestjs/common';
 import type { DeletionCheck, LinkedRecordCount } from '@hms/shared';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -16,6 +17,9 @@ export const LIVE_BUSINESS_USER = { archivedAt: null, business: { archivedAt: nu
 
 // Filter for rooms that are not archived.
 export const LIVE_ROOM = { archivedAt: null } satisfies Prisma.RoomWhereInput;
+
+// Sentence added to every "will be archived" explanation.
+export const ARCHIVED_NOTE = 'It moves to the Archived list, where it can be deleted permanently.';
 
 // Reservation states that are still in progress (cancellations, no-shows, and checkouts are finished history).
 export const OPEN_RESERVATION_STATUSES = ['CONFIRMED', 'CHECKED_IN'] as const;

@@ -29,7 +29,8 @@ export interface RowAction {
 // Text colour per tone.
 const TONES: Record<RowActionTone, string> = {
   blue: 'text-blue-600',
-  emerald: 'text-emerald-600',
+  // Follows the theme colour (green in Modern, purple in Classic; owner request 2026-11-27).
+  emerald: 'text-brand-600',
   red: 'text-red-600',
   amber: 'text-amber-600',
   purple: 'text-purple-600',
@@ -44,7 +45,7 @@ export function RowEditButton({ label, onClick }: { label: string; onClick: () =
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-100 bg-white text-emerald-600 shadow-sm transition-colors hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:border-slate-700 dark:bg-slate-900 dark:text-emerald-400 dark:hover:bg-slate-800"
+      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-100 bg-white text-brand-600 shadow-sm transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:border-slate-700 dark:bg-slate-900 dark:text-brand-400 dark:hover:bg-slate-800"
     >
       <Icon name="edit" className="h-4 w-4" />
     </button>

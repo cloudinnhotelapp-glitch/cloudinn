@@ -63,7 +63,7 @@ export function Panel({ title, icon, action, children }: { title: string; icon: 
   return (
     <section aria-label={title} className="flex flex-col gap-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-950 dark:text-brand-300">
           <Icon name={icon} className="h-5 w-5" />
         </span>
         <h2 className="m-0 flex-1 text-lg font-bold text-slate-900 dark:text-white">{title}</h2>

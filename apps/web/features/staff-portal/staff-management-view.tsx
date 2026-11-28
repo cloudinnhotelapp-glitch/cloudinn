@@ -1,4 +1,11 @@
-// Staff Registration (/staff-management) for Admins and Managers: register an employee (role, department, designation, name, date of birth, gender, permanent address, mobile, email, joining date) and list the location's employees with edit and remove. A login is a separate step on Add Staff Login. The server checks everything again.
+// Staff Registration (/staff-management) for Admins and Managers: register an employee (role, department, designation, name,
+// mobile, email, joining date, employee ID; date of birth, gender, and address were removed on 2026-11-27, owner request,
+// and any stored values are kept) together with their login, and list the location's
+// employees with edit, remove, and activate/deactivate. The login is part of this form (owner request 2026-11-27: there is
+// no separate Add Staff Login page): Staff sign in at the Staff login with a username (or their email), a Receptionist at
+// the business login with their email; a temporary password creates the login, and without one the employee is registered
+// with no login. When editing, a password replaces the current one, and the login can be removed. Passwords are sent once
+// and stored only as a hash. The server checks everything again.
 'use client';
 
 import { useState, type FormEvent } from 'react';
@@ -8,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, FormErrors, inputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
+import { PasswordInput } from '@/components/ui/password-input';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
@@ -21,14 +29,15 @@ interface RegistrationForm {
   departmentId: string;
   designationId: string;
   name: string;
-  dateOfBirth: string;
-  gender: 'MALE' | 'FEMALE' | 'OTHER';
-  address: string;
   phone: string;
   email: string;
   joiningDate: string;
   employeeCode: string;
   locationIds: string[];
+  /** Staff login name (Staff only; empty = sign in with the email). */
+  username: string;
+  /** Temporary password: creates the login, or replaces the current password; empty = no change. */
+  password: string;
 }
 
 // The roles an Admin or Manager can give: Staff use the Staff login for attendance; Receptionists use the business login.
@@ -37,12 +46,9 @@ const ROLES: Record<ManagedAccountRole, { label: string; hint: string }> = {
   RECEPTIONIST: { label: 'Receptionist', hint: 'Front office work at the business login. Needs an email address.' },
 };
 
-// Names of the genders.
-const GENDERS = { MALE: 'Male', FEMALE: 'Female', OTHER: 'Other' } as const;
-
 // An empty form for the active location.
 function emptyForm(locationId: string | null): RegistrationForm {
-  return { role: 'STAFF', departmentId: '', designationId: '', name: '', dateOfBirth: '', gender: 'MALE', address: '', phone: '', email: '', joiningDate: '', employeeCode: '', locationIds: locationId ? [locationId] : [] };
+  return { role: 'STAFF', departmentId: '', designationId: '', name: '', phone: '', email: '', joiningDate: '', employeeCode: '', locationIds: locationId ? [locationId] : [], username: '', password: '' };
 }
 
 // Waits for the session, then renders the page for the active location.
@@ -64,7 +70,11 @@ function StaffRegistration() {
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<StaffAccount | null>(null);
+  // Removing a login or activating/deactivating an employee, waiting for confirmation.
+  const [confirmation, setConfirmation] = useState<{ kind: 'removeLogin' | 'status'; account: StaffAccount } | null>(null);
   const [addingDesignation, setAddingDesignation] = useState(false);
+  const [addingDepartment, setAddingDepartment] = useState(false);
+  const [newDepartment, setNewDepartment] = useState('');
   const [newDesignation, setNewDesignation] = useState('');
   const set = <K extends keyof RegistrationForm>(key: K, value: RegistrationForm[K]) => setForm((current) => ({ ...current, [key]: value }));
   const departments = (settings.data ?? []).filter((department) => department.isActive || department.id === form.departmentId);
@@ -74,7 +84,7 @@ function StaffRegistration() {
   function edit(account: StaffAccount) {
     setEditing(account);
     setErrors([]);
-    setForm({ role: account.role, departmentId: account.departmentId ?? '', designationId: account.designationId ?? '', name: account.name, dateOfBirth: account.dateOfBirth ?? '', gender: account.gender ?? 'MALE', address: account.address ?? '', phone: account.phone ?? '', email: account.email ?? '', joiningDate: account.joiningDate ?? '', employeeCode: account.employeeCode ?? '', locationIds: account.locations.map((l) => l.id) });
+    setForm({ role: account.role, departmentId: account.departmentId ?? '', designationId: account.designationId ?? '', name: account.name, phone: account.phone ?? '', email: account.email ?? '', joiningDate: account.joiningDate ?? '', employeeCode: account.employeeCode ?? '', locationIds: account.locations.map((l) => l.id), username: account.username ?? '', password: '' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -95,8 +105,16 @@ function StaffRegistration() {
     if (!form.phone.trim()) problems.push('Enter the mobile number.');
     if (form.role === 'RECEPTIONIST' && !form.email.trim()) problems.push('Enter the email address. Receptionists sign in with it.');
     else if (form.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) problems.push('Enter a valid email address, or leave it empty.');
-    if (editing && editing.loginEnabled && form.role !== editing.role) problems.push('Remove the login first (Add Staff Login), then change the role.');
+    if (editing && editing.loginEnabled && form.role !== editing.role) problems.push('Remove the login first, then change the role.');
     if (form.locationIds.length === 0) problems.push('Choose at least one location.');
+    // The login: a temporary password creates it (or replaces the current one); Staff need a username or an email.
+    const username = form.role === 'STAFF' ? form.username.trim().toLowerCase() : '';
+    const hasLogin = Boolean(editing?.loginEnabled);
+    if (username && !/^[a-z0-9._-]{3,60}$/.test(username)) problems.push('A username must be 3–60 letters, digits, dots, dashes, or underscores.');
+    if (form.password && form.password.length < 12) problems.push('Enter a temporary password of at least 12 characters, or leave it empty.');
+    if (form.password && !hasLogin && form.role === 'STAFF' && !username && !form.email.trim()) problems.push('Enter a username (or an email id) for the Staff login.');
+    if (!form.password && !hasLogin && username) problems.push('Enter a temporary password to create the login, or clear the username.');
+    if (hasLogin && form.role === 'STAFF' && !username && !form.email.trim()) problems.push('Keep a username or an email id for the Staff login.');
     setErrors(problems);
     if (problems.length > 0) return;
     const body = {
@@ -104,9 +122,6 @@ function StaffRegistration() {
       departmentId: form.departmentId,
       designationId: form.designationId,
       name: form.name.trim(),
-      dateOfBirth: form.dateOfBirth || null,
-      gender: form.gender,
-      address: form.address.trim() || null,
       phone: form.phone.trim(),
       email: form.email.trim() || null,
       joiningDate: form.joiningDate || null,
@@ -115,9 +130,17 @@ function StaffRegistration() {
     };
     setBusy(true);
     try {
-      if (editing) await apiRequest('PATCH', `/staff-accounts/${editing.id}`, { body });
-      else await apiRequest('POST', '/staff-accounts', { body });
-      notify(editing ? `${body.name} was updated.` : `${body.name} was registered. Add a login from Add Staff Login if they need one.`);
+      if (!editing) {
+        // A new employee and (with a password) their login, in one step.
+        await apiRequest('POST', '/staff-accounts', { body: { ...body, ...(form.password ? { temporaryPassword: form.password, ...(username ? { username } : {}) } : {}) } });
+        notify(form.password ? `${body.name} was registered with a login. Give them the temporary password in person.` : `${body.name} was registered without a login.`);
+      } else {
+        const usernameChanged = hasLogin && form.role === 'STAFF' && username !== (editing.username ?? '');
+        await apiRequest('PATCH', `/staff-accounts/${editing.id}`, { body: { ...body, ...(usernameChanged ? { username: username || null } : {}) } });
+        if (form.password && hasLogin) await apiRequest('POST', `/staff-accounts/${editing.id}/reset-password`, { body: { temporaryPassword: form.password } });
+        if (form.password && !hasLogin) await apiRequest('POST', `/staff-accounts/${editing.id}/login`, { body: { identifier: form.role === 'STAFF' ? username || form.email.trim() : form.email.trim(), temporaryPassword: form.password } });
+        notify(form.password ? `${body.name} was updated. Give them the temporary password in person.` : `${body.name} was updated.`);
+      }
       reset();
       accounts.reload();
     } catch (error) {
@@ -125,6 +148,17 @@ function StaffRegistration() {
     } finally {
       setBusy(false);
     }
+  }
+
+  // Adds a department from the "+" button next to Department, and chooses it.
+  async function addDepartment() {
+    const name = newDepartment.trim();
+    if (name.length < 2) throw new FormValidationError(['Enter a department of at least 2 characters.']);
+    const list = await apiRequest<StaffDepartmentSummary[]>('POST', '/staff-settings/departments', { body: { name } });
+    const created = list.find((department) => department.name === name);
+    settings.reload();
+    if (created) setForm((current) => ({ ...current, departmentId: created.id, designationId: '' }));
+    notify('Department added.');
   }
 
   // Adds a designation to the chosen department from the "+" button.
@@ -144,7 +178,7 @@ function StaffRegistration() {
       </div>
 
       <form onSubmit={(event) => void save(event)} className="ui-card flex flex-col gap-4 p-5" noValidate aria-label="Staff registration form">
-        {settings.data && settings.data.filter((d) => d.isActive).length === 0 && <p className="m-0 text-sm text-amber-700 dark:text-amber-300">Add a department first in Staff Settings.</p>}
+        {settings.data && settings.data.filter((d) => d.isActive).length === 0 && <p className="m-0 text-sm text-amber-700 dark:text-amber-300">Add a department first with the + next to Department (or in Staff Settings).</p>}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0 md:col-span-2">
             <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Role</legend>
@@ -158,17 +192,29 @@ function StaffRegistration() {
                 </label>
               ))}
             </div>
-            {editing?.loginEnabled && <p className="m-0 text-xs text-slate-500">This employee has a login. Remove it in Add Staff Login to change the role.</p>}
+            {editing?.loginEnabled && <p className="m-0 text-xs text-slate-500">This employee has a login. Remove the login below to change the role.</p>}
           </fieldset>
           <Field id="reg-department" label="Department" required>
-            <select id="reg-department" className={inputClass} value={form.departmentId} onChange={(e) => setForm((current) => ({ ...current, departmentId: e.target.value, designationId: '' }))}>
-              <option value="">Select</option>
-              {departments.map((department) => (
-                <option key={department.id} value={department.id}>
-                  {department.name}
-                </option>
-              ))}
-            </select>
+            <div className="flex min-w-0 gap-2">
+              <select id="reg-department" className={`${inputClass} min-w-0 flex-1`} value={form.departmentId} onChange={(e) => setForm((current) => ({ ...current, departmentId: e.target.value, designationId: '' }))}>
+                <option value="">Select</option>
+                {departments.map((department) => (
+                  <option key={department.id} value={department.id}>
+                    {department.name}
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="secondary"
+                aria-label="Add department"
+                onClick={() => {
+                  setNewDepartment('');
+                  setAddingDepartment(true);
+                }}
+              >
+                <Icon name="plus" className="h-5 w-5" />
+              </Button>
+            </div>
           </Field>
           <Field id="reg-designation" label="Designation" required>
             <div className="flex min-w-0 gap-2">
@@ -196,25 +242,8 @@ function StaffRegistration() {
           <Field id="reg-name" label="Name" required>
             <input id="reg-name" className={inputClass} maxLength={120} value={form.name} onChange={(e) => set('name', e.target.value)} />
           </Field>
-          <Field id="reg-dob" label="Date of birth">
-            <input id="reg-dob" type="date" className={inputClass} value={form.dateOfBirth} onChange={(e) => set('dateOfBirth', e.target.value)} />
-          </Field>
-          <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-            <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Gender</legend>
-            <div className="flex flex-wrap gap-4">
-              {(Object.keys(GENDERS) as (keyof typeof GENDERS)[]).map((gender) => (
-                <label key={gender} className="flex min-h-11 items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
-                  <input type="radio" name="reg-gender" className="h-4 w-4 accent-emerald-600" checked={form.gender === gender} onChange={() => set('gender', gender)} />
-                  {GENDERS[gender]}
-                </label>
-              ))}
-            </div>
-          </fieldset>
           <Field id="reg-mobile" label="Mobile no." required>
             <input id="reg-mobile" type="tel" inputMode="tel" className={inputClass} maxLength={40} value={form.phone} onChange={(e) => set('phone', e.target.value)} />
-          </Field>
-          <Field id="reg-address" label="Permanent address">
-            <textarea id="reg-address" rows={3} className={inputClass} maxLength={500} value={form.address} onChange={(e) => set('address', e.target.value)} />
           </Field>
           <Field id="reg-email" label="Email id" required={form.role === 'RECEPTIONIST'}>
             <input id="reg-email" type="email" inputMode="email" autoCapitalize="none" className={inputClass} maxLength={254} value={form.email} onChange={(e) => set('email', e.target.value)} />
@@ -237,6 +266,32 @@ function StaffRegistration() {
             </fieldset>
           )}
         </div>
+        <fieldset className="m-0 flex flex-col gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700" aria-label="Login">
+          <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Login</legend>
+          <p className="m-0 text-xs text-slate-500" data-testid="login-help">
+            {form.role === 'RECEPTIONIST' ? 'Signs in at the business login with the email id above.' : 'Signs in at the Staff login for attendance, with the username (or the email id above).'}{' '}
+            {editing?.loginEnabled
+              ? `Has a login${editing.mustChangePassword ? ' (temporary password, changed at first sign-in)' : ''}. Enter a new temporary password to replace it, or leave it empty.`
+              : 'Enter a temporary password to create the login, or leave it empty to register without one.'}
+          </p>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            {form.role === 'STAFF' && (
+              <Field id="reg-username" label="Username">
+                <input id="reg-username" autoCapitalize="none" autoComplete="off" spellCheck={false} className={inputClass} maxLength={60} placeholder="For example ravi.k" value={form.username} onChange={(e) => set('username', e.target.value)} />
+              </Field>
+            )}
+            <Field id="reg-password" label={editing?.loginEnabled ? 'New temporary password' : 'Temporary password'} hint="At least 12 characters. Give it in person; Staff choose their own at first sign-in.">
+              <PasswordInput id="reg-password" autoComplete="new-password" value={form.password} onChange={(e) => set('password', e.target.value)} />
+            </Field>
+          </div>
+          {editing?.loginEnabled && (
+            <div>
+              <Button variant="softDanger" size="sm" onClick={() => setConfirmation({ kind: 'removeLogin', account: editing })}>
+                Remove login
+              </Button>
+            </div>
+          )}
+        </fieldset>
         <FormErrors messages={errors} />
         <div className="flex flex-wrap gap-2">
           <Button type="submit" busy={busy} className="min-h-11">
@@ -254,6 +309,8 @@ function StaffRegistration() {
       {accounts.loading && !accounts.data ? <LoadingState /> : null}
       {accounts.data && accounts.data.length === 0 && <EmptyState message="No employees registered at this location yet." />}
       {accounts.data && accounts.data.length > 0 && (
+        // One box for the list and its page controls, with no gap between them (owner request 2026-11-27), as on other lists.
+        <div className="ui-list-panel">
         <PagedRows items={accounts.data}>
           {(pageRows) => (
             <div className="ui-table-wrap relative">
@@ -264,9 +321,6 @@ function StaffRegistration() {
                     <th>Designation</th>
                     <th>Name</th>
                     <th>Role</th>
-                    <th>Date of birth</th>
-                    <th>Gender</th>
-                    <th>Address</th>
                     <th>Email</th>
                     <th>Mobile</th>
                     <th>Join date</th>
@@ -286,18 +340,20 @@ function StaffRegistration() {
                         {account.status === 'INACTIVE' ? ' (inactive)' : ''}
                       </td>
                       <td>{ROLES[account.role].label}</td>
-                      <td className="whitespace-nowrap">{account.dateOfBirth ? formatDay(account.dateOfBirth) : '—'}</td>
-                      <td>{account.gender ? GENDERS[account.gender] : '—'}</td>
-                      <td className="min-w-48">{account.address ?? '—'}</td>
                       <td>{account.email ?? '—'}</td>
                       <td className="whitespace-nowrap">{account.phone ?? '—'}</td>
                       <td className="whitespace-nowrap">{account.joiningDate ? formatDay(account.joiningDate) : '—'}</td>
-                      <td>{account.loginEnabled ? 'Yes' : 'No login'}</td>
+                      <td className="whitespace-nowrap" data-testid="login-username">
+                        {account.loginEnabled ? (account.username ?? account.email) : 'No login'}
+                      </td>
                       <td>
                         <div className="flex gap-1">
-                          <button type="button" aria-label={`Edit ${account.name}`} onClick={() => edit(account)} className="flex h-9 w-9 items-center justify-center rounded-lg border-0 bg-transparent text-amber-600 hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-amber-300 dark:hover:bg-slate-800">
+                          <button type="button" aria-label={`Edit ${account.name}`} title="Edit details and login" onClick={() => edit(account)} className="flex h-9 w-9 items-center justify-center rounded-lg border-0 bg-transparent text-amber-600 hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-amber-300 dark:hover:bg-slate-800">
                             <Icon name="edit" className="h-5 w-5" />
                           </button>
+                          <Button variant="secondary" size="sm" aria-label={`${account.status === 'ACTIVE' ? 'Deactivate' : 'Activate'} ${account.name}`} onClick={() => setConfirmation({ kind: 'status', account })}>
+                            {account.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                          </Button>
                           <button type="button" aria-label={`Remove ${account.name}`} onClick={() => setRemoving(account)} className="flex h-9 w-9 items-center justify-center rounded-lg border-0 bg-transparent text-red-600 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-red-300 dark:hover:bg-slate-800">
                             <Icon name="trash" className="h-5 w-5" />
                           </button>
@@ -310,8 +366,14 @@ function StaffRegistration() {
             </div>
           )}
         </PagedRows>
+        </div>
       )}
 
+      <ConfirmDialog open={addingDepartment} title="Add department" description="Adds a department for this business. It is also listed in Staff Settings." confirmLabel="Add department" onConfirm={addDepartment} onClose={() => setAddingDepartment(false)}>
+        <Field id="new-department" label="Department">
+          <input id="new-department" className={inputClass} maxLength={80} value={newDepartment} onChange={(e) => setNewDepartment(e.target.value)} />
+        </Field>
+      </ConfirmDialog>
       <ConfirmDialog open={addingDesignation} title="Add designation" description={`Adds a designation to ${settings.data?.find((d) => d.id === form.departmentId)?.name ?? 'the department'}.`} confirmLabel="Add designation" onConfirm={addDesignation} onClose={() => setAddingDesignation(false)}>
         <Field id="new-designation" label="Designation">
           <input id="new-designation" className={inputClass} maxLength={80} value={newDesignation} onChange={(e) => setNewDesignation(e.target.value)} />
@@ -321,15 +383,43 @@ function StaffRegistration() {
         open={removing !== null}
         tone="danger"
         title="Remove employee"
-        description={removing ? `Remove ${removing.name} from the staff list? Their login stops working. Their attendance, salary, and audit history are kept.` : ''}
+        description={removing ? `Remove ${removing.name} from the staff list? Their login stops working, and they move to the Archived list (Settings → Archived) with their attendance, salary, and audit history. An Admin can delete them permanently there.` : ''}
         confirmLabel="Remove"
         onConfirm={async () => {
           await apiRequest('DELETE', `/staff-accounts/${removing!.id}`);
-          notify(`${removing!.name} was removed.`);
+          notify(`${removing!.name} was moved to the Archived list.`);
           if (editing?.id === removing!.id) reset();
           accounts.reload();
         }}
         onClose={() => setRemoving(null)}
+      />
+      <ConfirmDialog
+        open={confirmation !== null}
+        tone={confirmation?.kind === 'removeLogin' || confirmation?.account.status === 'ACTIVE' ? 'danger' : 'primary'}
+        title={confirmation?.kind === 'removeLogin' ? 'Remove login' : confirmation?.account.status === 'ACTIVE' ? 'Deactivate account' : 'Activate account'}
+        description={
+          !confirmation
+            ? ''
+            : confirmation.kind === 'removeLogin'
+              ? `${confirmation.account.name} will be signed out and cannot sign in. They stay registered with all their history.`
+              : confirmation.account.status === 'ACTIVE'
+                ? `${confirmation.account.name} will be signed out and cannot sign in or record attendance. Their history is kept.`
+                : `${confirmation.account.name} will be able to sign in again.`
+        }
+        confirmLabel={confirmation?.kind === 'removeLogin' ? 'Remove login' : confirmation?.account.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+        onConfirm={async () => {
+          const { kind, account } = confirmation!;
+          if (kind === 'removeLogin') {
+            await apiRequest('POST', `/staff-accounts/${account.id}/login/disable`);
+            notify(`${account.name}'s login was removed.`);
+            if (editing?.id === account.id) reset();
+          } else {
+            await apiRequest('POST', `/staff-accounts/${account.id}/${account.status === 'ACTIVE' ? 'deactivate' : 'activate'}`);
+            notify(account.status === 'ACTIVE' ? `${account.name} was deactivated and signed out.` : `${account.name} was activated.`);
+          }
+          accounts.reload();
+        }}
+        onClose={() => setConfirmation(null)}
       />
     </section>
   );

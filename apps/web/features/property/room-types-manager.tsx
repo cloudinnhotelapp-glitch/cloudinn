@@ -15,6 +15,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { ListFilters, useListFilter } from '@/components/ui/list-filters';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { ArchivedTable, superAdminLocationId } from '@/features/archive/archived-list-view';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import type { PropertyManagerProps } from './floors-manager';
 
@@ -48,7 +49,10 @@ function toForm(type: RoomTypeDetail | null): RoomTypeForm {
 export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, editButton = false }: PropertyManagerProps) {
   const notify = useNotify();
   const { data, error, loading, reload } = useApiQuery<RoomTypeDetail[]>(`${apiBase}/room-types`);
+  // Super Admin lists also show the location's archived records (status filter "Archived", owner request 2026-11-27).
+  const archivedAt = canDelete ? superAdminLocationId(apiBase) : null;
   const filters = useListFilter(data, roomTypeText);
+  const showArchived = archivedAt !== null && filters.status === 'ARCHIVED';
   const [editing, setEditing] = useState<{ type: RoomTypeDetail | null } | null>(null);
   const [form, setForm] = useState<RoomTypeForm>(toForm(null));
   const [toggling, setToggling] = useState<RoomTypeDetail | null>(null);
@@ -99,7 +103,7 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
       </div>
       {error ? <ErrorState error={error} onRetry={reload} /> : null}
       {loading && !data ? <LoadingState /> : null}
-      {data && data.length > 0 && (
+      {data && (data.length > 0 || archivedAt) && (
         <ListFilters
           idPrefix="room-types"
           searchLabel="Search room types"
@@ -107,10 +111,12 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
           onSearch={filters.setSearch}
           status={filters.status}
           onStatus={filters.setStatus}
+          archived={archivedAt !== null}
         />
       )}
-      {data && data.length === 0 && <EmptyState message="No room types yet." />}
-      {data && data.length > 0 && filters.visible.length === 0 && <EmptyState message="No room types match these filters." />}
+      {data && data.length === 0 && !showArchived && <EmptyState message="No room types yet." />}
+      {showArchived && <ArchivedTable apiBase="/super-admin/archived" kind="ROOM_TYPE" locationId={archivedAt!} search={filters.search} canPurge />}
+      {data && data.length > 0 && !showArchived && filters.visible.length === 0 && <EmptyState message="No room types match these filters." />}
       {filters.visible.length > 0 && (
         <div className="ui-table-wrap">
           <table className="ui-table">
@@ -194,7 +200,7 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
           </table>
         </div>
       )}
-      <Pagination page={filters.page} pageSize={filters.pageSize} total={filters.visible.length} onPageChange={filters.setPage} onPageSizeChange={filters.setPageSize} />
+      {!showArchived && <Pagination page={filters.page} pageSize={filters.pageSize} total={filters.visible.length} onPageChange={filters.setPage} onPageSizeChange={filters.setPageSize} />}
 
       <ConfirmDialog
         open={editing !== null}

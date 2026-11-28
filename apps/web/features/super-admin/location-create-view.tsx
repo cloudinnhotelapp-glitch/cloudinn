@@ -21,18 +21,18 @@ export function LocationCreateView() {
   if (loading || !business) return <LoadingState />;
   return (
     <section className="flex flex-col gap-4">
-      <Link href={`/super-admin/businesses/${business.id}`} className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-slate-500 transition-colors hover:text-brand-700">
+      <Link href={`/super-admin/businesses/${business.id}?step=locations`} className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-slate-500 transition-colors hover:text-brand-700">
         ← {business.name}
       </Link>
       <h1 className="ui-page-title">New location</h1>
       <LocationForm
         initial={locationFormValues()}
         submitLabel="Create location"
-        onCancel={() => router.push(`/super-admin/businesses/${business.id}`)}
+        onCancel={() => router.push(`/super-admin/businesses/${business.id}?step=locations`)}
         onSubmit={async (values) => {
           const created = await apiRequest<LocationDetail>('POST', `/super-admin/businesses/${business.id}/locations`, { body: values });
           notify(`Location "${created.name}" created.`);
-          router.push(`/super-admin/businesses/${business.id}`);
+          router.push(`/super-admin/businesses/${business.id}?step=locations`);
         }}
       />
     </section>

@@ -1,6 +1,7 @@
-// Browser tests for Super Admin Property Setup: choosing a business and location, then creating, editing, activating, and
-// deactivating floors, room types, and rooms for it; the selection staying in place across the section tabs; the
-// business/location mismatch guard; and the business Admin seeing the new records read-only. Test database only.
+// Browser tests for Super Admin property setup: the Rooms page (choosing a business and location, then creating and
+// editing rooms), floors and room types on the business page's Floors and Room types steps (since 2026-11-27 they are
+// no longer menu pages), the business/location mismatch guard, deleting with confirmation, and the business Admin
+// seeing the new records. Test database only.
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { fixture } from './fixture';
@@ -15,6 +16,13 @@ test.describe.serial('Super Admin Property Setup', () => {
   const floorName = `Setup Level ${runId}`;
   const typeName = `Setup Suite ${runId}`;
   const roomNumber = `8${runId.slice(0, 3)}`;
+
+  // Opens one business page step (Floors or Room types) for the fixture's first location.
+  async function openBusinessStep(step: 'floors' | 'room-types') {
+    const { hotel } = fixture();
+    await page.goto(`/super-admin/businesses/${hotel.businessId}?step=${step}`);
+    await page.locator('#business-property-location').filter({ visible: true }).selectOption(hotel.locations[0]!.id);
+  }
 
   // Opens one wide page and logs the console Super Admin in once.
   test.beforeAll(async ({ browser }) => {
@@ -32,14 +40,21 @@ test.describe.serial('Super Admin Property Setup', () => {
     await page.close();
   });
 
-  // Proves the sidebar has the Property Setup group and the page asks for a business and location before showing records.
+  // Proves the sidebar has Rooms (not Floors or Room Types) and the page asks for a business and location before showing records.
   test('selects a business and location and shows them clearly', async ({}, testInfo) => {
     const { hotel } = fixture();
     const nav = page.getByRole('navigation', { name: 'Console' });
-    await nav.getByRole('link', { name: 'Floors', exact: true }).click();
-    await expect(page).toHaveURL(/\/super-admin\/property-setup\/floors/);
-    await expect(page.getByTestId('page-title')).toHaveText('Floors');
-    await expect(nav.getByRole('link', { name: 'Floors', exact: true })).toHaveAttribute('aria-current', 'page');
+    for (const label of ['Floors', 'Room Types']) await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
+    for (const path of ['/super-admin/property-setup/floors', '/super-admin/property-setup/room-types']) {
+      expect((await page.goto(path))?.status(), path).toBe(404);
+    }
+    await page.goto('/super-admin');
+    await nav.getByRole('link', { name: 'Rooms', exact: true }).click();
+    await expect(page).toHaveURL(/\/super-admin\/property-setup\/rooms/);
+    await expect(page.getByTestId('page-title')).toHaveText('Rooms');
+    await expect(nav.getByRole('link', { name: 'Rooms', exact: true })).toHaveAttribute('aria-current', 'page');
+    // The page has no Floors / Room Types tabs any more.
+    await expect(page.getByRole('navigation', { name: 'Property sections' })).toHaveCount(0);
 
     await page.locator('#property-business-search').fill(hotel.businessName);
     await page.locator('#property-business').selectOption(hotel.businessId);
@@ -51,8 +66,9 @@ test.describe.serial('Super Admin Property Setup', () => {
     await page.screenshot({ path: testInfo.outputPath('super-admin-property-setup.png'), fullPage: true });
   });
 
-  // Proves the Super Admin can add, rename, deactivate, and reactivate a floor, and duplicates are rejected.
+  // Proves the Super Admin can add, rename, deactivate, and reactivate a floor on the business page, and duplicates are rejected.
   test('creates, edits, deactivates, and activates a floor', async () => {
+    await openBusinessStep('floors');
     await page.getByRole('button', { name: 'Add floor', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Floor name').fill(`${floorName} draft`);
@@ -79,13 +95,9 @@ test.describe.serial('Super Admin Property Setup', () => {
     await expect(row).not.toContainText('Inactive');
   });
 
-  // Proves the section tabs keep the selection and room types can be added (with rate validation), deactivated, and reactivated.
-  test('keeps the selection on the Room Types tab and manages a room type', async () => {
-    const { hotel } = fixture();
-    await page.getByRole('navigation', { name: 'Property sections' }).getByRole('link', { name: 'Room Types', exact: true }).click();
-    await expect(page).toHaveURL(/\/property-setup\/room-types\?/);
-    await expect(page.getByTestId('property-selection').filter({ visible: true })).toContainText(hotel.locations[0]!.name);
-
+  // Proves room types can be added on the business page (with rate validation), deactivated, and reactivated.
+  test('manages a room type on the business page', async () => {
+    await openBusinessStep('room-types');
     await page.getByRole('button', { name: 'Add room type', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(typeName);
@@ -106,10 +118,10 @@ test.describe.serial('Super Admin Property Setup', () => {
     await expect(row).not.toContainText('Inactive');
   });
 
-  // Proves the Super Admin can add a room, duplicates are rejected, and the room can be taken out of service and back.
-  test('creates and edits a room on the Rooms tab', async () => {
-    await page.getByRole('navigation', { name: 'Property sections' }).getByRole('link', { name: 'Rooms', exact: true }).click();
-    await expect(page).toHaveURL(/\/property-setup\/rooms\?/);
+  // Proves the Super Admin can add a room on the Rooms page, duplicates are rejected, and the room can be taken out of service.
+  test('creates and edits a room on the Rooms page', async () => {
+    const { hotel } = fixture();
+    await page.goto(`/super-admin/property-setup/rooms?businessId=${hotel.businessId}&locationId=${hotel.locations[0]!.id}`);
     await page.getByRole('button', { name: 'Add room', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Room number').fill(roomNumber.toLowerCase());
@@ -138,16 +150,16 @@ test.describe.serial('Super Admin Property Setup', () => {
   test('restores the selection when reopening Property Setup', async () => {
     const { hotel } = fixture();
     await page.goto('/super-admin/property-setup');
-    await expect(page).toHaveURL(new RegExp(`/property-setup/floors\\?.*locationId=${hotel.locations[0]!.id}`));
+    await expect(page).toHaveURL(new RegExp(`/property-setup/rooms\\?.*locationId=${hotel.locations[0]!.id}`));
     await expect(page.getByTestId('property-selection').filter({ visible: true })).toContainText(hotel.businessName);
   });
 
   // Proves a location from another business is refused, in the page and by the API.
   test('refuses a location that belongs to another business', async () => {
     const { hotel, pending } = fixture();
-    await page.goto(`/super-admin/property-setup/floors?businessId=${pending.businessId}&locationId=${hotel.locations[0]!.id}`);
+    await page.goto(`/super-admin/property-setup/rooms?businessId=${pending.businessId}&locationId=${hotel.locations[0]!.id}`);
     await expect(page.getByText('The selected location does not belong to the selected business.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Add floor', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add room', exact: true })).toHaveCount(0);
     expect((await page.request.get('/api/v1/super-admin/locations/00000000-0000-4000-8000-000000000000/floors')).status()).toBe(404);
   });
 
@@ -189,9 +201,9 @@ test.describe.serial('Super Admin Property Setup', () => {
     await context.close();
   });
 
-  // Proves the Rooms route paints its heading and pickers straight away when reached from the sidebar and the tabs
+  // Proves the Rooms route paints its heading and pickers straight away when reached from the sidebar
   // (the console layout always renders the page segment; see docs on instant navigation).
-  test('opens the Rooms page immediately from the sidebar and the section tabs', async () => {
+  test('opens the Rooms page immediately from the sidebar', async () => {
     const { hotel } = fixture();
     await page.goto('/super-admin');
     const nav = page.getByRole('navigation', { name: 'Console' });
@@ -200,22 +212,14 @@ test.describe.serial('Super Admin Property Setup', () => {
     await expect(page.getByRole('heading', { name: 'Property Setup', level: 1 })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Rooms', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('property-selection').filter({ visible: true })).toContainText(hotel.locations[0]!.name);
-    const tabs = page.getByRole('navigation', { name: 'Property sections' });
-    for (const [label, path] of [['Floors', 'floors'], ['Room Types', 'room-types'], ['Rooms', 'rooms']] as const) {
-      await tabs.getByRole('link', { name: label, exact: true }).click();
-      await expect(page).toHaveURL(new RegExp(`/property-setup/${path}\\?`));
-      await expect(page.getByRole('heading', { name: 'Property Setup', level: 1 })).toBeVisible();
-      // Next.js keeps the previous tab mounted but hidden, so only the visible banner is checked.
-      await expect(page.getByTestId('property-selection').filter({ visible: true })).toContainText(hotel.businessName);
-    }
   });
 
-  // Proves Delete explains blocked deletion (floor still used by a room), deletes the unused room after confirmation,
-  // and then deletes the now-empty floor and room type; each list refreshes.
+  // Proves Delete explains blocked deletion (floor still used by a room), archives the room after confirmation (owner
+  // request 2026-11-27: delete → Archived list → delete permanently),
+  // and then archives the now-empty floor and room type; each list refreshes.
   test('deletes property records with confirmation and explains blocked deletion', async ({}, testInfo) => {
     const { hotel } = fixture();
-    const query = `?businessId=${hotel.businessId}&locationId=${hotel.locations[0]!.id}`;
-    await page.goto(`/super-admin/property-setup/floors${query}`);
+    await openBusinessStep('floors');
     const dialog = page.getByRole('dialog', { name: 'Delete floor?' });
 
     await rowAction(page, `Actions for floor ${floorName}`, 'Delete floor');
@@ -227,34 +231,35 @@ test.describe.serial('Super Admin Property Setup', () => {
     await page.screenshot({ path: testInfo.outputPath('delete-blocked-dialog.png') });
     await dialog.getByRole('button', { name: 'Cancel' }).click();
 
-    await page.getByRole('navigation', { name: 'Property sections' }).getByRole('link', { name: 'Rooms', exact: true }).click();
+    await page.goto(`/super-admin/property-setup/rooms?businessId=${hotel.businessId}&locationId=${hotel.locations[0]!.id}`);
     await rowAction(page, `Actions for room ${roomNumber}`, 'Delete room');
     const roomDialog = page.getByRole('dialog', { name: 'Delete room?' });
     await expect(roomDialog).toContainText('Are you sure you want to delete this room?');
-    await expect(roomDialog.getByTestId('delete-check')).toContainText('no booking history and will be permanently deleted');
-    await roomDialog.getByRole('button', { name: 'Delete room', exact: true }).click();
-    await expect(page.getByText(`Room ${roomNumber} was deleted.`)).toBeVisible();
+    await expect(roomDialog.getByTestId('delete-check')).toContainText('The room will be archived');
+    await expect(roomDialog.getByTestId('delete-check')).toContainText('It moves to the Archived list');
+    await roomDialog.getByRole('button', { name: 'Archive room', exact: true }).click();
+    await expect(page.getByText(`Room ${roomNumber} was moved to the Archived list.`)).toBeVisible();
     await expect(page.getByRole('cell', { name: roomNumber, exact: true })).toHaveCount(0);
 
-    await page.getByRole('navigation', { name: 'Property sections' }).getByRole('link', { name: 'Room Types', exact: true }).click();
+    await openBusinessStep('room-types');
     await rowAction(page, `Actions for room type ${typeName}`, 'Delete room type');
-    await page.getByRole('dialog', { name: 'Delete room type?' }).getByRole('button', { name: 'Delete room type', exact: true }).click();
-    await expect(page.getByText(`Room type "${typeName}" was deleted.`)).toBeVisible();
+    await page.getByRole('dialog', { name: 'Delete room type?' }).getByRole('button', { name: 'Archive room type', exact: true }).click();
+    await expect(page.getByText(`Room type "${typeName}" was moved to the Archived list.`)).toBeVisible();
     await expect(page.getByRole('cell', { name: typeName, exact: true })).toHaveCount(0);
 
-    await page.getByRole('navigation', { name: 'Property sections' }).getByRole('link', { name: 'Floors', exact: true }).click();
+    await openBusinessStep('floors');
     await rowAction(page, `Actions for floor ${floorName}`, 'Delete floor');
-    await expect(dialog.getByTestId('delete-check')).toContainText('will be permanently deleted');
-    await dialog.getByRole('button', { name: 'Delete floor', exact: true }).click();
-    await expect(page.getByText(`Floor "${floorName}" was deleted.`)).toBeVisible();
+    await expect(dialog.getByTestId('delete-check')).toContainText('The floor will be archived');
+    await dialog.getByRole('button', { name: 'Archive floor', exact: true }).click();
+    await expect(page.getByText(`Floor "${floorName}" was moved to the Archived list.`)).toBeVisible();
     await expect(page.getByRole('cell', { name: floorName, exact: true })).toHaveCount(0);
   });
 });
 
-// Regression: reopening Rooms (or any section) from the sidebar after an earlier visit used to show the old location's
-// tabs while sending requests without a location id ("Validation failed (uuid is expected)"). The remembered selection
-// must come back on every visit and no request may fail.
-test('reopening a section from the sidebar keeps the selection and loads cleanly', async ({ page }) => {
+// Regression: reopening Rooms from the sidebar after an earlier visit used to show the old location's tabs while sending
+// requests without a location id ("Validation failed (uuid is expected)"). The remembered selection must come back on
+// every visit and no request may fail.
+test('reopening Rooms from the sidebar keeps the selection and loads cleanly', async ({ page }) => {
   const failures: string[] = [];
   page.on('response', (response) => {
     if (response.url().includes('/api/v1/') && response.status() >= 400) failures.push(`${response.status()} ${response.url()}`);
@@ -274,8 +279,9 @@ test('reopening a section from the sidebar keeps the selection and loads cleanly
   await expect(page.getByRole('heading', { name: 'Rooms', exact: true }).filter({ visible: true })).toBeVisible();
 
   const nav = page.getByRole('navigation', { name: 'Console' });
-  for (const section of ['Floors', 'Rooms', 'Room Types', 'Rooms'] as const) {
+  for (const section of ['Dashboard', 'Rooms', 'Audit Logs', 'Rooms'] as const) {
     await nav.getByRole('link', { name: section, exact: true }).click();
+    if (section !== 'Rooms') continue;
     await expect(page).toHaveURL(new RegExp(`locationId=${location.id}`));
     await expect(page.getByTestId('property-selection').filter({ visible: true })).toContainText(location.name);
   }

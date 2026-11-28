@@ -28,7 +28,7 @@ export function Step({ number, title, children, aside }: { number: number; title
     <section aria-label={title} className="ui-card p-5">
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <h2 className="ui-section-title m-0 flex items-center gap-2">
-          <span className="grid h-7 w-7 place-items-center rounded-full bg-emerald-50 text-sm font-bold text-emerald-700 dark:bg-emerald-950">{number}</span>
+          <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-50 text-sm font-bold text-brand-700 dark:bg-brand-950">{number}</span>
           {title}
         </h2>
         {aside && <div className="ml-auto">{aside}</div>}

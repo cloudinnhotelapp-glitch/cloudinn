@@ -44,10 +44,12 @@ export interface BusinessFormProps {
   submitLabel: string;
   onSubmit: (values: BusinessFormValues) => Promise<void>;
   onCancel?: () => void;
+  /** Uses the full width: the fields sit in two columns (Address across both) instead of one narrow column. */
+  wide?: boolean;
 }
 
 // Renders the business fields with validation and server error display.
-export function BusinessForm({ initial, submitLabel, onSubmit, onCancel }: BusinessFormProps) {
+export function BusinessForm({ initial, submitLabel, onSubmit, onCancel, wide = false }: BusinessFormProps) {
   const [values, setValues] = useState(initial);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof BusinessFormValues, string>>>({});
   const [errors, setErrors] = useState<string[]>([]);
@@ -74,7 +76,9 @@ export function BusinessForm({ initial, submitLabel, onSubmit, onCancel }: Busin
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex max-w-xl flex-col gap-4" noValidate>
+    <form onSubmit={(event) => void submit(event)} className={`flex flex-col gap-4 ${wide ? '' : 'max-w-xl'}`} noValidate>
+      {/* Wide: two columns on tablets and larger (owner request 2026-11-26); otherwise one column. */}
+      <div className={wide ? 'grid grid-cols-1 gap-4 sm:grid-cols-2' : 'contents'}>
       <Field id="business-name" label="Business name" error={fieldErrors.name} required>
         <input id="business-name" className={inputClass} aria-invalid={!!fieldErrors.name} maxLength={160} value={values.name} onChange={(e) => set('name')(e.target.value)} />
       </Field>
@@ -95,9 +99,12 @@ export function BusinessForm({ initial, submitLabel, onSubmit, onCancel }: Busin
       <Field id="business-phone" label="Contact phone">
         <input id="business-phone" className={inputClass} maxLength={40} value={values.contactPhone} onChange={(e) => set('contactPhone')(e.target.value)} />
       </Field>
-      <Field id="business-address" label="Address">
-        <textarea id="business-address" className={inputClass} rows={3} maxLength={500} value={values.address} onChange={(e) => set('address')(e.target.value)} />
-      </Field>
+      <div className={wide ? 'sm:col-span-2' : 'contents'}>
+        <Field id="business-address" label="Address">
+          <textarea id="business-address" className={inputClass} rows={3} maxLength={500} value={values.address} onChange={(e) => set('address')(e.target.value)} />
+        </Field>
+      </div>
+      </div>
       <FormErrors messages={errors} />
       <div className="flex gap-2">
         <Button type="submit" busy={busy}>

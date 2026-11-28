@@ -1,10 +1,11 @@
-// Floor management for one location: list, create, edit, activate, and deactivate. Every query is limited to the scope's
-// business and location, so IDs from another business or location are simply "not found".
+// Floor management for one location: list, create, edit, activate, deactivate, and delete (archive). Every query is limited
+// to the scope's business and location, so IDs from another business or location are simply "not found". Archived floors
+// (owner request 2026-11-27) are hidden here and live in the Super Admin's Archived list until deleted permanently.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { DeletionCheck, DeletionResult, FloorDetail } from '@hms/shared';
 import type { Floor, Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
-import { assertNotBlocked, countOf, decide, nonZero } from '../common/database/archive.js';
+import { assertNotBlocked, countOf, decide, nonZero, ARCHIVED_NOTE } from '../common/database/archive.js';
 import { isUniqueViolation } from '../common/database/prisma-errors.js';
 import type { AuditActor, PropertyScope } from '../common/tenancy/property-scope.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -22,6 +23,9 @@ type Reader = Pick<Prisma.TransactionClient, 'floor' | 'room'>;
 // Message for a duplicate floor name in the same location.
 const DUPLICATE = 'A floor with this name already exists in this location.';
 
+// Message when the name belongs to an archived floor.
+const DUPLICATE_ARCHIVED = 'An archived floor has this name. Delete it permanently from the Archived list first, or choose another name.';
+
 // Service holding the floor rules shared by business Admins and the Super Admin.
 @Injectable()
 export class FloorsService {
@@ -32,7 +36,7 @@ export class FloorsService {
 
   // Lists all floors of the location in display order.
   async list(scope: PropertyScope): Promise<FloorDetail[]> {
-    const floors = await this.prisma.floor.findMany({ where: scope, include: WITH_COUNT, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
+    const floors = await this.prisma.floor.findMany({ where: { ...scope, archivedAt: null }, include: WITH_COUNT, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
     return floors.map(toDetail);
   }
 
@@ -49,7 +53,7 @@ export class FloorsService {
       });
       return toDetail(floor);
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictException(DUPLICATE);
+      if (isUniqueViolation(error)) throw new ConflictException(await this.duplicateMessage(scope, dto.name));
       throw error;
     }
   }
@@ -68,7 +72,7 @@ export class FloorsService {
       });
       return toDetail(floor);
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictException(DUPLICATE);
+      if (isUniqueViolation(error)) throw new ConflictException(await this.duplicateMessage(scope, dto.name ?? existing.name));
       throw error;
     }
   }
@@ -89,33 +93,33 @@ export class FloorsService {
     return toDetail(floor);
   }
 
-  // Says what Delete would do: a floor that no room refers to is deleted; otherwise deletion is blocked.
+  // Says what Delete would do: archive the floor, or refuse while rooms in use are on it.
   async deletionCheck(scope: PropertyScope, id: string): Promise<DeletionCheck> {
     await this.findOrThrow(scope, id);
     return this.inspect(this.prisma, scope, id);
   }
 
-  // Permanently deletes a floor that no room (current or archived) refers to; the audit log keeps the record of it.
+  // Deletes a floor by archiving it (owner request 2026-11-27): it becomes inactive, is hidden from the lists, and moves to
+  // the Archived list, where the Super Admin can delete it permanently.
   async remove(scope: PropertyScope, id: string, actor: AuditActor): Promise<DeletionResult> {
     const existing = await this.findOrThrow(scope, id);
     await this.prisma.$transaction(async (tx) => {
       assertNotBlocked(await this.inspect(tx, scope, id));
-      await tx.floor.delete({ where: { id } });
-      await this.audit.record({ ...actor, ...scope, action: 'floor.deleted', entityType: 'Floor', entityId: id, metadata: { name: existing.name } }, tx);
+      await tx.floor.update({ where: { id }, data: { archivedAt: new Date(), isActive: false } });
+      await this.audit.record({ ...actor, ...scope, action: 'floor.archived', entityType: 'Floor', entityId: id, metadata: { name: existing.name } }, tx);
     });
-    return { outcome: 'DELETED', message: `Floor "${existing.name}" was deleted.` };
+    return { outcome: 'ARCHIVED', message: `Floor "${existing.name}" was moved to the Archived list.` };
   }
 
-  // Counts the rooms that refer to the floor (archived rooms keep their reference and their history).
+  // Counts the rooms that are still in use on the floor (archived rooms may stay on an archived floor).
   private async inspect(db: Reader, scope: PropertyScope, id: string): Promise<DeletionCheck> {
     const rooms = await db.room.count({ where: { ...scope, floorId: id, archivedAt: null } });
     const archivedRooms = await db.room.count({ where: { ...scope, floorId: id, archivedAt: { not: null } } });
     const blockers: string[] = [];
     if (rooms > 0) blockers.push(`It is used by ${countOf(rooms, 'room')}. Delete those rooms or move them to another floor first, or deactivate the floor instead.`);
-    if (archivedRooms > 0) blockers.push(`It is used by ${countOf(archivedRooms, 'archived room')} whose booking history is kept, so it must stay. Deactivate the floor instead.`);
     return decide(
       blockers,
-      { action: 'DELETE', summary: 'The floor will be permanently deleted. No room uses it. The audit log keeps a record of the deletion.', blockers: [], linked: [] },
+      { action: 'ARCHIVE', summary: `The floor will be archived: it becomes inactive and is hidden from the lists. ${ARCHIVED_NOTE}`, blockers: [], linked: [] },
       nonZero([
         { label: 'Rooms', count: rooms },
         { label: 'Archived rooms', count: archivedRooms },
@@ -123,9 +127,16 @@ export class FloorsService {
       'This floor cannot be deleted.',
     );
   }
-  // Loads a floor inside the scope, or throws 404 (also for floors of other locations or businesses).
+
+  // Says why a floor name is taken: by a current floor, or by an archived one.
+  private async duplicateMessage(scope: PropertyScope, name: string): Promise<string> {
+    const archived = await this.prisma.floor.count({ where: { ...scope, name, archivedAt: { not: null } } });
+    return archived > 0 ? DUPLICATE_ARCHIVED : DUPLICATE;
+  }
+
+  // Loads a floor inside the scope, or throws 404 (also for archived floors and floors of other locations or businesses).
   private async findOrThrow(scope: PropertyScope, id: string): Promise<FloorWithCount> {
-    const floor = await this.prisma.floor.findFirst({ where: { id, ...scope }, include: WITH_COUNT });
+    const floor = await this.prisma.floor.findFirst({ where: { id, ...scope, archivedAt: null }, include: WITH_COUNT });
     if (!floor) throw new NotFoundException('Floor not found.');
     return floor;
   }

@@ -64,8 +64,8 @@ export class CalendarService {
         },
         orderBy: [{ floor: { sortOrder: 'asc' } }, { roomNumber: 'asc' }],
       }),
-      this.prisma.floor.findMany({ where: scope, select: { id: true, name: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
-      this.prisma.roomType.findMany({ where: scope, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      this.prisma.floor.findMany({ where: { ...scope, archivedAt: null }, select: { id: true, name: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
+      this.prisma.roomType.findMany({ where: { ...scope, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     ]);
 
     const statuses: CalendarRoomStatus[] = query.includeInactive ? [...ACTIVE, 'CANCELLED', 'NO_SHOW'] : ACTIVE;

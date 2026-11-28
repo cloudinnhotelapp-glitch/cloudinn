@@ -334,11 +334,11 @@ export class DataTransferService {
     const [rooms, floors, types] = await Promise.all([
       this.prisma.room.findMany({ where, select: { roomNumber: true } }),
       this.prisma.floor.findMany({
-        where,
+        where: { ...where, archivedAt: null },
         select: { id: true, name: true, isActive: true, sortOrder: true },
       }),
       this.prisma.roomType.findMany({
-        where,
+        where: { ...where, archivedAt: null },
         select: { id: true, name: true, isActive: true },
       }),
     ]);

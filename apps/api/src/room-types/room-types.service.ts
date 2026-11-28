@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { DeletionCheck, DeletionResult, RoomTypeDetail } from '@hms/shared';
 import type { RoomType, Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
-import { assertNotBlocked, countOf, decide, nonZero } from '../common/database/archive.js';
+import { assertNotBlocked, countOf, decide, nonZero, ARCHIVED_NOTE } from '../common/database/archive.js';
 import { isUniqueViolation } from '../common/database/prisma-errors.js';
 import type { AuditActor, PropertyScope } from '../common/tenancy/property-scope.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -21,6 +21,9 @@ type Reader = Pick<Prisma.TransactionClient, 'roomType' | 'room'>;
 // Message for a duplicate room-type name in the same location.
 const DUPLICATE = 'A room type with this name already exists in this location.';
 
+// Message when the name belongs to an archived room type.
+const DUPLICATE_ARCHIVED = 'An archived room type has this name. Delete it permanently from the Archived list first, or choose another name.';
+
 // Service holding the room-type rules shared by business Admins and the Super Admin.
 @Injectable()
 export class RoomTypesService {
@@ -29,9 +32,9 @@ export class RoomTypesService {
     private readonly audit: AuditLogService,
   ) {}
 
-  // Lists all room types of the location by name.
+  // Lists the room types of the location by name (archived ones are in the Archived list).
   async list(scope: PropertyScope): Promise<RoomTypeDetail[]> {
-    const types = await this.prisma.roomType.findMany({ where: scope, include: WITH_COUNT, orderBy: { name: 'asc' } });
+    const types = await this.prisma.roomType.findMany({ where: { ...scope, archivedAt: null }, include: WITH_COUNT, orderBy: { name: 'asc' } });
     return types.map(toDetail);
   }
 
@@ -58,7 +61,7 @@ export class RoomTypesService {
       });
       return toDetail(roomType);
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictException(DUPLICATE);
+      if (isUniqueViolation(error)) throw new ConflictException(await this.duplicateMessage(scope, dto.name));
       throw error;
     }
   }
@@ -93,7 +96,7 @@ export class RoomTypesService {
       });
       return toDetail(roomType);
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictException(DUPLICATE);
+      if (isUniqueViolation(error)) throw new ConflictException(await this.duplicateMessage(scope, dto.name ?? existing.name));
       throw error;
     }
   }
@@ -117,33 +120,33 @@ export class RoomTypesService {
     return toDetail(roomType);
   }
 
-  // Says what Delete would do: a room type that no room refers to is deleted; otherwise deletion is blocked.
+  // Says what Delete would do: archive the room type, or refuse while rooms in use have it.
   async deletionCheck(scope: PropertyScope, id: string): Promise<DeletionCheck> {
     await this.findOrThrow(scope, id);
     return this.inspect(this.prisma, scope, id);
   }
 
-  // Permanently deletes a room type that no room (current or archived) refers to; the audit log keeps the record of it.
+  // Deletes a room type by archiving it (owner request 2026-11-27): it becomes inactive, is hidden from the lists, and moves
+  // to the Archived list, where the Super Admin can delete it permanently.
   async remove(scope: PropertyScope, id: string, actor: AuditActor): Promise<DeletionResult> {
     const existing = await this.findOrThrow(scope, id);
     await this.prisma.$transaction(async (tx) => {
       assertNotBlocked(await this.inspect(tx, scope, id));
-      await tx.roomType.delete({ where: { id } });
-      await this.audit.record({ ...actor, ...scope, action: 'room_type.deleted', entityType: 'RoomType', entityId: id, metadata: { name: existing.name } }, tx);
+      await tx.roomType.update({ where: { id }, data: { archivedAt: new Date(), isActive: false } });
+      await this.audit.record({ ...actor, ...scope, action: 'room_type.archived', entityType: 'RoomType', entityId: id, metadata: { name: existing.name } }, tx);
     });
-    return { outcome: 'DELETED', message: `Room type "${existing.name}" was deleted.` };
+    return { outcome: 'ARCHIVED', message: `Room type "${existing.name}" was moved to the Archived list.` };
   }
 
-  // Counts the rooms that refer to the room type (archived rooms keep their reference and their history).
+  // Counts the rooms in use that have the room type (archived rooms may keep an archived room type).
   private async inspect(db: Reader, scope: PropertyScope, id: string): Promise<DeletionCheck> {
     const rooms = await db.room.count({ where: { ...scope, roomTypeId: id, archivedAt: null } });
     const archivedRooms = await db.room.count({ where: { ...scope, roomTypeId: id, archivedAt: { not: null } } });
     const blockers: string[] = [];
     if (rooms > 0) blockers.push(`It is used by ${countOf(rooms, 'room')}. Delete those rooms or move them to another room type first, or deactivate the room type instead.`);
-    if (archivedRooms > 0) blockers.push(`It is used by ${countOf(archivedRooms, 'archived room')} whose booking history is kept, so it must stay. Deactivate the room type instead.`);
     return decide(
       blockers,
-      { action: 'DELETE', summary: 'The room type will be permanently deleted. No room uses it. The audit log keeps a record of the deletion.', blockers: [], linked: [] },
+      { action: 'ARCHIVE', summary: `The room type will be archived: it becomes inactive and is hidden from the lists. ${ARCHIVED_NOTE}`, blockers: [], linked: [] },
       nonZero([
         { label: 'Rooms', count: rooms },
         { label: 'Archived rooms', count: archivedRooms },
@@ -151,9 +154,16 @@ export class RoomTypesService {
       'This room type cannot be deleted.',
     );
   }
-  // Loads a room type inside the scope, or throws 404.
+
+  // Says why a room-type name is taken: by a current room type, or by an archived one.
+  private async duplicateMessage(scope: PropertyScope, name: string): Promise<string> {
+    const archived = await this.prisma.roomType.count({ where: { ...scope, name, archivedAt: { not: null } } });
+    return archived > 0 ? DUPLICATE_ARCHIVED : DUPLICATE;
+  }
+
+  // Loads a room type inside the scope, or throws 404 (archived room types count as missing).
   private async findOrThrow(scope: PropertyScope, id: string): Promise<RoomTypeWithCount> {
-    const roomType = await this.prisma.roomType.findFirst({ where: { id, ...scope }, include: WITH_COUNT });
+    const roomType = await this.prisma.roomType.findFirst({ where: { id, ...scope, archivedAt: null }, include: WITH_COUNT });
     if (!roomType) throw new NotFoundException('Room type not found.');
     return roomType;
   }

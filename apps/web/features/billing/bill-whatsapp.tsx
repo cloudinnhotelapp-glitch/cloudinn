@@ -36,7 +36,8 @@ export function buildCheckoutBillMessage(bill: BillDetail): string {
   ];
   if (bill.property.taxNumber) lines.push(`${bill.currencyCode === 'INR' ? 'GSTIN' : 'Tax No.'}: ${bill.property.taxNumber}`);
   lines.push('');
-  if (bill.property.guestFeedbackUrl) lines.push(`We would love your feedback: ${bill.property.guestFeedbackUrl}`);
+  // Google review link of the location (owner request 2026-11-28).
+  if (bill.property.googleReviewUrl) lines.push(`Please review us on Google: ${bill.property.googleReviewUrl}`);
   lines.push('Thank you for staying with us. We hope to see you again.');
   if (bill.property.phone) lines.push(`${bill.property.locationName}: ${bill.property.phone}`);
   return lines.join('\n');
