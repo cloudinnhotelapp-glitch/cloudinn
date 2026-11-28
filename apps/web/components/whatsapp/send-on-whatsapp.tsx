@@ -14,7 +14,7 @@ export interface SendOnWhatsAppProps {
   guestName: string;
   phone: string | null;
   message: string;
-  /** Prefix of the number field's id (unique on the page). */
+  /** Prefix of the number field's id (unique on the page) */
   idPrefix: string;
   messageTestId: string;
   /** Opens the popup straight away (the bill right after checkout). */
