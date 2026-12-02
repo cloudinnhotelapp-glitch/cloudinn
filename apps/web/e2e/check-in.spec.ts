@@ -205,7 +205,7 @@ test.describe.serial('Check-in', () => {
     await tab.waitForLoadState();
     const link = new URL(tab.url());
     expect(link.origin + link.pathname).toBe('https://wa.me/919847055555');
-    expect(link.searchParams.get('text')).toContain('Outstanding balance: ₹');
+    expect(link.searchParams.get('text')).toContain('Outstanding balance: *₹');
     await tab.close();
     await expect(whatsapp).toBeHidden();
 

@@ -13,6 +13,7 @@ import { ErrorState, LoadingState } from '@/components/ui/states';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { formatMoney, formatStay } from './reservation-format';
+import { cleanMoney } from '@/lib/money-input';
 
 // Money pattern, as on the server.
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
@@ -129,7 +130,7 @@ export function ChangeRoomDialog({ reservation, room, onClose, onDone }: ChangeR
           </Field>
           {reservation.allowed.overrideRate && (
             <Field id={`${uid}-rate`} label={`Rate / night (${currency})`}>
-              <input id={`${uid}-rate`} inputMode="decimal" className={inputClass} value={rate} onChange={(e) => setRate(e.target.value.trim())} />
+              <input id={`${uid}-rate`} inputMode="decimal" className={inputClass} value={rate} onChange={(e) => setRate(cleanMoney(cleanMoney(e.target.value)))} />
             </Field>
           )}
           {rateChanged && (

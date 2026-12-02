@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass } from '@/components/ui/fields';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { formatGuests, formatMoney, formatStay } from './reservation-format';
+import { cleanMoney } from '@/lib/money-input';
 
 // The reservation details the popups show.
 export interface ReservationSummary {
@@ -198,7 +199,7 @@ export function PaymentDialog({ summary, onClose, onDone }: { summary: Reservati
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field id={`${uid}-amount`} label={`Amount (${summary?.currencyCode ?? ''})`} required>
-          <input id={`${uid}-amount`} inputMode="decimal" className={inputClass} placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <input id={`${uid}-amount`} inputMode="decimal" className={inputClass} placeholder="0.00" value={amount} onChange={(e) => setAmount(cleanMoney(e.target.value))} />
         </Field>
         <Field id={`${uid}-method`} label="Payment method" required>
           <select id={`${uid}-method`} className={inputClass} value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>

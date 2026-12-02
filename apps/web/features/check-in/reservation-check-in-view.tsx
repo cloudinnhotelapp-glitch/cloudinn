@@ -23,6 +23,7 @@ import { useBusinessSession } from '@/features/business/business-session';
 import { formatDay, formatGuests, formatMoney, hotelTime } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest } from '@/lib/api-client';
+import { cleanMoney } from '@/lib/money-input';
 import {
   EstimatePanel,
   GuestCheckPanel,
@@ -323,7 +324,7 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
                           readOnly={!canGiveRate || !pending.has(room.id) || !occupancy[i]!.checkIn}
                           className={`${compactInputClass} w-28 pr-3! text-right`}
                           value={occupancy[i]!.givenRate}
-                          onChange={(e) => setRoom(i, { givenRate: e.target.value })}
+                          onChange={(e) => setRoom(i, { givenRate: cleanMoney(e.target.value) })}
                         />
                       </td>
                     </tr>

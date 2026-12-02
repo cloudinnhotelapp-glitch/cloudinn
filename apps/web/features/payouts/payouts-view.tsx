@@ -21,6 +21,7 @@ import { formatDay, formatMoney } from '@/features/reservations/reservation-form
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages, FormValidationError } from '@/lib/api-client';
 import { PhoneInput } from '@/components/ui/phone-input';
+import { cleanMoney } from '@/lib/money-input';
 
 // Same money rule as the server: up to 10 digits and 2 decimals.
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
@@ -210,7 +211,7 @@ function PayoutsPage() {
               </Field>
             )}
             <Field id="payout-amount" label="Amount" required hint={form.withGst ? 'Before GST.' : undefined}>
-              <input id="payout-amount" inputMode="decimal" className={inputClass} value={form.amount} onChange={(e) => set('amount', e.target.value)} />
+              <input id="payout-amount" inputMode="decimal" className={inputClass} value={form.amount} onChange={(e) => set('amount', cleanMoney(e.target.value))} />
             </Field>
             <Field id="payout-method" label="Payment mode" required>
               <select id="payout-method" className={inputClass} value={form.method} onChange={(e) => set('method', e.target.value as PayoutForm['method'])}>

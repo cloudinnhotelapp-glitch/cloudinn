@@ -8,6 +8,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass } from '@/components/ui/fields';
 import { useNotify } from '@/components/ui/notifications';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
+import { cleanMoney } from '@/lib/money-input';
 
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
 
@@ -43,7 +44,7 @@ export function CompleteHallBookingDialog({ booking, onClose, onDone }: { bookin
       }}
     >
       <Field id="hall-complete-paid" label="Amount paid in all" hint="Including the advance. The rest is shown as the balance on the hall bill.">
-        <input id="hall-complete-paid" inputMode="decimal" className={inputClass} value={paid} onChange={(e) => setPaid(e.target.value)} />
+        <input id="hall-complete-paid" inputMode="decimal" className={inputClass} value={paid} onChange={(e) => setPaid(cleanMoney(e.target.value))} />
       </Field>
     </ConfirmDialog>
   );

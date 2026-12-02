@@ -71,3 +71,12 @@ export function splitPhone(value: string, preferredIso: string = DEFAULT_COUNTRY
 export function joinPhone(country: CountryCode, number: string): string {
   return number.trim() ? `+${country.dial} ${number.trimStart()}` : '';
 }
+
+// A stored number with the default country code added when it has none (owner report 2026-12-02: a guest saved as
+// "1234567890" showed +91 in the WhatsApp popup but was refused for having no country code). A leading trunk 0 is
+// dropped ("098450 11223" → "+91 98450 11223"); numbers already starting with + or 00 are kept as they are.
+export function withCountryCode(value: string | null | undefined, iso: string = DEFAULT_COUNTRY): string {
+  const text = (value ?? '').trim();
+  if (!text || text.startsWith('+') || text.startsWith('00')) return text;
+  return joinPhone(countryByIso(iso), text.replace(/^0+/, ''));
+}

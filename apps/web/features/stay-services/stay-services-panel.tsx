@@ -25,6 +25,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { formatDateTimeIn, formatDay, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
+import { cleanMoney } from '@/lib/money-input';
 
 // Amounts with up to 2 decimals.
 const MONEY = /^\d{1,7}(\.\d{1,2})?$/;
@@ -254,11 +255,11 @@ function ChargeDialog({
           </Field>
         )}
         <Field id={`${uid}-amount`} label={restaurant ? `Amount (${currencyCode})` : `Amount each (${currencyCode})`} required>
-          <input id={`${uid}-amount`} className={inputClass} inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <input id={`${uid}-amount`} className={inputClass} inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(cleanMoney(e.target.value))} />
         </Field>
         {restaurant && (
           <Field id={`${uid}-tax`} label={`Tax (${currencyCode})`}>
-            <input id={`${uid}-tax`} className={inputClass} inputMode="decimal" placeholder="0.00" value={tax} onChange={(e) => setTax(e.target.value)} />
+            <input id={`${uid}-tax`} className={inputClass} inputMode="decimal" placeholder="0.00" value={tax} onChange={(e) => setTax(cleanMoney(e.target.value))} />
           </Field>
         )}
         <div className={restaurant ? '' : 'sm:col-span-2'}>

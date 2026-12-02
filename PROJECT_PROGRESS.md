@@ -1892,6 +1892,26 @@ Verification for 256: web type check and eslint clean; assets.spec 3/3 passed.
 Tests: assets.e2e-spec (missing / blank shop fields refused with one message each; other checks given shop details; assets created in tests include shop details); assets.spec checks the three messages on an empty save and fills the address.
 Verification for 257: API type check and oxlint clean; web type check and eslint clean; assets.e2e-spec 4/4 (first run: a missing field gave every rule's message; fixed with RequiredText); assets.spec 3/3.
 
+258. Classic theme sidebar without separation lines (owner request 2026-12-02 "remove seperation lines from left side bar"): the 1px line between sidebar groups is removed in `globals.css` (the 6px spacing and group headings stay).
+Tests: classic-theme.spec checks no sidebar group has a top border.
+Verification for 258: eslint clean; classic-theme.spec 4/4 passed.
+
+259. Classic theme sidebar text in normal weight (owner request 2026-12-02 "side bar text font bold remove"): menu items, sub-menu buttons, footer links and the current page are font-weight 400 (were 500, current page 600) in `globals.css`; the uppercase group headings stay bold. Modern unchanged.
+Tests: classic-theme.spec checks Dashboard (current page) and Reservations text weight 400.
+Verification for 259: classic-theme and super-admin-theme specs 8/8 passed.
+
+260. Money boxes accept pasted amounts with commas and currency signs (owner report 2026-12-02: pasting "13,450.00" into the checkout payment Amount gave "Each payment amount must be more than 0"). New `lib/money-input.ts` (`cleanMoney`: drops thousands commas, spaces, ₹, Rs, INR) applied to the onChange of 34 money boxes in 18 files: check-in / check-out payments (shared PaymentsEditor), extra hours, additional charges, bill payments, reservation advance and rates, room change rate, walk-in rates and group discount, Food & Services amount and tax, conference hall amounts and rates, payouts amount, room and room type rates, enquiry rates, salary amounts. GPS coordinates and percentage boxes are not touched. The server still checks every amount.
+Tests: check-out.spec fills "₹2,472.00" and checks the box holds 2472.00 and the checkout goes through.
+Verification for 260: web type check and eslint clean; check-out, check-in, reservations, room-reservation, conference-hall, payouts, business-setup, food-services, staff-features, enquiries, room-shift specs 77/77 passed.
+
+261. Send on WhatsApp accepts a guest number saved without a country code (owner report 2026-12-02: "1234567890" showed +91 in the popup but was refused with "Add the country code…"). New `withCountryCode` in `lib/country-codes.ts` adds the picker's default code (+91) to a stored number that has no + or 00, dropping a leading trunk 0; `send-on-whatsapp.tsx` starts from it, so what the popup shows is what is checked and sent (check-in card, bill, enquiry follow-up). Stored guest numbers are not changed.
+Tests: enquiries.spec saves the sample customer as "090000 12345" and checks the popup shows +91, "To +919000012345" and no country-code error.
+Verification for 261: web type check and eslint clean; enquiries, check-in, check-out, ad-whatsapp specs 15/15 passed.
+
+262. WhatsApp bill and check-in messages: section headings and amounts in bold, blank line after the Google review link (owner request 2026-12-02). Uses WhatsApp's own bold marks (*text*): "*Checkout details*", "*Bill*", "*Check-in details*" and every line's amount (the payment-method breakdown and the extra-bed rate stay plain), in `bill-whatsapp.tsx` and `grc-whatsapp.tsx`; the review link line is followed by an empty line. The popup preview (`send-on-whatsapp.tsx`) shows *text* as bold without the asterisks, as WhatsApp will.
+Tests: check-out.spec checks the bold marks and the blank line in the WhatsApp link text, and that the preview shows "Checkout details" bold with no asterisks; check-in.spec expects the bold amount.
+Verification for 262: web type check and eslint clean; check-out and check-in specs 10/10 (first run: two test checks still expected the old text or ran after the popup closed; updated); classic-theme and enquiries passed in the same run.
+
 ---
 
 ## 15. Exact next task

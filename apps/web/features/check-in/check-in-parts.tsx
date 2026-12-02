@@ -16,6 +16,7 @@ import { GuestDocumentsPanel } from '@/features/guests/guest-documents-panel';
 import { GuestFormDialog } from '@/features/guests/guest-form-dialog';
 import { formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { cleanMoney } from '@/lib/money-input';
 
 // Money pattern, as on the server.
 export const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
@@ -181,7 +182,7 @@ export function PaymentsEditor({ value, onChange, currency, outstanding }: { val
           {value.entries.map((entry, index) => (
             <div key={index} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1fr_1.4fr_auto]" data-testid="payment-entry">
               <Field id={`${uid}-amount-${index}`} label={`Amount (${currency})`}>
-                <input id={`${uid}-amount-${index}`} inputMode="decimal" placeholder="0.00" className={inputClass} value={entry.amount} onChange={(e) => update(index, { amount: e.target.value.trim() })} />
+                <input id={`${uid}-amount-${index}`} inputMode="decimal" placeholder="0.00" className={inputClass} value={entry.amount} onChange={(e) => update(index, { amount: cleanMoney(cleanMoney(e.target.value)) })} />
               </Field>
               <Field id={`${uid}-method-${index}`} label="Method">
                 <select id={`${uid}-method-${index}`} className={inputClass} value={entry.method} onChange={(e) => update(index, { method: e.target.value as PaymentMethod })}>

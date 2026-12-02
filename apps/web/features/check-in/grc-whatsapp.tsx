@@ -10,15 +10,17 @@ import { formatDateTimeIn, formatDay, formatGuests, formatMoney } from '@/featur
 
 // The WhatsApp message for one card: greeting, stay details, and the bill so far.
 export function buildCheckInBillMessage(card: RegistrationCard): string {
-  const money = (amount: string) => formatMoney(amount, card.estimate.currencyCode);
+  const plain = (amount: string) => formatMoney(amount, card.estimate.currencyCode);
+  // Headings and amounts in bold: WhatsApp shows *text* in bold (owner request 2026-12-02).
+  const money = (amount: string) => `*${plain(amount)}*`;
   const tax = Number(card.estimate.taxRatePercent);
   const checkout = `${formatDay(card.stay.expectedCheckOutDate)}${card.stay.expectedCheckOutTime ? `, ${card.stay.expectedCheckOutTime}` : ''}`;
-  const extraBeds = card.stay.extraBeds > 0 ? ` + extra bed ${money(card.roomCharges.extraBedRate)} / night` : '';
-  const paidBy = card.payments.length > 0 ? ` (${card.payments.map((p) => `${PAYMENT_METHOD_LABELS[p.method]} ${money(p.amount)}`).join(', ')})` : '';
+  const extraBeds = card.stay.extraBeds > 0 ? ` + extra bed ${plain(card.roomCharges.extraBedRate)} / night` : '';
+  const paidBy = card.payments.length > 0 ? ` (${card.payments.map((p) => `${PAYMENT_METHOD_LABELS[p.method]} ${plain(p.amount)}`).join(', ')})` : '';
   const lines = [
     `Hello ${card.guest.fullName}, welcome to ${card.property.locationName} (${card.property.businessName}).`,
     '',
-    `Check-in details`,
+    `*Check-in details*`,
     `GRC: ${card.grcNumber}`,
     // The booking number only for reservations; a walk-in is known by its GRC number (owner request 2026-11-29).
     ...(card.reservation.walkIn ? [] : [`Reservation: ${card.reservation.reservationNumber}`]),
@@ -27,7 +29,7 @@ export function buildCheckInBillMessage(card: RegistrationCard): string {
     `Expected checkout: ${checkout}`,
     `Guests: ${formatGuests(card.stay.adults, card.stay.children)}${card.stay.extraBeds > 0 ? ` · ${card.stay.extraBeds} extra bed${card.stay.extraBeds === 1 ? '' : 's'}` : ''}`,
     '',
-    `Bill`,
+    `*Bill*`,
     `Room rate: ${money(card.roomCharges.nightlyRate)} / night × ${card.stay.nights}${extraBeds}`,
     `This room: ${money(card.roomCharges.amount)} (before tax)`,
     card.roomsOnReservation > 1

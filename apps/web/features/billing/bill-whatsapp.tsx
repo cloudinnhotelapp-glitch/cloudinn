@@ -11,14 +11,16 @@ import { formatDateTimeIn, formatGuests, formatMoney } from '@/features/reservat
 
 // The WhatsApp message for one bill: thanks, checkout details, the itemised bill, payments, and the balance.
 export function buildCheckoutBillMessage(bill: BillDetail, includeReview = false): string {
-  const money = (amount: string) => formatMoney(amount, bill.currencyCode);
+  const plain = (amount: string) => formatMoney(amount, bill.currencyCode);
+  // Headings and amounts in bold: WhatsApp shows *text* in bold (owner request 2026-12-02).
+  const money = (amount: string) => `*${plain(amount)}*`;
   const tz = bill.property.timezone;
-  const paidBy = bill.payments.length > 0 ? ` (${bill.payments.map((p) => `${PAYMENT_METHOD_LABELS[p.method]} ${money(p.applied)}`).join(', ')})` : '';
+  const paidBy = bill.payments.length > 0 ? ` (${bill.payments.map((p) => `${PAYMENT_METHOD_LABELS[p.method]} ${plain(p.applied)}`).join(', ')})` : '';
   const balanceDue = Number(bill.balance) > 0;
   const lines = [
     `Hello ${bill.guest.fullName}, thank you for staying at ${bill.property.locationName} (${bill.property.businessName}).`,
     '',
-    'Checkout details',
+    '*Checkout details*',
     `Bill: ${bill.billNumber ?? '—'}`,
     ...(bill.grcNumber ? [`GRC: ${bill.grcNumber}`] : []),
     // The booking number only for reservations; a walk-in is known by its GRC number (owner request 2026-11-29).
@@ -28,7 +30,7 @@ export function buildCheckoutBillMessage(bill: BillDetail, includeReview = false
     ...(bill.stay.checkedOutAt ? [`Checked out: ${formatDateTimeIn(bill.stay.checkedOutAt, tz)}`] : []),
     `Guests: ${formatGuests(bill.stay.adults, bill.stay.children)}`,
     '',
-    'Bill',
+    '*Bill*',
     // Tax is shown once, with the totals.
     ...bill.lines.filter((line) => line.type !== 'TAX').map((line) => `${line.description}: ${money(line.amount)}`),
     `Subtotal: ${money(bill.subtotal)}`,
@@ -40,7 +42,8 @@ export function buildCheckoutBillMessage(bill: BillDetail, includeReview = false
   if (bill.property.taxNumber) lines.push(`${bill.currencyCode === 'INR' ? 'GSTIN' : 'Tax No.'}: ${bill.property.taxNumber}`);
   lines.push('');
   // Google review link of the location (owner request 2026-11-28), only with the guest's consent (2026-11-29).
-  if (includeReview && bill.property.googleReviewUrl) lines.push(`Please review us on Google: ${bill.property.googleReviewUrl}`);
+  // A blank line after it (owner request 2026-12-02).
+  if (includeReview && bill.property.googleReviewUrl) lines.push(`Please review us on Google: ${bill.property.googleReviewUrl}`, '');
   lines.push('Thank you for staying with us. We hope to see you again.');
   if (bill.property.phone) lines.push(`${bill.property.locationName}: ${bill.property.phone}`);
   return lines.join('\n');

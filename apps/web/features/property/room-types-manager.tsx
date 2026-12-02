@@ -18,6 +18,7 @@ import { useApiQuery } from '@/hooks/use-api-query';
 import { ArchivedTable, superAdminLocationId } from '@/features/archive/archived-list-view';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import type { PropertyManagerProps } from './floors-manager';
+import { cleanMoney } from '@/lib/money-input';
 
 // Same money rule as the server: non-negative, up to 2 decimals.
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
@@ -217,10 +218,10 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
             <input id="type-capacity" inputMode="numeric" className={inputClass} value={form.defaultCapacity} onChange={(e) => set('defaultCapacity')(e.target.value)} />
           </Field>
           <Field id="type-rate" label="Nightly rate" required>
-            <input id="type-rate" inputMode="decimal" className={inputClass} value={form.defaultStandardRate} onChange={(e) => set('defaultStandardRate')(e.target.value)} />
+            <input id="type-rate" inputMode="decimal" className={inputClass} value={form.defaultStandardRate} onChange={(e) => set('defaultStandardRate')(cleanMoney(e.target.value))} />
           </Field>
           <Field id="type-extra" label="Extra-bed rate">
-            <input id="type-extra" inputMode="decimal" className={inputClass} value={form.defaultExtraBedRate} onChange={(e) => set('defaultExtraBedRate')(e.target.value)} />
+            <input id="type-extra" inputMode="decimal" className={inputClass} value={form.defaultExtraBedRate} onChange={(e) => set('defaultExtraBedRate')(cleanMoney(e.target.value))} />
           </Field>
         </div>
         {/* Optional description after the required fields (owner request 2026-12-01). */}

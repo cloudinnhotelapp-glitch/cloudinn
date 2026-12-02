@@ -35,6 +35,7 @@ import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 import { addDays, formatGuests, formatMoney, hotelToday, nightsBetween } from './reservation-format';
 import { PhoneInput } from '@/components/ui/phone-input';
+import { cleanMoney } from '@/lib/money-input';
 
 // One chosen room and its options.
 interface Choice {
@@ -540,7 +541,7 @@ function ReservationFormBody({
                                 inputMode="decimal"
                                 className={`${compactInputClass} w-28 pr-3! text-right`}
                                 value={choice.rate}
-                                onChange={(e) => update(room.id, { rate: e.target.value })}
+                                onChange={(e) => update(room.id, { rate: cleanMoney(e.target.value) })}
                               />
                             ) : (
                               formatMoney(room.standardRate, currency)
@@ -602,7 +603,7 @@ function ReservationFormBody({
               <p className="m-0 mb-4 text-sm text-slate-500">Fill this in only when money was actually received. Leave the amount empty for no advance.</p>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <Field id="advance-amount" label={`Amount (${currency})`}>
-                  <input id="advance-amount" inputMode="decimal" className={inputClass} placeholder="0.00" value={advanceAmount} onChange={(e) => setAdvanceAmount(e.target.value)} />
+                  <input id="advance-amount" inputMode="decimal" className={inputClass} placeholder="0.00" value={advanceAmount} onChange={(e) => setAdvanceAmount(cleanMoney(e.target.value))} />
                 </Field>
                 <Field id="advance-method" label="Payment method">
                   <select id="advance-method" className={inputClass} value={advanceMethod} onChange={(e) => setAdvanceMethod(e.target.value as PaymentMethod)}>

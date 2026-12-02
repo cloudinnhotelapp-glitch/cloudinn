@@ -102,7 +102,7 @@ test('records an enquiry, reminds when it is due, and follows it up on WhatsApp 
   await expect(bell).toHaveAccessibleName('Enquiry follow-ups: 0 due');
 
   // An enquiry whose reminder date has come (recorded through the API with today's date, standing in for 3 days passing).
-  await api(page, '/enquiries', { customerName: 'Priya Nair', phone: '+91 90000 12345', checkInDate: day(10), checkOutDate: day(12), quotedAmount: '7500', remindOn: day(0) });
+  await api(page, '/enquiries', { customerName: 'Priya Nair', phone: '090000 12345', checkInDate: day(10), checkOutDate: day(12), quotedAmount: '7500', remindOn: day(0) });
   await page.getByRole('navigation').getByRole('link', { name: 'Dashboard' }).first().click();
   await expect(bell).toHaveAccessibleName('Enquiry follow-ups: 1 due');
   await expect(page.getByTestId('enquiry-reminder-count')).toHaveText('1');
@@ -138,6 +138,9 @@ test('records an enquiry, reminds when it is due, and follows it up on WhatsApp 
   // The number box has its country code picker in front (owner request 2026-12-01).
   await expect(send.getByLabel('Guest’s WhatsApp number')).toHaveValue('90000 12345');
   await expect(send.getByRole('button', { name: 'International dialling prefix' }).getByTestId('phone-dial')).toHaveText('+91');
+  // Saved without a country code (and with a leading 0): the popup adds +91, so the number is accepted (owner report 2026-12-02).
+  await expect(send).toContainText('To +919000012345');
+  await expect(send).not.toContainText('Add the country code');
   await send.getByRole('button', { name: 'Open WhatsApp' }).click();
   await expect(page.getByText('Follow-up recorded for Priya Nair.')).toBeVisible();
   const opened = await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened);

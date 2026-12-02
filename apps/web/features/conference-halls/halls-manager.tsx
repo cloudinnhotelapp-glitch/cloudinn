@@ -17,6 +17,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
+import { cleanMoney } from '@/lib/money-input';
 
 // Same money rule as the server: non-negative, up to 2 decimals.
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
@@ -189,13 +190,13 @@ export function HallsManager({ apiBase, canManage, onChanged }: HallsManagerProp
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field id="hall-hourly" label="Hourly rate" required>
-            <input id="hall-hourly" inputMode="decimal" className={inputClass} value={form.hourlyRate} onChange={(e) => set('hourlyRate')(e.target.value)} />
+            <input id="hall-hourly" inputMode="decimal" className={inputClass} value={form.hourlyRate} onChange={(e) => set('hourlyRate')(cleanMoney(e.target.value))} />
           </Field>
           <Field id="hall-half" label="Half-day rate" required>
-            <input id="hall-half" inputMode="decimal" className={inputClass} value={form.halfDayRate} onChange={(e) => set('halfDayRate')(e.target.value)} />
+            <input id="hall-half" inputMode="decimal" className={inputClass} value={form.halfDayRate} onChange={(e) => set('halfDayRate')(cleanMoney(e.target.value))} />
           </Field>
           <Field id="hall-full" label="Full-day rate" required>
-            <input id="hall-full" inputMode="decimal" className={inputClass} value={form.fullDayRate} onChange={(e) => set('fullDayRate')(e.target.value)} />
+            <input id="hall-full" inputMode="decimal" className={inputClass} value={form.fullDayRate} onChange={(e) => set('fullDayRate')(cleanMoney(e.target.value))} />
           </Field>
         </div>
         <Field id="hall-notes" label="Notes" hint="For example: projector, sound system, stage.">

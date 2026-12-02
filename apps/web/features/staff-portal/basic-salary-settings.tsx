@@ -16,6 +16,7 @@ import { formatMoney, hotelToday } from '@/features/reservations/reservation-for
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest } from '@/lib/api-client';
 import { DepartmentSelect, DesignationSelect, RowAction, SettingRow, SettingsPanel, useSend } from './staff-settings-view';
+import { cleanMoney } from '@/lib/money-input';
 
 // The payroll components in the reference's order: DA, Allowance, ESI, PF, Advance.
 const COMPONENTS = SALARY_COMPONENT_FIELDS;
@@ -172,12 +173,12 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
               </div>
             </fieldset>
             <SettingRow id="salary-base" label={form.salaryType === 'DAILY' ? `Basic salary per day (${currency})` : `Basic salary (${currency})`}>
-              <input id="salary-base" inputMode="decimal" className={inputClass} value={form.baseSalary} onChange={(e) => set('baseSalary', e.target.value)} />
+              <input id="salary-base" inputMode="decimal" className={inputClass} value={form.baseSalary} onChange={(e) => set('baseSalary', cleanMoney(e.target.value))} />
             </SettingRow>
             {COMPONENTS.map(({ key, label }) => (
               <SettingRow key={key} id={`salary-${key}`} label={`${label} (%)`}>
                 <div className="flex max-w-56 items-center gap-2">
-                  <input id={`salary-${key}`} inputMode="decimal" placeholder="0" className={inputClass} value={form.amounts[key]} onChange={(e) => set('amounts', { ...form.amounts, [key]: e.target.value })} />
+                  <input id={`salary-${key}`} inputMode="decimal" placeholder="0" className={inputClass} value={form.amounts[key]} onChange={(e) => set('amounts', { ...form.amounts, [key]: cleanMoney(e.target.value) })} />
                   <span aria-hidden="true" className="text-sm font-semibold text-slate-500">
                     %
                   </span>
@@ -215,11 +216,11 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
             )}
             {form.salaryType === 'MONTHLY' && form.mode === 'FIXED_PER_DAY' && (
               <SettingRow id="salary-fixed" label={`Amount per unpaid day (${currency})`}>
-                <input id="salary-fixed" inputMode="decimal" className={inputClass} value={form.fixed} onChange={(e) => set('fixed', e.target.value)} />
+                <input id="salary-fixed" inputMode="decimal" className={inputClass} value={form.fixed} onChange={(e) => set('fixed', cleanMoney(e.target.value))} />
               </SettingRow>
             )}
             <SettingRow id="salary-late-amount" label={`Late deduction per day (${currency}, optional)`}>
-              <input id="salary-late-amount" inputMode="decimal" className={inputClass} value={form.lateAmount} onChange={(e) => set('lateAmount', e.target.value)} />
+              <input id="salary-late-amount" inputMode="decimal" className={inputClass} value={form.lateAmount} onChange={(e) => set('lateAmount', cleanMoney(e.target.value))} />
             </SettingRow>
             <SettingRow id="salary-late-allowed" label="Late days allowed">
               <input id="salary-late-allowed" inputMode="numeric" className={`${inputClass} max-w-32`} value={form.lateAllowed} onChange={(e) => set('lateAllowed', e.target.value)} />

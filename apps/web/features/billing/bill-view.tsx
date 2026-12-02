@@ -22,6 +22,7 @@ import { formatDateTimeIn, formatGuests, formatMoney } from '@/features/reservat
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { SendBillOnWhatsApp } from './bill-whatsapp';
+import { cleanMoney } from '@/lib/money-input';
 
 // Where an applied payment came from, in words.
 const SOURCE_LABELS = { RESERVATION: 'Reservation payment', CHECKOUT: 'At checkout', LATER: 'After checkout' } as const;
@@ -242,7 +243,7 @@ function BillPaymentDialog({ bill, onClose, onDone }: { bill: BillDetail | null;
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field id={`${uid}-amount`} label={`Amount (${bill?.currencyCode ?? ''})`}>
-          <input id={`${uid}-amount`} inputMode="decimal" className={inputClass} value={amount} onChange={(e) => setAmount(e.target.value.trim())} />
+          <input id={`${uid}-amount`} inputMode="decimal" className={inputClass} value={amount} onChange={(e) => setAmount(cleanMoney(cleanMoney(e.target.value)))} />
         </Field>
         <Field id={`${uid}-method`} label="Method">
           <select id={`${uid}-method`} className={inputClass} value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>

@@ -27,6 +27,7 @@ import { formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 import { PhoneInput } from '@/components/ui/phone-input';
+import { cleanMoney } from '@/lib/money-input';
 
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
 
@@ -278,12 +279,12 @@ function BookingFormBody({ halls, pricing, existing }: { halls: ConferenceHallVi
               value={form.amount}
               onChange={(e) => {
                 setAmountTyped(true);
-                setForm((current) => ({ ...current, amount: e.target.value }));
+                setForm((current) => ({ ...current, amount: cleanMoney(e.target.value) }));
               }}
             />
           </Field>
           <Field id="booking-paid" label="Advance paid">
-            <input id="booking-paid" inputMode="decimal" className={inputClass} value={form.paidAmount} onChange={(e) => update({ paidAmount: e.target.value })} />
+            <input id="booking-paid" inputMode="decimal" className={inputClass} value={form.paidAmount} onChange={(e) => update({ paidAmount: cleanMoney(e.target.value) })} />
           </Field>
           <div className="flex items-end">
             {amountTyped && hall && (

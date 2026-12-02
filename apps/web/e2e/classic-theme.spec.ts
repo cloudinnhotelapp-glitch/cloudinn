@@ -81,6 +81,10 @@ test.describe.serial('Classic Theme', () => {
       expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().height < parseFloat(getComputedStyle(el).fontSize) * 1.8), label).toBe(true);
     }
     await nav.getByRole('button', { name: 'Staff Management', exact: true }).click();
+    // Sidebar text in normal weight, the current page too (owner request 2026-12-02).
+    for (const label of ['Dashboard', 'Reservations']) expect(await nav.getByRole('link', { name: label, exact: true }).locator('span').last().evaluate((el) => getComputedStyle(el).fontWeight), label).toBe('400');
+    // No separation lines between the sidebar groups (owner request 2026-12-02).
+    for (const width of await page.locator('[data-sidebar="app"] .sidebar-group').evaluateAll((els) => els.map((el) => getComputedStyle(el).borderTopWidth))) expect(width).toBe('0px');
     // The sidebar is white (owner request 2026-12-01, was light grey); its footer stays light grey.
     expect(await page.locator('[data-sidebar="app"]').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
     expect(await page.locator('[data-sidebar="app"] .sidebar-footer').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(248, 250, 252)');

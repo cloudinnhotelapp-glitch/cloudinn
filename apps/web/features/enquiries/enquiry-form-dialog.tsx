@@ -24,6 +24,7 @@ import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { Icon } from '@/components/ui/icons';
 import { formatMoney } from '@/features/reservations/reservation-format';
+import { cleanMoney } from '@/lib/money-input';
 
 // One room type line of the form (the values as typed).
 interface RoomLineValues {
@@ -239,7 +240,7 @@ export function EnquiryFormDialog({
                   ))}
                 </select>
                 <input aria-label={`Rooms, room type ${n}`} type="number" min="1" max="500" className={inputClass} value={line.rooms} onChange={(e) => setLine(line.key, { rooms: e.target.value })} />
-                <input aria-label={`Rate per night, room type ${n}`} inputMode="decimal" maxLength={13} placeholder="3000.00" className={inputClass} value={line.rate} onChange={(e) => setLine(line.key, { rate: e.target.value })} />
+                <input aria-label={`Rate per night, room type ${n}`} inputMode="decimal" maxLength={13} placeholder="3000.00" className={inputClass} value={line.rate} onChange={(e) => setLine(line.key, { rate: cleanMoney(e.target.value) })} />
                 <span className="text-right text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200" data-testid="enquiry-line-amount" aria-label={`Amount, room type ${n}`}>
                   {cents > 0 ? formatMoney((cents / 100).toFixed(2), currencyCode) : '—'}
                 </span>

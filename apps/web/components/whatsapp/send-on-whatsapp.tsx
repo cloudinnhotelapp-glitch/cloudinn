@@ -8,6 +8,7 @@ import { normalizeWhatsAppPhone, whatsAppLink } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { PhoneInput } from '../ui/phone-input';
+import { withCountryCode } from '@/lib/country-codes';
 
 export interface SendOnWhatsAppProps {
   label: string;
@@ -33,7 +34,8 @@ export interface SendOnWhatsAppProps {
 // The button and its popup.
 export function SendOnWhatsApp({ label, guestName, phone: initialPhone, message, idPrefix, messageTestId, initiallyOpen = false, onClose, children, buttonSize, buttonLabel, onOpened }: SendOnWhatsAppProps) {
   const [open, setOpen] = useState(initiallyOpen);
-  const [phone, setPhone] = useState(initialPhone ?? '');
+  // A saved number without a country code gets the picker's default (+91), so what is shown is what is checked and sent.
+  const [phone, setPhone] = useState(() => withCountryCode(initialPhone));
   const number = normalizeWhatsAppPhone(phone);
   return (
     <>
@@ -68,10 +70,15 @@ export function SendOnWhatsApp({ label, guestName, phone: initialPhone, message,
           </p>
           {children}
           <p className="m-0 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs text-slate-800 dark:bg-slate-800 dark:text-slate-100" data-testid={messageTestId}>
-            {message}
+            {whatsAppPreview(message)}
           </p>
         </div>
       </ConfirmDialog>
     </>
   );
+}
+
+// The message as WhatsApp shows it: *text* in bold (the asterisks are WhatsApp's bold marks, not shown).
+function whatsAppPreview(message: string) {
+  return message.split(/(\*[^*\n]+\*)/).map((part, i) => (/^\*[^*\n]+\*$/.test(part) ? <strong key={i}>{part.slice(1, -1)}</strong> : part));
 }

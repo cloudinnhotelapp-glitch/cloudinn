@@ -28,6 +28,7 @@ import { GuestFormDialog } from '@/features/guests/guest-form-dialog';
 import { addDays, formatDay, formatGuests, formatMoney, hotelTime, hotelToday, nightsBetween } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
+import { cleanMoney } from '@/lib/money-input';
 import {
   EstimatePanel,
   GuestCheckPanel,
@@ -450,7 +451,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                     placeholder="Min rate"
                     className={`${compactInputClass} pr-4!`}
                     value={filters.minRate}
-                    onChange={(e) => setFilters({ ...filters, minRate: e.target.value.trim() })}
+                    onChange={(e) => setFilters({ ...filters, minRate: cleanMoney(cleanMoney(e.target.value)) })}
                   />
                   <input
                     aria-label="Max rate"
@@ -458,7 +459,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                     placeholder="Max rate"
                     className={`${compactInputClass} pr-4!`}
                     value={filters.maxRate}
-                    onChange={(e) => setFilters({ ...filters, maxRate: e.target.value.trim() })}
+                    onChange={(e) => setFilters({ ...filters, maxRate: cleanMoney(cleanMoney(e.target.value)) })}
                   />
                 </div>
                 {!datesValid && <p className="m-0 text-sm text-slate-500">Choose the check-out date to see the free rooms.</p>}
@@ -615,7 +616,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                                           readOnly={!canOverride}
                                           className={`${compactInputClass} w-28 pl-3! pr-3! text-right ${canOverride ? '' : 'bg-slate-100 dark:bg-slate-800'}`}
                                           value={canOverride ? choice.rate : option.standardRate}
-                                          onChange={(e) => updateGroupRoom(option.id, { rate: e.target.value.trim() })}
+                                          onChange={(e) => updateGroupRoom(option.id, { rate: cleanMoney(cleanMoney(e.target.value)) })}
                                         />
                                       ) : null}
                                     </td>
@@ -648,7 +649,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                         {discountType !== '' && (
                           <>
                             <Field id="walkin-discount-value" label={discountType === 'PERCENT' ? 'Discount (%)' : `Discount (${currency}, whole group)`} required>
-                              <input id="walkin-discount-value" inputMode="decimal" className={inputClass} value={discountValue} placeholder={discountType === 'PERCENT' ? '10' : '1000'} onChange={(e) => setDiscountValue(e.target.value.trim())} />
+                              <input id="walkin-discount-value" inputMode="decimal" className={inputClass} value={discountValue} placeholder={discountType === 'PERCENT' ? '10' : '1000'} onChange={(e) => setDiscountValue(cleanMoney(cleanMoney(e.target.value)))} />
                             </Field>
                             <Field id="walkin-discount-reason" label="Reason for the discount" required>
                               <input id="walkin-discount-reason" maxLength={200} className={inputClass} value={discountReason} onChange={(e) => setDiscountReason(e.target.value)} />
@@ -799,7 +800,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                       className={inputClass}
                       readOnly={!canOverride}
                       value={canOverride ? rate : (listed?.applicableRate ?? '')}
-                      onChange={(e) => setRate(e.target.value.trim())}
+                      onChange={(e) => setRate(cleanMoney(cleanMoney(e.target.value)))}
                     />
                   </Field>
                   {agreed && (

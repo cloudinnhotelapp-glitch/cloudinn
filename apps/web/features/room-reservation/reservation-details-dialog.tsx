@@ -27,6 +27,7 @@ import { formatDay, formatMoney } from '@/features/reservations/reservation-form
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { PhoneInput } from '@/components/ui/phone-input';
+import { cleanMoney } from '@/lib/money-input';
 
 // Same patterns as the server.
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
@@ -309,7 +310,7 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
                         readOnly={!canOverrideRate}
                         className={`${inputClass} w-28 text-right ${canOverrideRate ? '' : 'bg-slate-100 dark:bg-slate-800'}`}
                         value={canOverrideRate ? typed(room.id, room.standardRate) : room.standardRate}
-                        onChange={(e) => setGiven((current) => ({ ...current, [room.id]: e.target.value }))}
+                        onChange={(e) => setGiven((current) => ({ ...current, [room.id]: cleanMoney(e.target.value) }))}
                       />
                     </td>
                   </tr>

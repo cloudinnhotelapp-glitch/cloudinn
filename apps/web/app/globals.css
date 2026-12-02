@@ -701,6 +701,12 @@ select:not([multiple]):not([size]) {
 :root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button) span {
   font-size: 13.5px;
 }
+/* Menu text in normal weight, the current page too (owner request 2026-12-02 "side bar text font bold remove"); the group
+   headings stay bold. */
+:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button, .sidebar-footer a, .sidebar-footer button),
+:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button, .sidebar-footer a, .sidebar-footer button) span {
+  font-weight: 400;
+}
 /* Hover (owner request 2026-11-24): the same #1e64ef as the current page, with white text and icon, on the menu and the
    footer links (Log out keeps its red warning hover). */
 :root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button, .sidebar-footer a, .sidebar-footer button:not([aria-label="Log out"])):hover {
@@ -713,7 +719,6 @@ select:not([multiple]):not([size]) {
 :root[data-ui="classic"] [data-sidebar="app"] a[aria-current="page"] {
   background: var(--classic-active-bg);
   color: var(--classic-active-text);
-  font-weight: 600;
   box-shadow: inset 3px 0 0 var(--classic-accent);
 }
 .sidebar-group-title {
@@ -1081,10 +1086,10 @@ select:not([multiple]):not([size]) {
   width: 30px;
   box-shadow: none;
 }
+/* Groups are separated by space only, no lines (owner request 2026-12-02 "remove seperation lines from left side bar"). */
 :root[data-ui="classic"] [data-sidebar="app"] .sidebar-group + .sidebar-group {
   margin-top: 6px;
   padding-top: 6px;
-  border-top: 1px solid var(--classic-border);
 }
 :root[data-ui="classic"] [data-sidebar="app"] .sidebar-group-title {
   padding-top: 4px;

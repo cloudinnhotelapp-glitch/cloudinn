@@ -92,7 +92,9 @@ test.describe.serial('Check-out', () => {
     await expect(page.getByText(/Collect the balance of ₹2,472.00 before checkout/)).toBeVisible();
 
     await payment.getByText('Payment received', { exact: true }).click();
-    await payment.getByLabel(/^Amount \(INR\)/).fill('2472');
+    // An amount copied with a currency sign and thousands separator is accepted (owner report 2026-12-02).
+    await payment.getByLabel(/^Amount \(INR\)/).fill('₹2,472.00');
+    await expect(payment.getByLabel(/^Amount \(INR\)/)).toHaveValue('2472.00');
     await payment.getByLabel('Method').selectOption('CASH');
     await expect(totals).toContainText('₹0.00');
     await page.screenshot({ path: testInfo.outputPath('check-out.png'), fullPage: true });
@@ -136,6 +138,9 @@ test.describe.serial('Check-out', () => {
     await expect(message).not.toContainText('review us on Google');
     await reviewBox.check();
     await expect(message).toContainText('Please review us on Google: https://g.page/r/cloudinn-test/review');
+    // The popup's preview shows headings and amounts bold, without WhatsApp's asterisks (owner request 2026-12-02).
+    await expect(message.locator('strong', { hasText: 'Checkout details' })).toHaveCount(1);
+    await expect(message).not.toContainText('*');
     await page.screenshot({ path: testInfo.outputPath('bill-whatsapp.png') });
     // WhatsApp opens in a new tab with the message (the WhatsApp site is not contacted in the test); the popup then closes.
     await page.context().route('https://wa.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>WhatsApp</p>' }));
@@ -143,8 +148,11 @@ test.describe.serial('Check-out', () => {
     await tab.waitForLoadState();
     const link = new URL(tab.url());
     expect(link.origin + link.pathname).toBe('https://wa.me/919845070002');
-    expect(link.searchParams.get('text')).toContain('Total: ₹3,472.00');
-    expect(link.searchParams.get('text')).toContain('Please review us on Google: https://g.page/r/cloudinn-test/review');
+    // Headings and amounts in WhatsApp bold (*…*), and a blank line after the review link (owner request 2026-12-02).
+    expect(link.searchParams.get('text')).toContain('*Checkout details*');
+    expect(link.searchParams.get('text')).toContain('\n*Bill*\n');
+    expect(link.searchParams.get('text')).toContain('Total: *₹3,472.00*');
+    expect(link.searchParams.get('text')).toContain('Please review us on Google: https://g.page/r/cloudinn-test/review\n\n');
     await tab.close();
     await expect(whatsapp).toBeHidden();
     // The marker is dropped, so a reload does not open the popup again; the button still offers it.

@@ -19,6 +19,7 @@ import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { titleCase } from '@/lib/format';
 import { OPERATIONAL_LABELS, operationalLabel } from '@/lib/room-status';
 import type { PropertyManagerProps } from './floors-manager';
+import { cleanMoney } from '@/lib/money-input';
 
 // Same rules as the server.
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
@@ -341,10 +342,10 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
             <input id="room-extra-beds" inputMode="numeric" className={inputClass} value={form.maxExtraBeds} onChange={(e) => set('maxExtraBeds')(e.target.value)} />
           </Field>
           <Field id="room-rate" label="Nightly rate">
-            <input id="room-rate" inputMode="decimal" className={inputClass} value={form.standardRate} onChange={(e) => set('standardRate')(e.target.value)} />
+            <input id="room-rate" inputMode="decimal" className={inputClass} value={form.standardRate} onChange={(e) => set('standardRate')(cleanMoney(e.target.value))} />
           </Field>
           <Field id="room-extra-rate" label="Extra-bed rate">
-            <input id="room-extra-rate" inputMode="decimal" className={inputClass} value={form.extraBedRate} onChange={(e) => set('extraBedRate')(e.target.value)} />
+            <input id="room-extra-rate" inputMode="decimal" className={inputClass} value={form.extraBedRate} onChange={(e) => set('extraBedRate')(cleanMoney(e.target.value))} />
           </Field>
           {editing?.room && (
             <Field id="room-status" label="Operational status">

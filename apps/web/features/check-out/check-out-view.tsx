@@ -24,6 +24,7 @@ import { GstChoice, gstBody, gstProblems, Item, MONEY, NO_CHOICE, paymentBody, p
 import { formatDateTimeIn, formatDay, formatGuests, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest } from '@/lib/api-client';
+import { cleanMoney } from '@/lib/money-input';
 
 // Most additional charges one checkout may add (as on the server).
 const MAX_CHARGES = 10;
@@ -256,7 +257,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
                         placeholder="0.00"
                         className={inputClass}
                         value={c.amount}
-                        onChange={(e) => setCharges(charges.map((x, i) => (i === index ? { ...x, amount: e.target.value.trim() } : x)))}
+                        onChange={(e) => setCharges(charges.map((x, i) => (i === index ? { ...x, amount: cleanMoney(cleanMoney(e.target.value)) } : x)))}
                       />
                     </Field>
                     <Button variant="ghost" size="sm" aria-label={`Remove charge ${index + 1}`} onClick={() => setCharges(charges.filter((_, i) => i !== index))}>
@@ -471,10 +472,10 @@ function ExtraHoursEditor({
           <input id={`${uid}-extra-hours`} type="number" min={1} max={MAX_EXTRA_HOURS} step={1} inputMode="numeric" className={inputClass} value={value.hours} onChange={(e) => set('hours', e.target.value)} />
         </Field>
         <Field id={`${uid}-extra-rate`} label={`Rate per hour (${currency})`}>
-          <input id={`${uid}-extra-rate`} inputMode="decimal" placeholder="0.00" className={inputClass} value={value.rate} onChange={(e) => set('rate', e.target.value)} />
+          <input id={`${uid}-extra-rate`} inputMode="decimal" placeholder="0.00" className={inputClass} value={value.rate} onChange={(e) => set('rate', cleanMoney(e.target.value))} />
         </Field>
         <Field id={`${uid}-extra-discount`} label={`Discount (${currency})`} hint="Optional">
-          <input id={`${uid}-extra-discount`} inputMode="decimal" placeholder="0.00" className={inputClass} value={value.discount} onChange={(e) => set('discount', e.target.value)} />
+          <input id={`${uid}-extra-discount`} inputMode="decimal" placeholder="0.00" className={inputClass} value={value.discount} onChange={(e) => set('discount', cleanMoney(e.target.value))} />
         </Field>
       </div>
       <p className="m-0 text-xs text-slate-500">Extra hours on the bill: {formatMoney(net.toFixed(2), currency)} before tax.</p>
