@@ -13,6 +13,7 @@ import { Alert, EmptyState, ErrorState, LoadingState } from '@/components/ui/sta
 import { useBusinessSession } from '@/features/business/business-session';
 import { addDays, formatDay, formatMoney, hotelToday } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { StaffPerformanceSection } from './staff-performance-section';
 
 // A chosen range of hotel dates (both ends included).
 interface Range {
@@ -296,6 +297,8 @@ export function ReportsView() {
           </p>
         </div>
       )}
+      {/* Who collected the most and did the most check-ins, by staff attendance (owner request 2026-11-29). */}
+      <StaffPerformanceSection range={range} />
     </section>
   );
 }

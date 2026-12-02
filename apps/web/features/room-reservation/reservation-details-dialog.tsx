@@ -26,6 +26,7 @@ import { ErrorState, LoadingState } from '@/components/ui/states';
 import { formatDay, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
+import { PhoneInput } from '@/components/ui/phone-input';
 
 // Same patterns as the server.
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
@@ -156,7 +157,11 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
   // One labelled text input.
   const text = (id: string, label: string, value: string, set: (v: string) => void, props: { type?: string; maxLength?: number; required?: boolean; autoComplete?: string } = {}) => (
     <Field id={`${uid}-${id}`} label={label} required={props.required}>
-      <input id={`${uid}-${id}`} type={props.type ?? 'text'} className={inputClass} maxLength={props.maxLength} autoComplete={props.autoComplete ?? 'off'} value={value} onChange={(e) => set(e.target.value)} />
+{props.type === 'tel' ? (
+        <PhoneInput id={`${uid}-${id}`} required={props.required} maxLength={props.maxLength} autoComplete={props.autoComplete ?? 'off'} value={value} onChange={set} />
+      ) : (
+        <input id={`${uid}-${id}`} type={props.type ?? 'text'} className={inputClass} maxLength={props.maxLength} autoComplete={props.autoComplete ?? 'off'} value={value} onChange={(e) => set(e.target.value)} />
+      )}
     </Field>
   );
 
@@ -178,33 +183,9 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
       onClose={onClose}
       onConfirm={save}
     >
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field id={`${uid}-number`} label="Reservation no." hint="Blank = next number, or enter your own (e.g. OTA booking no.)">
-          <input
-            id={`${uid}-number`}
-            className={inputClass}
-            maxLength={30}
-            placeholder="Automatic"
-            autoComplete="off"
-            value={reservationNo}
-            onChange={(e) => setReservationNo(e.target.value)}
-          />
-        </Field>
-        <Field id={`${uid}-source`} label="Reservation via">
-          <select id={`${uid}-source`} className={inputClass} value={source} onChange={(e) => setSource(e.target.value)}>
-            <option value="">Not recorded</option>
-            {BOOKING_SOURCES.map((value) => (
-              <option key={value} value={value}>
-                {BOOKING_SOURCE_LABELS[value]}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
-
       <fieldset className="m-0 border-0 p-0">
         <legend className="mb-3 p-0 text-sm font-bold text-slate-800 dark:text-white">{group ? 'Group leader (main guest)' : 'Guest'}</legend>
-        <div role="radiogroup" aria-label="Guest" className="mb-3 inline-flex rounded-full border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
+        <div role="radiogroup" aria-label="Guest" className="mb-3 flex flex-wrap gap-2">
           {(['new', 'existing'] as const).map((mode) => (
             <button
               key={mode}
@@ -212,7 +193,7 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
               role="radio"
               aria-checked={guestMode === mode}
               onClick={() => setGuestMode(mode)}
-              className={`rounded-full border-0 px-4 py-1.5 text-sm font-semibold transition-colors ${guestMode === mode ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white' : 'bg-transparent text-slate-500'}`}
+              className="ui-filter-pill"
             >
               {mode === 'new' ? 'New guest' : 'Existing guest'}
             </button>
@@ -263,6 +244,31 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
           </div>
         </div>
       </fieldset>
+
+      {/* Optional booking details after the required guest and stay fields (owner request 2026-12-01). */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field id={`${uid}-number`} label="Reservation no." hint="Blank = next number, or enter your own (e.g. OTA booking no.)">
+          <input
+            id={`${uid}-number`}
+            className={inputClass}
+            maxLength={30}
+            placeholder="Automatic"
+            autoComplete="off"
+            value={reservationNo}
+            onChange={(e) => setReservationNo(e.target.value)}
+          />
+        </Field>
+        <Field id={`${uid}-source`} label="Reservation via">
+          <select id={`${uid}-source`} className={inputClass} value={source} onChange={(e) => setSource(e.target.value)}>
+            <option value="">Not recorded</option>
+            {BOOKING_SOURCES.map((value) => (
+              <option key={value} value={value}>
+                {BOOKING_SOURCE_LABELS[value]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
 
       <fieldset className="m-0 border-0 p-0">
         <legend className="mb-3 p-0 text-sm font-bold text-slate-800 dark:text-white">Rooms and rates</legend>

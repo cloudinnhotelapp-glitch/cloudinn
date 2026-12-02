@@ -39,7 +39,14 @@ const nextConfig: NextConfig = {
 
   // Same-origin proxy so session cookies stay first-party and no API URL is exposed to the browser.
   async rewrites() {
-    return [{ source: '/api/v1/:path*', destination: `${apiInternalUrl}/api/v1/:path*` }];
+    return {
+      beforeFiles: [],
+      afterFiles: [{ source: '/api/v1/:path*', destination: `${apiInternalUrl}/api/v1/:path*` }],
+      // Hotel websites at /<website address> (owner request 2026-11-29: "frontend.vercel.app/grand-palace-hotel"). A fallback
+      // runs only when no CloudInn page, file, or route matches, so app pages always win; their names are reserved so no
+      // hotel can take one (RESERVED_WEBSITE_SLUGS, checked by a test).
+      fallback: [{ source: '/:slug([a-z0-9][a-z0-9-]{1,61}[a-z0-9])', destination: '/site/:slug' }],
+    };
   },
 
   // Old addresses that moved (Room Status is its own page again since 2026-11-12, so it is no longer redirected).

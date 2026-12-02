@@ -96,7 +96,7 @@ const LIST_INCLUDE = {
       extraBedRate: true,
       extraBeds: true,
       room: { select: { roomNumber: true, maxExtraBeds: true, extraBedRate: true, roomType: { select: { name: true } } } },
-      stay: { select: { id: true, status: true, extraBeds: true, addedExtraBeds: { select: { count: true } } } },
+      stay: { select: { id: true, status: true, extraBeds: true, addedExtraBeds: { select: { count: true } }, registrationCard: { select: { grcNumber: true } } } },
     },
     orderBy: { room: { roomNumber: 'asc' } },
   },
@@ -791,6 +791,8 @@ function toListItem(row: ListRow): ReservationListItem {
             status: r.stay.status,
             extraBeds: r.stay.extraBeds + r.stay.addedExtraBeds.reduce((sum, added) => sum + added.count, 0),
             extraBedRate: (r.extraBedRate.gt(0) ? r.extraBedRate : r.room.extraBedRate).toFixed(2),
+            // The GRC number of the check-in (financial year / running number, e.g. 2026-2027/1; owner request 2026-11-29).
+            grcNumber: r.stay.registrationCard?.grcNumber ?? null,
           }
         : null,
     })),

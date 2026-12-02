@@ -53,6 +53,7 @@ describe('estimate', () => {
       nights: 3,
       roomCharges: '13499.97',
       extraBedCharges: '1500.00',
+      discount: '0.00',
       subtotal: '14999.97',
       taxRatePercent: '12.50',
       tax: '1875.00',

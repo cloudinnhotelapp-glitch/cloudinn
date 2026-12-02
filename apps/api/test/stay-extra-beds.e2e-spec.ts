@@ -81,7 +81,10 @@ describe('Extra beds after check-in (e2e)', () => {
     expect(detail.rooms[0]).toMatchObject({ roomNumber: '101', maxExtraBeds: 2, extraBeds: 0, stay: { id: stayId, status: 'IN_HOUSE', extraBeds: 2, extraBedRate: '500.00' } });
     // So does the Walk-in Check-ins list, whose row menu adds beds and checks out.
     const walkIns = (await as(reception).get('/reservations').query({ kind: 'WALK_IN', search: detail.reservationNumber }).expect(200)).body as { items: ReservationListItem[] };
-    expect(walkIns.items.map((item) => item.rooms)).toEqual([[{ roomNumber: '101', roomTypeName: 'Deluxe', maxExtraBeds: 2, stay: { id: stayId, status: 'IN_HOUSE', extraBeds: 2, extraBedRate: '500.00' } }]]);
+    // Each checked-in room also carries its GRC number (financial-year format, owner request 2026-11-29).
+    expect(walkIns.items.map((item) => item.rooms)).toEqual([
+      [{ roomNumber: '101', roomTypeName: 'Deluxe', maxExtraBeds: 2, stay: { id: stayId, status: 'IN_HOUSE', extraBeds: 2, extraBedRate: '500.00', grcNumber: expect.stringMatching(/^[A-Z0-9-]+-\d{4}-\d{4}\/\d+$/) } }],
+    ]);
 
     // Checkout today: the added beds are charged for one night (they were added tonight), each addition on its own line.
     const preview = (await as(reception).get(`/check-out/stays/${stayId}`).expect(200)).body as CheckOutPreview;

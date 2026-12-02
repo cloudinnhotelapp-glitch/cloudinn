@@ -4,7 +4,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
-import { PAYMENT_METHODS, RESERVATION_LIMITS, type PaymentMethod } from '@hms/shared';
+import { DISCOUNT_TYPES, PAYMENT_METHODS, RESERVATION_LIMITS, type DiscountType, type PaymentMethod } from '@hms/shared';
 import { DATE_PATTERN, TIME_PATTERN } from '../../availability/dto/availability.dto.js';
 import { trimOrNull } from '../../businesses/dto/business.dto.js';
 import { MONEY_MESSAGE, MONEY_PATTERN, moneyInput } from '../../common/http/validation.js';
@@ -89,6 +89,19 @@ class CheckInCommonDto {
   @MinLength(5, { message: 'Enter a reason of at least 5 characters for checking in without the required ID document.' })
   @MaxLength(500)
   idDocumentOverrideReason?: string | null;
+
+  @ApiPropertyOptional({ description: 'Bill without GST (needs billing.taxExempt and a reason; owner request 2026-11-29)' })
+  @IsOptional()
+  @IsBoolean()
+  withoutGst?: boolean;
+
+  @ApiPropertyOptional({ minLength: 3, maxLength: 200, description: 'Why the stay is billed without GST (audited)' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MinLength(3, { message: 'Enter a reason for billing without GST (at least 3 characters).' })
+  @MaxLength(200)
+  withoutGstReason?: string | null;
 }
 
 // Guests and extra beds for one booked room of the reservation.
@@ -165,6 +178,26 @@ export class GroupWalkInRoomDto extends ReservationRoomInputDto {
   children?: number;
 }
 
+// A group check-in discount (owner request 2026-11-29): a percentage of the room charges or a fixed amount for the whole
+// group, with a reason. The server checks the permission and the limits and works out each room's part.
+export class GroupDiscountDto {
+  @ApiProperty({ enum: DISCOUNT_TYPES })
+  @IsIn(DISCOUNT_TYPES, { message: 'Choose a percentage or a fixed-amount discount.' })
+  type!: DiscountType;
+
+  @ApiProperty({ example: '10', description: 'The percentage (above 0, at most 100) or the fixed amount for the whole group' })
+  @Transform(moneyInput)
+  @Matches(MONEY_PATTERN, { message: `The discount ${MONEY_MESSAGE}` })
+  value!: string;
+
+  @ApiProperty({ minLength: 3, maxLength: 200 })
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(3, { message: 'Enter a reason for the discount (at least 3 characters).' })
+  @MaxLength(200)
+  reason!: string;
+}
+
 // Walk-in check-in from today (hotel date) until the check-out date, for an existing or a new guest: either one room
 // ("room" with "adults"/"children"), or a group (owner request 2026-11-19 "walk-in check-ins include single room check-in
 // and group check-in"): "rooms" with two or more rooms, each with its own guests, under one group leader (the guest).
@@ -214,6 +247,12 @@ export class WalkInCheckInDto extends CheckInCommonDto {
   @ValidateNested({ each: true })
   @Type(() => GroupWalkInRoomDto)
   rooms?: GroupWalkInRoomDto[];
+
+  @ApiPropertyOptional({ type: GroupDiscountDto, description: 'Group only: a percentage or fixed-amount discount on the room charges (needs billing.discount)' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => GroupDiscountDto)
+  discount?: GroupDiscountDto;
 }
 
 // Search for reservations to check in.

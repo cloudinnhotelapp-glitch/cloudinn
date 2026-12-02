@@ -124,7 +124,7 @@ describe('Check-in (e2e)', () => {
     const done = keep((await as('RECEPTIONIST').post(`/check-in/reservations/${made.id}`, { noPaymentReceived: true, arrivingFrom: 'Mumbai', purposeOfVisit: 'Business' }).expect(201)).body);
     expect(done).toMatchObject({ reservationId: made.id, reservationNumber: made.reservationNumber, walkIn: false });
     expect(done.stays).toHaveLength(1);
-    expect(done.stays[0]).toMatchObject({ roomNumber: '103', grcNumber: expect.stringMatching(/^\d{4}-\d{4}\/\d+$/) });
+    expect(done.stays[0]).toMatchObject({ roomNumber: '103', grcNumber: expect.stringMatching(/^[A-Z0-9-]+-\d{4}-\d{4}\/\d+$/) });
     expect(done.estimate).toMatchObject({ total: '6720.00', paid: '1000.00', outstanding: '5720.00', advanceStatus: 'PARTIAL' });
     expect(await prisma.payment.count({ where: { reservationId: made.id } })).toBe(1);
 

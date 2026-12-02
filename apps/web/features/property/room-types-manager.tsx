@@ -212,9 +212,6 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
         <Field id="type-name" label="Name" required>
           <input id="type-name" className={inputClass} maxLength={80} value={form.name} onChange={(e) => set('name')(e.target.value)} />
         </Field>
-        <Field id="type-description" label="Description">
-          <input id="type-description" className={inputClass} maxLength={500} value={form.description} onChange={(e) => set('description')(e.target.value)} />
-        </Field>
         <div className="grid grid-cols-3 gap-3">
           <Field id="type-capacity" label="Capacity" required>
             <input id="type-capacity" inputMode="numeric" className={inputClass} value={form.defaultCapacity} onChange={(e) => set('defaultCapacity')(e.target.value)} />
@@ -226,6 +223,10 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
             <input id="type-extra" inputMode="decimal" className={inputClass} value={form.defaultExtraBedRate} onChange={(e) => set('defaultExtraBedRate')(e.target.value)} />
           </Field>
         </div>
+        {/* Optional description after the required fields (owner request 2026-12-01). */}
+        <Field id="type-description" label="Description">
+          <input id="type-description" className={inputClass} maxLength={500} value={form.description} onChange={(e) => set('description')(e.target.value)} />
+        </Field>
       </ConfirmDialog>
       <ConfirmDialog
         open={toggling !== null}

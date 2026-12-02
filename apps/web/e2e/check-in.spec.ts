@@ -80,26 +80,69 @@ test.describe.serial('Check-in', () => {
     await expect(page.getByLabel(/^Given rate for room /)).toHaveAttribute('readonly', '');
     await expect(page.getByText('Only Admins and Managers can give a different rate.')).toBeVisible();
 
-    // Guest check: no ID type and number yet (required since Phase 6.6), so a warning; add them with the guest popup,
-    // then upload an ID file through the private document panel.
+    // Guest check: no ID type yet (required; the ID number is no longer asked for, owner request 2026-12-01), so a warning;
+    // add it with the guest popup, then upload an ID file through the private document panel.
     const guestStep = page.getByRole('region', { name: 'Guest and ID' });
     await expect(guestStep).toContainText(guestName);
-    await expect(guestStep).toContainText('ID type and number missing');
+    await expect(guestStep).toContainText('ID type missing');
     await page.getByRole('button', { name: 'Review check-in' }).click();
-    await expect(page.getByText('Add the guest’s ID type and ID number before check-in (Edit guest details).')).toBeVisible();
+    await expect(page.getByText('Add the guest’s ID type before check-in (Edit guest details).')).toBeVisible();
     await guestStep.getByRole('button', { name: 'Edit guest details' }).click();
     const editGuest = page.getByRole('dialog', { name: 'Edit guest' });
     await editGuest.getByLabel('ID type').selectOption('PASSPORT');
-    await editGuest.getByLabel('ID number').fill(`P${runId}1`);
     await editGuest.getByRole('button', { name: 'Save changes' }).click();
     await expect(editGuest).toBeHidden();
-    await expect(guestStep).not.toContainText('ID type and number missing');
+    await expect(guestStep).not.toContainText('ID type missing');
     await guestStep.getByRole('button', { name: 'Upload ID document' }).click();
     const upload = page.getByRole('dialog', { name: 'Upload ID document' });
     await upload.getByLabel('File').setInputFiles({ name: 'passport.png', mimeType: 'image/png', buffer: PNG });
     await upload.getByRole('button', { name: 'Upload', exact: true }).click();
     await expect(upload).toBeHidden();
     await expect(guestStep.getByRole('list', { name: 'Uploaded ID documents' })).toContainText('passport.png');
+
+    // Scan using the printer, then upload (owner request 2026-11-29): the receptionist chooses the printer's scan folder
+    // once, then "Use latest scan" picks the newest JPG/PNG/PDF in it. The folder dialog belongs to the operating
+    // system, so the test gives the page a stand-in folder: an older scan, the newest scan, a sub-folder, and a text file.
+    await page.evaluate((b64) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const scan = (name: string, minutesAgo: number) => ({ kind: 'file', name, getFile: async () => new File([bytes], name, { type: 'image/png', lastModified: Date.now() - minutesAgo * 60_000 }) });
+      (window as unknown as { showDirectoryPicker: unknown }).showDirectoryPicker = async () => ({
+        kind: 'directory',
+        name: 'Scans',
+        queryPermission: async () => 'granted',
+        requestPermission: async () => 'granted',
+        async *values() {
+          yield scan('scan-older.png', 90);
+          yield { kind: 'directory', name: 'Archive' };
+          yield scan('scan-newest.png', 1);
+          yield { kind: 'file', name: 'notes.txt', getFile: async () => new File(['x'], 'notes.txt') };
+        },
+      });
+    }, 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+    await guestStep.getByRole('button', { name: 'Upload ID document' }).click();
+    await expect(upload.getByRole('button', { name: 'Upload from computer' })).toHaveAttribute('aria-pressed', 'true');
+    await upload.getByRole('button', { name: 'Scan using printer' }).click();
+    await expect(upload.getByTestId('printer-scan')).toContainText('Scan folder: not chosen yet');
+    await expect(upload.getByRole('button', { name: 'Use latest scan' })).toBeDisabled();
+    await upload.getByRole('button', { name: 'Choose scan folder' }).click();
+    await expect(upload.getByTestId('printer-scan')).toContainText('Scan folder: Scans');
+    await upload.getByRole('button', { name: 'Use latest scan' }).click();
+    await expect(upload.getByRole('img', { name: 'Latest scan' })).toBeVisible();
+    await expect(upload).toContainText('Selected: scan-newest.png');
+    await expect(upload.getByText(/more than 10 minutes old/)).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath('printer-scan.png') });
+    await upload.getByRole('button', { name: 'Upload', exact: true }).click();
+    await expect(upload).toBeHidden();
+    await expect(guestStep.getByRole('list', { name: 'Uploaded ID documents' })).toContainText('scan-newest.png');
+
+    // At check-in the ID is added in two ways only, from the computer or a printer scan (owner request 2026-11-30: "use
+    // two options for guest id upload on checkin"); the camera scan stays on the guest page (guest-documents.spec.ts).
+    await guestStep.getByRole('button', { name: 'Upload ID document' }).click();
+    const ways = upload.getByRole('group', { name: 'How to add the ID' }).getByRole('button');
+    await expect(ways).toHaveText([/Upload from computer$/, /Scan using printer$/]);
+    await expect(upload.getByRole('button', { name: 'Scan with camera' })).toHaveCount(0);
+    await upload.getByRole('button', { name: 'Cancel' }).click();
+    await expect(upload).toBeHidden();
 
     // Nothing chosen for payment: the browser asks for a decision first.
     await page.getByRole('button', { name: 'Review check-in' }).click();
@@ -121,8 +164,9 @@ test.describe.serial('Check-in', () => {
     await review.getByRole('button', { name: 'Confirm check-in' }).click();
 
     await expect(page).toHaveURL(/\/registration-cards\/[0-9a-f-]{36}$/);
-    // GRC numbers read "<financial year>/<n>", for example "2026-2027/12" (owner decision 2026-11-12).
-    const card = page.getByRole('article', { name: /Registration card \d{4}-\d{4}\/\d+/ });
+    // GRC numbers read "<location code>-<financial year>/<n>", for example "CCBLR-2026-2027/12" (owner decision
+    // 2026-11-12; location code in front since owner request 2026-11-30).
+    const card = page.getByRole('article', { name: /Registration card [A-Z0-9-]+-\d{4}-\d{4}\/\d+/ });
     await expect(card).toBeVisible();
     await expect(card).toContainText(guestName);
     await expect(card).toContainText(`${checkedInRoom} · Deluxe`);
@@ -136,7 +180,9 @@ test.describe.serial('Check-in', () => {
     await page.getByRole('button', { name: 'Send on WhatsApp' }).click();
     const whatsapp = page.getByRole('dialog', { name: `Send to ${guestName} on WhatsApp` });
     const number = whatsapp.getByLabel('Guest’s WhatsApp number');
-    await expect(number).toHaveValue('+91 98470 55555');
+    // The number box has its country code picker in front (owner request 2026-12-01).
+    await expect(number).toHaveValue('98470 55555');
+    await expect(whatsapp.getByRole('button', { name: 'International dialling prefix' }).getByTestId('phone-dial')).toHaveText('+91');
     await expect(whatsapp).toContainText('To +919847055555');
     const message = whatsapp.getByTestId('grc-whatsapp-message');
     await expect(message).toContainText(`Hello ${guestName}`);
@@ -144,9 +190,12 @@ test.describe.serial('Check-in', () => {
     await expect(message).toContainText(`Room: ${checkedInRoom} · Deluxe`);
     await expect(message).toContainText('Paid so far: ₹1,000.00 (Card ₹1,000.00)');
     await expect(message).toContainText('Outstanding balance: ₹');
-    // A number without the country code cannot be used.
+    // The country code comes from the picker (owner request 2026-12-01): a local number is sent with it, and a number
+    // too short to be real cannot be used.
     await number.fill('98470 55555');
-    await expect(whatsapp).toContainText('Add the country code');
+    await expect(whatsapp).toContainText('To +919847055555');
+    await number.fill('123');
+    await expect(whatsapp).toContainText('not a valid international number');
     await expect(whatsapp.getByRole('button', { name: 'Open WhatsApp' })).toBeDisabled();
     await number.fill('+91 98470 55555');
     await page.screenshot({ path: testInfo.outputPath('grc-whatsapp.png') });
@@ -183,14 +232,19 @@ test.describe.serial('Check-in', () => {
     // The same room grid as a group check-in (owner request 2026-11-24): free rooms green, the others red.
     const free = page.getByRole('list', { name: 'Rooms' });
     await expect(free.getByRole('listitem')).not.toHaveCount(0);
-    // The room checked in by the previous test is occupied now: shown in red and cannot be chosen.
+    // The room checked in by the previous test is occupied now: shown in the dashboard's Occupied crimson (owner request
+    // 2026-12-01) and cannot be chosen.
     await expect(free.getByRole('radio', { name: `Room ${checkedInRoom}`, exact: true })).toBeDisabled();
-    await expect(free.getByTestId(`walkin-room-${checkedInRoom}`).getByText(checkedInRoom, { exact: true })).toHaveClass(/bg-red-600/);
+    const occupiedTile = free.getByTestId(`walkin-room-${checkedInRoom}`).getByText(checkedInRoom, { exact: true });
+    await expect(occupiedTile).toHaveAttribute('data-status', 'OCCUPIED');
+    expect(await occupiedTile.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(220, 20, 60)');
     const choice = free.getByRole('radio', { disabled: false }).first();
     const room = ((await choice.getAttribute('aria-label')) ?? '').replace('Room ', '');
     await choice.check();
-    // The chosen tile turns dark green with a tick (its first span is the coloured tile).
-    await expect(free.getByTestId(`walkin-room-${room}`).locator('span').first()).toHaveClass(/bg-emerald-700/);
+    // The chosen tile gets a ring and a tick (its first span is the coloured tile).
+    const chosenTile = free.getByTestId(`walkin-room-${room}`).locator('span').first();
+    await expect(chosenTile).toHaveClass(/ring-2/);
+    await expect(chosenTile.getByText('check_circle')).toBeVisible();
     await expect(page.getByTestId('room-selection')).toContainText(`Room ${room} · `);
     const selected = page.getByRole('region', { name: 'Selected room' });
     await expect(selected).toContainText(room);
@@ -205,11 +259,35 @@ test.describe.serial('Check-in', () => {
     await add.getByLabel('Full name').fill(walkInName);
     await add.getByLabel('Mobile number').fill('+91 98470 66666');
     await add.getByLabel('ID type').selectOption('NATIONAL_ID');
-    await add.getByLabel('ID number').fill(`N${runId}2`);
+    // The ID files are added in two ways at check-in, from the computer or a printer scan (owner request 2026-11-30
+    // "add on checkin"): the front from the computer, the back from the printer's scan folder (a stand-in folder, since
+    // the folder dialog belongs to the operating system).
+    await expect(add.getByRole('group', { name: 'How to add the ID' }).getByRole('button')).toHaveText([/Upload from computer$/, /Scan using printer$/]);
     await add.getByLabel('ID files').setInputFiles({ name: 'national-id.png', mimeType: 'image/png', buffer: PNG });
+    await page.evaluate((b64) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      (window as unknown as { showDirectoryPicker: unknown }).showDirectoryPicker = async () => ({
+        kind: 'directory',
+        name: 'Scans',
+        queryPermission: async () => 'granted',
+        requestPermission: async () => 'granted',
+        async *values() {
+          yield { kind: 'file', name: 'national-id-back.png', getFile: async () => new File([bytes], 'national-id-back.png', { type: 'image/png', lastModified: Date.now() - 60_000 }) };
+        },
+      });
+    }, PNG.toString('base64'));
+    await add.getByRole('button', { name: 'Scan using printer' }).click();
+    await add.getByRole('button', { name: 'Choose scan folder' }).click();
+    await add.getByRole('button', { name: 'Use latest scan' }).click();
+    const chosen = add.getByRole('list', { name: 'Chosen ID files' });
+    await expect(chosen.getByRole('listitem')).toHaveCount(2);
+    await expect(chosen).toContainText('national-id.png');
+    await expect(chosen).toContainText('national-id-back.png');
     await add.getByRole('button', { name: 'Add guest' }).click();
     await expect(add).toBeHidden();
     await expect(page.getByRole('region', { name: 'Guest and ID' })).toContainText(walkInName);
+    // Both files were uploaded to the new guest.
+    await expect(page.getByRole('region', { name: 'Guest and ID' }).getByRole('list', { name: 'Uploaded ID documents' }).getByRole('listitem')).toHaveCount(2);
 
     await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
     await page.screenshot({ path: testInfo.outputPath('check-in-walk-in.png'), fullPage: true });
@@ -235,12 +313,12 @@ test.describe.serial('Check-in', () => {
     // The menu name fits the sidebar in full, also when active (owner request 2026-11-20: it was cut off).
     const label = nav.getByRole('link', { name: 'Check-in', exact: true }).locator('span').filter({ hasText: 'Check-in' });
     expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await page.getByLabel('Search walk-ins').filter({ visible: true }).fill(walkInName);
+    await page.getByLabel('Search checked-in guests').filter({ visible: true }).fill(walkInName);
     await page.getByRole('button', { name: 'Search', exact: true }).filter({ visible: true }).click();
     await expect(page.getByRole('cell', { name: walkInName }).filter({ visible: true })).toBeVisible();
     // This room takes no extra beds, so the row menu offers no Add extra bed (owner request 2026-11-17).
     await page.getByRole('button', { name: /^Actions for walk-in / }).filter({ visible: true }).click();
-    await expect(page.getByRole('menu', { name: /^Actions for walk-in / }).getByRole('menuitem')).toHaveText([/View stay$/, /Check out$/, /Record payment$/]);
+    await expect(page.getByRole('menu', { name: /^Actions for walk-in / }).getByRole('menuitem')).toHaveText([/View stay$/, /Shift room$/, /Check out$/, /Record payment$/]);
     await page.keyboard.press('Escape');
     await nav.getByRole('link', { name: 'Reservations', exact: true }).click();
     await expect(page).toHaveURL(/\/reservations$/);
@@ -319,7 +397,6 @@ test('checks in a group of walk-in guests in several rooms', async ({ browser },
   await add.getByLabel('Full name').fill(leader);
   await add.getByLabel('Mobile number').fill('+91 98470 88888');
   await add.getByLabel('ID type').selectOption('AADHAAR');
-  await add.getByLabel('ID number').fill(`4${String(Date.now()).slice(-11)}`);
   await add.getByLabel('ID files').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PNG });
   await add.getByRole('button', { name: 'Add guest' }).click();
   await expect(add).toBeHidden();
@@ -348,8 +425,79 @@ test('checks in a group of walk-in guests in several rooms', async ({ browser },
   await expect(after.getByRole('checkbox', { name: 'Room 101' })).toBeDisabled();
   await expect(after.getByRole('checkbox', { name: 'Room 102' })).toBeDisabled();
   await expect(after.getByRole('checkbox', { name: 'Room 103' })).toBeEnabled();
-  await expect(after.getByTestId('group-room-101').getByText('101', { exact: true })).toHaveClass(/bg-red-600/);
-  await expect(after.getByTestId('group-room-103').getByText('103', { exact: true })).toHaveClass(/bg-emerald-600/);
+  // Each room shows its status in the dashboard's colours (owner request 2026-12-01): occupied crimson, available green.
+  const tile = (room: string) => after.getByTestId(`group-room-${room}`).getByText(room, { exact: true });
+  await expect(tile('101')).toHaveAttribute('data-status', 'OCCUPIED');
+  expect(await tile('101').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(220, 20, 60)');
+  await expect(tile('103')).toHaveAttribute('data-status', /^(AVAILABLE|NEEDS_CLEANING)$/);
+  expect(await tile('103').evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\((0, 100, 0|217, 111, 0)\)$/);
+  await expect(page.getByTestId('room-legend')).toHaveText(/Available.*Needs cleaning.*Occupied.*Reserved.*Out of service/);
   await page.screenshot({ path: testInfo.outputPath('group-room-grid.png') });
+  await page.close();
+});
+
+// Group check-in discount (owner request 2026-11-29): a Receptionist has no discount box; a Manager gives 10% (or a
+// fixed amount), sees it in the estimate, checks in, and the room's bill at checkout shows the group discount before tax.
+// Fixture rooms 101 and 102: 3000.00 a night, tax 12%; the stay is 1 night (check-out tomorrow).
+test('gives a group check-in a percentage or fixed-amount discount', async ({ browser }, testInfo) => {
+  const { groupDiscount } = fixture();
+  const reception = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await signIn(reception, groupDiscount.users.RECEPTIONIST);
+  await reception.goto('/check-in/walk-in?mode=group');
+  await reception.getByRole('list', { name: 'Rooms' }).getByRole('checkbox', { name: 'Room 101' }).check();
+  await expect(reception.getByRole('table', { name: 'Selected rooms' })).toBeVisible();
+  await expect(reception.getByLabel('Group discount')).toHaveCount(0);
+  await reception.close();
+
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await signIn(page, groupDiscount.users.MANAGER);
+  await page.goto('/check-in/walk-in?mode=group');
+  const grid = page.getByRole('list', { name: 'Rooms' });
+  await grid.getByRole('checkbox', { name: 'Room 101' }).check();
+  await grid.getByRole('checkbox', { name: 'Room 102' }).check();
+  const estimate = page.getByRole('complementary', { name: 'Estimate' });
+  await expect(estimate).toContainText('₹6,720.00');
+
+  // Fixed amount: 1,000.00 for the whole group → 5,000.00 + 12% = 5,600.00.
+  const discount = page.getByRole('group', { name: 'Group discount' });
+  await discount.getByLabel('Group discount').selectOption('FIXED');
+  await discount.getByLabel(/Discount \(₹|Discount \(INR/).fill('1000');
+  await expect(estimate).toContainText('Group discount');
+  await expect(estimate).toContainText('−₹1,000.00');
+  await expect(estimate).toContainText('₹5,600.00');
+  // Percentage: 10% of 6,000.00 = 600.00 → 5,400.00 + 12% = 6,048.00.
+  await discount.getByLabel('Group discount').selectOption('PERCENT');
+  await discount.getByLabel('Discount (%)').fill('150');
+  await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
+  await page.getByRole('button', { name: 'Review check-in' }).click();
+  await expect(page.getByText('A percentage discount can be at most 100%.')).toBeVisible();
+  await expect(page.getByText('Enter a reason for the discount.')).toBeVisible();
+  await discount.getByLabel('Discount (%)').fill('10');
+  await discount.getByLabel('Reason for the discount').fill('Corporate group');
+  await expect(estimate).toContainText('−₹600.00');
+  await expect(estimate).toContainText('₹6,048.00');
+  await expect(discount.getByTestId('discount-note')).toContainText('Discount: ₹600.00.');
+
+  await page.getByRole('button', { name: 'New guest' }).click();
+  const add = page.getByRole('dialog', { name: 'Add guest' });
+  await add.getByLabel('Full name').fill(`Discount Group ${runId}`);
+  await add.getByLabel('Mobile number').fill('+91 98470 77777');
+  await add.getByLabel('ID type').selectOption('AADHAAR');
+  await add.getByLabel('ID files').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PNG });
+  await add.getByRole('button', { name: 'Add guest' }).click();
+  await expect(add).toBeHidden();
+  await page.screenshot({ path: testInfo.outputPath('group-discount.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Review check-in' }).click();
+  await page.getByRole('dialog', { name: 'Confirm group check-in' }).getByRole('button', { name: 'Confirm check-in' }).click();
+  await expect(page).toHaveURL(/\/registration-cards\/[0-9a-f-]{36}$/);
+
+  // Room 101's checkout: 3,000.00 less 10% = 2,700.00, tax 324.00, total 3,024.00.
+  // Checked-in guests are checked out from the Check-in list (owner request 2026-11-29).
+  await page.goto('/walk-ins');
+  await page.getByRole('link', { name: 'Check out room 101' }).click();
+  await expect(page.getByRole('heading', { name: 'Check out room 101', level: 1 })).toBeVisible();
+  await expect(page.getByText('Group discount (10%)')).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Totals' })).toContainText('₹3,024.00');
+  await page.screenshot({ path: testInfo.outputPath('group-discount-checkout.png'), fullPage: true });
   await page.close();
 });

@@ -20,6 +20,7 @@ import { useBusinessSession } from '@/features/business/business-session';
 import { formatDay, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages, FormValidationError } from '@/lib/api-client';
+import { PhoneInput } from '@/components/ui/phone-input';
 
 // Same money rule as the server: up to 10 digits and 2 decimals.
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
@@ -195,9 +196,6 @@ function PayoutsPage() {
             <Field id="payout-name" label="Name" required hint="The person who received the money.">
               <input id="payout-name" className={inputClass} maxLength={120} value={form.name} onChange={(e) => set('name', e.target.value)} />
             </Field>
-            <Field id="payout-mobile" label="Mobile">
-              <input id="payout-mobile" type="tel" inputMode="tel" className={inputClass} maxLength={20} value={form.mobile} onChange={(e) => set('mobile', e.target.value)} />
-            </Field>
             <OptionSelect id="payout-expense" label="Expense" options={o?.expenseTypes ?? []} value={form.expenseTypeId} onChange={(value) => set('expenseTypeId', value)} onAdd={() => { setNewName(''); setAdding('expense'); }} addLabel="Add expense" />
             <OptionSelect id="payout-payee" label="Paid To" options={o?.payees ?? []} value={form.payeeId} onChange={(value) => set('payeeId', value)} onAdd={() => { setNewName(''); setAdding('payee'); }} addLabel="Add Paid To" />
             <Field id="payout-gst" label="GST" required>
@@ -223,6 +221,10 @@ function PayoutsPage() {
                   </option>
                 ))}
               </select>
+            </Field>
+            {/* Optional fields after the required ones (owner request 2026-12-01). */}
+            <Field id="payout-mobile" label="Mobile">
+              <PhoneInput id="payout-mobile" maxLength={20} value={form.mobile} onChange={(value) => set('mobile', value)} />
             </Field>
             <div className="md:col-span-2">
               <Field id="payout-description" label="Description">

@@ -9,6 +9,7 @@ import { GUEST_DOCUMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, typ
 import { Button } from '@/components/ui/button';
 import { Field, inputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
+import { useNotify } from '@/components/ui/notifications';
 import { Alert, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
 import { GuestDocumentsPanel } from '@/features/guests/guest-documents-panel';
@@ -52,6 +53,7 @@ export function Item({ label, children }: { label: string; children: ReactNode }
 // the Guests page), and upload or check ID files with the existing private document panel.
 export function GuestCheckPanel({ guestId, onChanged }: { guestId: string; onChanged?: (guest: GuestDetail) => void }) {
   const { can } = useBusinessSession();
+  const notify = useNotify();
   const guest = useApiQuery<GuestDetail>(`/guests/${guestId}`);
   const [editing, setEditing] = useState(false);
   if (guest.error) return <ErrorState error={guest.error} onRetry={guest.reload} />;
@@ -67,16 +69,16 @@ export function GuestCheckPanel({ guestId, onChanged }: { guestId: string; onCha
           <Item label="Email address">{g.email ?? '—'}</Item>
           <Item label="Address">{address || '—'}</Item>
           <Item label="Nationality">{g.nationality ?? '—'}</Item>
-          <Item label="Identification">{g.idDocumentType ? `${GUEST_DOCUMENT_TYPE_LABELS[g.idDocumentType]} · ${g.idDocumentNumber ?? ''}` : '—'}</Item>
+          <Item label="Identification">{g.idDocumentType ? [GUEST_DOCUMENT_TYPE_LABELS[g.idDocumentType], g.idDocumentNumber].filter(Boolean).join(' · ') : '—'}</Item>
         </dl>
         <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
           <Icon name="edit" className="h-[18px] w-[18px]" />
           Edit guest details
         </Button>
       </div>
-      {(!g.idDocumentType || !g.idDocumentNumber) && (
-        <Alert tone="warning" title="ID type and number missing">
-          The guest’s ID type and ID number are required before check-in. Use “Edit guest details” to add them.
+      {!g.idDocumentType && (
+        <Alert tone="warning" title="ID type missing">
+          The guest’s ID type is required before check-in. Use “Edit guest details” to add it.
         </Alert>
       )}
       {can('guestDocuments.manage') && (
@@ -84,6 +86,8 @@ export function GuestCheckPanel({ guestId, onChanged }: { guestId: string; onCha
           guestId={g.id}
           defaultType={g.idDocumentType}
           canDelete={can('guestDocuments.delete')}
+          // Two ways at check-in: upload from the computer or a printer scan (owner request 2026-11-30).
+          camera={false}
           onChanged={() => {
             guest.reload();
             onChanged?.(g);
@@ -94,10 +98,13 @@ export function GuestCheckPanel({ guestId, onChanged }: { guestId: string; onCha
         open={editing}
         guest={g}
         canEditNotes={can('guests.notes.view')}
-        canUpload={false}
+        // ID files can be added while editing too (owner request 2026-12-01), from the computer or a printer scan.
+        canUpload={can('guestDocuments.manage')}
+        printerScan
         onClose={() => setEditing(false)}
-        onSaved={(saved) => {
+        onSaved={(saved, failedUploads) => {
           setEditing(false);
+          if (failedUploads.length > 0) notify(failedUploads.join(' '), 'warning');
           guest.reload();
           onChanged?.(saved);
         }}
@@ -254,6 +261,8 @@ export function travelBody(travel: Travel) {
 export interface MoneyPreview {
   roomCharges: number;
   extraBedCharges: number;
+  /** Group check-in discount (owner request 2026-11-29), taken off before tax. */
+  discount: number;
   tax: number;
   total: number;
   paidBefore: number;
@@ -264,13 +273,13 @@ export interface MoneyPreview {
 }
 
 // Works out the preview from rates per room, nights, tax, and payments (tax rounded on the subtotal, as on the server).
-export function previewMoney(rooms: { rate: number; extraBedRate: number; extraBeds: number }[], nights: number, taxRate: number, paidBefore: number, payingNow: number): MoneyPreview {
+export function previewMoney(rooms: { rate: number; extraBedRate: number; extraBeds: number }[], nights: number, taxRate: number, paidBefore: number, payingNow: number, discount = 0): MoneyPreview {
   const roomCharges = rooms.reduce((sum, r) => sum + r.rate * nights, 0);
   const extraBedCharges = rooms.reduce((sum, r) => sum + r.extraBedRate * r.extraBeds * nights, 0);
-  const subtotal = roomCharges + extraBedCharges;
+  const subtotal = Math.round((roomCharges + extraBedCharges - discount) * 100) / 100;
   const tax = Math.round(subtotal * taxRate) / 100;
   const total = subtotal + tax;
-  return { roomCharges, extraBedCharges, tax, total, paidBefore, payingNow, outstanding: Math.max(total - paidBefore - payingNow, 0), taxRate, nights };
+  return { roomCharges, extraBedCharges, discount, tax, total, paidBefore, payingNow, outstanding: Math.max(total - paidBefore - payingNow, 0), taxRate, nights };
 }
 
 // The estimate panel beside a check-in page.
@@ -282,7 +291,8 @@ export function EstimatePanel({ money, currency, children }: { money: MoneyPrevi
       <dl className="m-0 flex flex-col gap-2 text-sm">
         <Line label={`Room charges (${money.nights} night${money.nights === 1 ? '' : 's'})`}>{m(money.roomCharges)}</Line>
         <Line label="Extra beds">{m(money.extraBedCharges)}</Line>
-        <Line label={`Tax (${money.taxRate}%)`}>{m(money.tax)}</Line>
+        {money.discount > 0 && <Line label="Group discount">−{m(money.discount)}</Line>}
+        <Line label={money.taxRate === 0 ? 'Without GST' : `Tax (${money.taxRate}%)`}>{m(money.tax)}</Line>
         <Line label="Estimated total" strong>
           {m(money.total)}
         </Line>
@@ -308,10 +318,12 @@ function Line({ label, strong, children }: { label: string; strong?: boolean; ch
   );
 }
 
-// The property's ID rule as the check-in pages apply it: the ID type and number are always required; when the property
+// The property's ID rule as the check-in pages apply it: the ID type is always required (owner request 2026-12-01: no ID
+// number); when the property
 // requires an uploaded ID document and none is on file, an Admin or Manager may continue with a reason (audited).
 export interface IdCheck {
-  hasIdNumber: boolean;
+  /** The guest has an ID type. */
+  hasIdType: boolean;
   documentCount: number;
   uploadRequired: boolean;
   canOverride: boolean;
@@ -319,7 +331,7 @@ export interface IdCheck {
 
 // Browser checks of the ID rule (the server checks again).
 export function idProblems(check: IdCheck, overrideReason: string): string[] {
-  if (!check.hasIdNumber) return ['Add the guest’s ID type and ID number before check-in (Edit guest details).'];
+  if (!check.hasIdType) return ['Add the guest’s ID type before check-in (Edit guest details).'];
   if (!check.uploadRequired || check.documentCount > 0) return [];
   if (!check.canOverride) return ['This property requires an uploaded ID document before check-in. Upload one, or ask an Admin or Manager.'];
   if (overrideReason.trim().length < 5) return ['Upload an ID document, or enter a reason (at least 5 characters) for checking in without one.'];
@@ -343,4 +355,60 @@ export function IdRequirement({ check, reason, onReason }: { check: IdCheck; rea
       )}
     </div>
   );
+}
+
+// "With GST / Without GST" at check-in and checkout (owner request 2026-11-29). Without GST is chosen by an Admin or
+// Manager ("billing.taxExempt") with a reason; anyone may go back to With GST. When the room was already set to Without
+// GST at check-in, staff without the permission see that choice and its reason, and may switch it back.
+export interface GstState {
+  without: boolean;
+  reason: string;
+}
+
+// The GST choice with its reason field.
+export function GstChoice({ idPrefix, value, canChoose, keptReason, onChange }: { idPrefix: string; value: GstState; canChoose: boolean; keptReason?: string | null; onChange: (value: GstState) => void }) {
+  const kept = !canChoose && Boolean(keptReason);
+  if (!canChoose && !value.without && !keptReason) return null;
+  return (
+    <div className="flex flex-col gap-3">
+      <div role="radiogroup" aria-label="GST" className="flex flex-wrap items-center gap-2">
+        <span className="ui-detail-label mr-1">GST</span>
+        {([false, true] as const).map((without) => (
+          <label
+            key={String(without)}
+            className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${value.without === without ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'} ${without && !canChoose && !kept ? 'cursor-not-allowed opacity-50' : ''}`}
+          >
+            <input
+              type="radio"
+              name={`${idPrefix}-gst`}
+              className="h-4 w-4 accent-emerald-600"
+              checked={value.without === without}
+              disabled={without && !canChoose && !kept}
+              onChange={() => onChange({ without, reason: value.reason })}
+            />
+            {without ? 'Without GST' : 'With GST'}
+          </label>
+        ))}
+      </div>
+      {value.without &&
+        (canChoose ? (
+          <Field id={`${idPrefix}-gst-reason`} label="Reason for billing without GST" required>
+            <input id={`${idPrefix}-gst-reason`} maxLength={200} className={inputClass} value={value.reason} onChange={(e) => onChange({ without: true, reason: e.target.value })} />
+          </Field>
+        ) : (
+          <p className="m-0 text-xs text-slate-500">Without GST, as chosen at check-in{keptReason ? `: ${keptReason}` : ''}.</p>
+        ))}
+    </div>
+  );
+}
+
+// Browser checks for the GST choice (the server checks the permission and the reason again).
+export function gstProblems(value: GstState, canChoose: boolean): string[] {
+  if (!value.without || !canChoose) return [];
+  return value.reason.trim().length < 3 ? ['Enter a reason for billing without GST (at least 3 characters).'] : [];
+}
+
+// The request fields for the GST choice.
+export function gstBody(value: GstState, canChoose: boolean): { withoutGst: boolean; withoutGstReason?: string } {
+  return value.without && canChoose ? { withoutGst: true, withoutGstReason: value.reason.trim() } : { withoutGst: value.without };
 }

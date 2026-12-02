@@ -26,6 +26,7 @@ import { useBusinessSession } from '@/features/business/business-session';
 import { formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
+import { PhoneInput } from '@/components/ui/phone-input';
 
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
 
@@ -255,7 +256,7 @@ function BookingFormBody({ halls, pricing, existing }: { halls: ConferenceHallVi
             <input id="booking-company" className={inputClass} maxLength={160} value={form.companyName} onChange={(e) => update({ companyName: e.target.value })} />
           </Field>
           <Field id="booking-phone" label="Phone" required>
-            <input id="booking-phone" type="tel" className={inputClass} maxLength={30} value={form.phone} onChange={(e) => update({ phone: e.target.value })} />
+            <PhoneInput id="booking-phone" required maxLength={30} value={form.phone} onChange={(phone) => update({ phone })} />
           </Field>
           <Field id="booking-purpose" label="Purpose" hint="For example: meeting, training, wedding reception.">
             <input id="booking-purpose" className={inputClass} maxLength={200} value={form.purpose} onChange={(e) => update({ purpose: e.target.value })} />

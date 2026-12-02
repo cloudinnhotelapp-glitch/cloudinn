@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui/states';
 import { useAppSidebar } from '@/hooks/use-app-sidebar';
 import { BUSINESS_PATHS, BusinessSessionGate, useBusinessSession } from './business-session';
 import { MobileTabBar } from './layout/mobile-tab-bar';
+import { NotificationDock } from './layout/notification-dock';
 import { Sidebar } from './layout/sidebar';
 import { TopHeader } from './layout/top-header';
 
@@ -49,7 +50,10 @@ export function BusinessShell({ children }: { children: ReactNode }) {
           {noLocations ? (
             <EmptyState message="You have no active assigned location. A Super Admin must assign you to an active location or reactivate yours." />
           ) : (
-            <div key={locationEpoch} className="w-full p-2 sm:p-3">
+            // Keyed by the page address too: Next.js keeps a page you leave alive in the background and shows it again as it
+            // was, so filters chosen earlier came back when returning to a page. Each visit now opens the page fresh, with
+            // the default filters (owner request 2026-11-29).
+            <div key={`${locationEpoch}:${pathname}`} className="w-full p-2 sm:p-3">
               <InteractiveAfterHydration>
                 <BusinessSessionGate>{children}</BusinessSessionGate>
               </InteractiveAfterHydration>
@@ -57,6 +61,7 @@ export function BusinessShell({ children }: { children: ReactNode }) {
           )}
         </main>
         <MobileTabBar onLogout={onLogout} />
+        {ready && !noLocations && <NotificationDock />}
       </div>
     </div>
   );

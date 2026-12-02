@@ -11,7 +11,6 @@ import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { errorMessages } from '@/lib/api-client';
 import { useBusinessSession } from '../business-session';
-import { CheckoutAlerts } from './checkout-alerts';
 import { pageTitle } from './nav-config';
 import { UserMenu } from './user-menu';
 
@@ -53,8 +52,8 @@ export function TopHeader({ onToggleSidebar, sidebarExpanded, ready, onLogout }:
       title={pageTitle(pathname)}
       subtitle={info?.business.name ?? 'Checking your session…'}
     >
-      {/* Rooms due to check out today, on every page (owner request 2026-11-16). */}
-      {ready && <CheckoutAlerts />}
+      {/* The check-out and enquiry notifications sit on the right edge of the screen (NotificationDock, owner request
+          2026-11-30), not in the header. */}
       {ready && locations.length > 1 && (
         <div className="relative min-w-0 shrink sm:shrink-0">
           <Icon name="mapPin" className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 sm:left-3" />

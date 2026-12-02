@@ -46,6 +46,19 @@ export interface EstimateRoom {
   nightlyRate: Prisma.Decimal;
   extraBedRate: Prisma.Decimal;
   extraBeds: number;
+  /** Group check-in discount on this room (owner request 2026-11-29): a percentage, or a fixed share. */
+  discountPercent?: Prisma.Decimal | null;
+  discountAmount?: Prisma.Decimal | null;
+  /** Billed without GST (owner request 2026-11-29): no tax on this room. */
+  taxExempt?: boolean;
+}
+
+// A room's group discount on its room nights and extra beds for the given nights (never more than those charges).
+export function roomDiscount(room: EstimateRoom, nights: number): Prisma.Decimal {
+  const base = roomAmount(room, nights);
+  if (room.discountPercent) return base.mul(room.discountPercent).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  if (room.discountAmount) return Prisma.Decimal.min(room.discountAmount, base);
+  return new Prisma.Decimal(0);
 }
 
 // Money as a two-decimal string.
@@ -66,10 +79,14 @@ export function estimate(
   currencyCode: string,
 ): ReservationEstimate {
   const zero = new Prisma.Decimal(0);
+  // Group check-in discounts on the room charges, before tax (owner request 2026-11-29).
+  const discount = rooms.reduce((sum, room) => sum.add(roomDiscount(room, nights)), zero);
   const roomCharges = rooms.reduce((sum, room) => sum.add(room.nightlyRate.mul(nights)), zero);
   const extraBedCharges = rooms.reduce((sum, room) => sum.add(room.extraBedRate.mul(room.extraBeds).mul(nights)), zero);
-  const subtotal = roomCharges.add(extraBedCharges);
-  const tax = subtotal.mul(taxRatePercent).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  const subtotal = roomCharges.add(extraBedCharges).sub(discount);
+  // Tax only on the rooms billed with GST (all of them unless a room is billed without GST, owner request 2026-11-29).
+  const taxable = rooms.filter((room) => !room.taxExempt).reduce((sum, room) => sum.add(roomAmount(room, nights)).sub(roomDiscount(room, nights)), zero);
+  const tax = taxable.mul(taxRatePercent).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
   const total = subtotal.add(tax);
   const outstanding = Prisma.Decimal.max(total.sub(paid), zero);
   const advanceStatus: AdvanceStatus = paid.lte(0) ? 'NONE' : paid.gte(total) ? 'COVERED' : 'PARTIAL';
@@ -78,6 +95,7 @@ export function estimate(
     nights,
     roomCharges: money(roomCharges),
     extraBedCharges: money(extraBedCharges),
+    discount: money(discount),
     subtotal: money(subtotal),
     taxRatePercent: money(taxRatePercent),
     tax: money(tax),

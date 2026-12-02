@@ -1,6 +1,6 @@
 // Browser tests for sending advertisements on WhatsApp (owner decision 2026-11-11) against the test database and a local
 // stand-in for Meta's API (e2e/fake-whatsapp-server.mjs; no real message is sent): the Super Admin sets up the business's
-// WhatsApp settings (the token is never shown), a Receptionist records a guest's agreement and sends an advertisement, the
+// WhatsApp settings (the token is never shown), a Receptionist sends an advertisement to the guests who agreed (the agreement tick box is hidden on the guest form, owner request 2026-11-30), the
 // progress is shown, and a business without WhatsApp sees why it cannot send.
 import { randomBytes, randomInt } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
@@ -13,9 +13,10 @@ const runId = randomBytes(3).toString('hex').toUpperCase();
 // A token as Meta issues them; never real.
 const TOKEN = `EAAbrowser${'q'.repeat(60)}`;
 
-// This run's guests: one who will agree in the form, one who agreed but has no country code.
+// This run's guests: one who agreed, one who agreed but has no country code. (The agreement tick box is hidden on the
+// guest form for now, owner request 2026-11-30, so both are recorded through the API.)
 const phoneDigits = `9198470${randomInt(10_000, 99_999)}1`;
-const agreeing = { fullName: `Kavya Pillai ${runId}`, phone: `+${phoneDigits.slice(0, 2)} ${phoneDigits.slice(2)}` };
+const agreeing = { fullName: `Kavya Pillai ${runId}`, phone: `+${phoneDigits.slice(0, 2)} ${phoneDigits.slice(2)}`, whatsappOffersConsent: true };
 const noCountryCode = { fullName: `Joseph Mathew ${runId}`, phone: '98470 12345', whatsappOffersConsent: true };
 const adTitle = `Onam offer ${runId}`;
 
@@ -98,15 +99,18 @@ test.describe.serial('Advertisements on WhatsApp', () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await signIn(page, whatsapp.users.RECEPTIONIST, location);
 
-    // Record the agreement in the guest form.
+    // The guest form no longer shows the agreement tick box (owner request 2026-11-30), and saving the form keeps the
+    // recorded agreement.
     await page.goto('/guests');
     await page.getByLabel('Search guests').fill(agreeing.fullName);
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await rowAction(page, `Actions for guest ${agreeing.fullName}`, 'Edit guest');
     const dialog = page.getByRole('dialog', { name: 'Edit guest' });
-    const consent = dialog.getByLabel('Agrees to receive offers on WhatsApp');
-    await expect(consent).not.toBeChecked();
-    await consent.check();
+    await expect(dialog.getByLabel('Full name')).toHaveValue(agreeing.fullName);
+    await expect(dialog.getByText('Agrees to receive offers on WhatsApp')).toHaveCount(0);
+    await dialog.getByLabel('Nationality').fill('Indian');
+    // The ID type is required when saving a guest (owner request 2026-12-01); this guest was added without one.
+    await dialog.getByLabel('ID type').selectOption('PASSPORT');
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(dialog).toBeHidden();
     await page.goto(`/guests/${guest.id}`);

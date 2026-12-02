@@ -128,6 +128,16 @@ body {
 /* Pointer cursor site-wide for links and clickable controls (Tailwind's reset leaves buttons on the default arrow).
    Disabled controls show "not allowed". In the base layer, so a utility class on an element can still override it. */
 @layer base {
+  /* Popups read left to right wherever they open, even from a right-aligned table cell (owner request 2026-12-01: the
+     Send on WhatsApp popup from the Enquiries actions column was right-aligned). Utilities still win. */
+  dialog {
+    text-align: left;
+    white-space: normal;
+    font-weight: normal;
+  }
+}
+
+@layer base {
   a[href],
   button:not(:disabled),
   [role='button']:not([aria-disabled='true']),
@@ -275,7 +285,9 @@ body {
     @apply inline-flex items-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800;
   }
   .ui-filter-pill[aria-current='page'],
-  .ui-filter-pill[aria-pressed='true'] {
+  .ui-filter-pill[aria-pressed='true'],
+  .ui-filter-pill[aria-selected='true'],
+  .ui-filter-pill[aria-checked='true'] {
     @apply border-slate-900 bg-slate-900 text-white hover:bg-slate-900 dark:border-emerald-600 dark:bg-emerald-700 dark:hover:bg-emerald-700;
   }
 }
@@ -578,20 +590,20 @@ select:not([multiple]):not([size]) {
   --classic-hover: #edf3fb;
   --classic-active-bg: #dfeaf7;
   --classic-active-text: #12355b;
-  --classic-accent: #44287b;
-  /* Primary actions in #44287b purple (owner request 2026-11-24, was blue #1f5fa6), with lighter and darker shades for
+  --classic-accent: #1e64ef;
+  /* Primary actions in #1e64ef blue (owner request 2026-12-01, was purple #44287b), with lighter and darker shades for
      tints and hover; white text on it passes WCAG AA. */
-  --color-brand-50: #f4f1f9;
-  --color-brand-100: #e7e0f2;
-  --color-brand-200: #cfc1e5;
-  --color-brand-300: #ae96d2;
-  --color-brand-400: #7a5cad;
-  --color-brand-500: #44287b;
-  --color-brand-600: #3a2269;
-  --color-brand-700: #301c57;
-  --color-brand-800: #261646;
-  --color-brand-900: #1c1034;
-  --color-brand-950: #120a22;
+  --color-brand-50: #eef4fe;
+  --color-brand-100: #dce8fd;
+  --color-brand-200: #b9d0fb;
+  --color-brand-300: #8cb2f7;
+  --color-brand-400: #5a8ff3;
+  --color-brand-500: #1e64ef;
+  --color-brand-600: #1a55cc;
+  --color-brand-700: #1646a8;
+  --color-brand-800: #123884;
+  --color-brand-900: #0d2a61;
+  --color-brand-950: #081a3d;
 }
 :root[data-ui="classic"][data-theme="dark"] {
   --background: #0b1120;
@@ -628,9 +640,9 @@ select:not([multiple]):not([size]) {
   }
 }
 
-/* Clean system font, compact but comfortable size. */
+/* Inter (owner request 2026-12-01, was the Segoe UI system font), compact but comfortable size. */
 :root[data-ui="classic"] body {
-  font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-inter), Inter, "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 14px;
 }
 
@@ -689,10 +701,10 @@ select:not([multiple]):not([size]) {
 :root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button) span {
   font-size: 13.5px;
 }
-/* Hover (owner request 2026-11-24): the same #44287b as the current page, with white text and icon, on the menu and the
+/* Hover (owner request 2026-11-24): the same #1e64ef as the current page, with white text and icon, on the menu and the
    footer links (Log out keeps its red warning hover). */
 :root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button, .sidebar-footer a, .sidebar-footer button:not([aria-label="Log out"])):hover {
-  background: #44287b;
+  background: #1e64ef;
   color: #fff;
 }
 :root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button, .sidebar-footer a, .sidebar-footer button:not([aria-label="Log out"])):hover * {
@@ -824,6 +836,20 @@ select:not([multiple]):not([size]) {
 :root[data-ui="classic"] :is(.business-app, .console-app) .ui-input:focus {
   border-color: var(--classic-accent);
   box-shadow: none;
+}
+/* Phone number box (flag and code inside the box; owner request 2026-12-01): the same height and focus border as the
+   other Classic fields. */
+:root[data-ui="classic"] :is(.business-app, .console-app) .phone-input input {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-input.phone-input:focus-within {
+  border-color: var(--classic-accent);
+}
+/* Excel / PDF / Import match the Classic boxes beside them (owner request 2026-12-01). */
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-transfer-btn {
+  padding-top: 6px;
+  padding-bottom: 6px;
 }
 :root[data-ui="classic"] :is(.business-app, .console-app) .ui-input::placeholder {
   color: #64748b;
@@ -1033,12 +1059,16 @@ select:not([multiple]):not([size]) {
    software structure"): one calm palette (white panels on light grey, one blue accent, colour kept for status only),
    square controls, panels with a title bar, plain counter tiles, and a sidebar whose brand row lines up with the header. */
 
-/* Sidebar: brand row the same 48px as the header, light grey panel, groups separated by a hairline. */
+/* Sidebar: brand row the same 48px as the header, white panel (owner request 2026-12-01, was light grey #f8fafc), groups separated by a hairline. */
 :root[data-ui="classic"] [data-sidebar="app"] {
-  background: #f8fafc;
+  background: #ffffff;
 }
 :root[data-ui="classic"][data-theme="dark"] [data-sidebar="app"] {
   background: var(--classic-surface);
+}
+/* The footer (Dark theme, Settings, Log out) keeps the earlier light grey (owner request 2026-12-01). */
+:root[data-ui="classic"]:not([data-theme="dark"]) [data-sidebar="app"] .sidebar-footer {
+  background: #f8fafc;
 }
 :root[data-ui="classic"] [data-sidebar="app"] .sidebar-brand {
   height: 48px;
@@ -1060,10 +1090,10 @@ select:not([multiple]):not([size]) {
   padding-top: 4px;
   color: #64748b;
 }
-/* The current page: a solid #44287b row with white text and icon (owner request 2026-11-24), in light and dark. */
+/* The current page: a solid #1e64ef row with white text and icon (owner request 2026-11-24), in light and dark. */
 :root[data-ui="classic"] [data-sidebar="app"] a[aria-current="page"],
 :root[data-ui="classic"] [data-sidebar="app"] a[aria-current="page"]:hover {
-  background: #44287b;
+  background: #1e64ef;
   color: #fff;
   box-shadow: none;
 }
@@ -1127,7 +1157,7 @@ select:not([multiple]):not([size]) {
   font-size: 24px;
   color: var(--tile-edge, #64748b);
 }
-:root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile[data-tone="blue"] { --tile-edge: #44287b; }
+:root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile[data-tone="blue"] { --tile-edge: #1e64ef; }
 :root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile[data-tone="peach"] { --tile-edge: #c2570c; }
 :root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile[data-tone="green"] { --tile-edge: #15803d; }
 :root[data-ui="classic"] :is(.business-app, .console-app) .pastel-tile[data-tone="lavender"] { --tile-edge: #5b4bb7; }

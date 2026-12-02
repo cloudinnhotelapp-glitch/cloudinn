@@ -3,9 +3,10 @@
 // nights, rates, tax, totals, earlier payments, and balances are always worked out on the server.
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, Max, Min, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { trimOrNull } from '../../businesses/dto/business.dto.js';
 import { MONEY_MESSAGE, MONEY_PATTERN, moneyInput } from '../../common/http/validation.js';
+import { MAX_EXTRA_HOURS } from '@hms/shared';
 import { MAX_ADDITIONAL_CHARGES } from '../../billing/billing-rules.js';
 import { CheckInPaymentDto, MAX_CHECK_IN_PAYMENTS } from './check-in.dto.js';
 
@@ -24,6 +25,27 @@ export class AdditionalChargeDto {
   amount!: string;
 }
 
+// Extra hours past the check-out time (owner request 2026-11-30), with an optional discount on them.
+export class ExtraHoursDto {
+  @ApiProperty({ minimum: 1, maximum: MAX_EXTRA_HOURS, example: 2 })
+  @Type(() => Number)
+  @IsInt({ message: 'Extra hours must be a whole number.' })
+  @Min(1, { message: 'Extra hours must be at least 1.' })
+  @Max(MAX_EXTRA_HOURS, { message: `Extra hours can be at most ${MAX_EXTRA_HOURS}.` })
+  hours!: number;
+
+  @ApiProperty({ example: '300.00' })
+  @Transform(moneyInput)
+  @Matches(MONEY_PATTERN, { message: `ratePerHour ${MONEY_MESSAGE}` })
+  ratePerHour!: string;
+
+  @ApiPropertyOptional({ example: '100.00', description: 'Discount on the extra-hour charge; never more than it' })
+  @IsOptional()
+  @Transform(moneyInput)
+  @Matches(MONEY_PATTERN, { message: `discount ${MONEY_MESSAGE}` })
+  discount?: string | null;
+}
+
 // Checking one stay out.
 export class CheckOutDto {
   @ApiPropertyOptional({ type: [AdditionalChargeDto], description: 'Extra charges for this room (needs billing.manage)' })
@@ -33,6 +55,12 @@ export class CheckOutDto {
   @ValidateNested({ each: true })
   @Type(() => AdditionalChargeDto)
   additionalCharges?: AdditionalChargeDto[];
+
+  @ApiPropertyOptional({ type: ExtraHoursDto, description: 'Extra hours past the check-out time, with an optional discount (needs billing.manage)' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ExtraHoursDto)
+  extraHours?: ExtraHoursDto;
 
   @ApiPropertyOptional({ type: [CheckInPaymentDto], description: 'Payments received now (needs payments.record); never more than the balance' })
   @IsOptional()
@@ -49,6 +77,19 @@ export class CheckOutDto {
   @MinLength(5, { message: 'Enter a reason of at least 5 characters for leaving a balance unpaid.' })
   @MaxLength(500)
   outstandingReason?: string | null;
+
+  @ApiPropertyOptional({ description: 'Bill without GST (needs billing.taxExempt and a reason; owner request 2026-11-29)' })
+  @IsOptional()
+  @IsBoolean()
+  withoutGst?: boolean;
+
+  @ApiPropertyOptional({ minLength: 3, maxLength: 200, description: 'Why the stay is billed without GST (audited)' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MinLength(3, { message: 'Enter a reason for billing without GST (at least 3 characters).' })
+  @MaxLength(200)
+  withoutGstReason?: string | null;
 }
 
 // Search for stays to check out.
@@ -59,4 +100,22 @@ export class InHouseQueryDto {
   @IsString()
   @MaxLength(100)
   search?: string;
+}
+
+// The checked-out list (owner request 2026-11-29): search and page.
+export class CheckedOutQueryDto extends InHouseQueryDto {
+  @ApiPropertyOptional({ minimum: 1, default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize?: number;
 }

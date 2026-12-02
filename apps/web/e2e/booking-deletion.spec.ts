@@ -62,14 +62,16 @@ test.describe.serial('Deleting from the lists', () => {
     await admin.close();
   });
 
-  // Proves the Admin deletes a guest in house from the Check-out list; the room becomes free again.
-  test('deletes a guest in house from the Check-out list', async ({}, testInfo) => {
+  // Proves the Admin deletes a guest in house from the Check-in list (the in-house list since owner request 2026-11-29;
+  // the Check-out list shows checked-out guests); the room becomes free again.
+  test('deletes a guest in house from the Check-in list', async ({}, testInfo) => {
     const name = `Out Delete ${runId}`;
     const number = await walkIn(admin, 0, name);
-    await admin.goto('/check-out');
+    await admin.goto('/walk-ins');
     const row = admin.getByRole('row').filter({ hasText: name });
     await expect(row).toBeVisible();
-    await row.getByRole('button', { name: `Delete walk-in ${number}` }).click();
+    await admin.getByRole('button', { name: `Actions for walk-in ${number}` }).click();
+    await admin.getByRole('menuitem', { name: 'Delete walk-in' }).click();
     const popup = admin.getByRole('dialog', { name: `Delete walk-in ${number}?` });
     await expect(popup).toContainText('The guest is taken out of the room and the room becomes free.');
     await expect(popup).toContainText(name);
@@ -116,7 +118,7 @@ test.describe.serial('Deleting from the lists', () => {
     await receptionist.goto('/check-in');
     await expect(receptionist.getByRole('link', { name: `Check in ${made.reservationNumber}` })).toBeVisible();
     await expect(receptionist.getByRole('button', { name: /^Delete / })).toHaveCount(0);
-    await receptionist.goto('/check-out');
+    await receptionist.goto('/walk-ins');
     await expect(receptionist.getByRole('link', { name: 'Check out room 101' })).toBeVisible();
     await expect(receptionist.getByRole('button', { name: /^Delete / })).toHaveCount(0);
     await receptionist.close();

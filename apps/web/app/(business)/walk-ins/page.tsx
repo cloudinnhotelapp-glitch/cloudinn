@@ -1,4 +1,5 @@
-// Walk-in Check-ins page of the business app (/walk-ins): guests checked in without a reservation (owner request 2026-11-12).
+// Check-in page of the business app (/walk-ins): the guests checked in now, walk-ins and booked (owner requests 2026-11-12
+// and 2026-11-29).
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { LoadingState } from '@/components/ui/states';
@@ -16,7 +17,7 @@ export default function WalkInsPage() {
   return (
     <Suspense fallback={<LoadingState />}>
       <InteractiveAfterHydration>
-        <Prefetch requests={[['/reservations', { kind: 'WALK_IN', sort: 'newest', page: 1, pageSize: 20 }], ['/room-types']]}><ReservationsListView kind="WALK_IN" /></Prefetch>
+        <Prefetch requests={[['/reservations', { status: 'CHECKED_IN', sort: 'newest', page: 1, pageSize: 20 }], ['/room-types']]}><ReservationsListView kind="WALK_IN" /></Prefetch>
       </InteractiveAfterHydration>
     </Suspense>
   );

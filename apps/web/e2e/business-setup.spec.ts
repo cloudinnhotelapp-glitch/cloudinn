@@ -83,6 +83,21 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
 
   // 5. Rooms.
   await page.getByRole('button', { name: 'Next: Rooms' }).click();
+  // Add room sits at the right of the toolbar (owner request 2026-12-01).
+  const addRoom = page.getByRole('button', { name: 'Add room', exact: true });
+  const toolbar = page.locator('section[aria-labelledby="rooms-heading"] .ui-list-header');
+  const [buttonBox, toolbarBox] = [(await addRoom.boundingBox())!, (await toolbar.boundingBox())!];
+  expect(toolbarBox.x + toolbarBox.width - (buttonBox.x + buttonBox.width)).toBeLessThan(40);
+  // As tall as the search box (owner request 2026-12-01 "fix size").
+  const searchHeight = await page.locator('#rooms-search').evaluate((el) => el.getBoundingClientRect().height);
+  expect(Math.abs(buttonBox.height - searchHeight), `${buttonBox.height} vs ${searchHeight}`).toBeLessThanOrEqual(1);
+  // On a wide screen the whole toolbar is one row (owner request 2026-12-01 "adjust in single row").
+  await page.setViewportSize({ width: 1700, height: 900 });
+  await expect.poll(async () => {
+    const [button, search] = [(await addRoom.boundingBox())!, (await page.locator('#rooms-search').boundingBox())!];
+    return Math.abs(button.y + button.height / 2 - (search.y + search.height / 2));
+  }).toBeLessThan(6);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: 'Add room' }).first().click();
   const roomDialog = page.getByRole('dialog', { name: 'Add room' });
   await roomDialog.getByLabel('Room number').fill('101');

@@ -6,6 +6,7 @@ import type { BusinessDetail } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Field, FormErrors, inputClass } from '@/components/ui/fields';
 import { errorMessages } from '@/lib/api-client';
+import { PhoneInput } from '@/components/ui/phone-input';
 
 // Values the form edits.
 export interface BusinessFormValues {
@@ -97,7 +98,7 @@ export function BusinessForm({ initial, submitLabel, onSubmit, onCancel, wide = 
         />
       </Field>
       <Field id="business-phone" label="Contact phone">
-        <input id="business-phone" className={inputClass} maxLength={40} value={values.contactPhone} onChange={(e) => set('contactPhone')(e.target.value)} />
+        <PhoneInput id="business-phone" maxLength={40} value={values.contactPhone} onChange={(value) => set('contactPhone')(value)} />
       </Field>
       <div className={wide ? 'sm:col-span-2' : 'contents'}>
         <Field id="business-address" label="Address">

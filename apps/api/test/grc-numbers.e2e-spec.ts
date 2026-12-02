@@ -1,5 +1,5 @@
-// Integration tests against the test database for GRC numbers like "2026-2027/1" (owner decision 2026-11-12): the
-// financial year of the hotel's date, then one running number per business shared by all its locations, starting at 1
+// Integration tests against the test database for GRC numbers like "CCBLR-2026-2027/1" (owner decision 2026-11-12;
+// location code in front since owner request 2026-11-30): the location code, the financial year of the hotel's date, then one running number per business shared by all its locations, starting at 1
 // each April, never repeated.
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -44,15 +44,18 @@ describe('GRC numbers (e2e)', () => {
     return response.body.stays[0].grcNumber as string;
   }
 
-  // Proves numbers follow "<financial year>/<n>", count 1, 2, 3 across all locations of a business, and each business
-  // has its own series.
+  // Proves numbers follow "<location code>-<financial year>/<n>", count 1, 2, 3 across all locations of a business (each
+  // with its own location code in front), and each business has its own series.
   it('numbers GRCs per business and financial year', async () => {
     const tenant = await createTenant(prisma, { locationCount: 2, roomsPerLocation: 2 });
     const other = await createTenant(prisma);
-    expect(await checkIn(tenant, 0, 0)).toBe(`${year}/1`);
-    expect(await checkIn(tenant, 1, 0)).toBe(`${year}/2`);
-    expect(await checkIn(tenant, 0, 1)).toBe(`${year}/3`);
-    expect(await checkIn(other, 0, 0)).toBe(`${year}/1`);
+    const code = async (t: TestTenant, index: number) => (await prisma.location.findUniqueOrThrow({ where: { id: t.locations[index]!.id } })).code;
+    const [first, second, otherCode] = [await code(tenant, 0), await code(tenant, 1), await code(other, 0)];
+    expect(first).not.toBe(second);
+    expect(await checkIn(tenant, 0, 0)).toBe(`${first}-${year}/1`);
+    expect(await checkIn(tenant, 1, 0)).toBe(`${second}-${year}/2`);
+    expect(await checkIn(tenant, 0, 1)).toBe(`${first}-${year}/3`);
+    expect(await checkIn(other, 0, 0)).toBe(`${otherCode}-${year}/1`);
     expect(await prisma.grcSequence.findUniqueOrThrow({ where: { businessId_financialYear: { businessId: tenant.businessId, financialYear: year } } })).toMatchObject({ nextValue: 4 });
 
     // A new financial year starts again at 1 (the counter is per year).

@@ -9,8 +9,16 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { GUEST_DOCUMENT_ACCEPT, GUEST_DOCUMENT_MAX_PER_GUEST, GUEST_DOCUMENT_TYPE_LABELS, GUEST_DOCUMENT_TYPES, normalizeWhatsAppPhone, type GuestDetail } from '@hms/shared';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass } from '@/components/ui/fields';
+import { Icon } from '@/components/ui/icons';
 import { apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
 import { checkFile } from './guest-documents-panel';
+import { PrinterScanPick } from './printer-scan-pick';
+import { PhoneInput } from '@/components/ui/phone-input';
+
+// The "Agrees to receive offers on WhatsApp" tick box is hidden for now (owner request 2026-11-30 "hide this on guest
+// form now"). A guest's recorded agreement is kept as it is (saving the form never changes it), and Ads still send to
+// the guests who agreed. Set to true to show it again.
+const SHOW_WHATSAPP_CONSENT = false;
 
 // Form values, all as text (empty text means "not recorded").
 interface GuestFormValues {
@@ -25,7 +33,6 @@ interface GuestFormValues {
   postalCode: string;
   country: string;
   idDocumentType: string;
-  idDocumentNumber: string;
   notes: string;
 }
 
@@ -42,7 +49,6 @@ const KEYS = Object.keys({
   postalCode: 0,
   country: 0,
   idDocumentType: 0,
-  idDocumentNumber: 0,
   notes: 0,
 }) as (keyof GuestFormValues)[];
 
@@ -56,7 +62,6 @@ function initialValues(guest?: GuestDetail | null): GuestFormValues {
 // Same patterns as the server.
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const PHONE = /^\+?[0-9][0-9 ().-]{4,38}[0-9]$/;
-const ID_NUMBER = /^[A-Za-z0-9][A-Za-z0-9 /-]{1,58}[A-Za-z0-9]$/;
 
 // Lists the problems the browser can find before sending.
 function problems(values: GuestFormValues): string[] {
@@ -67,11 +72,8 @@ function problems(values: GuestFormValues): string[] {
   if (!values.phone.trim()) list.push('Enter the guest’s mobile number.');
   else if (!PHONE.test(values.phone.trim())) list.push('Enter a valid mobile number (digits, with an optional leading +).');
   if (values.dateOfBirth && values.dateOfBirth > new Date().toISOString().slice(0, 10)) list.push('The date of birth cannot be in the future.');
-  if (!values.idDocumentType !== !values.idDocumentNumber.trim()) list.push('Enter both the ID type and the ID number, or leave both empty.');
-  // Aadhaar (owner request 2026-11-19): 12 digits; spaces or dashes between groups are fine.
-  if (values.idDocumentType === 'AADHAAR' && values.idDocumentNumber.trim()) {
-    if (!/^\d{12}$/.test(values.idDocumentNumber.replace(/[\s-]/g, ''))) list.push('An Aadhaar number has 12 digits.');
-  } else if (values.idDocumentNumber.trim() && !ID_NUMBER.test(values.idDocumentNumber.trim())) list.push('The ID number must be 3-60 letters or digits.');
+  // The ID type is required and the ID number is not asked for (owner request 2026-12-01); a number saved earlier is kept.
+  if (!values.idDocumentType) list.push('Choose the guest’s ID type.');
   return list;
 }
 
@@ -83,12 +85,15 @@ export interface GuestFormDialogProps {
   guest?: GuestDetail | null;
   canEditNotes: boolean;
   canUpload?: boolean;
+  /** Offer "Upload from computer" and "Scan using printer" for the ID files (at check-in; owner request 2026-11-30
+   *  "use two options for guest id upload on checkin" / "add on checkin"). Otherwise only the file chooser. */
+  printerScan?: boolean;
   onClose: () => void;
   onSaved: (guest: GuestDetail, failedUploads: string[]) => void;
 }
 
 // Renders the guest form inside the shared form dialog and saves it through the API.
-export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, onClose, onSaved }: GuestFormDialogProps) {
+export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, printerScan = false, onClose, onSaved }: GuestFormDialogProps) {
   const [values, setValues] = useState<GuestFormValues>(() => initialValues(guest));
   const editing = Boolean(guest);
   // Unique per popup, so the Add and Edit popups on one page never share field IDs (labels must point at their own field).
@@ -98,6 +103,10 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
   const filesRequired = canUpload && !editing;
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [consent, setConsent] = useState(guest?.whatsappOffersConsent ?? false);
+  // How the ID files are added when printerScan is on.
+  const [mode, setMode] = useState<'file' | 'printer'>('file');
+  // Adds files to those already chosen (the same file is not added twice).
+  const addFiles = (picked: File[]) => setFiles((current) => [...current, ...picked.filter((p) => !current.some((c) => c.name === p.name && c.size === p.size))]);
 
   // Refills the form each time the popup opens.
   useEffect(() => {
@@ -107,6 +116,7 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
     setConsent(guest?.whatsappOffersConsent ?? false);
     setFiles([]);
     setUploadStatus(null);
+    setMode('file');
   }, [open, guest]);
 
   // Updates one field.
@@ -119,15 +129,15 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
     if (filesRequired && files.length === 0) found.push('Upload at least one ID file (JPG, PNG, or PDF).');
     if (files.length > GUEST_DOCUMENT_MAX_PER_GUEST - (guest?.documentCount ?? 0)) found.push(`A guest can have at most ${GUEST_DOCUMENT_MAX_PER_GUEST} ID files.`);
     for (const file of files) found.push(...checkFile(file).map((message) => `${file.name}: ${message}`));
-    // Offers on WhatsApp need a number WhatsApp can reach.
-    if (consent) {
+    // Offers on WhatsApp need a number WhatsApp can reach (checked only while the tick box is shown).
+    if (SHOW_WHATSAPP_CONSENT && consent) {
       const phone = normalizeWhatsAppPhone(values.phone);
       if (!phone.ok) found.push(`To send offers on WhatsApp: ${phone.reason}`);
     }
     if (found.length > 0) throw new FormValidationError(found);
     const original = initialValues(guest);
     const body: Record<string, string | boolean | null> = {};
-    if (consent !== (guest?.whatsappOffersConsent ?? false)) body.whatsappOffersConsent = consent;
+    if (SHOW_WHATSAPP_CONSENT && consent !== (guest?.whatsappOffersConsent ?? false)) body.whatsappOffersConsent = consent;
     for (const key of KEYS) {
       if (key === 'notes' && !canEditNotes) continue;
       const value = values[key].trim();
@@ -158,16 +168,20 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
   // One text input.
   const text = (key: keyof GuestFormValues, label: string, props: { type?: string; maxLength: number; required?: boolean; placeholder?: string; autoComplete?: string }) => (
     <Field id={`${uid}-${key}`} label={label} required={props.required}>
-      <input
-        id={`${uid}-${key}`}
-        type={props.type ?? 'text'}
-        className={inputClass}
-        maxLength={props.maxLength}
-        placeholder={props.placeholder}
-        autoComplete={props.autoComplete ?? 'off'}
-        value={values[key]}
-        onChange={(e) => set(key)(e.target.value)}
-      />
+      {props.type === 'tel' ? (
+        <PhoneInput id={`${uid}-${key}`} required={props.required} maxLength={props.maxLength} autoComplete={props.autoComplete ?? 'off'} value={values[key]} onChange={(value) => set(key)(value)} />
+      ) : (
+        <input
+          id={`${uid}-${key}`}
+          type={props.type ?? 'text'}
+          className={inputClass}
+          maxLength={props.maxLength}
+          placeholder={props.placeholder}
+          autoComplete={props.autoComplete ?? 'off'}
+          value={values[key]}
+          onChange={(e) => set(key)(e.target.value)}
+        />
+      )}
     </Field>
   );
 
@@ -182,44 +196,43 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
     >
       <Section title="Contact">
         {text('fullName', 'Full name', { maxLength: 160, required: true, autoComplete: 'name' })}
-        {text('email', 'Email address', { type: 'email', maxLength: 254, placeholder: 'guest@example.com' })}
         {text('phone', 'Mobile number', { type: 'tel', maxLength: 40, required: true, placeholder: '+91 98765 43210', autoComplete: 'tel' })}
+        {text('email', 'Email address', { type: 'email', maxLength: 254, placeholder: 'guest@example.com' })}
         {text('dateOfBirth', 'Date of birth', { type: 'date', maxLength: 10 })}
         {text('nationality', 'Nationality', { maxLength: 100 })}
-        <div className="sm:col-span-2">
-          {/* Only the short sentence is the tick box's name; the hint is its description (so "Phone" names one field only). */}
-          <div className="flex items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
-            <input
-              id={`${uid}-whatsapp-consent`}
-              type="checkbox"
-              aria-describedby={`${uid}-whatsapp-consent-hint`}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600"
-              checked={consent}
-              onChange={(e) => setConsent(e.target.checked)}
-            />
-            <div>
-              <label htmlFor={`${uid}-whatsapp-consent`} className="block font-semibold text-slate-800 dark:text-white">
-                Agrees to receive offers on WhatsApp
-              </label>
-              <p id={`${uid}-whatsapp-consent-hint`} className="m-0 text-xs text-slate-500">
-                Tick only when the guest has said yes. Offers go to the number in the field above, with the country code.
-                {guest?.whatsappOffersConsentAt ? ` Agreed ${new Date(guest.whatsappOffersConsentAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}.` : ''}
-              </p>
+        {SHOW_WHATSAPP_CONSENT && (
+          <div className="sm:col-span-2">
+            {/* Only the short sentence is the tick box's name; the hint is its description (so "Phone" names one field only). */}
+            <div className="flex items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+              <input
+                id={`${uid}-whatsapp-consent`}
+                type="checkbox"
+                aria-describedby={`${uid}-whatsapp-consent-hint`}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600"
+                checked={consent}
+                onChange={(e) => setConsent(e.target.checked)}
+              />
+              <div>
+                <label htmlFor={`${uid}-whatsapp-consent`} className="block font-semibold text-slate-800 dark:text-white">
+                  Agrees to receive offers on WhatsApp
+                </label>
+                <p id={`${uid}-whatsapp-consent-hint`} className="m-0 text-xs text-slate-500">
+                  Tick only when the guest has said yes. Offers go to the number in the field above, with the country code.
+                  {guest?.whatsappOffersConsentAt ? ` Agreed ${new Date(guest.whatsappOffersConsentAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}.` : ''}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </Section>
-      <Section title="Address">
-        <div className="sm:col-span-2">{text('addressLine', 'Address', { maxLength: 300 })}</div>
-        {text('city', 'City', { maxLength: 100 })}
-        {text('state', 'State / region', { maxLength: 100 })}
-        {text('postalCode', 'Postal code', { maxLength: 20 })}
-        {text('country', 'Country', { maxLength: 100 })}
-      </Section>
+      {/* Required details first (owner request 2026-12-01: mandatory fields at the top of every popup form): the ID type and
+          ID files come before the optional address. */}
       <Section title="Identification">
-        <Field id={`${uid}-idDocumentType`} label="ID type">
+        <Field id={`${uid}-idDocumentType`} label="ID type" required>
           <select id={`${uid}-idDocumentType`} className={inputClass} value={values.idDocumentType} onChange={(e) => set('idDocumentType')(e.target.value)}>
-            <option value="">Not recorded</option>
+            <option value="" disabled>
+              Choose ID type
+            </option>
             {GUEST_DOCUMENT_TYPES.map((type) => (
               <option key={type} value={type}>
                 {GUEST_DOCUMENT_TYPE_LABELS[type]}
@@ -227,29 +240,55 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
             ))}
           </select>
         </Field>
-        {text('idDocumentNumber', 'ID number', { maxLength: 60 })}
         {canUpload && (
           <div className="sm:col-span-2">
-            <Field
-              id={`${uid}-files`}
-              label={filesRequired ? 'ID files' : 'ID files (optional)'}
-              required={filesRequired}
-              hint="Choose one or more files (front and back, several pages); you can add more files in several steps. JPG, PNG, or PDF up to 5 MB each, saved as the ID type above (or “Other ID”)."
-            >
-              <input
+            {printerScan && (
+              <div role="group" aria-label="How to add the ID" className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {(
+                  [
+                    ['file', 'upload', 'Upload from computer'],
+                    ['printer', 'file', 'Scan using printer'],
+                  ] as const
+                ).map(([value, icon, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={mode === value}
+                    onClick={() => setMode(value)}
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors ${
+                      mode === value ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Icon name={icon} className="h-[18px] w-[18px]" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {printerScan && mode === 'printer' ? (
+              // Each "Use latest scan" adds the newest scan to the chosen ID files (front, then back...).
+              open ? <PrinterScanPick onPicked={(scan) => scan && addFiles([scan])} /> : null
+            ) : (
+              <Field
                 id={`${uid}-files`}
-                type="file"
-                multiple
-                accept={GUEST_DOCUMENT_ACCEPT}
-                className={`${inputClass} file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-emerald-700`}
-                onChange={(e) => {
-                  // Adds the newly chosen files to those already chosen (the same file is not added twice).
-                  const picked = Array.from(e.target.files ?? []);
-                  setFiles((current) => [...current, ...picked.filter((p) => !current.some((c) => c.name === p.name && c.size === p.size))]);
-                  e.target.value = '';
-                }}
-              />
-            </Field>
+                label={filesRequired ? 'ID files' : 'ID files (optional)'}
+                required={filesRequired}
+                hint="Choose one or more files (front and back, several pages); you can add more files in several steps. JPG, PNG, or PDF up to 5 MB each, saved as the ID type above (or “Other ID”)."
+              >
+                <input
+                  id={`${uid}-files`}
+                  type="file"
+                  multiple
+                  accept={GUEST_DOCUMENT_ACCEPT}
+                  className={`${inputClass} file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-emerald-700`}
+                  onChange={(e) => {
+                    // Adds the newly chosen files to those already chosen (the same file is not added twice).
+                    addFiles(Array.from(e.target.files ?? []));
+                    e.target.value = '';
+                  }}
+                />
+              </Field>
+            )}
             {files.length > 0 && (
               <ul aria-label="Chosen ID files" className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
                 {files.map((file, index) => (
@@ -274,6 +313,13 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
             )}
           </div>
         )}
+      </Section>
+      <Section title="Address">
+        <div className="sm:col-span-2">{text('addressLine', 'Address', { maxLength: 300 })}</div>
+        {text('city', 'City', { maxLength: 100 })}
+        {text('state', 'State / region', { maxLength: 100 })}
+        {text('postalCode', 'Postal code', { maxLength: 20 })}
+        {text('country', 'Country', { maxLength: 100 })}
       </Section>
       {canEditNotes && (
         <Section title="Restricted notes">

@@ -51,6 +51,10 @@ test.describe('Export and Import on the list pages', () => {
     await expect(page.getByRole('button', { name: 'Import', exact: true })).toHaveCSS('background-color', 'rgb(15, 23, 42)');
     await expect(page.getByRole('button', { name: 'Import', exact: true })).toHaveCSS('color', 'rgb(255, 255, 255)');
     await page.getByRole('button', { name: 'Excel', exact: true }).locator('..').screenshot({ path: testInfo.outputPath('export-buttons.png') });
+    // Excel, PDF and Import are as tall as the filter boxes beside them (owner request 2026-12-01).
+    const height = (name: string) => page.getByRole('button', { name, exact: true }).evaluate((el) => el.getBoundingClientRect().height);
+    const boxHeight = await page.locator('#guest-id-type-filter').evaluate((el) => el.getBoundingClientRect().height);
+    for (const name of ['Excel', 'PDF', 'Import']) expect(Math.abs((await height(name)) - boxHeight), name).toBeLessThanOrEqual(1);
     // Excel downloads a workbook; PDF prints a report with CloudInn's headers.
     await downloadsExcel(page, 'guests');
     await printsReport(page, 'Guests', ['Full name', 'Phone', 'Email', 'Address', 'City', 'State', 'Country', 'Postal code', 'Nationality', 'Date of birth', 'ID type', 'ID number', 'Notes', 'WhatsApp offers']);
@@ -155,9 +159,11 @@ test.describe('Export and Import on the list pages', () => {
   // Proves the Walk-in Check-ins list exports every check-in and imports a past stay from an old-system file as history
   // (owner request 2026-11-19; owner choice "Past stays (history only)"). The stay is far in the past, on a date unique
   // to this run, so it never meets other tests' stays.
-  test('exports check-ins and imports a past stay from the Walk-in Check-ins list', async ({ page }, testInfo) => {
+  // Past stays are exported and imported on the Check-out page since the owner request of 2026-11-29 ("checkout checked
+  // out list"); the imported stay is listed there with its bill.
+  test('exports check-ins and imports a past stay from the Check-out list', async ({ page }, testInfo) => {
     await signIn(page, fixture().hotel.users.ADMIN);
-    await page.goto('/walk-ins');
+    await page.goto('/check-out');
     await downloadsExcel(page, 'stays');
     await printsReport(page, 'Check-ins', 'Booking no.,Guest name,Phone,Email,ID type,ID number,Room,Check-in date,Check-out date,Adults,Children,Rate per night,Tax,Total,Paid,Payment method,Status,Notes'.split(','));
 
@@ -179,18 +185,21 @@ test.describe('Export and Import on the list pages', () => {
     await expect(dialog).toBeHidden();
     await expect(page.getByText(/Import finished: 1 past stay added; 1 new guest\./).last()).toBeVisible();
 
-    // The stay is on the Walk-in Check-ins list as checked out, with its bill total and the amount paid.
-    await page.getByLabel('Search walk-ins').filter({ visible: true }).fill(name);
+    // The stay is on the Check-out list (checked-out guests) with its bill total.
+    await page.getByLabel('Search checked-out guests').fill(name);
     await page.getByRole('button', { name: 'Search', exact: true }).filter({ visible: true }).click();
-    const row = page.getByRole('row').filter({ hasText: name }).filter({ visible: true });
-    await expect(row).toContainText(/Checked out/i);
+    const row = page.getByRole('table', { name: 'Checked-out guests' }).getByRole('row').filter({ hasText: name });
     await expect(row).toContainText('4,480');
   });
 
-  // Proves the Check-out list exports the guests in house and offers no import.
-  test('exports the guests in house from the Check-out list', async ({ page }) => {
+  // Proves the Check-in list (guests checked in now) exports the guests in house and offers no import.
+  test('exports the guests in house from the Check-in list', async ({ page }) => {
     await signIn(page, fixture().hotel.users.MANAGER);
-    await page.goto('/check-out');
+    await page.goto('/walk-ins');
+    // New check-in is as tall as Excel and PDF beside it (owner request 2026-12-01).
+    const excelHeight = await page.getByRole('button', { name: 'Excel', exact: true }).evaluate((el) => el.getBoundingClientRect().height);
+    const newHeight = await page.getByRole('link', { name: 'New check-in', exact: true }).evaluate((el) => el.getBoundingClientRect().height);
+    expect(Math.abs(newHeight - excelHeight), `${newHeight} vs ${excelHeight}`).toBeLessThanOrEqual(1);
     await downloadsExcel(page, 'in-house');
     await printsReport(page, 'Guests in house', 'Booking no.,GRC no.,Guest name,Phone,Room,Room type,Checked in,Due out,Adults,Children,Type,Status'.split(','));
     await expect(page.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0);

@@ -126,14 +126,16 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
 
   return (
     <section aria-labelledby="rooms-heading" className="ui-list-panel">
+      {/* One row whenever it fits (owner request 2026-12-01 "adjust in single row"): the search box shrinks to the space left
+          before anything wraps. */}
       <div className="ui-list-header flex flex-wrap items-center gap-2">
-        <h2 id="rooms-heading" className="ui-section-title mr-auto">
+        <h2 id="rooms-heading" className="ui-section-title mr-auto shrink-0">
           Rooms
         </h2>
         <label htmlFor="rooms-search" className="sr-only">
           Search room number
         </label>
-        <div className="relative flex w-full min-w-[160px] flex-1 items-center sm:w-[280px] sm:flex-none">
+        <div className="relative flex w-full min-w-[150px] flex-1 items-center sm:w-auto sm:max-w-[280px]">
           <Icon name="search" className="pointer-events-none absolute left-3 h-[18px] w-[18px] text-slate-400" />
         <input
             id="rooms-search"
@@ -189,8 +191,11 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
             }}
           />
         )}
+        {/* Right-aligned, also when it wraps to its own line (owner request 2026-12-01). */}
         {canManage && (
           <Button
+            size="toolbar"
+            className="ml-auto shrink-0"
             onClick={() => {
               setForm(toForm(null));
               setEditing({ room: null });

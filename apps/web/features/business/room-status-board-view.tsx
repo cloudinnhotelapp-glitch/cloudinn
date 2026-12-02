@@ -33,6 +33,7 @@ import { addDays, formatDateTimeIn, formatDay, formatMoney, hotelToday } from '@
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 import { BOARD_STATUS_STYLES } from '@/lib/room-status';
+import { ROOM_STATUS_COLOURS } from './room-status-colours';
 
 // How often the dashboard refreshes itself.
 const REFRESH_MS = 30_000;
@@ -279,17 +280,8 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
   );
 }
 
-// Colours of the Classic room board (owner screenshot 2026-11-20): one solid colour per status for its counter circle,
-// card border, and room-number button (white text on each passes the contrast rule for large bold text).
-const CLASSIC_COLOURS: Record<RoomBoardStatus | 'TOTAL', string> = {
-  TOTAL: '#0f8fa3',
-  AVAILABLE: '#006400',
-  RESERVED: '#2e3192',
-  OCCUPIED: '#dc143c',
-  NEEDS_CLEANING: '#d96f00',
-  OUT_OF_SERVICE: '#6b6b6b',
-  INACTIVE: '#64748b',
-};
+// Colours of the Classic room board (shared with the check-in room grid).
+const CLASSIC_COLOURS = ROOM_STATUS_COLOURS;
 
 // Counter order of the Classic board (as in the owner's screenshot: total, occupied, vacant, blocked, housekeeping,
 // maintenance). Inactive rooms are not shown (owner request 2026-11-27).
@@ -729,15 +721,23 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
                   <Pair label="Guest">
                     {abilities.reservations ? <Link onClick={onClose} href={`/guests/${r.guestId}`}>{r.guestName}</Link> : r.guestName}
                   </Pair>
-                  <Pair label="Reservation">
-                    {r.reservationNumber}
-                    {r.roomsInReservation > 1 ? ` · ${r.roomsInReservation} rooms` : ''}
-                  </Pair>
+                  {/* A checked-in guest is known by the GRC number, shown in place of the reservation number (owner request
+                      2026-11-30); a room not checked in yet has no GRC, so it shows the reservation number. */}
+                  {row.stay?.grcNumber ? (
+                    <Pair label="GRC No.">
+                      {row.stay.grcNumber}
+                      {r.roomsInReservation > 1 ? ` · ${r.roomsInReservation} rooms` : ''}
+                    </Pair>
+                  ) : (
+                    <Pair label="Reservation">
+                      {r.reservationNumber}
+                      {r.roomsInReservation > 1 ? ` · ${r.roomsInReservation} rooms` : ''}
+                    </Pair>
+                  )}
                 </>
               )}
               {row.stay && (
                 <>
-                  <Pair label="GRC">{row.stay.grcNumber ?? '—'}</Pair>
                   <Pair label="Checked in">{formatDateTimeIn(row.stay.checkedInAt, timezone)}</Pair>
                   <Pair label="Expected checkout">
                     {formatDay(row.stay.expectedCheckOutDate)}, {r?.checkOutTime}
@@ -799,11 +799,7 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
             )}
           </div>
           <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 p-4 dark:border-slate-800">
-            {r && abilities.reservations && (
-              <Link onClick={onClose} href={`/reservations/${r.reservationId}`} className={linkClass}>
-                View reservation
-              </Link>
-            )}
+            {/* No View reservation button here (owner request 2026-11-30). */}
             {row.stay && abilities.checkInOut && (
               <Link onClick={onClose} href={`/registration-cards/${r?.reservationId}`} className={linkClass}>
                 Print GRC

@@ -37,6 +37,7 @@ import { useApiQuery } from '@/hooks/use-api-query';
 import { ArchivedTable } from '@/features/archive/archived-list-view';
 import { advanceBadge, formatDay, formatGuests, formatMoney, nightsBetween } from './reservation-format';
 import { AddExtraBedsDialog, extraBedsAddedMessage, type ExtraBedTarget } from './add-extra-beds-dialog';
+import { ShiftRoomDialog, type ShiftRoomTarget } from './shift-room-dialog';
 import { CancelReservationDialog, DeleteBookingDialog, PaymentDialog, type DeleteTarget, type ReservationSummary } from './reservation-dialogs';
 
 // Builds the popup summary from a list row.
@@ -60,8 +61,15 @@ function summaryFromRow(r: ReservationListItem): ReservationSummary {
 // What each page shows.
 const KINDS = {
   BOOKED: { id: 'reservation', title: 'Reservations', empty: 'No reservations yet. Create the first one to get started.' },
-  WALK_IN: { id: 'walk-in', title: 'Check-in', empty: 'No walk-in check-ins yet.' },
+  // The Check-in menu lists the guests checked in now, walk-ins and booked (owner request 2026-11-29: "checkin only checked
+  // in list, checkout checked out list"); checked-out stays are on the Check-out page.
+  WALK_IN: { id: 'walk-in', title: 'Check-in', empty: 'No guests are checked in right now.' },
 } as const;
+
+// The GRC numbers of a booking's checked-in rooms, e.g. "2026-2027/1, 2026-2027/2".
+function grcNumbers(r: ReservationListItem): string {
+  return r.rooms.flatMap((room) => (room.stay?.grcNumber ? [room.stay.grcNumber] : [])).join(', ');
+}
 
 // Loads one page of reservations and renders the toolbar, table, and popups.
 export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof KINDS }) {
@@ -81,10 +89,15 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
   const [cancelling, setCancelling] = useState<ReservationSummary | null>(null);
   const [paying, setPaying] = useState<ReservationSummary | null>(null);
   const [addingBeds, setAddingBeds] = useState<ExtraBedTarget | null>(null);
+  // Moving a guest in house to another room (owner request 2026-11-30).
+  const [shifting, setShifting] = useState<ShiftRoomTarget | null>(null);
+  const timezone = info?.locations.find((l) => l.id === info.activeLocationId)?.timezone;
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const walkIn = kind === 'WALK_IN';
   const showArchived = status === 'ARCHIVED' && can('reservations.delete');
-  const reservations = useApiQuery<Paginated<ReservationListItem>>(allowed && !showArchived ? '/reservations' : null, { kind, search, status, from, to, roomTypeId, sort, page, pageSize });
+  // The Check-in page: every checked-in reservation (walk-in or booked) and nothing else.
+  const query = walkIn ? { status: 'CHECKED_IN', search, from, to, roomTypeId, sort, page, pageSize } : { kind, search, status, from, to, roomTypeId, sort, page, pageSize };
+  const reservations = useApiQuery<Paginated<ReservationListItem>>(allowed && !showArchived ? '/reservations' : null, query);
   const roomTypes = useApiQuery<RoomTypeDetail[]>(allowed ? '/room-types' : null);
 
   if (!info) return <LoadingState />;
@@ -113,8 +126,9 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* Export every check-in and import past stays from the old system, for Admins and Managers (owner request 2026-11-19). */}
-          {walkIn && can('data.transfer') && <DataTransferButtons kind="stays" onImported={reservations.reload} />}
-          <Link href={kind === 'WALK_IN' ? '/check-in/walk-in' : '/room-reservation'} className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white no-underline transition-colors hover:bg-brand-600">
+          {/* The guests in house can be exported from the Check-in list; past stays are imported on the Check-out page (owner request 2026-11-29). */}
+          {walkIn && can('data.transfer') && <DataTransferButtons kind="in-house" exportOnly />}
+          <Link href={kind === 'WALK_IN' ? '/check-in/walk-in' : '/room-reservation'} className="ui-transfer-btn inline-flex shrink-0 items-center gap-2 rounded-xl border border-transparent bg-brand-500 px-4 py-2 text-sm leading-5 font-semibold text-white no-underline transition-colors hover:bg-brand-600">
             <Icon name="plus" className="h-5 w-5" />
             {kind === 'WALK_IN' ? 'New check-in' : 'New reservation'}
           </Link>
@@ -125,7 +139,7 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
         <div className="flex flex-wrap items-center gap-2">
           <form onSubmit={applySearch} role="search" className="flex min-w-[16rem] flex-1 gap-2">
             <label htmlFor={`${page_.id}-search`} className="sr-only">
-              {walkIn ? 'Search walk-ins' : 'Search reservations'}
+              {walkIn ? 'Search checked-in guests' : 'Search reservations'}
             </label>
             <div className="relative flex min-w-0 flex-1 items-center sm:max-w-[280px]">
               <Icon name="search" className="pointer-events-none absolute left-3 h-[18px] w-[18px] text-slate-400" />
@@ -147,12 +161,13 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
               Status
             </label>
             <select id={`${page_.id}-status-filter`} className={`${compactInputClass} w-full`} value={status} onChange={(e) => filter(setStatus)(e.target.value)}>
-              <option value="">All statuses</option>
-              {RESERVATION_STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {RESERVATION_STATUS_LABELS[value]}
-                </option>
-              ))}
+              <option value="">{walkIn ? 'Checked in now' : 'All statuses'}</option>
+              {!walkIn &&
+                RESERVATION_STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    {RESERVATION_STATUS_LABELS[value]}
+                  </option>
+                ))}
               {can('reservations.delete') && <option value="ARCHIVED">Archived</option>}
             </select>
           </div>
@@ -196,14 +211,14 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
         {reservations.loading && !reservations.data ? <LoadingState /> : null}
         {showArchived && <ArchivedTable apiBase="/archived" kind="RESERVATION" search={search} canPurge={can('archive.purge')} />}
         {!showArchived && reservations.data && reservations.data.items.length === 0 && (
-          <EmptyState message={filtered ? (walkIn ? 'No walk-ins match these filters.' : 'No reservations match these filters.') : page_.empty} />
+          <EmptyState message={filtered ? (walkIn ? 'No checked-in guests match these filters.' : 'No reservations match these filters.') : page_.empty} />
         )}
         {!showArchived && reservations.data && reservations.data.items.length > 0 && (
           <div className="ui-table-wrap">
             <table className="ui-table">
               <thead>
                 <tr>
-                  <th>{walkIn ? 'Booking no.' : 'Reservation'}</th>
+                  <th>{walkIn ? 'GRC / Booking no.' : 'Reservation'}</th>
                   <th>Guest</th>
                   <th>Rooms</th>
                   <th>Stay</th>
@@ -219,7 +234,9 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
                 {reservations.data.items.map((r) => {
                   const summary = summaryFromRow(r);
                   const confirmed = r.status === 'CONFIRMED';
-                  const actions: RowAction[] = [{ label: walkIn ? 'View stay' : 'View reservation', icon: 'eye', tone: 'blue', href: `/reservations/${r.id}` }];
+                  // On the Check-in list the stay opens under Check-in (owner question 2026-11-29).
+                  const detailHref = walkIn ? `/walk-ins/${r.id}` : `/reservations/${r.id}`;
+                  const actions: RowAction[] = [{ label: walkIn ? 'View stay' : 'View reservation', icon: 'eye', tone: 'blue', href: detailHref }];
                   // Walk-ins: extra beds and checkout for each room whose guest is still in it.
                   if (walkIn && can('stays.checkInOut')) {
                     for (const room of r.rooms) {
@@ -234,6 +251,13 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
                           onSelect: () => setAddingBeds({ stayId: stay.id, roomNumber: room.roomNumber, extraBeds: stay.extraBeds, maxExtraBeds: room.maxExtraBeds, extraBedRate: stay.extraBedRate, currencyCode: r.estimate.currencyCode }),
                         });
                       }
+                      // Shift room (owner request 2026-11-30): the same move as on the Room Dashboard.
+                      actions.push({
+                        label: `Shift room${which}`,
+                        icon: 'swap',
+                        tone: 'blue',
+                        onSelect: () => setShifting({ stayId: stay.id, roomNumber: room.roomNumber, checkOutDate: r.checkOutDate, currencyCode: r.estimate.currencyCode, timezone }),
+                      });
                       actions.push({ label: `Check out${which}`, icon: 'departures', tone: 'amber', href: `/check-out/stays/${stay.id}` });
                     }
                   }
@@ -250,17 +274,19 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
                       guestName: r.guest.fullName,
                       rooms: r.rooms.map((room) => room.roomNumber),
                       inHouse: r.rooms.some((room) => room.stay?.status === 'IN_HOUSE'),
-                      walkIn,
+                      walkIn: r.source === 'WALK_IN',
                     };
-                    actions.push({ label: walkIn ? 'Delete walk-in' : 'Delete reservation', icon: 'trash', tone: 'red', onSelect: () => setDeleting(target) });
+                    actions.push({ label: target.walkIn ? 'Delete walk-in' : 'Delete reservation', icon: 'trash', tone: 'red', onSelect: () => setDeleting(target) });
                   }
                   const badge = advanceBadge(r.estimate.advanceStatus);
                   return (
                     <tr key={r.id}>
                       <td className="whitespace-nowrap">
-                        <Link href={`/reservations/${r.id}`} className="font-semibold text-slate-900 underline-offset-2 hover:underline dark:text-white">
-                          {r.reservationNumber}
+                        {/* GRC numbers for check-ins; the booking number only for reservations (owner request 2026-11-29: a check-in is known by its GRC number, e.g. 2026-2027/1; the booking number is kept for reservations only). */}
+                        <Link href={detailHref} className="font-semibold text-slate-900 underline-offset-2 hover:underline dark:text-white">
+                          {walkIn && r.source === 'WALK_IN' ? grcNumbers(r) || r.reservationNumber : r.reservationNumber}
                         </Link>
+                        {walkIn && r.source !== 'WALK_IN' && grcNumbers(r) && <div className="text-xs text-slate-500">GRC {grcNumbers(r)}</div>}
                       </td>
                       <td>
                         <div className="font-medium">{r.guest.fullName}</div>
@@ -302,7 +328,24 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
                         </td>
                       )}
                       <td className="text-right">
-                        <RowActions label={walkIn ? `Actions for walk-in ${r.reservationNumber}` : `Actions for reservation ${r.reservationNumber}`} actions={actions} />
+                        <div className="flex items-center justify-end gap-2">
+                          {/* Check out each room whose guest is still in it, straight from the Check-in list (owner request 2026-11-29). */}
+                          {walkIn &&
+                            can('stays.checkInOut') &&
+                            r.rooms
+                              .filter((room) => room.stay?.status === 'IN_HOUSE')
+                              .map((room) => (
+                                <Link
+                                  key={room.stay!.id}
+                                  href={`/check-out/stays/${room.stay!.id}`}
+                                  aria-label={`Check out room ${room.roomNumber}`}
+                                  className="whitespace-nowrap rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white no-underline hover:bg-amber-600"
+                                >
+                                  Check out{r.rooms.length > 1 ? ` ${room.roomNumber}` : ''}
+                                </Link>
+                              ))}
+                          <RowActions label={r.source === 'WALK_IN' ? `Actions for walk-in ${r.reservationNumber}` : `Actions for reservation ${r.reservationNumber}`} actions={actions} />
+                        </div>
                       </td>
                     </tr>
                   );
@@ -346,6 +389,14 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
         onClose={() => setAddingBeds(null)}
         onDone={(result) => {
           notify(extraBedsAddedMessage(result));
+          reservations.reload();
+        }}
+      />
+      <ShiftRoomDialog
+        target={shifting}
+        onClose={() => setShifting(null)}
+        onDone={(result) => {
+          notify(`Guest moved from room ${result.fromRoomNumber} to room ${result.toRoomNumber}. The new price applies from tonight.`);
           reservations.reload();
         }}
       />

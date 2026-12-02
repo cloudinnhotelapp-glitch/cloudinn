@@ -21,7 +21,8 @@ import { ChangeRoomDialog, ReleaseRoomDialog } from './change-room-dialog';
 import { CancelReservationDialog, NoShowDialog, PaymentDialog, summaryOf, type ReservationSummary } from './reservation-dialogs';
 
 // Loads the reservation from the URL and renders the page.
-export function ReservationDetailView() {
+// `from="check-in"`: opened from the Check-in list (/walk-ins/:id), so the back link returns there (owner question 2026-11-29).
+export function ReservationDetailView({ from }: { from?: 'check-in' } = {}) {
   const { reservationId } = useParams<{ reservationId: string }>();
   const notify = useNotify();
   const { info, can } = useBusinessSession();
@@ -49,9 +50,9 @@ export function ReservationDetailView() {
 
   return (
     <section className="flex flex-col gap-5">
-      <Link href="/reservations" className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-slate-500 no-underline hover:text-brand-700">
+      <Link href={from === 'check-in' ? '/walk-ins' : '/reservations'} className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-slate-500 no-underline hover:text-brand-700">
         <Icon name="arrowLeft" className="h-[18px] w-[18px]" />
-        All reservations
+        {from === 'check-in' ? 'All checked-in guests' : 'All reservations'}
       </Link>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -60,7 +61,12 @@ export function ReservationDetailView() {
         </span>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="ui-page-title">{r.reservationNumber}</h1>
+            {/* A walk-in check-in is known by its GRC number (owner request 2026-11-29: a check-in is known by its GRC number, e.g. 2026-2027/1; the booking number is kept for reservations only). */}
+            <h1 className="ui-page-title">
+              {r.source === 'WALK_IN' && r.rooms.some((room) => room.stay?.grcNumber)
+                ? `GRC ${r.rooms.flatMap((room) => (room.stay?.grcNumber ? [room.stay.grcNumber] : [])).join(', ')}`
+                : r.reservationNumber}
+            </h1>
             <StatusBadge status={r.status} label={RESERVATION_STATUS_LABELS[r.status]} />
           </div>
           <p className="m-0 text-sm text-slate-500">

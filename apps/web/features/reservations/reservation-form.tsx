@@ -34,6 +34,7 @@ import { useBusinessSession } from '@/features/business/business-session';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 import { addDays, formatGuests, formatMoney, hotelToday, nightsBetween } from './reservation-format';
+import { PhoneInput } from '@/components/ui/phone-input';
 
 // One chosen room and its options.
 interface Choice {
@@ -317,7 +318,7 @@ function ReservationFormBody({
         <div className="flex min-w-0 flex-col gap-5">
           <Step number={1} title="Guest">
             {!editing && (
-              <div role="radiogroup" aria-label="Guest" className="mb-4 inline-flex rounded-full border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
+              <div role="radiogroup" aria-label="Guest" className="mb-4 flex flex-wrap gap-2">
                 {(['existing', 'new'] as const).map((mode) => (
                   <button
                     key={mode}
@@ -325,7 +326,7 @@ function ReservationFormBody({
                     role="radio"
                     aria-checked={guestMode === mode}
                     onClick={() => setGuestMode(mode)}
-                    className={`rounded-full border-0 px-4 py-1.5 text-sm font-semibold transition-colors ${guestMode === mode ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white' : 'bg-transparent text-slate-500'}`}
+                    className="ui-filter-pill"
                   >
                     {mode === 'existing' ? 'Existing guest' : 'New guest'}
                   </button>
@@ -388,7 +389,7 @@ function ReservationFormBody({
                   <input id="new-guest-name" className={inputClass} maxLength={160} value={newGuest.fullName} onChange={(e) => setNewGuest({ ...newGuest, fullName: e.target.value })} />
                 </Field>
                 <Field id="new-guest-phone" label="Mobile number" required>
-                  <input id="new-guest-phone" type="tel" className={inputClass} maxLength={40} value={newGuest.phone} onChange={(e) => setNewGuest({ ...newGuest, phone: e.target.value })} />
+                  <PhoneInput id="new-guest-phone" required maxLength={40} value={newGuest.phone} onChange={(phone) => setNewGuest({ ...newGuest, phone })} />
                 </Field>
                 <Field id="new-guest-email" label="Email address">
                   <input id="new-guest-email" type="email" className={inputClass} maxLength={254} value={newGuest.email} onChange={(e) => setNewGuest({ ...newGuest, email: e.target.value })} />

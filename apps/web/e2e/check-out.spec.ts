@@ -1,6 +1,6 @@
 // Browser tests for checkout, billing, and housekeeping (Phase 6.6) against the test database: the Check-out sidebar link
 // and in-house list with search, a Receptionist refused an unpaid balance and then settling it in cash with an additional
-// charge, the printable bill, marking the room cleaned on the status board, a Manager leaving a balance with a reason at
+// charge, extra hours past the check-out time with a discount, the printable bill, marking the room cleaned on the status board, a Manager leaving a balance with a reason at
 // the second location and recording a later payment on the bill, the Super Admin's front-desk settings, and the pages
 // on a phone screen. Each test creates its own in-house guests (walk-ins through the API), so it does not depend on others.
 import { randomBytes } from 'node:crypto';
@@ -17,6 +17,9 @@ function day(offset: number): string {
 }
 
 // Signs in through the user's role login page, choosing the first location when asked.
+// A tiny but genuine PNG (the server checks the file's real content).
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('fake-png-body')]);
+
 async function signIn(page: Page, user: FixtureUser) {
   await page.goto(`/login/${user.role.toLowerCase()}`);
   await page.getByLabel('Email address').fill(user.email);
@@ -62,12 +65,12 @@ test.describe.serial('Check-out', () => {
     // One night: 3,000.00 + 12% = 3,360.00; 1,000.00 paid at check-in.
     const room = await walkIn(page, guestName, { payments: [{ amount: '1000', method: 'CASH' }] });
 
-    // Check-out is a menu item again, with its list of guests in house (owner decision 2026-11-12).
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Check-out', exact: true }).click();
-    await expect(page).toHaveURL(/\/check-out$/);
-    await expect(page.getByRole('heading', { name: 'Check-out', level: 1 })).toBeVisible();
-    await expect(page.getByTestId('page-title')).toHaveText('Check-out');
-    await page.getByLabel('Search guests in house').fill(guestName);
+    // Guests in house are checked out from the Check-in list, which lists only checked-in guests (owner request
+    // 2026-11-29: "checkin only checked in list, checkout checked out list").
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Check-in', exact: true }).click();
+    await expect(page).toHaveURL(/\/walk-ins$/);
+    await expect(page.getByRole('heading', { name: 'Check-in', level: 1 })).toBeVisible();
+    await page.getByLabel('Search checked-in guests').fill(guestName);
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await page.getByRole('link', { name: `Check out room ${room}` }).click();
     await expect(page.getByRole('heading', { name: `Check out room ${room}`, level: 1 })).toBeVisible();
@@ -96,14 +99,20 @@ test.describe.serial('Check-out', () => {
     await page.getByRole('button', { name: 'Review checkout' }).click();
     const review = page.getByRole('dialog', { name: `Confirm checkout of room ${room}` });
     await expect(review).toContainText(guestName);
+    // The Google review link is sent only with the guest's consent (owner request 2026-11-29): unticked unless ticked.
+    const consent = review.getByRole('checkbox', { name: /Send Google Review link to WhatsApp/ });
+    await expect(consent).not.toBeChecked();
+    await consent.check();
     await review.getByRole('button', { name: 'Confirm checkout' }).click();
 
     // Right after checkout, "Send on WhatsApp" opens by itself with the checkout details and the final bill (owner
     // request 2026-11-24), to the guest's stored number.
-    await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1$/);
+    await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1&review=1$/);
     const whatsapp = page.getByRole('dialog', { name: `Send to ${guestName} on WhatsApp` });
     await expect(whatsapp).toBeVisible();
-    await expect(whatsapp.getByLabel('Guest’s WhatsApp number')).toHaveValue('+91 98450 70002');
+    // The number box has its country code picker in front (owner request 2026-12-01).
+    await expect(whatsapp.getByLabel('Guest’s WhatsApp number')).toHaveValue('98450 70002');
+    await expect(whatsapp.getByRole('button', { name: 'International dialling prefix' }).getByTestId('phone-dial')).toHaveText('+91');
     await expect(whatsapp).toContainText('To +919845070002');
     const message = whatsapp.getByTestId('bill-whatsapp-message');
     await expect(message).toContainText(`Hello ${guestName}, thank you for staying at`);
@@ -117,7 +126,15 @@ test.describe.serial('Check-out', () => {
     await expect(message).toContainText('Cash ₹1,000.00');
     await expect(message).toContainText('Cash ₹2,472.00');
     await expect(message).toContainText('Balance due: nil (fully paid)');
-    // The location's Google review link (set by the test fixture; owner request 2026-11-28).
+    // The location's Google review link (set by the test fixture; owner request 2026-11-28), included because the guest
+    // agreed at checkout; the popup shows the consent ticked.
+    const reviewBox = whatsapp.getByRole('checkbox', { name: /Send Google Review link to WhatsApp/ });
+    await expect(reviewBox).toBeChecked();
+    await expect(message).toContainText('Please review us on Google: https://g.page/r/cloudinn-test/review');
+    // Staff can still change it in the popup (if the guest changes their mind): unticked, the link leaves the message.
+    await reviewBox.uncheck();
+    await expect(message).not.toContainText('review us on Google');
+    await reviewBox.check();
     await expect(message).toContainText('Please review us on Google: https://g.page/r/cloudinn-test/review');
     await page.screenshot({ path: testInfo.outputPath('bill-whatsapp.png') });
     // WhatsApp opens in a new tab with the message (the WhatsApp site is not contacted in the test); the popup then closes.
@@ -127,12 +144,14 @@ test.describe.serial('Check-out', () => {
     const link = new URL(tab.url());
     expect(link.origin + link.pathname).toBe('https://wa.me/919845070002');
     expect(link.searchParams.get('text')).toContain('Total: ₹3,472.00');
+    expect(link.searchParams.get('text')).toContain('Please review us on Google: https://g.page/r/cloudinn-test/review');
     await tab.close();
     await expect(whatsapp).toBeHidden();
     // The marker is dropped, so a reload does not open the popup again; the button still offers it.
     await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}$/);
     await page.reload();
     await expect(page.getByRole('button', { name: 'Send on WhatsApp' })).toBeVisible();
+
     await expect(page.getByRole('dialog', { name: `Send to ${guestName} on WhatsApp` })).toHaveCount(0);
 
     const bill = page.getByRole('article', { name: /Bill .+-B\d{6}/ });
@@ -143,6 +162,22 @@ test.describe.serial('Check-out', () => {
     await expect(bill).toContainText('Paid');
     await expect(bill).toContainText('At checkout');
     await page.screenshot({ path: testInfo.outputPath('bill.png'), fullPage: true });
+
+    // The Check-out menu lists the checked-out guest with the bill (owner request 2026-11-29), and the Check-in list no
+    // longer shows them.
+    await page.goto('/check-out');
+    await expect(page.getByRole('heading', { name: 'Check-out', level: 1 })).toBeVisible();
+    await page.getByLabel('Search checked-out guests').fill(guestName);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    const out = page.getByRole('table', { name: 'Checked-out guests' }).getByRole('row').filter({ hasText: guestName });
+    await expect(out).toContainText(room);
+    await expect(out).toContainText('₹3,472.00');
+    await expect(out).toContainText('Paid');
+    await expect(out.getByRole('link', { name: new RegExp(`View bill .* of room ${room}`) })).toBeVisible();
+    await page.goto('/walk-ins');
+    await page.getByLabel('Search checked-in guests').fill(guestName);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('No checked-in guests match these filters.')).toBeVisible();
 
     // The room now needs cleaning; marking it cleaned makes it available again.
     await page.goto('/dashboard');
@@ -164,8 +199,8 @@ test.describe.serial('Check-out', () => {
     const guestName = `Anita Das ${runId}`;
     const room = await walkIn(page, guestName, { noPaymentReceived: true });
 
-    await page.goto('/check-out');
-    await page.getByLabel('Search guests in house').fill(guestName);
+    await page.goto('/walk-ins');
+    await page.getByLabel('Search checked-in guests').fill(guestName);
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await page.getByRole('link', { name: `Check out room ${room}` }).click();
     const payment = page.getByRole('region', { name: 'Payment' });
@@ -176,9 +211,13 @@ test.describe.serial('Check-out', () => {
     await page.getByRole('button', { name: 'Review checkout' }).click();
     await page.getByRole('dialog', { name: `Confirm checkout of room ${room}` }).getByRole('button', { name: 'Confirm checkout' }).click();
 
-    // The WhatsApp popup shows the balance still due; staff may close it without sending.
+    // The WhatsApp popup shows the balance still due; staff may close it without sending. This location has no Google
+    // review link, so neither checkout nor the popup offers one (owner request 2026-11-29).
+    await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1$/);
     const whatsapp = page.getByRole('dialog', { name: `Send to ${guestName} on WhatsApp` });
     await expect(whatsapp.getByTestId('bill-whatsapp-message')).toContainText('Balance due: ₹3,360.00');
+    await expect(whatsapp.getByRole('checkbox', { name: /Send Google Review link to WhatsApp/ })).toHaveCount(0);
+    await expect(whatsapp.getByTestId('bill-whatsapp-message')).not.toContainText('review us on Google');
     await whatsapp.getByRole('button', { name: 'Cancel' }).click();
     await expect(whatsapp).toBeHidden();
     await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}$/);
@@ -195,6 +234,58 @@ test.describe.serial('Check-out', () => {
     // The status badge now says Paid (the totals also have a "Paid" line).
     await expect(bill.locator('span').filter({ hasText: /^Paid$/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Record payment' })).toHaveCount(0);
+    await page.close();
+  });
+
+  // Proves extra hours past the check-out time (owner request 2026-11-30): added with hours, a rate, and a discount, shown on
+  // the bill preview and totals, a discount above the charge refused, and both lines on the final bill.
+  test('charges extra hours with a discount', async ({ browser }, testInfo) => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await signIn(page, fixture().hotel.users.MANAGER);
+    const guestName = `Late Checkout Guest ${runId}`;
+    const room = await walkIn(page, guestName, { noPaymentReceived: true });
+    await page.goto('/walk-ins');
+    await page.getByLabel('Search checked-in guests').fill(guestName);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByRole('link', { name: `Check out room ${room}` }).click();
+    const totals = page.getByRole('complementary', { name: 'Totals' });
+    await expect(totals).toContainText('₹3,360.00');
+
+    const extra = page.getByRole('region', { name: 'Extra hours' });
+    await extra.getByRole('button', { name: /Add extra hours$/ }).click();
+    await extra.getByRole('spinbutton', { name: 'Extra hours' }).fill('2');
+    await extra.getByRole('textbox', { name: /^Rate per hour/ }).fill('300');
+    // 3,000.00 + 2 × 300.00 = 3,600.00 + 12% = 4,032.00.
+    await expect(totals).toContainText('₹4,032.00');
+    const lines = page.getByRole('table', { name: 'Bill lines' });
+    await expect(lines).toContainText(/Extra hours × 2 \(after \d{2}:\d{2} check-out\)/);
+    // A discount above the charge is refused; 100.00 off: 3,500.00 + 12% = 3,920.00.
+    await extra.getByRole('textbox', { name: /^Discount/ }).fill('700');
+    await page.getByRole('button', { name: 'Review checkout' }).click();
+    await expect(page.getByText('The extra-hour discount cannot be more than the extra-hour charge (₹600.00).')).toBeVisible();
+    await extra.getByRole('textbox', { name: /^Discount/ }).fill('100');
+    await expect(lines).toContainText('Extra hours discount');
+    await expect(totals).toContainText('₹3,920.00');
+    await expect(extra).toContainText('Extra hours on the bill: ₹500.00 before tax.');
+    await page.screenshot({ path: testInfo.outputPath('check-out-extra-hours.png'), fullPage: true });
+
+    const payment = page.getByRole('region', { name: 'Payment' });
+    await payment.getByText('Payment received', { exact: true }).click();
+    await payment.getByLabel(/^Amount \(INR\)/).fill('3920');
+    await payment.getByLabel('Method').selectOption('CASH');
+    await page.getByRole('button', { name: 'Review checkout' }).click();
+    const review = page.getByRole('dialog', { name: `Confirm checkout of room ${room}` });
+    await expect(review).toContainText('2 × ₹300.00 less ₹100.00 discount');
+    await review.getByRole('button', { name: 'Confirm checkout' }).click();
+    await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1/);
+    await page.goto(page.url().replace(/\?.*$/, ''));
+    const bill = page.getByRole('article', { name: /Bill/ });
+    await expect(bill).toContainText(/Extra hours × 2 \(after \d{2}:\d{2} check-out\)/);
+    await expect(bill).toContainText('Extra hours discount');
+    await expect(bill).toContainText('₹3,920.00');
+    // The discount is printed right under the extra-hours charge.
+    const text = (await bill.innerText()).replace(/\s+/g, ' ');
+    expect(text.indexOf('Extra hours discount')).toBeGreaterThan(text.indexOf('Extra hours ×'));
     await page.close();
   });
 
@@ -222,4 +313,76 @@ test.describe.serial('Check-out', () => {
     expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await phone.close();
   });
+});
+
+// With or without GST (owner request 2026-11-29): a Receptionist has no GST choice; a Manager checks a walk-in in
+// "Without GST" with a reason (no tax in the estimate), and at checkout the choice is kept (switching to With GST adds the
+// tax back); the bill and the WhatsApp message say "GST: not charged". Fixture room 101: 3,000.00 a night, tax 12%.
+test('checks a guest in and out without GST', async ({ browser }, testInfo) => {
+  const { withoutGst } = fixture();
+  const reception = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await signIn(reception, withoutGst.users.RECEPTIONIST);
+  await reception.goto('/check-in/walk-in');
+  await expect(reception.getByRole('heading', { name: 'Walk-in check-in', level: 1 })).toBeVisible();
+  await expect(reception.getByRole('radiogroup', { name: 'GST' })).toHaveCount(0);
+  await reception.close();
+
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await signIn(page, withoutGst.users.MANAGER);
+  await page.goto('/check-in/walk-in');
+  await page.getByRole('list', { name: 'Rooms' }).getByRole('radio', { name: 'Room 101' }).check();
+  const estimate = page.getByRole('complementary', { name: 'Estimate' });
+  await expect(estimate).toContainText('₹3,360.00');
+  const gst = page.getByRole('radiogroup', { name: 'GST' });
+  await expect(gst.getByRole('radio', { name: 'With GST' })).toBeChecked();
+  await gst.getByRole('radio', { name: 'Without GST' }).check();
+  await expect(estimate).toContainText('₹3,000.00');
+  await expect(estimate).toContainText('Without GST');
+  await page.getByRole('button', { name: 'New guest' }).click();
+  const add = page.getByRole('dialog', { name: 'Add guest' });
+  await add.getByLabel('Full name').fill(`No GST Guest ${testInfo.workerIndex}${Date.now() % 100000}`);
+  await add.getByLabel('Mobile number').fill('+91 98470 66666');
+  await add.getByLabel('ID type').selectOption('AADHAAR');
+  await add.getByLabel('ID files').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PNG });
+  await add.getByRole('button', { name: 'Add guest' }).click();
+  await expect(add).toBeHidden();
+  await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
+  await page.getByRole('button', { name: 'Review check-in' }).click();
+  await expect(page.getByText('Enter a reason for billing without GST (at least 3 characters).')).toBeVisible();
+  await page.getByLabel('Reason for billing without GST').fill('Government guest, exempt');
+  await page.getByRole('button', { name: 'Review check-in' }).click();
+  await page.getByRole('dialog', { name: /Confirm/ }).getByRole('button', { name: 'Confirm check-in' }).click();
+  await expect(page).toHaveURL(/\/registration-cards\/[0-9a-f-]{36}$/);
+
+  // Checkout keeps Without GST; switching to With GST shows the tax, switching back removes it.
+  // Checked-in guests are checked out from the Check-in list (owner request 2026-11-29).
+  await page.goto('/walk-ins');
+  await page.getByRole('link', { name: 'Check out room 101' }).click();
+  const outGst = page.getByRole('radiogroup', { name: 'GST' });
+  await expect(outGst.getByRole('radio', { name: 'Without GST' })).toBeChecked();
+  await expect(page.getByLabel('Reason for billing without GST')).toHaveValue('Government guest, exempt');
+  const lines = page.getByRole('table', { name: 'Bill lines' });
+  await expect(lines).toContainText('Without GST');
+  const totals = page.getByRole('complementary', { name: 'Totals' });
+  await expect(totals).toContainText('₹3,000.00');
+  await expect(totals).toContainText('Without GST');
+  await outGst.getByRole('radio', { name: 'With GST' }).check();
+  await expect(lines).toContainText('Tax 12%');
+  await expect(totals).toContainText('₹3,360.00');
+  await outGst.getByRole('radio', { name: 'Without GST' }).check();
+  await expect(totals).toContainText('₹3,000.00');
+  const payment = page.getByRole('region', { name: 'Payment' });
+  await payment.getByText('Payment received', { exact: true }).click();
+  await payment.getByLabel(/^Amount \(INR\)/).fill('3000');
+  await payment.getByLabel('Method').selectOption('CASH');
+  await page.screenshot({ path: testInfo.outputPath('without-gst-checkout.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Review checkout' }).click();
+  await page.getByRole('dialog', { name: 'Confirm checkout of room 101' }).getByRole('button', { name: 'Confirm checkout' }).click();
+  await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1$/);
+  const whatsapp = page.getByRole('dialog', { name: /on WhatsApp/ });
+  await expect(whatsapp.getByTestId('bill-whatsapp-message')).toContainText('GST: not charged');
+  await expect(whatsapp.getByTestId('bill-whatsapp-message')).toContainText('Total: ₹3,000.00');
+  await whatsapp.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('article', { name: /Bill/ })).toContainText('GST: not charged');
+  await page.close();
 });

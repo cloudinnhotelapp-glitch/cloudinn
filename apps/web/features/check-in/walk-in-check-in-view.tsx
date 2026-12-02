@@ -15,7 +15,8 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { RESERVATION_LIMITS, type CheckInResult, type GuestDetail, type GuestSummary, type Paginated, type RoomAvailability, type RoomDetail } from '@hms/shared';
+import { groupDiscountCents, RESERVATION_LIMITS, toCents, type CheckInResult, type DiscountType, type GuestDetail, type GuestSummary, type Paginated, type AvailabilityRoom, type RoomAvailability, type RoomBoardStatus, type RoomDetail } from '@hms/shared';
+import { ROOM_STATUS_COLOURS } from '@/features/business/room-status-colours';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, FormErrors, compactInputClass, inputClass, searchInputClass } from '@/components/ui/fields';
@@ -45,6 +46,10 @@ import {
   travelBody,
   type PaymentChoice,
   type Travel,
+  GstChoice,
+  gstBody,
+  gstProblems,
+  type GstState,
 } from './check-in-parts';
 
 // Waits for the session (the hotel's time zone decides "today"), then renders the walk-in form.
@@ -73,6 +78,10 @@ function WalkInForm({ locationId }: { locationId: string }) {
   const timezone = locations.find((l) => l.id === locationId)?.timezone ?? 'UTC';
   const today = hotelToday(timezone);
   const canOverride = can('billing.rateOverride');
+  const canDiscount = can('billing.discount');
+  // With or without GST (owner request 2026-11-29).
+  const canWithoutGst = can('billing.taxExempt');
+  const [gst, setGst] = useState<GstState>({ without: false, reason: '' });
   // A room chosen on the Room Dashboard arrives as ?roomId=…; it is used only if the server lists it as free.
   const searchParams = useSearchParams();
   const preselected = searchParams.get('roomId');
@@ -82,6 +91,10 @@ function WalkInForm({ locationId }: { locationId: string }) {
   const [group, setGroup] = useState(searchParams.get('mode') === 'group');
   const [groupRooms, setGroupRooms] = useState<Map<string, GroupRoom>>(() => new Map());
   const [groupRateReason, setGroupRateReason] = useState('');
+  // Group check-in discount (owner request 2026-11-29): none, a percentage, or a fixed amount for the whole group.
+  const [discountType, setDiscountType] = useState<'' | DiscountType>('');
+  const [discountValue, setDiscountValue] = useState('');
+  const [discountReason, setDiscountReason] = useState('');
 
   // Step 1: stay.
   const [checkOutDate, setCheckOutDate] = useState(addDays(today, 1));
@@ -106,7 +119,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
   const guestDetail = useApiQuery<GuestDetail>(guest ? `/guests/${guest.id}` : null);
   const activeLocation = locations.find((l) => l.id === locationId);
   const idCheck = {
-    hasIdNumber: Boolean(guestDetail.data?.idDocumentType && guestDetail.data?.idDocumentNumber),
+    hasIdType: Boolean(guestDetail.data?.idDocumentType),
     documentCount: guestDetail.data?.documentCount ?? 0,
     uploadRequired: activeLocation?.requireIdDocumentUpload ?? false,
     canOverride: can('checkIn.overrideIdDocument'),
@@ -210,6 +223,10 @@ function WalkInForm({ locationId }: { locationId: string }) {
   // The ticked group rooms with their availability details, in list order.
   const ticked = (rooms.data?.rooms ?? []).filter((r) => groupRooms.has(r.id)).map((option) => ({ option, choice: groupRooms.get(option.id)! }));
   const groupAgreed = (option: { standardRate: string }, choice: GroupRoom) => canOverride && MONEY.test(choice.rate) && Number(choice.rate) !== Number(option.standardRate);
+  // Each ticked room's charges for the stay (room nights and extra beds), in cents, for the group discount.
+  const groupBases = ticked.map(({ option, choice }) => toCents((groupAgreed(option, choice) ? Number(choice.rate) : Number(option.standardRate)) * Math.max(nights, 0) + Number(option.extraBedRate) * choice.extraBeds * Math.max(nights, 0)));
+  const discountOn = group && canDiscount && discountType !== '' && MONEY.test(discountValue) && Number(discountValue) > 0;
+  const discountCents = discountOn ? groupDiscountCents({ type: discountType as DiscountType, value: discountValue }, groupBases).reduce((sum, cents) => sum + cents, 0) : 0;
   const groupAdults = ticked.reduce((sum, t) => sum + t.choice.adults, 0);
   const groupChildren = ticked.reduce((sum, t) => sum + t.choice.children, 0);
 
@@ -226,9 +243,10 @@ function WalkInForm({ locationId }: { locationId: string }) {
         ? [{ rate: agreed ? Number(rate) : standardRate, extraBedRate: Number(details?.extraBedRate ?? listed?.extraBedRate ?? 0), extraBeds }]
         : [],
     Math.max(nights, 0),
-    taxRate,
+    gst.without ? 0 : taxRate,
     0,
     paymentTotal(payment),
+    discountCents / 100,
   );
 
   // Switches the location (the walk-in is checked in at the active location).
@@ -253,12 +271,19 @@ function WalkInForm({ locationId }: { locationId: string }) {
         if (canOverride && !MONEY.test(choice.rate)) problems.push(`Enter a valid given rate for room ${option.roomNumber}.`);
       }
       if (ticked.some(({ option, choice }) => groupAgreed(option, choice)) && groupRateReason.trim().length < 3) problems.push('Enter a reason for the given rates.');
+      if (canDiscount && discountType !== '') {
+        if (!MONEY.test(discountValue) || !(Number(discountValue) > 0)) problems.push('Enter a discount above 0.');
+        else if (discountType === 'PERCENT' && Number(discountValue) > 100) problems.push('A percentage discount can be at most 100%.');
+        else if (discountType === 'FIXED' && toCents(discountValue) > groupBases.reduce((sum, cents) => sum + cents, 0)) problems.push('The discount cannot be more than the room charges.');
+        if (discountReason.trim().length < 3) problems.push('Enter a reason for the discount.');
+      }
     } else {
       if (!roomId || !listed) problems.push('Choose an available room.');
       if (listed && adults + children > listed.capacity + extraBeds) problems.push(`Room ${listed.roomNumber} sleeps at most ${listed.capacity + extraBeds} with ${extraBeds} extra bed(s).`);
       if (canOverride && rate && !MONEY.test(rate)) problems.push('Enter a valid agreed rate.');
       if (agreed && rateReason.trim().length < 3) problems.push('Enter a reason for the given rate.');
     }
+    problems.push(...gstProblems(gst, canWithoutGst));
     if (!guest) problems.push(group ? 'Choose the group leader or add a new guest.' : 'Choose a guest or add a new one.');
     else if (guestDetail.data) problems.push(...idProblems(idCheck, overrideReason));
     problems.push(...paymentProblems(payment, money.total));
@@ -279,12 +304,14 @@ function WalkInForm({ locationId }: { locationId: string }) {
             extraBeds: choice.extraBeds,
             ...(groupAgreed(option, choice) ? { nightlyRate: choice.rate, rateOverrideReason: groupRateReason.trim() } : {}),
           })),
+          ...(discountOn ? { discount: { type: discountType, value: discountValue, reason: discountReason.trim() } } : {}),
         }
       : { adults, children, room: { roomId, extraBeds, ...(agreed ? { nightlyRate: rate, rateOverrideReason: rateReason.trim() } : {}) } }),
     specialRequests: requests.trim() || null,
     ...(idCheck.uploadRequired && idCheck.documentCount === 0 && idCheck.canOverride && overrideReason.trim() ? { idDocumentOverrideReason: overrideReason.trim() } : {}),
     ...travelBody(travel),
     ...paymentBody(payment),
+    ...gstBody(gst, canWithoutGst),
   };
 
   // A room chosen on the dashboard is shown first (owner request 2026-11-20): its details, then the stay dates and guests.
@@ -351,7 +378,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="ui-page-title">{group ? 'Group check-in' : 'Walk-in check-in'}</h1>
-        <div role="radiogroup" aria-label="Check-in type" className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
+        <div role="radiogroup" aria-label="Check-in type" className="flex flex-wrap gap-2">
           {([false, true] as const).map((isGroup) => (
             <button
               key={String(isGroup)}
@@ -362,7 +389,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                 setGroup(isGroup);
                 setErrors([]);
               }}
-              className={`rounded-full border-0 px-4 py-1.5 text-sm font-semibold transition-colors ${group === isGroup ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white' : 'bg-transparent text-slate-500'}`}
+              className="ui-filter-pill"
             >
               {isGroup ? 'Group' : 'Single room'}
             </button>
@@ -451,20 +478,24 @@ function WalkInForm({ locationId }: { locationId: string }) {
                           ? `Room ${listed.roomNumber} · ${formatMoney(listed.applicableRate, currency)} / night`
                           : 'Choose a free room.'}
                     </p>
-                    {/* Single room and group check-in use the same grid (owner request 2026-11-24): green free rooms, red
-                        rooms that are not free; a single room is chosen with a radio button, group rooms are ticked. */}
+{/* Single room and group check-in use the same grid (owner request 2026-11-24); each room shows its status in the
+                        dashboard's colours (owner request 2026-12-01). A single room is chosen with a radio button,
+                        group rooms are ticked; only free rooms (clean or needing cleaning) can be chosen. */}
                     <ul aria-label="Rooms" className="m-0 grid max-h-[28rem] list-none grid-cols-3 gap-x-4 gap-y-5 overflow-y-auto p-1 sm:grid-cols-4 lg:grid-cols-6">
                       {rooms.data.rooms.map((option) => {
                         const isTicked = group ? groupRooms.has(option.id) : roomId === option.id;
                         const freeLabel = option.housekeepingStatus === 'CLEAN' ? 'Free' : 'Free, needs cleaning';
                         const why = option.available ? (group ? freeLabel : `${freeLabel}, ${formatMoney(option.applicableRate, currency)} / night`) : (option.reason ?? 'Not free');
+                        const status = walkInRoomStatus(option);
                         return (
                           <li key={option.id} data-testid={`${group ? 'group-room' : 'walkin-room'}-${option.roomNumber}`}>
                             <label title={`Room ${option.roomNumber}: ${why}`} className={`flex flex-col gap-1.5 ${option.available ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
                               <span
                                 aria-hidden="true"
+                                data-status={status}
+                                style={{ backgroundColor: ROOM_STATUS_COLOURS[status] }}
                                 className={`relative grid h-12 place-items-center rounded-lg text-base font-bold text-white shadow-sm transition ${
-                                  option.available ? (isTicked ? 'bg-emerald-700 ring-2 ring-emerald-300 ring-offset-2 dark:ring-offset-slate-900' : 'bg-emerald-600 hover:bg-emerald-700') : 'bg-red-600 opacity-90'
+                                  option.available ? (isTicked ? 'ring-2 ring-offset-2 ring-brand-500 brightness-90 dark:ring-offset-slate-900' : 'hover:brightness-90') : 'opacity-90'
                                 }`}
                               >
                                 {option.roomNumber}
@@ -493,15 +524,13 @@ function WalkInForm({ locationId }: { locationId: string }) {
                         );
                       })}
                     </ul>
-                    <p className="m-0 mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span aria-hidden="true" className="h-3 w-3 rounded-sm bg-emerald-600" />
-                        Free
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span aria-hidden="true" className="h-3 w-3 rounded-sm bg-red-600" />
-                        Not free (occupied, reserved, or out of service)
-                      </span>
+                    <p className="m-0 mt-3 flex flex-wrap gap-4 text-xs text-slate-500" data-testid="room-legend">
+                      {WALK_IN_LEGEND.map(([key, label]) => (
+                        <span key={key} className="inline-flex items-center gap-1.5">
+                          <span aria-hidden="true" className="h-3 w-3 rounded-sm" style={{ backgroundColor: ROOM_STATUS_COLOURS[key] }} />
+                          {label}
+                        </span>
+                      ))}
                     </p>
                     {group && ticked.length > 0 && (
                       <div className="mt-4">
@@ -596,6 +625,40 @@ function WalkInForm({ locationId }: { locationId: string }) {
                             </tbody>
                           </table>
                         </div>
+                      </div>
+                    )}
+                    {group && canDiscount && ticked.length > 0 && (
+                      // Group discount (owner request 2026-11-29): Admins and Managers, on the room nights and extra beds, before tax.
+                      <div role="group" aria-label="Group discount" className="mt-4 grid max-w-2xl grid-cols-1 gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-3 dark:border-slate-700">
+                        <Field id="walkin-discount-type" label="Group discount">
+                          <select
+                            id="walkin-discount-type"
+                            className={inputClass}
+                            value={discountType}
+                            onChange={(e) => {
+                              setDiscountType(e.target.value as '' | DiscountType);
+                              setDiscountValue('');
+                            }}
+                          >
+                            <option value="">No discount</option>
+                            <option value="PERCENT">Percentage (%)</option>
+                            <option value="FIXED">Fixed amount ({currency})</option>
+                          </select>
+                        </Field>
+                        {discountType !== '' && (
+                          <>
+                            <Field id="walkin-discount-value" label={discountType === 'PERCENT' ? 'Discount (%)' : `Discount (${currency}, whole group)`} required>
+                              <input id="walkin-discount-value" inputMode="decimal" className={inputClass} value={discountValue} placeholder={discountType === 'PERCENT' ? '10' : '1000'} onChange={(e) => setDiscountValue(e.target.value.trim())} />
+                            </Field>
+                            <Field id="walkin-discount-reason" label="Reason for the discount" required>
+                              <input id="walkin-discount-reason" maxLength={200} className={inputClass} value={discountReason} onChange={(e) => setDiscountReason(e.target.value)} />
+                            </Field>
+                            <p className="m-0 text-xs text-slate-500 sm:col-span-3" data-testid="discount-note">
+                              {discountType === 'PERCENT' ? 'Taken off each room’s room nights and extra beds, before tax.' : 'Shared between the rooms by their charges and taken off before tax. Each room’s bill shows its part.'}
+                              {discountCents > 0 && ` Discount: ${formatMoney((discountCents / 100).toFixed(2), currency)}.`}
+                            </p>
+                          </>
+                        )}
                       </div>
                     )}
                     {group && ticked.some(({ option, choice }) => groupAgreed(option, choice)) && (
@@ -706,6 +769,9 @@ function WalkInForm({ locationId }: { locationId: string }) {
           </Step>
 
           <Step number={4} title="Stay details and billing">
+            <div className="mb-4">
+              <GstChoice idPrefix="walkin" value={gst} canChoose={canWithoutGst} onChange={setGst} />
+            </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {!group && (
                 <>
@@ -771,6 +837,8 @@ function WalkInForm({ locationId }: { locationId: string }) {
         open={addingGuest}
         canEditNotes={can('guests.notes.view')}
         canUpload={can('guestDocuments.manage')}
+        // ID files from the computer or a printer scan (owner request 2026-11-30 "add on checkin").
+        printerScan
         onClose={() => setAddingGuest(false)}
         onSaved={(saved, failedUploads) => {
           setAddingGuest(false);
@@ -791,7 +859,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
         onConfirm={async () => {
           try {
             const result = await apiRequest<CheckInResult>('POST', '/check-in/walk-in', { body });
-            notify(`Checked in ${result.reservationNumber}. GRC ${result.stays.map((s) => s.grcNumber).join(', ')}.`);
+            notify(`Checked in. GRC ${result.stays.map((s) => s.grcNumber).join(', ')}.`);
             router.push(`/registration-cards/${result.reservationId}`);
           } catch (error) {
             rooms.reload();
@@ -831,3 +899,22 @@ function WalkInForm({ locationId }: { locationId: string }) {
     </section>
   );
 }
+
+// The status a room shows in the check-in grid, as on the dashboard (owner request 2026-12-01): free and clean, free but
+// needing cleaning, occupied, reserved by another booking, out of service, or inactive.
+function walkInRoomStatus(room: AvailabilityRoom): RoomBoardStatus {
+  if (room.operationalStatus === 'OUT_OF_SERVICE') return 'OUT_OF_SERVICE';
+  if (room.operationalStatus !== 'ACTIVE') return 'INACTIVE';
+  if (room.available) return room.housekeepingStatus === 'CLEAN' ? 'AVAILABLE' : 'NEEDS_CLEANING';
+  if (room.occupancyStatus === 'OCCUPIED' || (room.reason ?? '').startsWith('Occupied')) return 'OCCUPIED';
+  return 'RESERVED';
+}
+
+// The colour key under the room grid, in the dashboard's order.
+const WALK_IN_LEGEND: [RoomBoardStatus, string][] = [
+  ['AVAILABLE', 'Available'],
+  ['NEEDS_CLEANING', 'Needs cleaning (can be chosen)'],
+  ['OCCUPIED', 'Occupied'],
+  ['RESERVED', 'Reserved'],
+  ['OUT_OF_SERVICE', 'Out of service'],
+];

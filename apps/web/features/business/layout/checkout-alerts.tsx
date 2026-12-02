@@ -1,4 +1,5 @@
-// "Check-outs today" notification in the business header, on every page (owner request 2026-11-16): a bell with the
+// "Check-outs today" notification, on every page (owner request 2026-11-16; on the right edge of the screen since
+// 2026-11-30, NotificationDock): a bell with the
 // number of rooms due to check out today at the active location (plus any overdue guests still in house), and a panel
 // listing each room with its guest, expected time, and a Check out button. Shown to users who may check guests out
 // ("stays.checkInOut": Admin, Manager, Receptionist). It reads the Check-out page's own list (GET /check-out/stays) and
@@ -104,7 +105,7 @@ export function CheckoutAlerts() {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className={`relative grid h-10 w-10 place-items-center rounded-full border transition-colors ${
+        className={`relative grid h-11 w-10 place-items-center rounded-l-2xl border border-r-0 shadow-lg transition-colors ${
           count > 0
             ? 'border-[#f0bea0] bg-[#fcebe0] text-[#a3411c] hover:bg-[#f7dccb] dark:border-orange-800 dark:bg-orange-950/60 dark:text-orange-300'
             : 'border-shell-line bg-white text-slate-500 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
@@ -122,7 +123,7 @@ export function CheckoutAlerts() {
         {count > 0 && (
           <span
             data-testid="checkout-alert-count"
-            className={`absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold leading-none text-white ring-2 ring-white tabular-nums dark:ring-slate-950 ${overdue.length > 0 ? 'bg-[#b4232c]' : 'bg-[#e8590c]'}`}
+            className={`absolute -left-2 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold leading-none text-white ring-2 ring-white tabular-nums dark:ring-slate-950 ${overdue.length > 0 ? 'bg-[#b4232c]' : 'bg-[#e8590c]'}`}
           >
             {count}
           </span>
@@ -132,7 +133,7 @@ export function CheckoutAlerts() {
         <section
           id={panelId}
           aria-label="Check-outs today"
-          className="fixed inset-x-3 top-16 z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[24rem] dark:border-slate-700 dark:bg-slate-900"
+          className="fixed inset-x-3 top-1/2 z-50 -translate-y-1/2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:absolute sm:inset-x-auto sm:right-full sm:mr-3 sm:w-[24rem] dark:border-slate-700 dark:bg-slate-900"
         >
           <header className="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
             <Icon name="departures" className="h-5 w-5 text-[#a3411c] dark:text-orange-300" />
@@ -169,11 +170,11 @@ export function CheckoutAlerts() {
             )}
           </div>
           <Link
-            href="/check-out"
+            href="/walk-ins"
             onClick={() => setOpen(false)}
             className="block border-t border-slate-100 px-4 py-2.5 text-center text-sm font-semibold text-brand-600 no-underline hover:bg-slate-50 dark:border-slate-800 dark:text-brand-300 dark:hover:bg-slate-800"
           >
-            Open the Check-out list
+            Open the Check-in list
           </Link>
         </section>
       )}

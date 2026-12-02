@@ -129,12 +129,14 @@ describe('Guests (e2e)', () => {
       { fullName: 'Valid Name', phone: 'call me' },
       { fullName: 'Valid Name', phone: MOBILE, dateOfBirth: '2999-01-01' },
       { fullName: 'Valid Name', phone: MOBILE, dateOfBirth: '1990-02-30' },
-      { fullName: 'Valid Name', phone: MOBILE, idDocumentType: 'PASSPORT' },
       { fullName: 'Valid Name', phone: MOBILE, idDocumentNumber: 'X1234567' },
       { fullName: 'Valid Name', phone: MOBILE, idDocumentType: 'LIBRARY_CARD', idDocumentNumber: 'X1234567' },
       { fullName: 'Valid Name', phone: MOBILE, businessId: other.businessId },
     ];
     for (const body of cases) await as('ADMIN').post('/guests', body).expect(400);
+    // The ID type alone is enough (owner request 2026-12-01: the ID number is no longer asked for); a number needs a type.
+    expect((await as('ADMIN').post('/guests', { fullName: 'Type Only', phone: MOBILE, idDocumentType: 'PASSPORT' }).expect(201)).body).toMatchObject({ idDocumentType: 'PASSPORT', idDocumentNumber: null });
+    expect((await as('ADMIN').post('/guests', { fullName: 'Number Only', phone: MOBILE, idDocumentNumber: 'X1234567' }).expect(400)).body.message).toEqual(['Choose the ID type for the ID number.']);
     // A missing mobile number gives one clear message; a malformed one gives the format message.
     expect((await as('ADMIN').post('/guests', { fullName: 'Valid Name' }).expect(400)).body.message).toEqual(['Enter the guest’s mobile number.']);
     expect((await as('ADMIN').post('/guests', { fullName: 'Valid Name', phone: 'call me' }).expect(400)).body.message).toEqual([

@@ -1,4 +1,5 @@
-// Browser test for shifting a guest in house to another room from the Room Dashboard (owner request 2026-11-12), against
+// Browser tests for shifting a guest in house to another room from the Room Dashboard (owner request 2026-11-12) and from
+// the Check-in list's Actions menu (owner request 2026-11-30), against
 // the test database and its own fixture business: the guest moves from tonight, the old room needs cleaning, and the
 // checkout bill charges the new room at its own price.
 import { randomBytes } from 'node:crypto';
@@ -70,4 +71,52 @@ test('shifts a guest to another room from the Room Dashboard', async ({ page }, 
   await expect(page.getByRole('heading', { name: 'Check out room 102', level: 1 })).toBeVisible();
   await expect(page.getByText('Room 102 · Deluxe (1 night)')).toBeVisible();
   await expect(page.getByText(/Room 101 · Deluxe/)).toHaveCount(0);
+});
+
+// Proves the Check-in list's Actions menu offers Shift room for a guest in house (owner request 2026-11-30): the popup
+// lists clean, free rooms, moves the guest, and the list then shows the new room.
+test('shifts a guest to another room from the Check-in list', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { roomShift } = fixture();
+  const user = roomShift.users.RECEPTIONIST;
+  await page.goto('/login/receptionist');
+  await page.getByLabel('Email address').fill(user.email);
+  await page.getByLabel('Password', { exact: true }).fill(user.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/(select-location|dashboard)$/);
+  if (page.url().endsWith('/select-location')) await page.getByRole('button', { name: roomShift.locations[0]!.name }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  // A walk-in guest in room 104.
+  const guestName = `Leela Menon ${runId}`;
+  await api(page, 'POST', '/check-in/walk-in', {
+    guest: { fullName: guestName, phone: '+91 98450 70005', idDocumentType: 'PASSPORT', idDocumentNumber: `RL${runId}` },
+    checkOutDate: day(2),
+    adults: 1,
+    room: { roomId: roomShift.locations[0]!.roomIds[3] },
+    payments: [{ amount: '500', method: 'CASH' }],
+  });
+
+  await page.goto('/walk-ins');
+  await page.getByLabel('Search checked-in guests').filter({ visible: true }).fill(guestName);
+  await page.getByRole('button', { name: 'Search', exact: true }).filter({ visible: true }).click();
+  const list = page.getByRole('table').filter({ visible: true });
+  await expect(list.getByRole('row')).toHaveCount(2);
+  await expect(list.getByRole('row').nth(1)).toContainText('104');
+  await list.getByRole('button', { name: /^Actions for walk-in / }).click();
+  await page.getByRole('menu', { name: /^Actions for walk-in / }).getByRole('menuitem', { name: /Shift room$/ }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Shift room 104' });
+  await expect(dialog).toContainText('Move the guest to another room from tonight.');
+  const options = dialog.getByLabel('Move to room').locator('option');
+  // Room 104 itself is not offered.
+  await expect(options.filter({ hasText: /^104 / })).toHaveCount(0);
+  await dialog.getByLabel('Move to room').selectOption({ label: '105 · Deluxe · ₹3,000.00 a night' });
+  await dialog.getByLabel('Reason (optional)').fill('Guest asked for a quieter room');
+  await expect(dialog.getByTestId('shift-summary')).toContainText('From tonight: room 105 at ₹3,000.00 a night.');
+  await page.screenshot({ path: testInfo.outputPath('shift-from-list.png') });
+  await dialog.getByRole('button', { name: 'Shift room' }).click();
+  await expect(page.getByText('Guest moved from room 104 to room 105. The new price applies from tonight.')).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(list.getByRole('row').nth(1)).toContainText('105');
 });

@@ -16,7 +16,7 @@ export default function CheckOutPage() {
   return (
     <Suspense fallback={<LoadingState />}>
       <InteractiveAfterHydration>
-        <Prefetch requests={[['/check-out/stays']]}><CheckOutListView /></Prefetch>
+        <Prefetch requests={[['/check-out/checked-out', { page: 1, pageSize: 10 }]]}><CheckOutListView /></Prefetch>
       </InteractiveAfterHydration>
     </Suspense>
   );

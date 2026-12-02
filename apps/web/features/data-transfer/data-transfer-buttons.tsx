@@ -23,7 +23,9 @@ import { apiBlob, apiGet, apiUpload, errorMessages } from '@/lib/api-client';
 import { printReport } from './print-report';
 
 // Looks of the three buttons (owner screenshot): green Excel, red PDF, dark navy Import (#0f172a, white text; owner request 2026-11-20).
-const BUTTON = 'inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60';
+// The same height as the search and filter boxes beside them (owner request 2026-12-01 "site wide fix size matches to other
+// boxes"): the boxes' vertical padding and a 20px line.
+const BUTTON = 'ui-transfer-btn inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm leading-5 font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60';
 const EXCEL = `${BUTTON} border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300`;
 const PDF = `${BUTTON} border-red-200 bg-red-50 text-red-600 hover:bg-red-100 dark:border-red-900 dark:bg-red-950 dark:text-red-300`;
 const IMPORT = `${BUTTON} border-[#0f172a] bg-[#0f172a] font-semibold text-white hover:bg-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600`;

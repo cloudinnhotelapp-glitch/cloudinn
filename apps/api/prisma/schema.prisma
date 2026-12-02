@@ -117,6 +117,14 @@ enum ChargeType {
   RESTAURANT
   FOOD
   SERVICE
+  /// Group check-in discount on the room nights and extra beds, before tax (owner request 2026-11-29); a negative line.
+  DISCOUNT
+}
+
+/// How a group check-in discount is given (owner request 2026-11-29): a percentage of the room charges, or a fixed amount.
+enum DiscountType {
+  PERCENT
+  FIXED
 }
 
 /// Kind of Food & Services charge added to a stay (owner request 2026-11-20).
@@ -362,6 +370,7 @@ model Business {
   whatsAppSettings  BusinessWhatsAppSettings?
   grcSequences      GrcSequence[]
   adWhatsAppSends   AdWhatsAppSend[]
+  website           Website?
 
   @@index([status])
   @@map("businesses")
@@ -438,6 +447,9 @@ model Location {
   paymentAllocations    PaymentAllocation[]
   cleaners              Cleaner[]
   housekeepingTasks     HousekeepingTask[]
+  maintenanceIssues     MaintenanceIssue[]
+  hotelAssets           HotelAsset[]
+  enquiries             Enquiry[]
   auditLogs             AuditLog[]
   attendanceRecords     AttendanceRecord[]
   attendanceCorrections AttendanceCorrection[]
@@ -523,6 +535,12 @@ model BusinessUser {
   createdHousekeeping    HousekeepingTask[]       @relation("HousekeepingTaskCreatedBy")
   assignedHousekeeping   HousekeepingTask[]       @relation("HousekeepingTaskAssignedStaff")
   completedHousekeeping  HousekeepingTask[]       @relation("HousekeepingTaskCompletedBy")
+  reportedMaintenance    MaintenanceIssue[]       @relation("MaintenanceReportedBy")
+  resolvedMaintenance    MaintenanceIssue[]       @relation("MaintenanceResolvedBy")
+  createdAssets          HotelAsset[]             @relation("AssetCreatedBy")
+  createdEnquiries       Enquiry[]                @relation("EnquiryCreatedBy")
+  followedUpEnquiries    Enquiry[]                @relation("EnquiryFollowedUpBy")
+  uploadedAssetDocuments HotelAssetDocument[]
   auditLogs              AuditLog[]
   attendanceRecords      AttendanceRecord[]       @relation("AttendanceStaff")
   closedAttendance       AttendanceRecord[]       @relation("AttendanceClosedBy")
@@ -642,6 +660,8 @@ model RoomType {
   location Location @relation(fields: [locationId, businessId], references: [id, businessId])
   rooms    Room[]
 
+  enquiries Enquiry[]
+
   @@unique([id, locationId])
   @@unique([locationId, name])
   @@map("room_types")
@@ -676,6 +696,8 @@ model Room {
   roomType          RoomType           @relation(fields: [roomTypeId, locationId], references: [id, locationId])
   reservationRooms  ReservationRoom[]
   housekeepingTasks HousekeepingTask[]
+  maintenanceIssues MaintenanceIssue[]
+  hotelAssets       HotelAsset[]
   shiftsFrom        StayRoomShift[]    @relation("StayRoomShiftFrom")
   shiftsTo          StayRoomShift[]    @relation("StayRoomShiftTo")
 
@@ -772,6 +794,11 @@ model Reservation {
   children           Int               @default(0)
   source             String?           @db.VarChar(40)
   notes              String?           @db.VarChar(1000)
+  /// Group check-in discount as given (owner request 2026-11-29): the type, the percentage or fixed amount, and the
+  /// reason; each room keeps its own part (ReservationRoom.discountPercent / discountAmount).
+  discountType       DiscountType?
+  discountValue      Decimal?          @db.Decimal(12, 2)
+  discountReason     String?           @db.VarChar(200)
   cancelledAt        DateTime?         @db.Timestamptz(3)
   cancellationReason String?           @db.VarChar(500)
   cancelledByUserId  String?           @db.Uuid
@@ -820,6 +847,14 @@ model ReservationRoom {
   extraBedRate       Decimal               @default(0) @db.Decimal(12, 2)
   rateOverridden     Boolean               @default(false)
   rateOverrideReason String?               @db.VarChar(500)
+  /// Group check-in discount on this room (owner request 2026-11-29): a percentage of its room charges, or its share of
+  /// a fixed group amount (split by each room's charges at check-in). Applied before tax on the room's bill at checkout.
+  discountPercent    Decimal?              @db.Decimal(5, 2)
+  discountAmount     Decimal?              @db.Decimal(12, 2)
+  /// Billed without GST (owner request 2026-11-29): chosen at check-in or checkout by an Admin or Manager with a reason;
+  /// the room's bill then has no tax line.
+  taxExempt          Boolean               @default(false)
+  taxExemptReason    String?               @db.VarChar(200)
   createdAt          DateTime              @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime              @updatedAt @db.Timestamptz(3)
 
@@ -1879,4 +1914,289 @@ model Payout {
 
   @@index([locationId, payoutDate])
   @@map("payouts")
+}
+
+/// Status of a business's public hotel website: DRAFT is visible only to the business; PUBLISHED is public.
+enum WebsiteStatus {
+  DRAFT
+  PUBLISHED
+}
+
+/// Kind of an image uploaded for a hotel website.
+enum WebsiteFileKind {
+  LOGO
+  HERO
+  ABOUT
+  GALLERY
+}
+
+/// The public hotel website of a business (owner request 2026-11-29 "Create Website"); one per business. The Admin edits
+/// `draft`; publishing copies it to `published`, which is the only content the public sees. Rooms are CloudInn room
+/// types referenced by id inside the content and read live when the site is shown.
+model Website {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  businessId  String        @unique @db.Uuid
+  /// Address part of the public website (<slug>.<base domain>); unique across all businesses.
+  slug        String        @unique @db.VarChar(63)
+  status      WebsiteStatus @default(DRAFT)
+  /// The content being edited (WebsiteContent in @hms/shared).
+  draft       Json
+  /// The content the public sees while the website is published; null when it is not published.
+  published   Json?
+  publishedAt DateTime?     @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
+
+  business Business      @relation(fields: [businessId], references: [id])
+  files    WebsiteFile[]
+
+  @@unique([id, businessId])
+  @@map("websites")
+}
+
+/// An image uploaded for a hotel website (logo, cover, about photo, or gallery). Stored privately; the public can read it
+/// only while the published website uses it.
+model WebsiteFile {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  websiteId   String          @db.Uuid
+  businessId  String          @db.Uuid
+  kind        WebsiteFileKind
+  /// Randomized private object key; never derived from the original file name.
+  storageKey  String          @unique @db.VarChar(255)
+  contentType String          @db.VarChar(100)
+  sizeBytes   Int
+  sha256      String          @db.Char(64)
+  /// The uploaded file's own name, cleaned, shown in the builder only (owner request 2026-12-01); null for older images.
+  originalFileName String?    @db.VarChar(255)
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+
+  website Website @relation(fields: [websiteId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@index([websiteId])
+  @@map("website_files")
+}
+
+/// Kind of a room maintenance issue (owner request 2026-11-29).
+enum MaintenanceCategory {
+  PLUMBING
+  ELECTRICAL
+  AIR_CONDITIONING
+  FURNITURE
+  APPLIANCE
+  OTHER
+}
+
+/// How soon a maintenance issue needs fixing.
+enum MaintenancePriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+/// Progress of a maintenance issue.
+enum MaintenanceStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+/// A complaint or issue registered against a room (owner request 2026-11-29: Maintenance menu). When `blocksRoom` is set
+/// the room is out of service until the issue is resolved; resolving the room's last such issue makes it available again.
+model MaintenanceIssue {
+  id               String              @id @default(uuid(7)) @db.Uuid
+  businessId       String              @db.Uuid
+  locationId       String              @db.Uuid
+  roomId           String              @db.Uuid
+  category         MaintenanceCategory
+  priority         MaintenancePriority @default(NORMAL)
+  description      String              @db.VarChar(1000)
+  status           MaintenanceStatus   @default(OPEN)
+  blocksRoom       Boolean             @default(true)
+  reportedByUserId String              @db.Uuid
+  startedAt        DateTime?           @db.Timestamptz(3)
+  resolvedAt       DateTime?           @db.Timestamptz(3)
+  resolvedByUserId String?             @db.Uuid
+  resolutionNote   String?             @db.VarChar(500)
+  createdAt        DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime            @updatedAt @db.Timestamptz(3)
+
+  location   Location      @relation(fields: [locationId, businessId], references: [id, businessId])
+  room       Room          @relation(fields: [roomId, locationId], references: [id, locationId])
+  reportedBy BusinessUser  @relation("MaintenanceReportedBy", fields: [reportedByUserId], references: [id])
+  resolvedBy BusinessUser? @relation("MaintenanceResolvedBy", fields: [resolvedByUserId], references: [id])
+
+  @@index([locationId, status])
+  @@index([roomId, status])
+  @@map("maintenance_issues")
+}
+
+/// Kind of a hotel asset (owner request 2026-11-30).
+enum AssetCategory {
+  AIR_CONDITIONER
+  FAN
+  REFRIGERATOR
+  TELEVISION
+  WATER_HEATER
+  WASHING_MACHINE
+  KITCHEN_APPLIANCE
+  COMPUTER_PRINTER
+  CCTV_SECURITY
+  GENERATOR_INVERTER
+  FURNITURE
+  OTHER
+}
+
+enum AssetStatus {
+  IN_USE
+  UNDER_REPAIR
+  NOT_IN_USE
+  DISPOSED
+}
+
+/// Warranty (maker repairs or replaces) or guarantee (seller replaces or refunds).
+enum AssetCoverageType {
+  WARRANTY
+  GUARANTEE
+}
+
+enum AssetDocumentKind {
+  WARRANTY_CARD
+  GUARANTEE_CARD
+  INVOICE
+  PHOTO
+  MANUAL
+  OTHER
+}
+
+/// Hotel asset / equipment register (owner request 2026-11-30): what the item is, where it is, the purchase and the
+/// shop or vendor, and its warranty or guarantee. Deleting an asset archives it (archivedAt).
+model HotelAsset {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  businessId      String             @db.Uuid
+  locationId      String             @db.Uuid
+  name            String             @db.VarChar(120)
+  category        AssetCategory
+  brand           String?            @db.VarChar(80)
+  model           String?            @db.VarChar(80)
+  serialNumber    String?            @db.VarChar(80)
+  /// The hotel's own label or tag number on the item.
+  assetTag        String?            @db.VarChar(40)
+  roomId          String?            @db.Uuid
+  /// Where it is when not in a room (Lobby, Kitchen).
+  placement       String?            @db.VarChar(120)
+  quantity        Int                @default(1)
+  status          AssetStatus        @default(IN_USE)
+  vendorName      String?            @db.VarChar(120)
+  vendorPhone     String?            @db.VarChar(30)
+  vendorAddress   String?            @db.VarChar(300)
+  invoiceNumber   String?            @db.VarChar(60)
+  purchaseDate    DateTime?          @db.Date
+  /// Total price paid.
+  purchasePrice   Decimal?           @db.Decimal(12, 2)
+  coverageType    AssetCoverageType?
+  coverageEndsOn  DateTime?          @db.Date
+  /// Service centre or technician to call.
+  serviceContact  String?            @db.VarChar(200)
+  notes           String?            @db.VarChar(1000)
+  createdByUserId String             @db.Uuid
+  updatedByUserId String?            @db.Uuid
+  archivedAt      DateTime?          @db.Timestamptz(3)
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(3)
+
+  location  Location             @relation(fields: [locationId, businessId], references: [id, businessId])
+  room      Room?                @relation(fields: [roomId], references: [id])
+  createdBy BusinessUser         @relation("AssetCreatedBy", fields: [createdByUserId], references: [id])
+  documents HotelAssetDocument[]
+
+  @@index([locationId, archivedAt])
+  @@index([roomId])
+  @@map("hotel_assets")
+}
+
+/// A private scan of an asset's warranty card, invoice, or photo (JPG, PNG, PDF), stored like guest ID files.
+model HotelAssetDocument {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  businessId       String            @db.Uuid
+  locationId       String            @db.Uuid
+  assetId          String            @db.Uuid
+  kind             AssetDocumentKind
+  /// Randomized private object key; never derived from the original file name.
+  storageKey       String            @unique @db.VarChar(255)
+  originalFileName String            @db.VarChar(255)
+  contentType      String            @db.VarChar(100)
+  sizeBytes        Int
+  sha256           String            @db.Char(64)
+  uploadedByUserId String            @db.Uuid
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  /// Soft deletion keeps the record for audit purposes.
+  deletedAt        DateTime?         @db.Timestamptz(3)
+
+  asset      HotelAsset   @relation(fields: [assetId], references: [id])
+  uploadedBy BusinessUser @relation(fields: [uploadedByUserId], references: [id])
+
+  @@index([assetId])
+  @@index([locationId])
+  @@map("hotel_asset_documents")
+}
+
+/// Where a customer enquiry came from (owner request 2026-11-30).
+enum EnquirySource {
+  PHONE
+  WALK_IN
+  WHATSAPP
+  EMAIL
+  WEBSITE
+  AGENT
+  OTHER
+}
+
+enum EnquiryStatus {
+  OPEN
+  FOLLOWED_UP
+  BOOKED
+  CLOSED
+}
+
+/// Customer enquiry with a follow-up reminder (owner request 2026-11-30): from remindOn (3 days after the enquiry unless
+/// changed) it shows in the reminder bell until it is followed up (remindOn is then cleared), booked, or closed.
+model Enquiry {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  businessId         String        @db.Uuid
+  locationId         String        @db.Uuid
+  customerName       String        @db.VarChar(120)
+  phone              String        @db.VarChar(40)
+  email              String?       @db.VarChar(254)
+  source             EnquirySource @default(PHONE)
+  checkInDate        DateTime?     @db.Date
+  checkOutDate       DateTime?     @db.Date
+  rooms              Int?
+  adults             Int?
+  children           Int?
+  roomTypeId         String?       @db.Uuid
+  /// Room types asked for, with rooms and nightly rate each (owner request 2026-12-01): [{roomTypeId, roomTypeName, rooms, rate}].
+  /// roomTypeId and rooms above then hold the first type and the total rooms. Null for enquiries saved before.
+  roomLines          Json?
+  requirement        String?       @db.VarChar(1000)
+  quotedAmount       Decimal?      @db.Decimal(12, 2)
+  status             EnquiryStatus @default(OPEN)
+  remindOn           DateTime?     @db.Date
+  followUpCount      Int           @default(0)
+  lastFollowUpAt     DateTime?     @db.Timestamptz(3)
+  lastFollowUpUserId String?       @db.Uuid
+  /// The enquiry's day at the hotel.
+  enquiryDate        DateTime      @db.Date
+  createdByUserId    String        @db.Uuid
+  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
+
+  location       Location      @relation(fields: [locationId, businessId], references: [id, businessId])
+  roomType       RoomType?     @relation(fields: [roomTypeId], references: [id])
+  createdBy      BusinessUser  @relation("EnquiryCreatedBy", fields: [createdByUserId], references: [id])
+  lastFollowUpBy BusinessUser? @relation("EnquiryFollowedUpBy", fields: [lastFollowUpUserId], references: [id])
+
+  @@index([locationId, status, remindOn])
+  @@index([locationId, createdAt])
+  @@map("enquiries")
 }

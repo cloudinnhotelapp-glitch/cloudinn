@@ -47,7 +47,7 @@ test.describe('Signing in as another business user', () => {
     await expect(page.getByRole('heading', { name: 'Choose a location', level: 1 })).toBeVisible();
     for (const location of branches.locations) await expect(page.getByRole('button', { name: new RegExp(location.name) })).toBeVisible();
     await expect(switcher).toHaveCount(0);
-    await expect(banner.getByRole('button', { name: /^Check-outs today/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Check-outs today/ })).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText(previous);
     await expect(page.locator('body')).not.toContainText(hotel.businessName);
 

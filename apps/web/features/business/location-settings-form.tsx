@@ -15,6 +15,7 @@ import { ErrorState, LoadingState } from '@/components/ui/states';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiGet, apiRequest, errorMessages } from '@/lib/api-client';
 import { useBusinessSession } from './business-session';
+import { PhoneInput } from '@/components/ui/phone-input';
 
 // The form's values (text as typed).
 interface Values {
@@ -131,7 +132,7 @@ export function LocationSettingsForm() {
           <input id="location-name" className={inputClass} value={values.name} maxLength={160} onChange={(e) => set('name', e.target.value)} />
         </Field>
         <Field id="location-phone" label="Phone">
-          <input id="location-phone" type="tel" autoComplete="tel" className={inputClass} value={values.phone} maxLength={40} onChange={(e) => set('phone', e.target.value)} />
+          <PhoneInput id="location-phone" autoComplete="tel" value={values.phone} maxLength={40} onChange={(value) => set('phone', value)} />
         </Field>
         <div className="md:col-span-2">
           <Field id="location-address" label="Address">

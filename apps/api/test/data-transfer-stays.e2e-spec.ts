@@ -202,7 +202,7 @@ describe('Check-in and check-out import and export (e2e)', () => {
     const rows = inHouse.replace(/^﻿/, '').trim().split('\r\n');
     expect(rows[0]).toBe('Booking no.,GRC no.,Guest name,Phone,Room,Room type,Checked in,Due out,Adults,Children,Type,Status');
     expect(rows).toHaveLength(2);
-    expect(rows[1]).toMatch(new RegExp(`^[A-Z0-9]+-R[1-9]\\d*,\\d{4}-\\d{4}/\\d+,Now ${s},\\+91 90000 00009,102,Deluxe,${today} \\d{2}:\\d{2},${d(2)},1,0,Walk-in,In house$`));
+    expect(rows[1]).toMatch(new RegExp(`^[A-Z0-9]+-R[1-9]\\d*,[A-Z0-9-]+-\\d{4}-\\d{4}/\\d+,Now ${s},\\+91 90000 00009,102,Deluxe,${today} \\d{2}:\\d{2},${d(2)},1,0,Walk-in,In house$`));
   });
 
   // Proves the in-house list is export only, the stays template has CloudInn's headers, and Receptionists have no access.

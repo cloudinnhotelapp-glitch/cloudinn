@@ -112,7 +112,7 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     await expect(html).not.toHaveAttribute('data-ui', /.+/);
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
     await expect(sidebar.getByRole('group', { name: 'Business Management' })).toHaveCount(0);
-    // Section icons follow the theme colour: green in Modern, purple in Classic (owner request 2026-11-27).
+    // Section icons follow the theme colour: green in Modern, blue in Classic (owner request 2026-11-27).
     const panelIcon = page.getByRole('region', { name: 'Recent Activity' }).locator('span').first();
     const modernIcon = await panelIcon.evaluate((el) => getComputedStyle(el).color);
 
@@ -122,10 +122,10 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     // The console sidebar has no section headings or separator lines in Classic either (owner requests 2026-11-27).
     await expect(sidebar.getByText('Business Management', { exact: true })).toHaveCount(0);
     await expect(sidebar.locator('nav .sidebar-group')).toHaveCount(1);
-    // The current page is a solid #44287b row with white text (owner request 2026-11-24).
+    // The current page is a solid #1e64ef row with white text (owner request 2026-11-24).
     const current = sidebar.getByRole('link', { name: 'Dashboard' });
     await expect(current).toHaveAttribute('aria-current', 'page');
-    expect(await current.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(68, 40, 123)');
+    expect(await current.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(30, 100, 239)');
     expect(await current.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
     await expect.poll(savedStyle).toBe('CLASSIC');
     expect(await page.evaluate(() => [localStorage.getItem('hms.console.ui'), localStorage.getItem('hms.ui')])).toEqual(['classic', null]);
@@ -134,8 +134,8 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     await expect(page.locator('main').getByRole('heading').first()).toBeVisible();
     await page.waitForLoadState('networkidle');
     expect(await page.locator('main button').first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
-    // Classic primary actions are #44287b purple (owner request 2026-11-24, was blue #1f5fa6).
-    expect(await page.getByRole('link', { name: 'New business' }).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(68, 40, 123)');
+    // Classic primary actions are #1e64ef blue (owner request 2026-12-01, was purple #44287b).
+    expect(await page.getByRole('link', { name: 'New business' }).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(30, 100, 239)');
     await page.screenshot({ path: testInfo.outputPath('console-classic-businesses.png'), fullPage: true });
     await page.reload();
     await expect(html).toHaveAttribute('data-ui', 'classic');

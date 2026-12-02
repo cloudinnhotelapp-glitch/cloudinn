@@ -40,9 +40,13 @@ export function BillView() {
   // drops the marker so a reload does not open it again.
   const router = useRouter();
   const [justCheckedOut, setJustCheckedOut] = useState(false);
+  // The guest's consent to the Google review link, ticked at checkout (?review=1, owner request 2026-11-29).
+  const [reviewConsent, setReviewConsent] = useState(false);
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the address once in the browser
-    setJustCheckedOut(new URLSearchParams(window.location.search).get('checkedOut') === '1');
+    setJustCheckedOut(params.get('checkedOut') === '1');
+    setReviewConsent(params.get('review') === '1');
   }, []);
   if (!info) return <LoadingState />;
   if (!allowed) return <EmptyState message="You do not have access to bills." />;
@@ -58,7 +62,7 @@ export function BillView() {
       <div className="print-hide flex flex-wrap items-center gap-3">
         <Link href={`/reservations/${b.reservation.id}`} className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 no-underline hover:text-brand-700">
           <Icon name="arrowLeft" className="h-[18px] w-[18px]" />
-          Reservation {b.reservation.reservationNumber}
+          {b.reservation.walkIn && b.grcNumber ? `GRC ${b.grcNumber}` : `Reservation ${b.reservation.reservationNumber}`}
         </Link>
         <div className="ml-auto flex flex-wrap gap-2">
           {b.allowed.recordPayment && (
@@ -72,6 +76,7 @@ export function BillView() {
               key={justCheckedOut ? 'after-checkout' : 'bill'}
               bill={b}
               initiallyOpen={justCheckedOut}
+              reviewConsent={justCheckedOut && reviewConsent}
               onClose={() => {
                 if (!justCheckedOut) return;
                 setJustCheckedOut(false);
@@ -119,9 +124,10 @@ export function BillView() {
             <Pair label="Phone">{b.guest.phone ?? '—'}</Pair>
             <Pair label="Address">{b.guest.address ?? '—'}</Pair>
             <Pair label="Email">{b.guest.email ?? '—'}</Pair>
-            <Pair label="Reservation">
-              {b.reservation.reservationNumber}
-              {b.reservation.walkIn ? ' · Walk-in' : b.reservation.source ? ` · ${BOOKING_SOURCE_LABELS[b.reservation.source]}` : ''}
+            <Pair label={b.reservation.walkIn ? 'Check-in' : 'Reservation'}>
+              {/* (owner request 2026-11-29: a check-in is known by its GRC number, e.g. 2026-2027/1; the booking number is kept for reservations only) */}
+              {b.reservation.walkIn ? 'Walk-in' : b.reservation.reservationNumber}
+              {b.reservation.walkIn ? '' : b.reservation.source ? ` · ${BOOKING_SOURCE_LABELS[b.reservation.source]}` : ''}
               {b.reservation.roomCount > 1 ? ` · ${b.reservation.roomCount} rooms` : ''}
             </Pair>
             <Pair label="GRC">{b.grcNumber ?? '—'}</Pair>
@@ -159,7 +165,8 @@ export function BillView() {
 
           <dl className="m-0 ml-auto mt-4 flex max-w-xs flex-col gap-1.5">
             <Total label="Subtotal">{money(b.subtotal)}</Total>
-            <Total label={`Tax (${Number(b.taxRatePercent)}%)`}>{money(b.tax)}</Total>
+            {/* A bill without GST (owner request 2026-11-29) has a 0% rate. */}
+            <Total label={Number(b.taxRatePercent) === 0 ? 'GST: not charged' : `Tax (${Number(b.taxRatePercent)}%)`}>{money(b.tax)}</Total>
             <Total label="Total" strong>
               {money(b.total)}
             </Total>

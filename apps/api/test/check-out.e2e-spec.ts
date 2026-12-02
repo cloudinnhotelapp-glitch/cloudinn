@@ -28,7 +28,7 @@ describe('Checkout and billing (e2e)', () => {
   let prisma: PrismaService;
   let tenant: TestTenant;
   let other: TestTenant;
-  // Rooms 101–114 of the first location, all sleeping 2 at 3000.00 a night (500.00 per extra bed); 12% tax.
+  // Rooms 101–115 of the first location, all sleeping 2 at 3000.00 a night (500.00 per extra bed); 12% tax.
   let r: string[];
   const sessions = {} as Record<BusinessRole, SessionCookies>;
   let otherAdmin: SessionCookies;
@@ -83,10 +83,10 @@ describe('Checkout and billing (e2e)', () => {
     await prisma.reservationRoom.updateMany({ where: { reservationId }, data: { startDate: day(-days) } });
   }
 
-  // One business with two locations (the Receptionist has only the first) and fourteen rooms; a second business.
+  // One business with two locations (the Receptionist has only the first) and fifteen rooms; a second business.
   beforeAll(async () => {
     ({ app, prisma } = await createTestApp());
-    tenant = await createTenant(prisma, { locationCount: 2, roomsPerLocation: 14, assignments: { RECEPTIONIST: [0] } });
+    tenant = await createTenant(prisma, { locationCount: 2, roomsPerLocation: 15, assignments: { RECEPTIONIST: [0] } });
     other = await createTenant(prisma);
     r = tenant.locations[0]!.roomIds;
     for (const role of ['ADMIN', 'MANAGER', 'RECEPTIONIST'] as const) sessions[role] = await login(tenant, role);
@@ -378,10 +378,10 @@ describe('Checkout and billing (e2e)', () => {
     expect(me.locations.find((l: { id: string }) => l.id === tenant.locations[1]!.id)).toMatchObject({ standardCheckInTime: '14:00', standardCheckOutTime: '11:00', requireIdDocumentUpload: false });
 
     try {
-      // No ID type and number: always refused.
+      // No ID type: always refused.
       const noId = await guest({ idDocumentType: null, idDocumentNumber: null });
       const a = await reserve([r[11]!], 0, 1, {}, noId.id);
-      expect((await as('MANAGER').post(`/check-in/reservations/${a.id}`, { noPaymentReceived: true, idDocumentOverrideReason: 'Not possible' }).expect(400)).body.message[0]).toContain('ID type and ID number');
+      expect((await as('MANAGER').post(`/check-in/reservations/${a.id}`, { noPaymentReceived: true, idDocumentOverrideReason: 'Not possible' }).expect(400)).body.message[0]).toContain('Add the guest’s ID type before check-in.');
 
       // ID number but no uploaded document: a Receptionist cannot override; a Manager can, with an audited reason.
       const noUpload = await guest();
@@ -404,5 +404,37 @@ describe('Checkout and billing (e2e)', () => {
     } finally {
       await patch({ standardCheckInTime: '14:00', standardCheckOutTime: '11:00', requireIdDocumentUpload: false }).expect(200);
     }
+  });
+
+  // Proves extra hours past the check-out time (owner request 2026-11-30): the preview suggests the hours late, the bill
+  // charges hours x rate with the discount as its own line, both taxed; a discount above the charge and zero hours are
+  // refused, and the audit entry records the hours.
+  it('charges extra hours past the check-out time, with a discount', async () => {
+    const made = await reserve([r[14]!], 0, 1);
+    const [stay] = (await checkIn(made.id)).stays;
+    // Due out today at 00:00, so any time now is past the check-out time.
+    await startedDaysAgo(made.id, 1);
+    await prisma.stay.update({ where: { id: stay!.stayId }, data: { expectedCheckOutDate: day(0) } });
+    await prisma.reservation.update({ where: { id: made.id }, data: { checkOutTime: new Date('1970-01-01T00:00:00Z') } });
+    const preview = (await as('RECEPTIONIST').get(`/check-out/stays/${stay!.stayId}`).expect(200)).body;
+    const [h, m] = preview.timeNow.split(':').map(Number);
+    expect(preview.stay.expectedCheckOutTime).toBe('00:00');
+    expect(preview.lateHours).toBe(Math.min(24, Math.ceil((h * 60 + m) / 60)));
+
+    const extraHours = { hours: 2, ratePerHour: '300', discount: '100' };
+    expect((await as('MANAGER').post(`/check-out/stays/${stay!.stayId}`, { extraHours: { ...extraHours, discount: '600.01' }, outstandingReason: 'Pays later' }).expect(400)).body.message[0]).toContain('cannot be more than the extra-hour charge');
+    await as('MANAGER').post(`/check-out/stays/${stay!.stayId}`, { extraHours: { hours: 0, ratePerHour: '300' }, outstandingReason: 'Pays later' }).expect(400);
+    // 3000 + 2 x 300 - 100 = 3500, tax 420, total 3920.
+    const done = (await as('MANAGER').post(`/check-out/stays/${stay!.stayId}`, { extraHours, payments: [{ amount: '3920', method: 'CASH' }] }).expect(201)).body;
+    expect(done).toMatchObject({ total: '3920.00', balance: '0.00' });
+    const bill = (await as('MANAGER').get(`/bills/${done.billId}`).expect(200)).body;
+    expect(bill.lines.map((l: { type: string; description: string; amount: string }) => [l.type, l.description, l.amount])).toEqual([
+      ['ROOM', 'Room 115 · ' + bill.room.roomTypeName + ' (1 night)', '3000.00'],
+      ['ADDITIONAL', 'Extra hours × 2 (after 00:00 check-out)', '600.00'],
+      ['DISCOUNT', 'Extra hours discount', '-100.00'],
+      ['TAX', 'Tax 12.00%', '420.00'],
+    ]);
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: made.id, action: 'reservation.checked_out' } });
+    expect(audit.metadata).toMatchObject({ extraHours: { hours: 2, ratePerHour: '300.00', discount: '100.00' } });
   });
 });

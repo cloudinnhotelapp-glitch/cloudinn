@@ -100,7 +100,16 @@ export class BillingService {
     const guest = reservation.guest;
     const open = await this.openPayments(this.prisma, reservation.id);
     // Room nights, extra beds, Food & Services (owner request 2026-11-20), additional charges, then tax.
-    const order: Record<string, number> = { ROOM: 0, EXTRA_BED: 1, RESTAURANT: 2, FOOD: 2, SERVICE: 2, ADDITIONAL: 3, TAX: 4 };
+    // The group discount (owner request 2026-11-29) comes right after the room nights and extra beds it applies to.
+    const order: Record<string, number> = { ROOM: 0, EXTRA_BED: 1, DISCOUNT: 1.5, RESTAURANT: 2, FOOD: 2, SERVICE: 2, ADDITIONAL: 3, TAX: 4 };
+    // A discount stays right after the line it was created with (the extra-hours discount under the extra-hours charge,
+    // owner request 2026-11-30). Lines are created a millisecond apart since then; on older bills, created in the same
+    // millisecond, it keeps its place after the room nights and extra beds.
+    const charges = bill.charges.map((charge, index) => {
+      const before = bill.charges[index - 1];
+      const key = charge.type === 'DISCOUNT' && before && charge.createdAt > before.createdAt ? order[before.type]! : order[charge.type]!;
+      return { charge, key };
+    });
     return {
       id: bill.id,
       billNumber: bill.billNumber,
@@ -141,7 +150,7 @@ export class BillingService {
         extraBeds: bill.stay.extraBeds + bill.stay.addedExtraBeds.reduce((sum, added) => sum + added.count, 0),
       },
       grcNumber: card?.grcNumber ?? null,
-      lines: [...bill.charges].sort((a, b) => order[a.type] - order[b.type]).map(lineView),
+      lines: charges.sort((a, b) => a.key - b.key).map(({ charge }) => lineView(charge)),
       subtotal: bill.subtotal.toFixed(2),
       tax: bill.taxTotal.toFixed(2),
       total: bill.grandTotal.toFixed(2),

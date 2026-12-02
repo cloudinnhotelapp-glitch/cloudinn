@@ -71,7 +71,9 @@ test.describe.serial('Location Details in Settings', () => {
     const reloaded = page.getByRole('region', { name: 'Location Details' });
     await expect(reloaded.getByLabel('Location Name')).toHaveValue(newName);
     await expect(reloaded.getByLabel('Address')).toHaveValue('12 MG Road, Bengaluru');
-    await expect(reloaded.getByLabel('Phone')).toHaveValue('+91 80 1234 5678');
+    // The number box has its country code picker in front (owner request 2026-12-01).
+    await expect(reloaded.getByLabel('Phone')).toHaveValue('80 1234 5678');
+    await expect(reloaded.getByRole('button', { name: 'International dialling prefix' }).getByTestId('phone-dial')).toHaveText('+91');
     await expect(reloaded.getByLabel('Tax Rate (%)')).toHaveValue('5.00');
     await expect(reloaded.getByLabel('Tax Number (GSTIN)')).toHaveValue('29ABCDE1234F1Z5');
     await expect(reloaded.getByLabel('Standard Check-in Time')).toHaveValue('12:00');

@@ -40,6 +40,10 @@ import {
   travelBody,
   type PaymentChoice,
   type Travel,
+  GstChoice,
+  gstBody,
+  gstProblems,
+  type GstState,
 } from './check-in-parts';
 
 // Loads the preview and renders the page once it is known.
@@ -88,7 +92,7 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
   const [rateReason, setRateReason] = useState('');
   const canGiveRate = r.allowed.overrideRate;
   const idCheck = {
-    hasIdNumber: Boolean(preview.guestIdentity.idDocumentType && preview.guestIdentity.idDocumentNumberMasked),
+    hasIdType: Boolean(preview.guestIdentity.idDocumentType),
     documentCount: preview.guestIdentity.documentCount,
     uploadRequired: preview.idRequirement.uploadRequired,
     canOverride: preview.idRequirement.canOverride,
@@ -100,6 +104,9 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
   const [payment, setPayment] = useState<PaymentChoice>(NO_CHOICE);
   const [errors, setErrors] = useState<string[]>([]);
   const [reviewing, setReviewing] = useState(false);
+  // With or without GST for the rooms checked in now (owner request 2026-11-29).
+  const canWithoutGst = can('billing.taxExempt');
+  const [gst, setGst] = useState<GstState>({ without: false, reason: '' });
 
   // Rooms being checked in now whose given rate differs from the agreed one (a reason is then required).
   const rateChanged = (room: (typeof r.rooms)[number], o: (typeof occupancy)[number]) => pending.has(room.id) && o.checkIn && MONEY_TEXT.test(o.givenRate) && Number(o.givenRate) !== Number(room.nightlyRate);
@@ -107,7 +114,7 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
   const money = previewMoney(
     r.rooms.filter((room) => room.status !== 'CANCELLED' && room.status !== 'NO_SHOW').map((room) => ({ rate: rateChanged(room, occupancy[r.rooms.indexOf(room)]!) ? Number(occupancy[r.rooms.indexOf(room)]!.givenRate) : Number(room.nightlyRate), extraBedRate: Number(room.extraBedRate), extraBeds: occupancy[r.rooms.indexOf(room)]!.extraBeds })),
     r.estimate.nights,
-    Number(r.estimate.taxRatePercent),
+    gst.without ? 0 : Number(r.estimate.taxRatePercent),
     Number(r.estimate.paid),
     paymentTotal(payment),
   );
@@ -128,6 +135,7 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
     }
     if (anyRateChanged && rateReason.trim().length < 3) problems.push('Enter a reason for the given rate (at least 3 characters).');
     problems.push(...idProblems(idCheck, overrideReason));
+    problems.push(...gstProblems(gst, canWithoutGst));
     problems.push(...paymentProblems(payment, outstandingBefore));
     if (payment.mode === 'received' && !can('payments.record')) problems.push('You do not have permission to record payments.');
     setErrors(problems);
@@ -148,6 +156,7 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
     specialRequests: requests.trim() || null,
     ...travelBody(travel),
     ...paymentBody(payment),
+    ...gstBody(gst, canWithoutGst),
   };
 
   return (
@@ -351,6 +360,9 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
           </Step>
 
           <Step number={4} title="Payment">
+            <div className="mb-4">
+              <GstChoice idPrefix="reservation-check-in" value={gst} canChoose={canWithoutGst} onChange={setGst} />
+            </div>
             <PaymentsEditor value={payment} onChange={setPayment} currency={currency} outstanding={outstandingBefore} />
           </Step>
         </div>

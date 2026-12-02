@@ -5,7 +5,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { SESSION_COOKIES, type CheckOutPreview, type CheckOutResult, type InHouseStay } from '@hms/shared';
+import { SESSION_COOKIES, type CheckedOutStay, type CheckOutPreview, type CheckOutResult, type InHouseStay, type Paginated } from '@hms/shared';
 import type { BusinessAuthContext } from '../auth/auth-context.js';
 import { BusinessSessionGuard } from '../auth/business-session.guard.js';
 import { CurrentBusinessUser, RequireActiveLocation, RequirePermissions } from '../auth/decorators/auth.decorators.js';
@@ -14,7 +14,7 @@ import { businessUserActor } from '../common/tenancy/property-scope.js';
 import { locationScope } from '../common/tenancy/tenant-scope.js';
 import type { ReservationAccess } from '../reservations/reservations.service.js';
 import { CheckOutService } from './check-out.service.js';
-import { CheckOutDto, InHouseQueryDto } from './dto/check-out.dto.js';
+import { CheckedOutQueryDto, CheckOutDto, InHouseQueryDto } from './dto/check-out.dto.js';
 
 // Business, active location, and role from the session.
 function access(auth: BusinessAuthContext): ReservationAccess {
@@ -39,6 +39,13 @@ export class CheckOutController {
   }
 
   // One stay with its draft bill.
+  // Checked-out stays, newest first (owner request 2026-11-29). Declared before stays/:stayId.
+  @Get('checked-out')
+  @ApiOperation({ summary: 'Checked-out stays of the active location, newest first' })
+  checkedOut(@CurrentBusinessUser() auth: BusinessAuthContext, @Query() query: CheckedOutQueryDto): Promise<Paginated<CheckedOutStay>> {
+    return this.checkOut.checkedOut(access(auth), query);
+  }
+
   @Get('stays/:stayId')
   @ApiOperation({ summary: 'Checkout preview with the draft bill' })
   preview(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('stayId', ParseUUIDPipe) stayId: string): Promise<CheckOutPreview> {

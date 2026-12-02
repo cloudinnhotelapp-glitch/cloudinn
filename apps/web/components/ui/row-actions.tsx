@@ -29,7 +29,7 @@ export interface RowAction {
 // Text colour per tone.
 const TONES: Record<RowActionTone, string> = {
   blue: 'text-blue-600',
-  // Follows the theme colour (green in Modern, purple in Classic; owner request 2026-11-27).
+  // Follows the theme colour (green in Modern, blue in Classic; owner requests 2026-11-27, 2026-12-01).
   emerald: 'text-brand-600',
   red: 'text-red-600',
   amber: 'text-amber-600',

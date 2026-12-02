@@ -43,7 +43,14 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   // Property Setup is no longer a menu item: it is opened from the Settings page at the bottom of the sidebar (owner
   // decision 2026-11-16).
-  { title: 'Guest Management', items: [{ label: 'Guests', href: '/guests', icon: 'users', permission: 'guests.manage', available: true }] },
+  {
+    title: 'Guest Management',
+    items: [
+      { label: 'Guests', href: '/guests', icon: 'users', permission: 'guests.manage', available: true },
+      // Customer enquiries with a 3-day follow-up reminder (owner request 2026-11-30).
+      { label: 'Enquiries', href: '/enquiries', icon: 'enquiry', permission: 'enquiries.manage', available: true },
+    ],
+  },
   {
     title: 'Reservations',
     items: [
@@ -68,6 +75,10 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Housekeeping', href: '/housekeeping', icon: 'sparkles', permission: 'housekeeping.manage', available: true },
       { label: 'Inventory', href: '/inventory', icon: 'clipboard', permission: 'inventory.view', available: true },
+      // Room complaints and repairs; a room is out of service until fixed (owner request 2026-11-29).
+      { label: 'Maintenance', href: '/maintenance', icon: 'build', permission: 'maintenance.manage', available: true },
+      // Hotel assets and equipment with purchase, vendor, warranty details, and document scans (owner request 2026-11-30).
+      { label: 'Assets', href: '/assets', icon: 'briefcase', permission: 'assets.manage', available: true },
       // Money paid out for expenses, for Admins only (owner request 2026-11-27).
       { label: 'Payouts', href: '/payouts', icon: 'payments', permission: 'payouts.manage', available: true },
     ],
@@ -99,7 +110,14 @@ export const NAV_GROUPS: NavGroup[] = [
       },
     ],
   },
-  { title: 'Marketing', items: [{ label: 'Ads', href: '/ads', icon: 'campaign', permission: 'ads.view', available: true }] },
+  {
+    title: 'Marketing',
+    items: [
+      { label: 'Ads', href: '/ads', icon: 'campaign', permission: 'ads.view', available: true },
+      // The hotel's public website, for Admins only (owner request 2026-11-29).
+      { label: 'Create Website', href: '/website', icon: 'globe', permission: 'website.manage', available: true },
+    ],
+  },
 ];
 
 // Sidebar of the Classic Theme (owner request 2026-11-20): the same pages, grouped under plain headings the way front-desk
@@ -107,12 +125,12 @@ export const NAV_GROUPS: NavGroup[] = [
 // icons, and permissions are unchanged); anything not placed here is listed under "More".
 const CLASSIC_LAYOUT: { title: string; hrefs: string[] }[] = [
   { title: 'Dashboard', hrefs: ['/dashboard', '/favourites'] },
-  { title: 'Front Desk', hrefs: ['/reservations', '/walk-ins', '/check-out', '/guests'] },
+  { title: 'Front Desk', hrefs: ['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries'] },
   { title: 'Rooms', hrefs: ['/room-reservation', '/group-reservation', '/availability', '/conference-hall'] },
-  { title: 'Housekeeping & Inventory', hrefs: ['/housekeeping', '/inventory'] },
+  { title: 'Housekeeping & Inventory', hrefs: ['/housekeeping', '/inventory', '/maintenance', '/assets'] },
   { title: 'Reports', hrefs: ['/reports', '/payouts'] },
   { title: 'Staff', hrefs: ['/attendance', '/attendance/history', '#staff-management'] },
-  { title: 'Marketing', hrefs: ['/ads'] },
+  { title: 'Marketing', hrefs: ['/ads', '/website'] },
 ];
 
 // The Classic Theme's sidebar groups.

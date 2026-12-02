@@ -16,7 +16,8 @@ async function signIn(page: Page, tenant: FixtureTenant, user: FixtureUser) {
 }
 
 // The bell in the header.
-const bell = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Check-outs today/ });
+// On the right edge of the screen, not in the header (owner request 2026-11-30).
+const bell = (page: Page) => page.getByRole('region', { name: 'Notifications' }).getByRole('button', { name: /^Check-outs today/ });
 
 test.describe('Check-outs today notification', () => {
   // Proves the bell counts today's and overdue check-outs on every page, lists each room, and opens its checkout.
@@ -59,10 +60,10 @@ test.describe('Check-outs today notification', () => {
     await expect(page.getByRole('heading', { name: `Check out room ${dueToday.roomNumber}`, level: 1 })).toBeVisible();
     await expect(panel).toHaveCount(0);
 
-    // The footer link opens the full Check-out list.
+    // The footer link opens the Check-in list, where guests in house are checked out (owner request 2026-11-29).
     await bell(page).click();
-    await panel.getByRole('link', { name: 'Open the Check-out list' }).click();
-    await expect(page).toHaveURL(/\/check-out$/);
+    await panel.getByRole('link', { name: 'Open the Check-in list' }).click();
+    await expect(page).toHaveURL(/\/walk-ins$/);
   });
 
   // Proves the bell fits a phone header and its panel stays on screen.

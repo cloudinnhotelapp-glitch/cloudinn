@@ -22,13 +22,14 @@ const VARIANTS: Record<ButtonVariant, string> = {
 // Props: normal button attributes plus a variant and a busy flag.
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
-  /** md: page and dialog actions; sm: row actions inside tables (reference: px-3 py-1.5 text-[11.5px] bold, 8px radius). */
-  size?: 'md' | 'sm';
+  /** md: page and dialog actions; sm: row actions inside tables (reference: px-3 py-1.5 text-[11.5px] bold, 8px radius);
+   *  toolbar: as tall as the search and filter boxes and the Excel / PDF / Import buttons beside it (owner request 2026-12-01). */
+  size?: 'md' | 'sm' | 'toolbar';
   busy?: boolean;
 }
 
 // Size classes.
-const SIZES = { md: 'gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold', sm: 'gap-1 rounded-lg px-3 py-1.5 text-[11.5px] font-bold' } as const;
+const SIZES = { md: 'gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold', sm: 'gap-1 rounded-lg px-3 py-1.5 text-[11.5px] font-bold', toolbar: 'ui-transfer-btn shrink-0 gap-2 rounded-xl px-4 py-2 text-sm leading-5 font-semibold' } as const;
 
 // Renders a button; while busy it is disabled and shows a small spinner with "Working…".
 export function Button({ variant = 'primary', size = 'md', busy = false, disabled, className = '', children, type = 'button', ...rest }: ButtonProps) {

@@ -64,6 +64,20 @@ export interface UiFixture {
   archive: FixtureTenant;
   /** One room; its Admin records payouts (owner request 2026-11-27). */
   payouts: FixtureTenant;
+  /** Two rooms; its Admin builds and publishes the hotel website (owner request 2026-11-29). */
+  website: FixtureTenant;
+  /** Two rooms; its Manager gives a group check-in a discount (owner request 2026-11-29). */
+  groupDiscount: FixtureTenant;
+  /** Two rooms; its Manager checks a guest in and out without GST (owner request 2026-11-29). */
+  withoutGst: FixtureTenant;
+  /** Two rooms; its Receptionist registers and resolves a maintenance issue (owner request 2026-11-29). */
+  maintenance: FixtureTenant;
+  /** Two rooms; its Manager records assets with warranty and invoice scans (owner request 2026-11-30). */
+  assets: FixtureTenant;
+  /** Its Receptionist records enquiries and follows one up from the reminder bell (owner request 2026-11-30). */
+  enquiries: FixtureTenant;
+  /** Two rooms; its Receptionist is on duty and checks a guest in (Staff Performance, owner request 2026-11-29). */
+  performance: FixtureTenant;
   /** Four rooms for the Classic Theme tests; one guest (room index 0) is due to leave today. */
   classicTheme: FixtureTenant & { guest: { roomNumber: string; guestName: string } };
   /** One room; its Admin edits the location's details in Settings (name, tax rate, times). */

@@ -5,7 +5,11 @@
 import type { BookingSource, PaymentMethod } from './reservations.js';
 
 // Kinds of bill lines, mirrored from the database enum ChargeType.
-export type BillLineType = 'ROOM' | 'EXTRA_BED' | 'ADDITIONAL' | 'TAX' | 'RESTAURANT' | 'FOOD' | 'SERVICE';
+export type BillLineType = 'ROOM' | 'EXTRA_BED' | 'ADDITIONAL' | 'TAX' | 'RESTAURANT' | 'FOOD' | 'SERVICE' | 'DISCOUNT';
+
+// Extra hours at checkout (owner request 2026-11-30): a guest who stays past the check-out time (for example 1 or 2 hours
+// after 11:00) is charged per hour, with an optional discount on that charge. At most this many hours.
+export const MAX_EXTRA_HOURS = 24;
 
 // One line of a bill.
 export interface BillLine {
@@ -14,6 +18,23 @@ export interface BillLine {
   quantity: string;
   unitAmount: string;
   amount: string;
+}
+
+// One checked-out stay (the Check-out list, owner request 2026-11-29: "checkout checked out list"), newest first.
+export interface CheckedOutStay {
+  stayId: string;
+  roomNumber: string;
+  roomTypeName: string;
+  guest: { id: string; fullName: string; phone: string | null };
+  reservationId: string;
+  reservationNumber: string;
+  walkIn: boolean;
+  grcNumber: string | null;
+  checkedInAt: string;
+  checkedOutAt: string;
+  checkedOutBy: string | null;
+  currencyCode: string;
+  bill: { id: string; billNumber: string | null; total: string; balance: string } | null;
 }
 
 // One stay that is in house now (for the checkout list).
@@ -51,14 +72,22 @@ export interface ReservationPaymentBalance {
 // Everything the checkout page needs for one stay, with the draft bill worked out by the server.
 export interface CheckOutPreview {
   stay: InHouseStay & { extraBeds: number };
-  location: { name: string; timezone: string };
+  /** googleReviewUrl: the location's Google review link, offered on the WhatsApp message only with the guest's consent. */
+  location: { name: string; timezone: string; googleReviewUrl: string | null };
   today: string;
   /** Hotel time now ("HH:mm"); the actual checkout time is recorded by the server when confirmed. */
   timeNow: string;
   currencyCode: string;
+  /** The location's tax (GST) rate; the draft bill uses 0 when the room is billed without GST. */
   taxRatePercent: string;
+  /** Billed without GST (owner request 2026-11-29), as chosen at check-in, with its reason. */
+  withoutGst: boolean;
+  withoutGstReason: string | null;
   /** Nights charged: from the first booked night to today (at least one). */
   nights: number;
+  /** Whole hours (rounded up) the guest is past the expected check-out time today, or 0; suggested for the extra-hour
+   *  charge (owner request 2026-11-30). */
+  lateHours: number;
   /** Draft lines before additional charges and tax. */
   lines: BillLine[];
   subtotal: string;

@@ -15,7 +15,8 @@
 // fails, nothing is kept. Rates, taxes, and room details always come from the database; business, location, and role come
 // from the session. Final bills and checkout belong to Phase 6.6.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { hasPermission, RESERVATION_LIMITS, type CheckInArrival, type CheckInPreview, type CheckInResult, type RegistrationCard } from '@hms/shared';
+import { withoutGstChoice } from './without-gst.js';
+import { groupDiscountCents, hasPermission, RESERVATION_LIMITS, toCents, type CheckInArrival, type CheckInPreview, type CheckInResult, type RegistrationCard } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { RoomAvailabilityService } from '../availability/room-availability.service.js';
@@ -184,6 +185,8 @@ export class CheckInService {
     const today = todayInTimeZone(location.timezone);
     assertPaymentChoice(dto.payments, dto.noPaymentReceived);
     if (dto.payments?.length) requirePermission(access, 'payments.record', 'You do not have permission to record payments.');
+    // With or without GST for the rooms checked in now (owner request 2026-11-29).
+    const gst = withoutGstChoice(access, dto);
 
     const existing = await this.prisma.reservation.findFirst({
       where: { id, ...scopeOf(access), deletedAt: null },
@@ -252,8 +255,16 @@ export class CheckInService {
 
           // Payments may not exceed what is still outstanding on the estimate (with the extra beds set now).
           const paidBefore = paidOf(await tx.payment.findMany({ where: { reservationId: id }, select: { entryType: true, amount: true } }));
+          const checkingIn = new Set(selected.map((r) => r.id));
           const money = estimate(
-            billableRooms(existing.rooms).map((r) => ({ nightlyRate: given.get(r.id)?.nightlyRate ?? r.nightlyRate, extraBedRate: r.extraBedRate, extraBeds: occupancy.get(r.id)?.extraBeds ?? r.extraBeds })),
+            billableRooms(existing.rooms).map((r) => ({
+              nightlyRate: given.get(r.id)?.nightlyRate ?? r.nightlyRate,
+              extraBedRate: r.extraBedRate,
+              extraBeds: occupancy.get(r.id)?.extraBeds ?? r.extraBeds,
+              discountPercent: r.discountPercent,
+              discountAmount: r.discountAmount,
+              taxExempt: checkingIn.has(r.id) ? gst.taxExempt : r.taxExempt,
+            })),
             nightsBetween(checkInDate, checkOutDate),
             location.taxRatePercent,
             paidBefore,
@@ -272,6 +283,7 @@ export class CheckInService {
               data: {
                 status: 'CHECKED_IN',
                 extraBeds: o.extraBeds,
+                ...gst,
                 ...(rate ? { nightlyRate: rate.nightlyRate, rateOverridden: rate.rateOverridden, rateOverrideReason: rate.rateOverrideReason } : {}),
               },
             });
@@ -328,6 +340,16 @@ export class CheckInService {
     const nights = assertStayDates(today, dto.checkOutDate, today);
     assertPaymentChoice(dto.payments, dto.noPaymentReceived);
     if (dto.payments?.length) requirePermission(access, 'payments.record', 'You do not have permission to record payments.');
+    // With or without GST (owner request 2026-11-29).
+    const gst = withoutGstChoice(access, dto);
+    // Group discount (owner request 2026-11-29): group check-ins only, Admins and Managers, within its limits.
+    if (dto.discount) {
+      if (!group) throw new BadRequestException(['A discount can only be given on a group check-in.']);
+      requirePermission(access, 'billing.discount', 'You do not have permission to give discounts.');
+      const value = Number(dto.discount.value);
+      if (!(value > 0)) throw new BadRequestException(['Enter a discount above 0.']);
+      if (dto.discount.type === 'PERCENT' && value > 100) throw new BadRequestException(['A percentage discount can be at most 100%.']);
+    }
     const arrivalTime = timeInTimeZone(location.timezone);
     const departureTime = dto.checkOutTime ?? location.standardCheckOutTime;
     const canOverrideId = hasPermission(access.role, 'checkIn.overrideIdDocument');
@@ -378,8 +400,22 @@ export class CheckInService {
             assertOccupancy(totalAdults, totalChildren, [parts[0]!.input], rooms);
           }
           const priced = parts.map((p) => ({ ...p, room: rooms.get(p.input.roomId)!, price: priceRoom(access, p.input, rooms.get(p.input.roomId)!) }));
+          // Each room's part of a group discount, in cents, from its room nights and extra beds for the stay.
+          const bases = priced.map((p) => toCents(p.price.nightlyRate.mul(nights).add(p.room.extraBedRate.mul(p.extraBeds).mul(nights)).toFixed(2)));
+          if (dto.discount?.type === 'FIXED' && toCents(dto.discount.value) > bases.reduce((sum, base) => sum + base, 0)) {
+            throw new BadRequestException([`The discount cannot be more than the room charges (${location.currencyCode} ${(bases.reduce((sum, base) => sum + base, 0) / 100).toFixed(2)}).`]);
+          }
+          const shares = dto.discount ? groupDiscountCents(dto.discount, bases) : priced.map(() => 0);
+          const discountTotal = new Prisma.Decimal(shares.reduce((sum, share) => sum + share, 0)).div(100);
           const money = estimate(
-            priced.map((p) => ({ nightlyRate: p.price.nightlyRate, extraBedRate: p.room.extraBedRate, extraBeds: p.extraBeds })),
+            priced.map((p, index) => ({
+              nightlyRate: p.price.nightlyRate,
+              extraBedRate: p.room.extraBedRate,
+              extraBeds: p.extraBeds,
+              discountPercent: dto.discount?.type === 'PERCENT' ? new Prisma.Decimal(dto.discount.value) : null,
+              discountAmount: dto.discount?.type === 'FIXED' ? new Prisma.Decimal(shares[index]!).div(100) : null,
+              taxExempt: gst.taxExempt,
+            })),
             nights,
             location.taxRatePercent,
             new Prisma.Decimal(0),
@@ -402,11 +438,12 @@ export class CheckInService {
               children: totalChildren,
               source: 'WALK_IN',
               notes: dto.specialRequests ?? null,
+              ...(dto.discount ? { discountType: dto.discount.type, discountValue: dto.discount.value, discountReason: dto.discount.reason } : {}),
               createdByUserId: actor.businessUserId!,
             },
           });
           const allocations: string[] = [];
-          for (const p of priced) {
+          for (const [index, p] of priced.entries()) {
             const allocation = await tx.reservationRoom.create({
               data: {
                 ...scopeOf(access),
@@ -420,6 +457,9 @@ export class CheckInService {
                 extraBedRate: p.room.extraBedRate,
                 rateOverridden: p.price.rateOverridden,
                 rateOverrideReason: p.price.rateOverrideReason,
+                discountPercent: dto.discount?.type === 'PERCENT' ? dto.discount.value : null,
+                discountAmount: dto.discount?.type === 'FIXED' ? new Prisma.Decimal(shares[index]!).div(100) : null,
+                ...gst,
               },
             });
             allocations.push(allocation.id);
@@ -443,6 +483,7 @@ export class CheckInService {
                 rateOverridden: priced.some((p) => p.price.rateOverridden),
                 walkIn: true,
                 ...(group ? { group: true } : {}),
+                ...(dto.discount ? { discount: { type: dto.discount.type, value: dto.discount.value, reason: dto.discount.reason, total: discountTotal.toFixed(2) } } : {}),
               },
             },
             tx,
@@ -572,9 +613,10 @@ export class CheckInService {
         extraBeds: stay.extraBeds,
       },
     });
-    // "2026-2027/1": the financial year of the hotel's date, then the business's running number for that year.
+    // "CCBLR-2026-2027/1": the location code, the financial year of the hotel's date, then the business's running number
+    // for that year (owner request 2026-11-30: the location code in front).
     const year = financialYear(todayInTimeZone(location.timezone));
-    const grcNumber = formatGrcNumber(year, await nextGrcValue(tx, access.businessId, year));
+    const grcNumber = formatGrcNumber(location.code, year, await nextGrcValue(tx, access.businessId, year));
     await tx.guestRegistrationCard.create({
       data: {
         ...scopeOf(access),
@@ -625,7 +667,7 @@ export class CheckInService {
     stays: IssuedStay[],
     adults: number,
     children: number,
-    dto: { payments?: CheckInPaymentDto[]; noPaymentReceived?: boolean; idDocumentOverrideReason?: string | null },
+    dto: { payments?: CheckInPaymentDto[]; noPaymentReceived?: boolean; idDocumentOverrideReason?: string | null; withoutGst?: boolean; withoutGstReason?: string | null },
     extra: { idOverridden: boolean; roomsStillReserved: number; ratesChanged?: string[] },
   ): Promise<void> {
     await this.audit.record(
@@ -649,6 +691,7 @@ export class CheckInService {
           roomsStillReserved: extra.roomsStillReserved,
           ...(extra.ratesChanged?.length ? { ratesChanged: extra.ratesChanged } : {}),
           ...(extra.idOverridden ? { idDocumentOverride: true, idDocumentOverrideReason: dto.idDocumentOverrideReason } : {}),
+          ...(dto.withoutGst ? { withoutGst: true, withoutGstReason: dto.withoutGstReason } : {}),
         },
       },
       tx,

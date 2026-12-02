@@ -91,9 +91,9 @@ export function MyAttendance({ timezone, embedded = false }: { timezone: string;
             <Icon name="chevronRight" className="h-[18px] w-[18px]" />
           </Button>
         </div>
-        <div role="radiogroup" aria-label="Attendance view" className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
+        <div role="radiogroup" aria-label="Attendance view" className="flex flex-wrap gap-2">
           {(['calendar', 'list'] as const).map((option) => (
-            <button key={option} type="button" role="radio" aria-checked={view === option} onClick={() => setView(option)} className={`rounded-full border-0 px-4 py-1.5 text-sm font-semibold capitalize transition-colors ${view === option ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white' : 'bg-transparent text-slate-500'}`}>
+            <button key={option} type="button" role="radio" aria-checked={view === option} onClick={() => setView(option)} className="ui-filter-pill capitalize">
               {option}
             </button>
           ))}

@@ -3,7 +3,7 @@
 // bill number format. All money is Prisma.Decimal (never floating point); tax is rounded half up to 2 decimals on the
 // taxable subtotal, exactly as the reservation estimate does.
 import { BadRequestException } from '@nestjs/common';
-import type { BillLine, BillLineType } from '@hms/shared';
+import { discountLabel, MAX_EXTRA_HOURS, type BillLine, type BillLineType } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { nightsBetween } from '../reservations/reservation-rules.js';
 
@@ -28,6 +28,9 @@ export interface RoomChargeInput {
   /** Rooms of a stay that was shifted (owner request 2026-11-12), in order, each with its own nights and price; the room
    *  fields above are used when there was no shift. */
   segments?: RoomSegment[];
+  /** Group check-in discount on this room (owner request 2026-11-29): a percentage of its room nights and extra beds, or
+   *  its share of a fixed group amount (never more than those charges). */
+  discount?: { percent: Prisma.Decimal | null; amount: Prisma.Decimal | null };
 }
 
 // One room of a shifted stay, charged for its own nights at its own price.
@@ -38,6 +41,56 @@ export interface RoomSegment {
   nights: number;
   rateOverridden: boolean;
   rateOverrideReason: string | null;
+}
+
+// Extra hours at checkout (owner request 2026-11-30): hours past the check-out time at a rate per hour, less an optional
+// discount on that charge. Taxable like room charges.
+export interface ExtraHoursInput {
+  hours: number;
+  ratePerHour: string;
+  discount?: string | null;
+}
+
+// The bill lines of extra hours: the charge, then the discount (a negative line, never more than the charge). The check-out
+// time the hours are counted from is shown in the description.
+export function extraHourLines(extra: ExtraHoursInput, checkOutTime: string): DraftLine[] {
+  if (!Number.isInteger(extra.hours) || extra.hours < 1 || extra.hours > MAX_EXTRA_HOURS) {
+    throw new BadRequestException([`Extra hours must be a whole number from 1 to ${MAX_EXTRA_HOURS}.`]);
+  }
+  const rate = new Prisma.Decimal(extra.ratePerHour);
+  if (!rate.gt(0)) throw new BadRequestException(['The rate per extra hour must be more than 0.']);
+  const charge = rate.mul(extra.hours);
+  const discount = new Prisma.Decimal(extra.discount || 0);
+  if (discount.lt(0)) throw new BadRequestException(['The extra-hour discount cannot be negative.']);
+  if (discount.gt(charge)) throw new BadRequestException([`The extra-hour discount cannot be more than the extra-hour charge (${charge.toFixed(2)}).`]);
+  const plain = { isTaxable: true, rateOverridden: false, overrideReason: null };
+  const lines: DraftLine[] = [
+    {
+      type: 'ADDITIONAL',
+      description: `Extra hours × ${extra.hours} (after ${checkOutTime} check-out)`,
+      quantity: new Prisma.Decimal(extra.hours),
+      unitAmount: rate,
+      amount: charge,
+      ...plain,
+    },
+  ];
+  if (discount.gt(0)) {
+    lines.push({ type: 'DISCOUNT', description: 'Extra hours discount', quantity: new Prisma.Decimal(1), unitAmount: discount.neg(), amount: discount.neg(), ...plain });
+  }
+  return lines;
+}
+
+// Whole hours (rounded up) a guest leaving now is past the expected check-out time, counted only on or after the expected
+// check-out day (earlier departures are never late; on later days the extra nights are already charged and the hours are
+// counted from the same time today). 0 when not late.
+export function lateCheckoutHours(expectedDate: string, expectedTime: string, today: string, timeNow: string): number {
+  if (today < expectedDate) return 0;
+  const minutes = (time: string) => {
+    const [h, m] = time.split(':').map(Number);
+    return (h ?? 0) * 60 + (m ?? 0);
+  };
+  const late = minutes(timeNow) - minutes(expectedTime);
+  return late > 0 ? Math.min(MAX_EXTRA_HOURS, Math.ceil(late / 60)) : 0;
 }
 
 // One additional charge entered at checkout (for example laundry or minibar); taxable like room charges.
@@ -105,8 +158,15 @@ export interface DraftBill {
 // Most additional charges one checkout may add.
 export const MAX_ADDITIONAL_CHARGES = 10;
 
-// Builds the itemised bill of one room: room nights, extra beds, Food & Services, additional charges, then the tax line.
-export function draftBill(room: RoomChargeInput, additional: AdditionalChargeInput[], taxRatePercent: Prisma.Decimal, services: ServiceChargeInput[] = []): DraftBill {
+// Builds the itemised bill of one room: room nights, extra beds, Food & Services, extra hours, additional charges, then the
+// tax line.
+export function draftBill(
+  room: RoomChargeInput,
+  additional: AdditionalChargeInput[],
+  taxRatePercent: Prisma.Decimal,
+  services: ServiceChargeInput[] = [],
+  extraHours?: { input: ExtraHoursInput; checkOutTime: string },
+): DraftBill {
   const zero = new Prisma.Decimal(0);
   const nightsText = `${room.nights} night${room.nights === 1 ? '' : 's'}`;
   // One room line, or one per room of a shifted stay (a room with no night charged is left out).
@@ -151,8 +211,20 @@ export function draftBill(room: RoomChargeInput, additional: AdditionalChargeInp
       overrideReason: null,
     });
   }
+  // Group check-in discount (owner request 2026-11-29): on the room nights and extra beds only, before tax.
+  const roomBase = lines.reduce((sum, line) => sum.add(line.amount), zero);
+  const discount = room.discount?.percent
+    ? roomBase.mul(room.discount.percent).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
+    : room.discount?.amount
+      ? Prisma.Decimal.min(room.discount.amount, roomBase)
+      : zero;
+  if (discount.gt(0)) {
+    lines.push({ type: 'DISCOUNT', description: discountLabel(room.discount?.percent ? room.discount.percent.toString() : null), quantity: new Prisma.Decimal(1), unitAmount: discount.neg(), amount: discount.neg(), isTaxable: true, rateOverridden: false, overrideReason: null });
+  }
   // Food & Services charges added during the stay, oldest first (owner request 2026-11-20).
   for (const charge of services) lines.push(serviceChargeLine(charge));
+  // Extra hours past the check-out time, with any discount on them (owner request 2026-11-30).
+  if (extraHours) lines.push(...extraHourLines(extraHours.input, extraHours.checkOutTime));
   for (const charge of additional) {
     const amount = new Prisma.Decimal(charge.amount);
     if (!amount.gt(0)) throw new BadRequestException(['Each additional charge must be more than 0.']);

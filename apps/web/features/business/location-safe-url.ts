@@ -4,7 +4,9 @@
 const RECORD_PAGES: [RegExp, string][] = [
   [/^\/reservations\/[0-9a-f-]{36}(\/edit)?$/, '/reservations'],
   [/^\/check-in\/reservations\/[0-9a-f-]{36}$/, '/check-in'],
-  [/^\/check-out\/stays\/[0-9a-f-]{36}$/, '/check-out'],
+  // A stay opened from the Check-in list (owner question 2026-11-29).
+  [/^\/walk-ins\/[0-9a-f-]{36}$/, '/walk-ins'],
+  [/^\/check-out\/stays\/[0-9a-f-]{36}$/, '/walk-ins'],
   [/^\/registration-cards\/[0-9a-f-]{36}$/, '/reservations'],
   [/^\/bills\/[0-9a-f-]{36}$/, '/dashboard'],
 ];

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Field, FormErrors, inputClass } from '@/components/ui/fields';
 import { errorMessages } from '@/lib/api-client';
 import { readPosition } from '@/features/attendance/attendance-parts';
+import { PhoneInput } from '@/components/ui/phone-input';
 
 // Values the form edits.
 export interface LocationFormValues {
@@ -187,7 +188,7 @@ export function LocationForm({ initial, submitLabel, onSubmit, onCancel, wide = 
         <textarea id="location-address" className={inputClass} rows={2} maxLength={500} value={values.address} onChange={(e) => set('address')(e.target.value)} />
       </Field>
       <Field id="location-phone" label="Phone">
-        <input id="location-phone" className={inputClass} maxLength={40} value={values.phone} onChange={(e) => set('phone')(e.target.value)} />
+        <PhoneInput id="location-phone" maxLength={40} value={values.phone} onChange={(value) => set('phone')(value)} />
       </Field>
       <div className="flex flex-col gap-1">
         <Field id="location-timezone" label="Time zone" hint={`This device's time zone is ${deviceZone}; new locations start with it.`} error={fieldErrors.timezone} required>

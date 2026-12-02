@@ -106,6 +106,8 @@ export function GuestDetailView() {
         guest={guest}
         canEditNotes={can('guests.notes.view')}
         canUpload={can('guestDocuments.manage')}
+        // Upload from the computer or a printer scan, when adding and when editing (owner request 2026-12-01).
+        printerScan
         onClose={() => setEditing(false)}
         onSaved={(saved, failedUploads) => {
           setEditing(false);

@@ -12,11 +12,12 @@
 // any step fails, nothing is kept. All money is Prisma.Decimal; nothing about money comes from the browser except the
 // amounts actually received and additional charges, which are validated.
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { hasPermission, type CheckOutPreview, type CheckOutResult, type InHouseStay } from '@hms/shared';
+import { hasPermission, type CheckedOutStay, type CheckOutPreview, type CheckOutResult, type InHouseStay, type Paginated } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { RoomAvailabilityService } from '../availability/room-availability.service.js';
-import { addedBedNights, allocate, chargeNights, draftBill, formatBillNumber, lineView, shiftSegments, type ServiceChargeInput } from '../billing/billing-rules.js';
+import { withoutGstChoice } from './without-gst.js';
+import { addedBedNights, allocate, chargeNights, draftBill, formatBillNumber, lateCheckoutHours, lineView, shiftSegments, type ServiceChargeInput } from '../billing/billing-rules.js';
 import { BillingService } from '../billing/billing.service.js';
 import { lockReservation } from '../billing/payment-guards.js';
 import { nextSequenceValue } from '../common/database/number-sequence.js';
@@ -69,6 +70,7 @@ interface CheckOutLocation {
   currencyCode: string;
   taxRatePercent: Prisma.Decimal;
   standardCheckOutTime: string;
+  googleReviewUrl: string | null;
 }
 
 // Service holding the checkout rules.
@@ -110,6 +112,67 @@ export class CheckOutService {
     return rows.map((row) => toInHouse(row, location, today));
   }
 
+  // Checked-out stays of the active location, newest first, searchable like the in-house list, with each stay's bill
+  // (owner request 2026-11-29: the Check-out menu lists checked-out guests).
+  async checkedOut(access: ReservationAccess, query: { search?: string | null; page?: number; pageSize?: number }): Promise<Paginated<CheckedOutStay>> {
+    const search = query.search?.trim();
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 20;
+    const where: Prisma.StayWhereInput = {
+      ...scopeOf(access),
+      status: 'CHECKED_OUT',
+      reservationRoom: { reservation: { deletedAt: null } },
+      ...(search
+        ? {
+            OR: [
+              { registrationCard: { grcNumber: { contains: search, mode: 'insensitive' } } },
+              { reservationRoom: { room: { roomNumber: { contains: search, mode: 'insensitive' } } } },
+              { reservationRoom: { reservation: { reservationNumber: { contains: search, mode: 'insensitive' } } } },
+              { reservationRoom: { reservation: { guest: { fullName: { contains: search, mode: 'insensitive' } } } } },
+              { bill: { billNumber: { contains: search, mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
+    };
+    const [total, rows] = await Promise.all([
+      this.prisma.stay.count({ where }),
+      this.prisma.stay.findMany({
+        where,
+        include: {
+          reservationRoom: { include: { room: { select: { roomNumber: true, roomType: { select: { name: true } } } }, reservation: { select: { id: true, reservationNumber: true, source: true, guest: { select: { id: true, fullName: true, phone: true } } } } } },
+          registrationCard: { select: { grcNumber: true } },
+          checkedOutBy: { select: { name: true } },
+          bill: { select: { id: true, billNumber: true, currencyCode: true, grandTotal: true, balanceDue: true } },
+          location: { select: { currencyCode: true } },
+        },
+        // Newest first; two checkouts in the same millisecond keep a fixed order (ids grow over time).
+        orderBy: [{ checkedOutAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+    return {
+      items: rows.map((row) => ({
+        stayId: row.id,
+        roomNumber: row.reservationRoom.room.roomNumber,
+        roomTypeName: row.reservationRoom.room.roomType.name,
+        guest: row.reservationRoom.reservation.guest,
+        reservationId: row.reservationRoom.reservation.id,
+        reservationNumber: row.reservationRoom.reservation.reservationNumber,
+        walkIn: row.reservationRoom.reservation.source === 'WALK_IN',
+        grcNumber: row.registrationCard?.grcNumber ?? null,
+        checkedInAt: row.checkedInAt.toISOString(),
+        checkedOutAt: (row.checkedOutAt ?? row.updatedAt).toISOString(),
+        checkedOutBy: row.checkedOutBy?.name ?? null,
+        currencyCode: row.bill?.currencyCode ?? row.location.currencyCode,
+        bill: row.bill ? { id: row.bill.id, billNumber: row.bill.billNumber, total: row.bill.grandTotal.toFixed(2), balance: row.bill.balanceDue.toFixed(2) } : null,
+      })),
+      page,
+      pageSize,
+      total,
+    };
+  }
+
   // Shows one in-house stay with its draft bill (worked out by the server) and the reservation payments that would be
   // applied to it. Nothing is saved.
   async preview(access: ReservationAccess, stayId: string): Promise<CheckOutPreview> {
@@ -119,19 +182,25 @@ export class CheckOutService {
     const allocation = stay.reservationRoom;
     const nights = chargeNights(formatDateOnly(allocation.startDate), today);
     const services = await unpaidServiceCharges(this.prisma, access, stayId);
-    const bill = draftBill(roomInput(stay, nights, today), [], location.taxRatePercent, services);
+    // A room billed without GST (owner request 2026-11-29) has no tax on its bill.
+    const bill = draftBill(roomInput(stay, nights, today), [], allocation.taxExempt ? new Prisma.Decimal(0) : location.taxRatePercent, services);
     const open = await this.billing.openPayments(this.prisma, allocation.reservation.id);
     const creditTotal = open.reduce((sum, p) => sum.add(p.unallocated), new Prisma.Decimal(0));
     const creditToApply = Prisma.Decimal.min(creditTotal, bill.total);
     const can = (permission: Parameters<typeof hasPermission>[1]) => hasPermission(access.role, permission);
+    const inHouse = toInHouse(stay, location, today);
+    const timeNow = timeInTimeZone(location.timezone);
     return {
-      stay: { ...toInHouse(stay, location, today), extraBeds: totalExtraBeds(stay) },
-      location: { name: location.name, timezone: location.timezone },
+      stay: { ...inHouse, extraBeds: totalExtraBeds(stay) },
+      location: { name: location.name, timezone: location.timezone, googleReviewUrl: location.googleReviewUrl },
       today,
-      timeNow: timeInTimeZone(location.timezone),
+      timeNow,
       currencyCode: location.currencyCode,
       taxRatePercent: location.taxRatePercent.toFixed(2),
+      withoutGst: allocation.taxExempt,
+      withoutGstReason: allocation.taxExemptReason,
       nights,
+      lateHours: lateCheckoutHours(inHouse.expectedCheckOutDate, inHouse.expectedCheckOutTime, today, timeNow),
       lines: bill.lines.map(lineView),
       subtotal: bill.subtotal.toFixed(2),
       tax: bill.tax.toFixed(2),
@@ -161,7 +230,7 @@ export class CheckOutService {
 
   // Checks one stay out (see the file comment for every step).
   async checkOut(access: ReservationAccess, stayId: string, dto: CheckOutDto, actor: AuditActor): Promise<CheckOutResult> {
-    if (dto.additionalCharges?.length) requirePermission(access, 'billing.manage', 'You do not have permission to add charges.');
+    if (dto.additionalCharges?.length || dto.extraHours) requirePermission(access, 'billing.manage', 'You do not have permission to add charges.');
     if (dto.payments?.length) requirePermission(access, 'payments.record', 'You do not have permission to record payments.');
     for (const payment of dto.payments ?? []) {
       if (!new Prisma.Decimal(payment.amount).gt(0)) throw new BadRequestException(['Each payment amount must be more than 0.']);
@@ -171,6 +240,13 @@ export class CheckOutService {
     const found = await this.findStay(access, stayId);
     if (found.status !== 'IN_HOUSE') throw new ConflictException('This room has already been checked out.');
     const reservationId = found.reservationRoom.reservation.id;
+    // With or without GST (owner request 2026-11-29): as chosen at check-in unless changed now. Choosing Without GST needs
+    // "billing.taxExempt" and a reason (unless it was already chosen at check-in); going back to With GST needs nothing.
+    const keepExempt = dto.withoutGst === undefined ? found.reservationRoom.taxExempt : dto.withoutGst;
+    const gst = keepExempt && found.reservationRoom.taxExempt && !dto.withoutGstReason
+      ? { taxExempt: true, taxExemptReason: found.reservationRoom.taxExemptReason }
+      : withoutGstChoice(access, { withoutGst: keepExempt, withoutGstReason: dto.withoutGstReason });
+    const taxRate = gst.taxExempt ? new Prisma.Decimal(0) : location.taxRatePercent;
 
     let result: CheckOutResult | undefined;
     try {
@@ -194,7 +270,12 @@ export class CheckOutService {
           // Food & Services charges added during the stay (owner request 2026-11-20), read under the reservation lock so a
           // charge added or voided at the same moment is either fully on this bill or not at all.
           const services = await unpaidServiceCharges(tx, access, stayId);
-          const draft = draftBill(roomInput(found, nights, today), dto.additionalCharges ?? [], location.taxRatePercent, services);
+          if (gst.taxExempt !== found.reservationRoom.taxExempt || gst.taxExemptReason !== found.reservationRoom.taxExemptReason) {
+            await tx.reservationRoom.update({ where: { id: found.reservationRoom.id }, data: gst });
+          }
+          // Extra hours past the check-out time (owner request 2026-11-30), counted from the expected check-out time.
+          const extraHours = dto.extraHours ? { input: dto.extraHours, checkOutTime: toInHouse(found, location, today).expectedCheckOutTime } : undefined;
+          const draft = draftBill(roomInput(found, nights, today), dto.additionalCharges ?? [], taxRate, services, extraHours);
           const billNumber = formatBillNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'BILL'));
           const bill = await tx.bill.create({
             data: {
@@ -203,7 +284,7 @@ export class CheckOutService {
               billNumber,
               status: 'FINALIZED',
               currencyCode: location.currencyCode,
-              taxRatePercent: location.taxRatePercent,
+              taxRatePercent: taxRate,
               subtotal: draft.subtotal,
               taxTotal: draft.tax,
               grandTotal: draft.total,
@@ -214,8 +295,11 @@ export class CheckOutService {
             },
           });
           await tx.charge.createMany({
-            data: draft.lines.map((line) => ({
+            // Each line a millisecond apart, so the bill lists them in this order (lines created in the same millisecond
+            // would otherwise come back in any order).
+            data: draft.lines.map((line, index) => ({
               ...scopeOf(access),
+              createdAt: new Date(now.getTime() + index),
               billId: bill.id,
               type: line.type,
               description: line.description,
@@ -338,10 +422,12 @@ export class CheckOutService {
                 paidNow: paying.toFixed(2),
                 balance: balance.toFixed(2),
                 additionalCharges: dto.additionalCharges?.length ?? 0,
+                ...(dto.extraHours ? { extraHours: { hours: dto.extraHours.hours, ratePerHour: new Prisma.Decimal(dto.extraHours.ratePerHour).toFixed(2), discount: new Prisma.Decimal(dto.extraHours.discount || 0).toFixed(2) } } : {}),
                 consumptionRecords: consumption.count,
                 serviceCharges: services.length,
                 reservationStatus,
                 ...(balance.gt(0) ? { outstandingReason: dto.outstandingReason } : {}),
+                ...(gst.taxExempt ? { withoutGst: true, withoutGstReason: gst.taxExemptReason } : {}),
               },
             },
             tx,
@@ -387,7 +473,7 @@ export class CheckOutService {
   private async location(access: ReservationAccess): Promise<CheckOutLocation> {
     const location = await this.prisma.location.findFirst({
       where: { id: access.locationId, businessId: access.businessId },
-      select: { name: true, code: true, timezone: true, currencyCode: true, taxRatePercent: true, standardCheckOutTime: true },
+      select: { name: true, code: true, timezone: true, currencyCode: true, taxRatePercent: true, standardCheckOutTime: true, googleReviewUrl: true },
     });
     if (!location) throw new NotFoundException('Location not found.');
     return location;
@@ -441,6 +527,8 @@ function roomInput(stay: StayRow, nights: number, today: string) {
     nightlyRate: allocation.nightlyRate,
     extraBedRate: allocation.extraBedRate,
     extraBeds: stay.extraBeds,
+    // The group check-in discount on this room, if any (owner request 2026-11-29).
+    discount: allocation.discountPercent || allocation.discountAmount ? { percent: allocation.discountPercent, amount: allocation.discountAmount } : undefined,
     nights,
     addedExtraBeds: stay.addedExtraBeds.map((added) => {
       const fromDate = formatDateOnly(added.fromDate);

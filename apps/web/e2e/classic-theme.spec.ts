@@ -54,14 +54,17 @@ test.describe.serial('Classic Theme', () => {
     await theme.selectOption('CLASSIC');
     await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
     await expect(page).toHaveURL(/\/dashboard$/);
-    expect(await css(page, 'body', 'font-family')).toContain('Segoe UI');
+    // Inter (owner request 2026-12-01), self-hosted by next/font.
+    expect(await css(page, 'body', 'font-family')).toMatch(/^"?Inter/);
+    await expect.poll(() => page.evaluate(() => document.fonts.check('14px Inter') && [...document.fonts].some((font) => /Inter/.test(font.family) && font.status === 'loaded'))).toBe(true);
     expect(await css(page, '[data-header="app"]', 'height')).toBe('48px');
 
     // Grouped sidebar with plain headings; every entry keeps its text label.
     const nav = page.getByRole('navigation', { name: 'Main' });
     const frontDesk = nav.getByRole('group', { name: 'Front Desk' });
-    await expect(frontDesk.getByRole('link')).toHaveCount(4);
-    for (const [index, name] of ['Reservations', 'Check-in', 'Check-out', 'Guests'].entries()) {
+    // Enquiries joined the Front Desk group (owner request 2026-11-30).
+    await expect(frontDesk.getByRole('link')).toHaveCount(5);
+    for (const [index, name] of ['Reservations', 'Check-in', 'Check-out', 'Guests', 'Enquiries'].entries()) {
       await expect(frontDesk.getByRole('link').nth(index)).toHaveAccessibleName(name);
     }
     // Room Status is not in the menu (owner request 2026-11-27); the Rooms group starts with Room Reservation.
@@ -78,15 +81,18 @@ test.describe.serial('Classic Theme', () => {
       expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().height < parseFloat(getComputedStyle(el).fontSize) * 1.8), label).toBe(true);
     }
     await nav.getByRole('button', { name: 'Staff Management', exact: true }).click();
-    // The current page is a solid #44287b row with white text (owner request 2026-11-24).
+    // The sidebar is white (owner request 2026-12-01, was light grey); its footer stays light grey.
+    expect(await page.locator('[data-sidebar="app"]').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
+    expect(await page.locator('[data-sidebar="app"] .sidebar-footer').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(248, 250, 252)');
+    // The current page is a solid #1e64ef row with white text (owner request 2026-11-24).
     const current = nav.getByRole('link', { name: 'Dashboard' });
     await expect(current).toHaveAttribute('aria-current', 'page');
-    expect(await current.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(68, 40, 123)');
+    expect(await current.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(30, 100, 239)');
     expect(await current.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
     // Hovering a menu entry shows the same colour (owner request 2026-11-24).
     const reservationsLink = frontDesk.getByRole('link', { name: 'Reservations' });
     await reservationsLink.hover();
-    await expect.poll(() => reservationsLink.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(68, 40, 123)');
+    await expect.poll(() => reservationsLink.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(30, 100, 239)');
     expect(await reservationsLink.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
     await page.mouse.move(800, 400);
 
@@ -148,7 +154,7 @@ test.describe.serial('Classic Theme', () => {
     const focusStyle = await search.evaluate((el) => ({ outline: getComputedStyle(el).outlineStyle, shadow: getComputedStyle(el).boxShadow, border: getComputedStyle(el).borderTopColor }));
     expect(focusStyle.outline).toBe('none');
     expect(focusStyle.shadow).toBe('none');
-    expect(focusStyle.border).toBe('rgb(68, 40, 123)');
+    expect(focusStyle.border).toBe('rgb(30, 100, 239)');
     // The counters: the number in a coloured circle with the status underneath.
     // Six counters fill the row, with no empty column on the right (owner request 2026-11-27).
     const counterList = page.getByRole('list', { name: 'Status counts' });
@@ -210,7 +216,6 @@ test.describe.serial('Classic Theme', () => {
     await add.getByLabel('Full name').fill(guestName);
     await add.getByLabel('Mobile number').fill('+91 98470 12345');
     await add.getByLabel('ID type').selectOption('PASSPORT');
-    await add.getByLabel('ID number').fill(`CL${runId}`);
     await add.getByLabel('ID files').setInputFiles({ name: 'passport.png', mimeType: 'image/png', buffer: PNG });
     await add.getByRole('button', { name: 'Add guest' }).click();
     await expect(add).toBeHidden();
@@ -225,7 +230,7 @@ test.describe.serial('Classic Theme', () => {
     await page.goto('/room-status');
     const card = page.getByRole('list', { name: 'Rooms' }).getByTestId(`room-card-${rooms.free}`);
     await expect(card).toContainText('Occupied');
-    await expect(card).toContainText(/GRC No: \d{4}-\d{4}\/\d+/);
+    await expect(card).toContainText(/GRC No: [A-Z0-9-]+-\d{4}-\d{4}\/\d+/);
     await expect(card).toContainText(`Name: ${guestName}`);
     await page.screenshot({ path: testInfo.outputPath('classic-room-status.png'), fullPage: true });
   });
@@ -258,6 +263,15 @@ test.describe.serial('Classic Theme', () => {
 
   // Proves the inventory works in Classic, then that switching back restores the Modern design.
   test('adds an inventory item and switches back to Modern', async ({}, testInfo) => {
+    // Excel, PDF and Import are as tall as the Classic filter boxes beside them (owner request 2026-12-01).
+    await page.goto('/guests');
+    await expect(page.getByRole('button', { name: 'Excel', exact: true })).toBeVisible();
+    await expect.poll(() => page.locator('#guest-id-type-filter').evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(0);
+    const boxHeight = await page.locator('#guest-id-type-filter').evaluate((el) => el.getBoundingClientRect().height);
+    for (const name of ['Excel', 'PDF', 'Import']) {
+      const height = await page.getByRole('button', { name, exact: true }).evaluate((el) => el.getBoundingClientRect().height);
+      expect(Math.abs(height - boxHeight), `${name} ${height} vs ${boxHeight}`).toBeLessThanOrEqual(1);
+    }
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Inventory' }).click();
     await expect(page).toHaveURL(/\/inventory$/);
     const item = `Bath Towel ${runId}`;

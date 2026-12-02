@@ -97,7 +97,6 @@ test.describe.serial('Room Dashboard', () => {
     await add.getByLabel('Full name').fill(guestName);
     await add.getByLabel('Mobile number').fill('+91 98470 77777');
     await add.getByLabel('ID type').selectOption('PASSPORT');
-    await add.getByLabel('ID number').fill(`R${runId}7`);
     await add.getByLabel('ID files').setInputFiles({ name: 'passport.png', mimeType: 'image/png', buffer: PNG });
     await add.getByRole('button', { name: 'Add guest' }).click();
     await expect(add).toBeHidden();
@@ -117,7 +116,10 @@ test.describe.serial('Room Dashboard', () => {
     await tile.getByRole('button', { name: `Details of room ${room}` }).click();
     const details = page.getByRole('dialog', { name: `Room ${room}` });
     await expect(details).toContainText(guestName);
-    await expect(details).toContainText('GRC');
+    // The GRC number is shown in place of the reservation number (owner request 2026-11-30).
+    await expect(details.locator('dt', { hasText: /^GRC No\.$/ })).toBeVisible();
+    await expect(details.locator('dt', { hasText: /^GRC No\.$/ }).locator('xpath=following-sibling::dd')).toHaveText(/^[A-Z0-9-]+-\d{4}-\d{4}\/\d+/);
+    await expect(details.locator('dt', { hasText: /^Reservation$/ })).toHaveCount(0);
     await expect(details.getByRole('region', { name: 'WhatsApp feedback' })).toHaveCount(0);
     await expect(details.getByRole('button', { name: 'Prepare message' })).toHaveCount(0);
     await details.getByRole('button', { name: 'Close' }).click();
@@ -155,22 +157,26 @@ test.describe.serial('Room Dashboard', () => {
     await expect(beds).toContainText('1 of 2 in the room');
 
     // The second bed is added from the Walk-in Check-ins list (owner request 2026-11-17: the list speaks of the stay and
-    // its menu offers View stay, Add extra bed, Check out, and Record payment).
+    // its menu offers View stay, Add extra bed, Shift room (owner request 2026-11-30), Check out, and Record payment).
     await details.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Check-in', exact: true }).click();
     await expect(page).toHaveURL(/\/walk-ins$/);
-    await page.getByLabel('Search walk-ins').filter({ visible: true }).fill(guestName);
+    await page.getByLabel('Search checked-in guests').filter({ visible: true }).fill(guestName);
     await page.getByRole('button', { name: 'Search', exact: true }).filter({ visible: true }).click();
     const list = page.getByRole('table').filter({ visible: true });
     await expect(list.getByRole('row')).toHaveCount(2);
-    for (const header of ['Booking no.', 'Total', 'Paid / Balance']) await expect(list.getByRole('columnheader', { name: header, exact: true })).toBeVisible();
+    for (const header of ['GRC / Booking no.', 'Total', 'Paid / Balance']) await expect(list.getByRole('columnheader', { name: header, exact: true })).toBeVisible();
+    // A walk-in is known by its GRC number (financial year / running number), not a booking number (owner request 2026-11-29).
+    const walkInRow = list.getByRole('row').nth(1);
+    await expect(walkInRow.getByRole('cell').first()).toHaveText(/^[A-Z0-9-]+-\d{4}-\d{4}\/\d+$/);
+    await expect(walkInRow.getByRole('cell').first()).not.toContainText('-R');
     for (const header of ['Reservation', 'Estimated total', 'Advance', 'Source']) await expect(list.getByRole('columnheader', { name: header, exact: true })).toHaveCount(0);
     await expect(list).toContainText('Final at checkout');
     await expect(list).toContainText('₹0.00 paid');
     await expect(list).toContainText(/Balance ₹[\d,]+\.\d\d/);
     await list.getByRole('button', { name: /^Actions for walk-in / }).click();
     const menu = page.getByRole('menu', { name: /^Actions for walk-in / });
-    await expect(menu.getByRole('menuitem')).toHaveText([/View stay$/, /Add extra bed$/, /Check out$/, /Record payment$/]);
+    await expect(menu.getByRole('menuitem')).toHaveText([/View stay$/, /Add extra bed$/, /Shift room$/, /Check out$/, /Record payment$/]);
     await menu.getByRole('menuitem', { name: 'Add extra bed' }).click();
     const addBeds = page.getByRole('dialog', { name: `Add extra bed to room ${room}` });
     await expect(addBeds).toContainText(`Room ${room} has 1 of 2 extra beds. Added beds are charged at checkout from tonight`);
@@ -183,7 +189,12 @@ test.describe.serial('Room Dashboard', () => {
     // The stay's page (the reservation page) shows both beds and also offers Add extra bed, now at the room's maximum.
     await list.getByRole('button', { name: /^Actions for walk-in / }).click();
     await menu.getByRole('menuitem', { name: 'View stay' }).click();
-    await expect(page).toHaveURL(/\/reservations\/[0-9a-f-]{36}$/);
+    // The stay opens under Check-in (owner request 2026-11-29): its address, the page title, the highlighted menu item,
+    // and the back link all say Check-in.
+    await expect(page).toHaveURL(/\/walk-ins\/[0-9a-f-]{36}$/);
+    await expect(page.getByTestId('page-title')).toHaveText('Check-in');
+    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Check-in', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('link', { name: 'All checked-in guests' })).toHaveAttribute('href', '/walk-ins');
     await expect(page.getByRole('region', { name: 'Rooms' })).toContainText('Now 2 in the room (2 added during the stay)');
     await page.getByRole('button', { name: `Add extra bed to room ${room}` }).click();
     await expect(addBeds).toContainText(`Room ${room} has 2 of 2 extra beds.`);
@@ -235,8 +246,42 @@ test.describe.serial('Room Dashboard', () => {
     const details = page.getByRole('dialog', { name: `Room ${target.roomNumber}` });
     await expect(details).toContainText(made.reservationNumber);
     await expect(details).toContainText('arriving today');
-    await details.getByRole('link', { name: 'View reservation' }).click();
-    await expect(page.getByRole('heading', { name: made.reservationNumber, level: 1 })).toBeVisible();
+    // The popup has no View reservation button (owner request 2026-11-30); Check in takes the guest in.
+    await expect(details.getByRole('link', { name: 'View reservation' })).toHaveCount(0);
+    await details.getByRole('link', { name: 'Check in', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/check-in/reservations/${made.id}$`));
+  });
+
+  // Proves filters chosen on the dashboard are not kept after going to another page and coming back, through the menu or
+  // the browser's Back button (owner request 2026-11-29).
+  test('opens with the default filters after leaving and returning', async () => {
+    const sidebar = page.locator('aside');
+    await page.goto('/dashboard');
+    const roomType = page.getByRole('combobox', { name: 'Room type' }).filter({ visible: true });
+    const status = page.getByRole('combobox', { name: 'Status' }).filter({ visible: true });
+    const search = page.getByRole('textbox', { name: 'Search rooms' }).filter({ visible: true });
+
+    // Chooses filters, then leaves for Reservations and comes back through the menu.
+    const typeValue = await roomType.locator('option').nth(1).getAttribute('value');
+    await roomType.selectOption(typeValue!);
+    await status.selectOption('AVAILABLE');
+    await search.fill('101');
+    await expect(roomType).toHaveValue(typeValue!);
+    await sidebar.getByRole('link', { name: 'Reservations', exact: true }).click();
+    await expect(page).toHaveURL(/\/reservations$/);
+    await sidebar.getByRole('link', { name: 'Dashboard', exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(roomType).toHaveValue('');
+    await expect(status).toHaveValue('');
+    await expect(search).toHaveValue('');
+
+    // The same through the browser's Back button.
+    await roomType.selectOption(typeValue!);
+    await sidebar.getByRole('link', { name: 'Reservations', exact: true }).click();
+    await expect(page).toHaveURL(/\/reservations$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(roomType).toHaveValue('');
   });
 
   // Proves the dashboard fits a phone screen without sideways scrolling.
@@ -248,7 +293,11 @@ test.describe.serial('Room Dashboard', () => {
     await phone.getByLabel('Password', { exact: true }).fill(manager.password);
     await phone.getByRole('button', { name: 'Sign in' }).click();
     await expect(phone).toHaveURL(/\/(select-location|dashboard)$/);
-    if (phone.url().endsWith('/select-location')) await phone.getByRole('button', { name: fixture().hotel.locations[1]!.name }).click();
+    if (phone.url().endsWith('/select-location')) {
+      await phone.getByRole('button', { name: fixture().hotel.locations[1]!.name }).click();
+      // Wait for the location switch to finish before opening the dashboard (as the sign-in helper above does).
+      await expect(phone).toHaveURL(/\/dashboard$/);
+    }
     await phone.goto('/dashboard');
     await expect(phone.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
     await expect(phone.getByRole('list', { name: 'Status counts' })).toBeVisible();

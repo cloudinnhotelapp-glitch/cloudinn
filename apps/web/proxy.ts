@@ -58,9 +58,17 @@ export const config = {
     // Archived list and conference hall pages (owner requests 2026-11-27).
     '/archived',
     '/payouts',
+    // Create Website (owner request 2026-11-29).
+    '/website',
     '/conference-hall',
     '/conference-hall/:path*',
     '/housekeeping',
+    // Maintenance (owner request 2026-11-29).
+    '/maintenance',
+    // Hotel assets (owner request 2026-11-30).
+    '/assets',
+    // Customer enquiries (owner request 2026-11-30).
+    '/enquiries',
     '/inventory',
     '/reports',
     '/property',
@@ -89,5 +97,6 @@ export const config = {
     '/staff-management',
     '/staff-management/:path*',
     '/walk-ins',
+    '/walk-ins/:path*',
   ],
 };

@@ -1,7 +1,7 @@
 // Unit tests for the pure billing rules: nights charged at checkout, the itemised bill with extra beds, additional
 // charges, and tax rounding, oldest-first payment allocation without double counting, and bill numbers.
 import { Prisma } from '../generated/prisma/client.js';
-import { addedBedNights, allocate, chargeNights, draftBill, formatBillNumber, shiftSegments } from './billing-rules.js';
+import { addedBedNights, allocate, chargeNights, draftBill, extraHourLines, formatBillNumber, lateCheckoutHours, shiftSegments } from './billing-rules.js';
 
 // A room at 3000.00 a night with 500.00 extra beds.
 const room = (extra: object = {}) => ({
@@ -46,6 +46,38 @@ describe('billing rules', () => {
     expect(draftBill(room({ nightlyRate: D('0.10'), nights: 3 }), [{ description: 'Tea', amount: '0.20' }], D('0')).total.toFixed(2)).toBe('0.50');
     expect(draftBill(room({ nightlyRate: D('104.17'), nights: 1 }), [], D('18')).tax.toFixed(2)).toBe('18.75');
     expect(() => draftBill(room(), [{ description: 'Free', amount: '0' }], D('12'))).toThrow();
+  });
+
+  // Proves extra hours past the check-out time (owner request 2026-11-30): hours x rate, less a discount never more than
+  // the charge, taxable like the room; bad hours, rates, and discounts are refused.
+  it('charges extra hours with an optional discount', () => {
+    const bill = draftBill(room({ nights: 1 }), [], D('12.00'), [], { input: { hours: 2, ratePerHour: '300', discount: '100' }, checkOutTime: '11:00' });
+    expect(bill.lines.map((l) => [l.type, l.description, l.quantity.toFixed(2), l.unitAmount.toFixed(2), l.amount.toFixed(2)])).toEqual([
+      ['ROOM', 'Room 101 · Deluxe (1 night)', '1.00', '3000.00', '3000.00'],
+      ['ADDITIONAL', 'Extra hours × 2 (after 11:00 check-out)', '2.00', '300.00', '600.00'],
+      ['DISCOUNT', 'Extra hours discount', '1.00', '-100.00', '-100.00'],
+      ['TAX', 'Tax 12.00%', '1.00', '420.00', '420.00'],
+    ]);
+    expect(bill.total.toFixed(2)).toBe('3920.00');
+    // No discount: no discount line; a full discount waives the charge.
+    expect(extraHourLines({ hours: 1, ratePerHour: '250.50' }, '10:30').map((l) => l.amount.toFixed(2))).toEqual(['250.50']);
+    expect(extraHourLines({ hours: 1, ratePerHour: '250.50', discount: '250.50' }, '10:30').reduce((sum, l) => sum.add(l.amount), D('0')).toFixed(2)).toBe('0.00');
+    expect(() => extraHourLines({ hours: 0, ratePerHour: '300' }, '11:00')).toThrow();
+    expect(() => extraHourLines({ hours: 25, ratePerHour: '300' }, '11:00')).toThrow();
+    expect(() => extraHourLines({ hours: 1.5, ratePerHour: '300' }, '11:00')).toThrow();
+    expect(() => extraHourLines({ hours: 1, ratePerHour: '0' }, '11:00')).toThrow();
+    expect(() => extraHourLines({ hours: 2, ratePerHour: '300', discount: '600.01' }, '11:00')).toThrow();
+  });
+
+  // Proves the late hours suggested at checkout: rounded up past the check-out time, only from the expected day.
+  it('counts the hours past the check-out time', () => {
+    expect(lateCheckoutHours('2026-11-30', '11:00', '2026-11-30', '10:59')).toBe(0);
+    expect(lateCheckoutHours('2026-11-30', '11:00', '2026-11-30', '11:00')).toBe(0);
+    expect(lateCheckoutHours('2026-11-30', '11:00', '2026-11-30', '11:01')).toBe(1);
+    expect(lateCheckoutHours('2026-11-30', '11:00', '2026-11-30', '13:00')).toBe(2);
+    expect(lateCheckoutHours('2026-11-30', '11:00', '2026-11-30', '13:20')).toBe(3);
+    expect(lateCheckoutHours('2026-12-01', '11:00', '2026-11-30', '15:00')).toBe(0);
+    expect(lateCheckoutHours('2026-11-29', '11:00', '2026-11-30', '12:30')).toBe(2);
   });
 
   // Proves payments are applied oldest first, split where needed, never beyond what is unapplied or needed.

@@ -60,6 +60,10 @@ export const envSchema = z
     // WhatsApp Business Platform (Meta Cloud API) address, with its version. Each business's own number, template, and
     // access token are entered by the Super Admin (stored encrypted), not here. Tests point this at a local stand-in.
     WHATSAPP_GRAPH_BASE_URL: z.preprocess(blankToUndefined, z.url().default('https://graph.facebook.com/v23.0')),
+
+    // Address the public hotel websites are shown under (<address>/<website address>, owner request 2026-11-29); when not
+    // set, the web app's own address (FRONTEND_ORIGIN) is used, for example https://cloudinn-frontend.vercel.app.
+    WEBSITE_BASE_URL: z.preprocess(blankToUndefined, z.url().optional()),
   })
   // S3 credentials are only required (and must be real) when the S3 driver is selected.
   .superRefine((env, ctx) => {

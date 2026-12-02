@@ -73,3 +73,51 @@ test.describe('Reports', () => {
     await page.screenshot({ path: testInfo.outputPath('reports-phone.png'), fullPage: true });
   });
 });
+
+// Staff Performance (owner request 2026-11-29): the "performance" Receptionist is on duty (fixture attendance) and checks
+// a guest in with a payment of 2,000.00; the Manager's Reports page names her as the top collector and the most check-ins,
+// with her row in the table. Fixture room 101: 3,000.00 a night.
+test('Staff Performance names the staff on duty who collected and checked in the most', async ({ browser }) => {
+  const { performance } = fixture();
+  const reception = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await reception.goto('/login/receptionist');
+  await reception.getByLabel('Email address').fill(performance.users.RECEPTIONIST.email);
+  await reception.getByLabel('Password', { exact: true }).fill(performance.users.RECEPTIONIST.password);
+  await reception.getByRole('button', { name: 'Sign in' }).click();
+  await expect(reception).toHaveURL(/\/dashboard$/);
+  const csrf = (await reception.context().cookies()).find((cookie) => cookie.name === 'hms_csrf')?.value ?? '';
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const response = await reception.request.post('/api/v1/check-in/walk-in', {
+    headers: { 'x-csrf-token': csrf, Origin: new URL(reception.url()).origin },
+    data: {
+      guest: { fullName: `Perf Guest ${Date.now() % 100000}`, phone: '+91 98450 70031', idDocumentType: 'PASSPORT', idDocumentNumber: `PF${Date.now() % 1000000}` },
+      checkOutDate: tomorrow,
+      adults: 1,
+      room: { roomId: performance.locations[0]!.roomIds[0] },
+      payments: [{ amount: '2000', method: 'CASH' }],
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  await reception.close();
+
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.goto('/login/manager');
+  await page.getByLabel('Email address').fill(performance.users.MANAGER.email);
+  await page.getByLabel('Password', { exact: true }).fill(performance.users.MANAGER.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto('/reports');
+  const section = page.getByRole('region', { name: 'Staff Performance' });
+  await expect(section).toBeVisible();
+  await expect(section.getByTestId('top-collector')).toContainText('₹2,000.00');
+  await expect(section.getByTestId('top-check-ins')).toContainText('1 check-in');
+  const row = section.getByRole('table', { name: 'Staff performance' }).getByRole('row').filter({ hasText: 'Receptionist' });
+  await expect(row).toContainText('₹2,000.00');
+  const name = (await section.getByTestId('top-collector').locator('.font-bold').textContent())?.trim() ?? '';
+  expect(name.length).toBeGreaterThan(0);
+  await expect(section.getByTestId('top-check-ins')).toContainText(name);
+  await section.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('staff-performance.png'), fullPage: true });
+  await page.close();
+});

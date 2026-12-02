@@ -34,7 +34,7 @@ export function RegistrationCardsView() {
       <div className="print-hide flex flex-wrap items-center gap-3">
         <Link href={`/reservations/${reservationId}`} className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 no-underline hover:text-brand-700">
           <Icon name="arrowLeft" className="h-[18px] w-[18px]" />
-          Reservation {cards.data[0]?.reservation.reservationNumber}
+          {cards.data[0]?.reservation.walkIn ? 'Stay' : `Reservation ${cards.data[0]?.reservation.reservationNumber ?? ''}`}
         </Link>
         <h1 className="ui-page-title m-0 ml-auto mr-0 w-full sm:w-auto">Guest Registration Card{cards.data.length === 1 ? '' : 's'}</h1>
         {cards.data.map((card) => (
@@ -74,8 +74,9 @@ function Card({ card }: { card: RegistrationCard }) {
             {card.grcNumber}
           </p>
           <p className="m-0 text-slate-500">
-            Reservation {card.reservation.reservationNumber}
-            {card.reservation.walkIn ? ' · Walk-in' : card.reservation.source ? ` · ${BOOKING_SOURCE_LABELS[card.reservation.source]}` : ''}
+            {/* (owner request 2026-11-29: a check-in is known by its GRC number, e.g. 2026-2027/1; the booking number is kept for reservations only) */}
+            {card.reservation.walkIn ? 'Walk-in' : `Reservation ${card.reservation.reservationNumber}`}
+            {card.reservation.walkIn ? '' : card.reservation.source ? ` · ${BOOKING_SOURCE_LABELS[card.reservation.source]}` : ''}
           </p>
         </div>
       </header>

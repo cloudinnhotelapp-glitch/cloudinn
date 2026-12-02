@@ -3,11 +3,11 @@
 // WhatsApp's "click to chat" link opens with it; staff send it themselves. CloudInn sends nothing and stores nothing.
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { normalizeWhatsAppPhone, whatsAppLink } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { inputClass } from '@/components/ui/fields';
+import { PhoneInput } from '../ui/phone-input';
 
 export interface SendOnWhatsAppProps {
   label: string;
@@ -20,16 +20,24 @@ export interface SendOnWhatsAppProps {
   /** Opens the popup straight away (the bill right after checkout). */
   initiallyOpen?: boolean;
   onClose?: () => void;
+  /** Extra choices shown above the message (the bill's Google review consent). */
+  children?: ReactNode;
+  /** Smaller button (lists and the enquiry reminders). */
+  buttonSize?: 'md' | 'sm';
+  /** Accessible name of the button when the label alone is not enough (several on one list). */
+  buttonLabel?: string;
+  /** Runs after WhatsApp was opened (an enquiry records its follow-up, owner request 2026-11-30). */
+  onOpened?: () => Promise<void> | void;
 }
 
 // The button and its popup.
-export function SendOnWhatsApp({ label, guestName, phone: initialPhone, message, idPrefix, messageTestId, initiallyOpen = false, onClose }: SendOnWhatsAppProps) {
+export function SendOnWhatsApp({ label, guestName, phone: initialPhone, message, idPrefix, messageTestId, initiallyOpen = false, onClose, children, buttonSize, buttonLabel, onOpened }: SendOnWhatsAppProps) {
   const [open, setOpen] = useState(initiallyOpen);
   const [phone, setPhone] = useState(initialPhone ?? '');
   const number = normalizeWhatsAppPhone(phone);
   return (
     <>
-      <Button variant="secondary" onClick={() => setOpen(true)}>
+      <Button variant="secondary" size={buttonSize} aria-label={buttonLabel} onClick={() => setOpen(true)}>
         {label}
       </Button>
       <ConfirmDialog
@@ -43,6 +51,7 @@ export function SendOnWhatsApp({ label, guestName, phone: initialPhone, message,
           if (!number.ok) throw new Error(number.reason);
           // Opened straight from the click so the browser does not block the new tab.
           window.open(whatsAppLink(number.digits, message), '_blank', 'noopener,noreferrer');
+          await onOpened?.();
         }}
         onClose={() => {
           setOpen(false);
@@ -53,10 +62,11 @@ export function SendOnWhatsApp({ label, guestName, phone: initialPhone, message,
           <label htmlFor={idPrefix} className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Guest’s WhatsApp number
           </label>
-          <input id={idPrefix} className={inputClass} inputMode="tel" placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} aria-describedby={`${idPrefix}-hint`} />
+          <PhoneInput id={idPrefix} value={phone} onChange={setPhone} aria-describedby={`${idPrefix}-hint`} />
           <p id={`${idPrefix}-hint`} className={`m-0 text-xs ${number.ok ? 'text-slate-500' : 'text-red-600'}`}>
             {number.ok ? `To +${number.digits}` : number.reason}
           </p>
+          {children}
           <p className="m-0 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs text-slate-800 dark:bg-slate-800 dark:text-slate-100" data-testid={messageTestId}>
             {message}
           </p>

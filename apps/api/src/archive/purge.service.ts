@@ -263,6 +263,10 @@ export class PurgeService {
       { label: 'advertisements', count: await db.advertisement.count({ where: { createdByUserId: u } }) },
       { label: 'WhatsApp sends', count: await db.adWhatsAppSend.count({ where: { sentByUserId: u } }) },
       { label: 'payouts recorded', count: await db.payout.count({ where: { createdByUserId: u } }) },
+      { label: 'enquiries recorded', count: await db.enquiry.count({ where: { createdByUserId: u } }) },
+      { label: 'hotel assets recorded', count: await db.hotelAsset.count({ where: { createdByUserId: u } }) },
+      { label: 'asset documents uploaded', count: await db.hotelAssetDocument.count({ where: { uploadedByUserId: u } }) },
+      { label: 'maintenance issues reported or resolved', count: await db.maintenanceIssue.count({ where: { OR: [{ reportedByUserId: u }, { resolvedByUserId: u }] } }) },
       { label: "other employees' leave days approved", count: await db.staffLeaveDay.count({ where: { approvedByUserId: u, ...others } }) },
       { label: "other employees' salary statements", count: await db.salaryStatement.count({ where: { finalizedByUserId: u, ...others } }) },
       { label: "other employees' salary settings", count: await db.staffSalary.count({ where: { updatedByUserId: u, ...others } }) },
@@ -312,6 +316,7 @@ export class PurgeService {
         return [];
       case 'ROOM':
         await tx.housekeepingTask.deleteMany({ where: { locationId: target.locationId!, roomId: target.id } });
+        await tx.maintenanceIssue.deleteMany({ where: { locationId: target.locationId!, roomId: target.id } });
         await tx.room.delete({ where: { id: target.id } });
         return [];
       case 'ADVERTISEMENT': {
@@ -358,6 +363,8 @@ export class PurgeService {
     const l = { locationId: { in: locationIds } };
     const files = [
       ...(await tx.guestDocument.findMany({ where: l, select: { storageKey: true } })).map((row) => row.storageKey),
+      // Hotel assets and their document scans (owner request 2026-11-30).
+      ...(await tx.hotelAssetDocument.findMany({ where: l, select: { storageKey: true } })).map((row) => row.storageKey),
       ...(await tx.attendanceRecord.findMany({ where: l, select: { selfieStorageKey: true, checkOutSelfieStorageKey: true } })).flatMap((row) => [row.selfieStorageKey, row.checkOutSelfieStorageKey]),
     ];
     await tx.paymentAllocation.deleteMany({ where: l });
@@ -370,6 +377,11 @@ export class PurgeService {
     await tx.stayRoomShift.deleteMany({ where: l });
     await tx.guestRegistrationCard.deleteMany({ where: l });
     await tx.housekeepingTask.deleteMany({ where: l });
+    await tx.maintenanceIssue.deleteMany({ where: l });
+    await tx.hotelAssetDocument.deleteMany({ where: l });
+    await tx.hotelAsset.deleteMany({ where: l });
+    // Customer enquiries (owner request 2026-11-30).
+    await tx.enquiry.deleteMany({ where: l });
     await tx.bill.deleteMany({ where: l });
     await tx.stay.deleteMany({ where: l });
     await tx.reservationRoom.deleteMany({ where: l });
@@ -434,6 +446,10 @@ export class PurgeService {
     const locations = (await tx.location.findMany({ where: b, select: { id: true } })).map((row) => row.id);
     const files = await this.removeLocations(tx, locations);
     files.push(...(await tx.advertisement.findMany({ where: b, select: { imageStorageKey: true } })).map((row) => row.imageStorageKey));
+    // The hotel website and its images (owner request 2026-11-29).
+    files.push(...(await tx.websiteFile.findMany({ where: b, select: { storageKey: true } })).map((row) => row.storageKey));
+    await tx.websiteFile.deleteMany({ where: b });
+    await tx.website.deleteMany({ where: b });
     files.push(...(await tx.guestDocument.findMany({ where: b, select: { storageKey: true } })).map((row) => row.storageKey));
     await tx.adWhatsAppRecipient.deleteMany({ where: b });
     await tx.adWhatsAppSend.deleteMany({ where: b });

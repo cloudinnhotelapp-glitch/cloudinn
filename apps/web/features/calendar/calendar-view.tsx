@@ -108,7 +108,7 @@ function Calendar({ today }: { today: string }) {
 
       <div className="ui-list-panel">
         <div className="flex flex-wrap items-center gap-2">
-          <div role="radiogroup" aria-label="Calendar view" className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800">
+          <div role="radiogroup" aria-label="Calendar view" className="flex flex-wrap gap-2">
             {(['day', 'week', 'month'] as const).map((v) => (
               <button
                 key={v}
@@ -116,7 +116,7 @@ function Calendar({ today }: { today: string }) {
                 role="radio"
                 aria-checked={view === v}
                 onClick={() => setView(v)}
-                className={`rounded-full border-0 px-4 py-1.5 text-sm font-semibold capitalize transition-colors ${view === v ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white' : 'bg-transparent text-slate-500'}`}
+                className="ui-filter-pill capitalize"
               >
                 {v}
               </button>

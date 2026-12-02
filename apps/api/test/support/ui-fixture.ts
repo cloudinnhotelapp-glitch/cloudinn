@@ -79,7 +79,8 @@ async function main(): Promise<void> {
   // For the Property Setup editing tests (they add floors, room types, and rooms, so they get their own business).
   const propertyEdit = await createTenant(prisma);
   // For the room shift tests (a guest moves between rooms, so they get their own rooms).
-  const roomShift = await createTenant(prisma, { roomsPerLocation: 3 });
+  // Five rooms: the Room Dashboard shift uses 101-102, the Check-in list shift 104-105 (owner request 2026-11-30).
+  const roomShift = await createTenant(prisma, { roomsPerLocation: 5 });
   // For the header's "Check-outs today" notification: one guest due to leave today and one overdue since yesterday.
   const departures = await createTenant(prisma, { roomsPerLocation: 3 });
   // For the group walk-in check-in test (several rooms at once, so it gets its own rooms).
@@ -96,6 +97,25 @@ async function main(): Promise<void> {
   const archive = await createTenant(prisma, { roomsPerLocation: 2 });
   // Payouts: its Admin records, edits, and deletes payouts; its Manager has no Payouts menu.
   const payouts = await createTenant(prisma, { roomsPerLocation: 1 });
+  // Create Website: its Admin builds and publishes the hotel website (owner request 2026-11-29); one location, two rooms.
+  const website = await createTenant(prisma, { roomsPerLocation: 2 });
+  // Group discount: its Manager checks in a group with a percentage discount and checks one room out (owner request 2026-11-29).
+  const groupDiscount = await createTenant(prisma, { roomsPerLocation: 2 });
+  // Without GST: its Manager checks a guest in and out without GST (owner request 2026-11-29).
+  const withoutGst = await createTenant(prisma, { roomsPerLocation: 2 });
+  // Maintenance: its Receptionist registers, starts, and resolves an issue on room 101 (owner request 2026-11-29).
+  const maintenance = await createTenant(prisma, { roomsPerLocation: 2 });
+  // Hotel assets (owner request 2026-11-30): its Manager records an AC with documents.
+  const assets = await createTenant(prisma, { roomsPerLocation: 2 });
+  // Customer enquiries (owner request 2026-11-30): its Receptionist records enquiries and follows one up on WhatsApp.
+  const enquiries = await createTenant(prisma, { roomsPerLocation: 2 });
+  // A second room type, so an enquiry can list several (owner request 2026-12-01).
+  await prisma.roomType.create({ data: { businessId: enquiries.businessId, locationId: enquiries.locations[0]!.id, name: 'Suite', defaultStandardRate: '5500.00' } });
+  // Staff Performance: its Receptionist is on duty (punched in an hour ago) and checks a guest in (owner request 2026-11-29).
+  const performance = await createTenant(prisma, { roomsPerLocation: 2 });
+  await prisma.attendanceRecord.create({
+    data: { businessId: performance.businessId, locationId: performance.locations[0]!.id, userId: performance.users.RECEPTIONIST.id, attendanceDate: new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z'), checkInAt: new Date(Date.now() - 3_600_000), source: 'CORRECTION' },
+  });
   // For the Classic Theme tests (its users switch their interface style; one guest is due to leave today).
   const classicTheme = await createTenant(prisma, { roomsPerLocation: 4 });
   const classicGuest = await inHouseStay(classicTheme, 0, -1, 0, 'Classic Guest');
@@ -163,6 +183,13 @@ async function main(): Promise<void> {
       halls: extra(halls),
       archive: extra(archive),
       payouts: extra(payouts),
+      website: extra(website),
+      groupDiscount: extra(groupDiscount),
+      withoutGst: extra(withoutGst),
+      maintenance: extra(maintenance),
+      assets: extra(assets),
+      enquiries: extra(enquiries),
+      performance: extra(performance),
       classicTheme: { ...extra(classicTheme), guest: classicGuest },
       locationSettings: extra(locationSettings),
       housekeeping: { ...extra(housekeeping), staff: housekeepingStaff },

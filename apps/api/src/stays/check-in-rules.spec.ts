@@ -70,8 +70,10 @@ describe('check-in rules', () => {
   // user with a reason.
   it('applies the identification rules', () => {
     const withId = { idDocumentType: 'PASSPORT', idDocumentNumber: 'P1234567' };
-    expect(problems(() => assertIdentity({ idDocumentType: null, idDocumentNumber: null }, 3, false, { allowed: true }))).toContain('ID type and ID number');
-    expect(problems(() => assertIdentity({ idDocumentType: 'PASSPORT', idDocumentNumber: null }, 3, false, { allowed: true }))).toContain('ID type and ID number');
+    expect(problems(() => assertIdentity({ idDocumentType: null, idDocumentNumber: null }, 3, false, { allowed: true }))).toContain('Add the guest’s ID type before check-in.');
+    expect(problems(() => assertIdentity({ idDocumentType: null, idDocumentNumber: 'P123' }, 3, false, { allowed: true }))).toContain('Add the guest’s ID type before check-in.');
+    // The ID type alone is enough (owner request 2026-12-01: no ID number asked for).
+    expect(assertIdentity({ idDocumentType: 'PASSPORT', idDocumentNumber: null }, 3, false, { allowed: true })).toBe(false);
     expect(assertIdentity(withId, 0, false, { allowed: false })).toBe(false);
     expect(assertIdentity(withId, 1, true, { allowed: false })).toBe(false);
     expect(problems(() => assertIdentity(withId, 0, true, { allowed: true }))).toContain('requires an uploaded ID document');
@@ -82,7 +84,8 @@ describe('check-in rules', () => {
   // Proves GRC numbers include the location code and a padded running number, and the address skips empty parts.
   it('formats GRC numbers and addresses', () => {
     // Financial year April to March, then the running number (owner decision 2026-11-12).
-    expect(formatGrcNumber('2026-2027', 9411)).toBe('2026-2027/9411');
+    expect(formatGrcNumber('CCBLR', '2026-2027', 9411)).toBe('CCBLR-2026-2027/9411');
+    expect(formatGrcNumber('mum-1', '2026-2027', 1)).toBe('MUM-1-2026-2027/1');
     expect(financialYear('2026-11-12')).toBe('2026-2027');
     expect(financialYear('2027-03-31')).toBe('2026-2027');
     expect(financialYear('2027-04-01')).toBe('2027-2028');

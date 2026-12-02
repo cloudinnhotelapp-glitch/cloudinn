@@ -1,7 +1,8 @@
 // Basic reports of one location (owner request 2026-11-16): occupancy, room revenue, arrivals, payments, and bills for a
 // range of hotel dates, read live and limited to the user's business and active location.
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { PAYMENT_METHODS, REPORT_MAX_DAYS, type PaymentMethod, type ReportDay, type ReportSummary } from '@hms/shared';
+import { PAYMENT_METHODS, REPORT_MAX_DAYS, type AccountRole, type PaymentMethod, type ReportDay, type ReportSummary, type StaffPerformance, type StaffPerformanceRow } from '@hms/shared';
+import { creditFor, hoursWithin, splitCents, type DutyShift } from './staff-credit.js';
 import { dateOnly, formatDateOnly, todayInTimeZone, zonedDateTime } from '../common/time/location-date.js';
 import type { PropertyScope } from '../common/tenancy/property-scope.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -157,6 +158,92 @@ export class ReportsService {
         .map(([name, value]) => ({ name, roomNights: value.roomNights, revenue: amount(value.revenueCents) }))
         .sort((a, b) => b.roomNights - a.roomNights || a.name.localeCompare(b.name)),
       daily: [...daily.values()].map(({ paymentCents: dayCents, ...day }) => ({ ...day, payments: amount(dayCents) })),
+    };
+  }
+
+  // Staff Performance (owner request 2026-11-29): who collected the most and did the most check-ins in the range, crediting
+  // each payment and check-in to the staff on duty at that moment by their attendance (rules in staff-credit.ts).
+  async staffPerformance(scope: PropertyScope, query: { from?: string; to?: string }, now = new Date()): Promise<StaffPerformance> {
+    const location = await this.prisma.location.findFirst({ where: { id: scope.locationId, businessId: scope.businessId }, select: { currencyCode: true, timezone: true } });
+    if (!location) throw new NotFoundException('Location not found.');
+    const to = query.to ?? todayInTimeZone(location.timezone);
+    const from = query.from ?? `${to.slice(0, 7)}-01`;
+    const days = Math.round((dateOnly(to).getTime() - dateOnly(from).getTime()) / DAY_MS) + 1;
+    if (days < 1) throw new BadRequestException('The first day must not be after the last day.');
+    if (days > REPORT_MAX_DAYS) throw new BadRequestException(`A report can cover at most ${REPORT_MAX_DAYS} days.`);
+    const startMoment = zonedDateTime(from, '00:00', location.timezone);
+    const endMoment = zonedDateTime(addDays(to, 1), '00:00', location.timezone);
+
+    const [attendance, payments, stays] = await Promise.all([
+      // Every attendance record that overlaps the range at this location.
+      this.prisma.attendanceRecord.findMany({
+        where: { ...scope, checkInAt: { lt: endMoment }, OR: [{ checkOutAt: null }, { checkOutAt: { gt: startMoment } }] },
+        select: { userId: true, checkInAt: true, checkOutAt: true, user: { select: { name: true, role: true } } },
+      }),
+      // Payments received in the range (bookings not deleted), with any reversal of them.
+      this.prisma.payment.findMany({
+        where: { ...scope, entryType: 'PAYMENT', receivedAt: { gte: startMoment, lt: endMoment }, reservation: { deletedAt: null } },
+        select: { id: true, amount: true, receivedAt: true, recordedByUserId: true, reversedBy: { select: { amount: true } } },
+      }),
+      // Check-ins in the range (bookings not deleted).
+      this.prisma.stay.findMany({
+        where: { ...scope, checkedInAt: { gte: startMoment, lt: endMoment }, reservationRoom: { reservation: { deletedAt: null } } },
+        select: { checkedInAt: true, checkedInByUserId: true },
+      }),
+    ]);
+
+    const shifts: DutyShift[] = attendance.map((row) => ({ userId: row.userId, start: row.checkInAt.getTime(), end: row.checkOutAt?.getTime() ?? null, frontDesk: row.user.role === 'MANAGER' || row.user.role === 'RECEPTIONIST' }));
+    const people = new Map<string, { name: string; role: AccountRole; cents: number; payments: number; checkIns: number; hours: number }>();
+    const person = (userId: string, name: string, role: AccountRole) => {
+      if (!people.has(userId)) people.set(userId, { name, role, cents: 0, payments: 0, checkIns: 0, hours: 0 });
+      return people.get(userId)!;
+    };
+    for (const row of attendance) person(row.userId, row.user.name, row.user.role as AccountRole).hours += hoursWithin({ userId: row.userId, start: row.checkInAt.getTime(), end: row.checkOutAt?.getTime() ?? null, frontDesk: false }, startMoment.getTime(), endMoment.getTime(), now.getTime());
+
+    let notOnDutyCents = 0;
+    let notOnDutyPayments = 0;
+    let notOnDutyCheckIns = 0;
+    let totalCents = 0;
+    for (const payment of payments) {
+      const net = cents(payment.amount) - (payment.reversedBy ? cents(payment.reversedBy.amount) : 0);
+      totalCents += net;
+      const shares = creditFor(shifts, payment.receivedAt.getTime(), payment.recordedByUserId);
+      if (shares.length === 0) {
+        notOnDutyCents += net;
+        notOnDutyPayments += 1;
+        continue;
+      }
+      const split = splitCents(net, shares);
+      for (const share of shares) {
+        const p = people.get(share.userId)!;
+        p.cents += split.get(share.userId) ?? 0;
+        p.payments += share.share;
+      }
+    }
+    for (const stay of stays) {
+      const shares = creditFor(shifts, stay.checkedInAt.getTime(), stay.checkedInByUserId);
+      if (shares.length === 0) {
+        notOnDutyCheckIns += 1;
+        continue;
+      }
+      for (const share of shares) people.get(share.userId)!.checkIns += share.share;
+    }
+
+    const round = (value: number) => Math.round(value * 100) / 100;
+    const staff: StaffPerformanceRow[] = [...people.entries()]
+      .map(([userId, p]) => ({ userId, name: p.name, role: p.role, amountCollected: amount(p.cents), payments: round(p.payments), checkIns: round(p.checkIns), hoursOnDuty: round(p.hours) }))
+      .sort((a, b) => Number(b.amountCollected) - Number(a.amountCollected) || b.checkIns - a.checkIns || a.name.localeCompare(b.name));
+    const topCents = Math.max(0, ...[...people.values()].map((p) => p.cents));
+    const topCount = Math.max(0, ...[...people.values()].map((p) => round(p.checkIns)));
+    return {
+      from,
+      to,
+      currencyCode: location.currencyCode,
+      staff,
+      topCollector: topCents > 0 ? { names: [...people.values()].filter((p) => p.cents === topCents).map((p) => p.name).sort(), amount: amount(topCents) } : null,
+      topCheckIns: topCount > 0 ? { names: [...people.values()].filter((p) => round(p.checkIns) === topCount).map((p) => p.name).sort(), count: topCount } : null,
+      notOnDuty: { amount: amount(notOnDutyCents), payments: notOnDutyPayments, checkIns: notOnDutyCheckIns },
+      totals: { amount: amount(totalCents), payments: payments.length, checkIns: stays.length },
     };
   }
 }

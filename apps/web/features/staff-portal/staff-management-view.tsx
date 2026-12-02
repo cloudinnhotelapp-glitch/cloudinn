@@ -22,6 +22,7 @@ import { useBusinessSession } from '@/features/business/business-session';
 import { formatDay } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages, FormValidationError } from '@/lib/api-client';
+import { PhoneInput } from '@/components/ui/phone-input';
 
 // Values of the registration form.
 interface RegistrationForm {
@@ -243,7 +244,7 @@ function StaffRegistration() {
             <input id="reg-name" className={inputClass} maxLength={120} value={form.name} onChange={(e) => set('name', e.target.value)} />
           </Field>
           <Field id="reg-mobile" label="Mobile no." required>
-            <input id="reg-mobile" type="tel" inputMode="tel" className={inputClass} maxLength={40} value={form.phone} onChange={(e) => set('phone', e.target.value)} />
+            <PhoneInput id="reg-mobile" required maxLength={40} value={form.phone} onChange={(value) => set('phone', value)} />
           </Field>
           <Field id="reg-email" label="Email id" required={form.role === 'RECEPTIONIST'}>
             <input id="reg-email" type="email" inputMode="email" autoCapitalize="none" className={inputClass} maxLength={254} value={form.email} onChange={(e) => set('email', e.target.value)} />

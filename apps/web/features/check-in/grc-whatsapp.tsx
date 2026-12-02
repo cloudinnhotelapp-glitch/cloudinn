@@ -20,7 +20,8 @@ export function buildCheckInBillMessage(card: RegistrationCard): string {
     '',
     `Check-in details`,
     `GRC: ${card.grcNumber}`,
-    `Reservation: ${card.reservation.reservationNumber}`,
+    // The booking number only for reservations; a walk-in is known by its GRC number (owner request 2026-11-29).
+    ...(card.reservation.walkIn ? [] : [`Reservation: ${card.reservation.reservationNumber}`]),
     `Room: ${card.room.roomNumber} · ${card.room.roomTypeName}`,
     `Checked in: ${formatDateTimeIn(card.stay.checkedInAt, card.property.timezone)}`,
     `Expected checkout: ${checkout}`,

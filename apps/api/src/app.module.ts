@@ -22,6 +22,10 @@ import { StayServicesModule } from './stay-services/stay-services.module.js';
 import { ConferenceHallsModule } from './conference-halls/conference-halls.module.js';
 import { ArchiveModule } from './archive/archive.module.js';
 import { PayoutsModule } from './payouts/payouts.module.js';
+import { WebsiteModule } from './website/website.module.js';
+import { MaintenanceModule } from './maintenance/maintenance.module.js';
+import { AssetsModule } from './assets/assets.module.js';
+import { EnquiriesModule } from './enquiries/enquiries.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { DataTransferModule } from './data-transfer/data-transfer.module.js';
 import { CalendarModule } from './calendar/calendar.module.js';
@@ -77,6 +81,10 @@ const ROOT_ENV_FILE = fileURLToPath(new URL('../../../.env', import.meta.url));
     ConferenceHallsModule,
     ArchiveModule,
     PayoutsModule,
+    WebsiteModule,
+    MaintenanceModule,
+    AssetsModule,
+    EnquiriesModule,
     ReportsModule,
     DataTransferModule,
     CalendarModule,

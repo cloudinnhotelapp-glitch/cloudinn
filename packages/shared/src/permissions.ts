@@ -24,10 +24,15 @@ export const PERMISSIONS = [
   'billing.manage', // Phase 6.6 (bills, additional charges at checkout, later payments on a bill)
   'billing.editCharges', // Edit and void Food & Services charges of a guest in house (owner request 2026-11-20)
   'billing.rateOverride', // Phase 6.3 (agreed rate differing from the room's standard rate) and Phase 7
+  'billing.discount', // Give a group check-in a percentage or fixed-amount discount (owner request 2026-11-29)
+  'billing.taxExempt', // Bill a stay without GST, with a reason, at check-in or checkout (owner request 2026-11-29)
   'payments.record', // Phase 6.3 (advance payments), Phase 6.5 (at check-in), Phase 6.6 (at checkout and on bills)
   'payments.reverse', // (Phase 7)
   'housekeeping.manage', // Phase 6.6 (mark a room cleaned) and Phase 8 (task list, add, assign to staff, start, complete)
   'housekeeping.self', // Phase 8: a staff member's own tasks in the Staff app (My Tasks: start and complete)
+  'maintenance.manage', // Register room maintenance issues, take a room out of service, start, and resolve them (owner request 2026-11-29)
+  'assets.manage', // Hotel assets and equipment with purchase, vendor, warranty details, and document scans (owner request 2026-11-30)
+  'enquiries.manage', // Customer enquiries with a follow-up reminder and WhatsApp follow-up (owner request 2026-11-30)
   'cleaners.manage', // (Phase 8)
   'auditLogs.view', // (Phase 8)
   'attendance.self', // Own attendance: check in, check out, and view
@@ -46,6 +51,7 @@ export const PERMISSIONS = [
   'inventory.manage', // Add and edit inventory items and adjust their stock (owner request 2026-11-20)
   'conferenceHalls.manage', // Add, edit, activate, and deactivate the location's conference halls (owner request 2026-11-27)
   'payouts.manage', // Record, edit, and delete the location's payouts (expenses) (owner request 2026-11-27)
+  'website.manage', // Build, publish, and unpublish the business's public hotel website (owner request 2026-11-29)
   'archive.purge', // Delete archived employees, advertisements, and reservations permanently (owner request 2026-11-27)
 ] as const;
 
@@ -84,12 +90,19 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   'checkout.allowOutstanding': ['ADMIN', 'MANAGER'],
   'billing.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'billing.rateOverride': ['ADMIN', 'MANAGER'],
+  'billing.discount': ['ADMIN', 'MANAGER'],
+  'billing.taxExempt': ['ADMIN', 'MANAGER'],
   // Food & Services (owner request 2026-11-20): every front-desk role adds charges to a room ("billing.manage"); editing
   // and voiding them is for Admins and Managers, like other corrections.
   'billing.editCharges': ['ADMIN', 'MANAGER'],
   'payments.record': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'payments.reverse': ['ADMIN', 'MANAGER'],
   'housekeeping.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
+  'maintenance.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
+  // Purchase prices and vendor details: Admins and Managers (owner request 2026-11-30).
+  'assets.manage': ['ADMIN', 'MANAGER'],
+  // Every front-desk role records enquiries and follows them up (owner request 2026-11-30).
+  'enquiries.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   // Owner decision (2026-11-16): housekeeping tasks are assigned to registered staff, who see and update their own tasks
   // in the Staff app.
   'housekeeping.self': ['STAFF'],
@@ -127,6 +140,7 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   'archive.purge': ['ADMIN'],
   // Payouts (owner request 2026-11-27, "payout menu for business admin only").
   'payouts.manage': ['ADMIN'],
+  'website.manage': ['ADMIN'],
 };
 
 // The roles whose attendance is kept: they punch in and out, and appear in attendance, shift, and salary lists.

@@ -73,6 +73,8 @@ export interface ReservationEstimate {
   nights: number;
   roomCharges: string;
   extraBedCharges: string;
+  /** Group check-in discount on the room charges (owner request 2026-11-29); "0.00" when none. */
+  discount?: string;
   subtotal: string;
   taxRatePercent: string;
   tax: string;
@@ -96,7 +98,7 @@ export interface ReservationListItem {
     /** Extra beds the room takes at most. */
     maxExtraBeds: number;
     /** The room's stay once checked in, with the extra beds in the room now and the price for adding more. */
-    stay: { id: string; status: 'IN_HOUSE' | 'CHECKED_OUT'; extraBeds: number; extraBedRate: string } | null;
+    stay: { id: string; status: 'IN_HOUSE' | 'CHECKED_OUT'; extraBeds: number; extraBedRate: string; grcNumber: string | null } | null;
   }[];
   checkInDate: string;
   checkOutDate: string;

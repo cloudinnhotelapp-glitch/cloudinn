@@ -1,0 +1,152 @@
+/* Public hotel website (owner request 2026-11-29 "website look like this", reference dreams-residency.in): a 767px white
+   column on a page in the hotel's colour (white on phones), Poppins, a cover photo, a round logo, the name, round icon
+   actions with a "Write a review" pill, a sticky centred tab bar (one tab per location, then Contact, Facilities, Gallery,
+   About Us, Social Media), cards with a soft blue-grey glow and green titles, room cards with a big green price and a
+   green WhatsApp Book Now bar, facility boxes, and a three-column gallery. --hs-accent is the hotel's colour (the
+   reference's brown by default), chosen from a fixed list. */
+.hs-page {
+  --hs-accent: #5a4a42;
+  --hs-green: #4caf50;
+  --hs-line: #e3edf3;
+  --hs-text: #333;
+  --hs-grey: #777;
+  --hs-light: #999;
+  --hs-tab-active: color-mix(in oklab, var(--hs-accent) 10%, #fff3e6);
+  min-height: 100dvh;
+  color: var(--hs-text);
+  font-size: 15px;
+  line-height: 1.5;
+  background: var(--hs-accent);
+}
+.hs-page * { box-sizing: border-box; }
+.hs-page a { color: inherit; text-decoration: none; }
+.hs-page button { font: inherit; }
+.hs-page h1, .hs-page h2, .hs-page h3, .hs-page h5, .hs-page h6, .hs-page p { margin: 0; }
+.hs-page.hs-embedded { min-height: 0; background: transparent; }
+
+.hs-main { display: flow-root; max-width: 767px; min-height: 100dvh; margin: 0 auto; background: #fff; }
+.hs-embedded .hs-main { min-height: 100%; }
+
+/* Cover and profile */
+.hs-banner { display: block; width: 100%; height: 210px; object-fit: cover; background: var(--hs-line); }
+/* Several banners shown in turn (owner request 2026-12-01). */
+.hs-banners { position: relative; height: 210px; overflow: hidden; background: var(--hs-line); }
+.hs-banner-track { display: flex; height: 100%; transition: transform 0.6s ease-in-out; will-change: transform; }
+.hs-banner-slide { width: 100%; height: 100%; flex: 0 0 100%; user-select: none; }
+.hs-banner-dots { position: absolute; bottom: 10px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }
+.hs-banner-dot { width: 8px; height: 8px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.6); padding: 0; cursor: pointer; box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.15); transition: width 0.2s, background 0.2s; }
+.hs-banner-dot[aria-current="true"] { width: 20px; background: #fff; }
+@media (prefers-reduced-motion: reduce) { .hs-banner-track, .hs-banner-dot { transition: none; } }
+.hs-banner-blank { height: 210px; background: linear-gradient(120deg, var(--hs-accent), color-mix(in oklab, var(--hs-accent) 55%, #fff)); }
+.hs-profile { border-bottom: 1px solid var(--hs-line); }
+.hs-profile-inner { max-width: 85%; margin: 0 auto; }
+.hs-logo { display: flex; width: 114px; height: 114px; align-items: center; justify-content: center; margin: -50px 0 15px; overflow: hidden; border: 7px solid rgb(255 255 255 / 60%); border-radius: 100px; background: #fff; box-shadow: 1px 1px 6px 5px #0000000d; color: var(--hs-accent); font-size: 34px; font-weight: 600; position: relative; }
+.hs-logo img { width: 100%; height: 100%; object-fit: cover; }
+.hs-name { color: var(--hs-accent); font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.hs-subtitle { margin-top: 2px !important; color: var(--hs-grey); font-size: 14px; font-weight: 500; }
+.hs-subtitle span { padding-left: 10px; color: var(--hs-light); font-weight: 400; }
+.hs-tagline { margin-top: 6px !important; color: var(--hs-grey); font-size: 14px; overflow-wrap: anywhere; }
+.hs-icons { display: flex; flex-wrap: wrap; gap: 15px; margin: 20px 0; padding: 0; list-style: none; }
+.hs-icon-btn { display: flex; width: 52px; height: 52px; align-items: center; justify-content: center; border-radius: 100px; background: var(--hs-icon-bg, var(--hs-accent)); color: var(--hs-icon, #fff) !important; }
+.hs-icon-btn svg { width: 23px; height: 23px; }
+.hs-review { width: auto; gap: 10px; padding: 10px 16px; font-size: 12px; font-weight: 500; line-height: 12px; }
+
+/* Tabs */
+.hs-tabbar { position: sticky; top: 0; z-index: 10; padding: 15px 0 0; background: #fff; box-shadow: 0 0 20px var(--hs-line); }
+.hs-tabs { display: flex; max-width: 100%; justify-content: safe center; gap: 4px; margin: 0 auto; padding: 0 12px 15px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.hs-tabs::-webkit-scrollbar { display: none; }
+.hs-tab { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; border: 1px solid transparent; border-radius: 30px; background: transparent; padding: 8px 18px; color: var(--hs-text); font-size: 15px; font-weight: 400; cursor: pointer; }
+.hs-tablist { display: flex; flex-shrink: 0; gap: 4px; }
+/* The location drop-down at the start of the tab bar (owner request 2026-11-29: "location is dropdown not tab"). */
+.hs-place { position: relative; display: inline-flex; flex-shrink: 0; align-items: center; border: 1px solid var(--hs-line); border-radius: 30px; background: #fff; color: var(--hs-text); cursor: pointer; }
+.hs-place > svg { position: absolute; left: 14px; width: 15px; height: 15px; pointer-events: none; }
+.hs-place select { max-width: 240px; appearance: none; border: 0; border-radius: 30px; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 16px; padding: 8px 36px 8px 36px; color: inherit; font: inherit; font-size: 15px; text-overflow: ellipsis; cursor: pointer; outline: none; }
+.hs-place select:focus-visible { box-shadow: 0 0 0 2px color-mix(in oklab, var(--hs-accent) 40%, transparent); }
+.hs-place[data-active="true"] { border-color: var(--hs-tab-active); background: var(--hs-tab-active); color: var(--hs-accent); }
+.hs-tab[aria-selected="true"] { border-color: var(--hs-tab-active); background: var(--hs-tab-active); color: var(--hs-accent); }
+
+/* Tab content */
+.hs-content { padding: 24px 5% 40px; }
+.hs-card { min-height: 300px; padding: 30px 20px 20px; border-radius: 20px; background: #fff; box-shadow: 0 0 20px var(--hs-line); }
+.hs-card h2 { padding-bottom: 15px; color: var(--hs-title, var(--hs-green)); font-size: 18px; font-weight: 600; }
+.hs-plain h2 { padding-bottom: 15px; color: var(--hs-title, var(--hs-green)); font-size: 18px; font-weight: 600; }
+.hs-text { font-size: 14px; line-height: 1.8; white-space: pre-line; overflow-wrap: anywhere; }
+.hs-about-image { display: block; width: 100%; margin-bottom: 16px; border-radius: 10px; object-fit: cover; aspect-ratio: 16 / 9; }
+
+/* Room cards */
+.hs-room { margin-bottom: 24px; }
+.hs-room:last-child { margin-bottom: 0; }
+.hs-room-image { display: block; width: 100%; height: 280px; border-radius: 10px 10px 0 0; object-fit: cover; }
+.hs-room-details { display: flex; gap: 16px; border: 1px solid var(--hs-line); border-bottom: 0; background: #fff; padding: 12px 15px 15px; }
+.hs-room-image + .hs-room-details { border-top: 0; }
+.hs-room:not(:has(.hs-room-image)) .hs-room-details { border-radius: 10px 10px 0 0; }
+.hs-room-left { min-width: 0; flex: 1 1 66%; }
+.hs-room-left h3 { padding-bottom: 5px; color: var(--hs-accent); font-size: 16px; font-weight: 600; }
+.hs-room-left h6 { margin-bottom: 10px !important; color: var(--hs-grey); font-size: 14px; font-weight: 400; }
+.hs-room-left h5 { border-bottom: 1px dashed var(--hs-light); padding: 5px 0; font-size: 13px; font-weight: 400; line-height: 1.4em; overflow-wrap: anywhere; }
+.hs-room-left h5:last-child { border-bottom: 0; }
+.hs-divider { padding: 0 4px; color: var(--hs-light); }
+.hs-room-right { display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.hs-price { color: var(--hs-title, var(--hs-green)); font-size: 33px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
+.hs-per-night { color: #555; font-size: 14px; font-weight: 400; text-transform: lowercase; }
+.hs-room-bar { display: flex; align-items: center; margin: 0; padding: 0 15px 20px; border: 1px solid var(--hs-line); border-top: 0; border-radius: 0 0 10px 10px; list-style: none; }
+.hs-room-bar li { display: flex; align-items: center; margin-right: 20px; padding-right: 20px; border-right: 1px solid var(--hs-line); }
+.hs-room-bar li:first-child { flex: 1 1 auto; }
+.hs-room-bar li:last-child { margin-right: 0; padding-right: 0; border-right: 0; }
+.hs-book { display: flex; width: 100%; height: 45px; align-items: center; justify-content: center; gap: 8px; border-radius: 6px; background: var(--hs-green); color: #fff !important; font-size: 15px; font-weight: 500; }
+.hs-book svg { width: 20px; height: 20px; }
+.hs-bar-icon { display: flex; color: var(--hs-accent) !important; }
+.hs-bar-icon svg { width: 22px; height: 22px; }
+
+/* Contact rows */
+.hs-rows { margin: 0; padding: 0; list-style: none; }
+.hs-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--hs-line); padding: 10px 0; color: var(--hs-accent); font-size: 14px; font-weight: 500; }
+.hs-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.hs-row-label { display: block; color: var(--hs-light); font-size: 14px; font-weight: 400; }
+.hs-row-value { display: block; white-space: pre-line; overflow-wrap: anywhere; }
+.hs-row-icon { display: flex; width: 48px; height: 48px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 100px; background: var(--hs-icon-bg, var(--hs-line)); color: var(--hs-icon, var(--hs-accent)); }
+.hs-row-icon svg { width: 21px; height: 21px; }
+
+/* Facilities */
+.hs-facilities { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.hs-facility { display: flex; height: 100px; flex-direction: column; align-items: center; justify-content: center; gap: 12px; border: 1px solid var(--hs-line); padding: 0 8px; text-align: center; }
+.hs-facility span:first-child { font-size: 30px; line-height: 1; }
+.hs-facility span:last-child { color: var(--hs-text); font-size: 14px; }
+
+/* Gallery */
+.hs-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.hs-gallery-tile { position: relative; display: block; width: 100%; padding: 70% 0 0; overflow: hidden; border: 0; border-radius: 2px; background: #fff; cursor: zoom-in; }
+.hs-gallery-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hs-lightbox { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 64px 72px 56px; background: rgba(30, 30, 30, 0.92); }
+.hs-lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.hs-lightbox-bar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; color: #ccc; font-size: 14px; }
+.hs-lightbox button { border: 0; background: transparent; color: #fff; cursor: pointer; }
+.hs-lightbox-nav { position: absolute; top: 50%; display: grid; width: 44px; height: 44px; place-items: center; background: rgba(30, 30, 30, 0.6) !important; transform: translateY(-50%); }
+.hs-lightbox-prev { left: 10px; }
+.hs-lightbox-next { right: 10px; }
+.hs-svg { display: inline-block; width: 24px; height: 24px; }
+
+@media (max-width: 767px) {
+  .hs-page { background: #fff; }
+  .hs-content { padding: 20px 4% 32px; }
+}
+@media (max-width: 575px) {
+  .hs-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .hs-room-details { flex-direction: column; gap: 6px; }
+  .hs-room-right { flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 6px; }
+  .hs-price { font-size: 24px; }
+  .hs-room-image { height: 220px; }
+  .hs-profile-inner { max-width: 90%; }
+}
+@media (max-width: 360px) {
+  .hs-banner, .hs-banner-blank, .hs-banners { height: 180px; }
+  .hs-icon-btn { width: 50px; height: 50px; }
+}
+
+/* A room's several photos (owner request 2026-12-01): previous / next buttons on the photo and dots under it. */
+.hs-room-photos { position: relative; }
+.hs-room-nav { position: absolute; top: 50%; display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 100px; background: rgb(0 0 0 / 45%); color: #fff; font-size: 24px; line-height: 1; transform: translateY(-50%); cursor: pointer; }
+.hs-room-nav:hover { background: rgb(0 0 0 / 65%); }
+.hs-room-prev { left: 10px; }
+.hs-room-next { right: 10px; }
+.hs-room-dots { position: absolute; bottom: 10px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }

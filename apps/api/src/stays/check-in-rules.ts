@@ -108,12 +108,13 @@ export interface IdentityInput {
   idDocumentNumber: string | null;
 }
 
-// Owner decisions (Phase 6.6): the guest must have an ID type and number before check-in, always. When the property
+// Owner decisions (Phase 6.6, changed 2026-12-01): the guest must have an ID type before check-in, always (the ID number
+// is no longer asked for). When the property
 // requires an uploaded ID document and none is on file, only a user allowed to override (Admin or Manager) may go ahead,
 // and only with a reason (audited by the caller). Returns whether the upload requirement was overridden.
 export function assertIdentity(guest: IdentityInput, documentCount: number, uploadRequired: boolean, override: { reason?: string | null; allowed: boolean }): boolean {
-  if (!guest.idDocumentType || !guest.idDocumentNumber) {
-    throw new BadRequestException(['Add the guest’s ID type and ID number before check-in.']);
+  if (!guest.idDocumentType) {
+    throw new BadRequestException(['Add the guest’s ID type before check-in.']);
   }
   if (!uploadRequired || documentCount > 0) return false;
   if (!override.reason) {
@@ -130,10 +131,11 @@ export function financialYear(date: string): string {
   return `${start}-${start + 1}`;
 }
 
-// Formats a GRC number from the financial year and its running number, for example "2026-2027/9411" (owner decision
-// 2026-11-12: one series per business, starting again at 1 every April).
-export function formatGrcNumber(year: string, value: number): string {
-  return `${year}/${value}`;
+// Formats a GRC number from the location code, the financial year, and its running number, for example
+// "CCBLR-2026-2027/9411" (owner decision 2026-11-12: one series per business, starting again at 1 every April; the
+// location code in front since owner request 2026-11-30, like reservation and bill numbers; earlier GRCs keep theirs).
+export function formatGrcNumber(locationCode: string, year: string, value: number): string {
+  return `${locationCode.toUpperCase()}-${year}/${value}`;
 }
 
 // The guest's address as one line for the GRC (empty parts left out), or null.

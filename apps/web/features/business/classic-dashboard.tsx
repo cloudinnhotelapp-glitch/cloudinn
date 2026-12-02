@@ -47,7 +47,7 @@ function TodaysOperations() {
   const { data, error, loading, reload } = useApiQuery<BusinessDashboard>('/dashboard');
   const figures: { label: string; value: number | undefined; href?: string }[] = [
     { label: 'Arrivals', value: data?.arrivalsToday, href: can('stays.checkInOut') ? '/check-in' : undefined },
-    { label: 'Departures', value: data?.departuresToday, href: can('stays.checkInOut') ? '/check-out' : undefined },
+    { label: 'Departures', value: data?.departuresToday, href: can('stays.checkInOut') ? '/walk-ins' : undefined },
     { label: 'Occupied', value: data?.rooms.occupied, href: can('roomStatus.view') ? '/room-status?status=OCCUPIED' : undefined },
     { label: 'Available', value: data?.rooms.available, href: can('roomStatus.view') ? '/room-status?status=AVAILABLE' : undefined },
     { label: 'Needs cleaning', value: data?.rooms.needsCleaning, href: can('roomStatus.view') ? '/room-status?status=NEEDS_CLEANING' : undefined },
@@ -152,7 +152,7 @@ function TodaysDepartures() {
         <h2 id="classic-departures" className="ui-section-title m-0">
           Today&apos;s Departures
         </h2>
-        <Link href="/check-out" className="text-sm font-semibold">
+        <Link href="/walk-ins" className="text-sm font-semibold">
           All guests in house
         </Link>
       </div>
@@ -176,7 +176,7 @@ function TodaysDepartures() {
                 <tr key={s.stayId}>
                   <td>
                     {s.guest.fullName}
-                    <span className="block text-xs font-normal text-slate-500">{s.reservationNumber}</span>
+                    <span className="block text-xs font-normal text-slate-500">{s.walkIn && s.grcNumber ? `GRC ${s.grcNumber}` : s.reservationNumber}</span>
                   </td>
                   <td>{s.roomNumber}</td>
                   <td>

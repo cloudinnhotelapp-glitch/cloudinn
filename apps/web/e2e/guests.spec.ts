@@ -29,7 +29,6 @@ test.describe.serial('Guest management', () => {
   let page: Page;
   const guestName = `Asha Menon ${runId}`;
   const email = `asha.${runId.toLowerCase()}@guest.test`;
-  const idNumber = `P${runId}9876`;
 
   // Opens one wide page and signs the Manager in once.
   test.beforeAll(async ({ browser }) => {
@@ -78,14 +77,35 @@ test.describe.serial('Guest management', () => {
 
     await popup.getByLabel('Full name').fill(guestName);
     await popup.getByLabel('Email address').fill(email);
-    await popup.getByLabel('Mobile number').fill('+91 98765 43210');
+    // The mobile number has a country code picker, India first (owner request 2026-12-01): pick the UAE, type the rest.
+    // The flag and code sit inside the box and open a list of flags, countries, and codes, the chosen one highlighted.
+    const prefix = popup.getByRole('button', { name: 'International dialling prefix' });
+    await expect(prefix.getByTestId('phone-dial')).toHaveText('+91');
+    await expect(prefix.locator('img')).toHaveAttribute('src', '/flags/in.png');
+    await prefix.click();
+    const countries = page.getByRole('listbox', { name: 'Countries' });
+    await expect(countries).toBeVisible();
+    await expect(countries.getByRole('option', { selected: true })).toHaveText('India+91');
+    expect(await countries.getByRole('option', { selected: true }).evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
+    await page.screenshot({ path: testInfo.outputPath('phone-countries.png') });
+    await page.getByLabel('Search countries').fill('emirates');
+    await expect(countries.getByRole('option')).toHaveCount(1);
+    await countries.getByRole('option', { name: /^United Arab Emirates/ }).click();
+    await expect(countries).toBeHidden();
+    await expect(prefix.getByTestId('phone-dial')).toHaveText('+971');
+    await expect(prefix.locator('img')).toHaveAttribute('src', '/flags/ae.png');
+    // The flag image is served by the app itself.
+    await expect.poll(() => prefix.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await popup.getByLabel('Mobile number').fill('50 123 4567');
+    await expect(popup.getByLabel('Mobile number')).toHaveValue('50 123 4567');
     await popup.getByLabel('Date of birth').fill('1990-04-21');
     await popup.getByLabel('Nationality').fill('Indian');
     await popup.getByLabel('Address', { exact: true }).fill('12 Beach Road');
     await popup.getByLabel('City').fill('Kochi');
     await popup.getByLabel('Country').fill('India');
     await popup.getByLabel('ID type').selectOption('PASSPORT');
-    await popup.getByLabel('ID number').fill(idNumber);
+    // No ID number is asked for (owner request 2026-12-01).
+    await expect(popup.getByLabel('ID number')).toHaveCount(0);
     await popup.getByLabel('Notes').fill('Prefers a quiet room.');
     await page.screenshot({ path: testInfo.outputPath('guest-add-popup.png') });
     await popup.getByRole('button', { name: 'Add guest' }).click();
@@ -101,8 +121,8 @@ test.describe.serial('Guest management', () => {
     await expect(page.getByRole('region', { name: 'Identification' })).toContainText('Uploaded ID files2');
     const identification = page.getByRole('region', { name: 'Identification' });
     await expect(identification).toContainText('Passport');
-    await expect(identification).toContainText(idNumber);
     await expect(page.getByRole('region', { name: 'Contact' })).toContainText('21 Apr 1990');
+    await expect(page.getByRole('region', { name: 'Contact' })).toContainText('+971 50 123 4567');
     await expect(page.getByRole('region', { name: 'Restricted notes' })).toContainText('Prefers a quiet room.');
     await page.screenshot({ path: testInfo.outputPath('guest-detail.png'), fullPage: true });
   });
@@ -115,8 +135,6 @@ test.describe.serial('Guest management', () => {
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     const row = page.getByRole('row').filter({ hasText: guestName });
     await expect(row).toBeVisible();
-    await expect(row).toContainText(`•••• ${idNumber.slice(-4)}`);
-    await expect(row).not.toContainText(idNumber);
     await page.screenshot({ path: testInfo.outputPath('guests-list.png'), fullPage: true });
 
     await page.locator('#guest-id-type-filter').selectOption('VISA');
@@ -130,6 +148,7 @@ test.describe.serial('Guest management', () => {
     await popup.getByLabel('Full name').fill(`Someone Else ${runId}`);
     await popup.getByLabel('Email address').fill(email.toUpperCase());
     await popup.getByLabel('Mobile number').fill('+91 98765 00001');
+    await popup.getByLabel('ID type').selectOption('VISA');
     await popup.getByLabel('ID files').setInputFiles({ name: 'id.png', mimeType: 'image/png', buffer: PNG });
     await popup.getByRole('button', { name: 'Add guest' }).click();
     await expect(popup.getByText(`A guest with this email address already exists: ${guestName}.`)).toBeVisible();
@@ -146,29 +165,38 @@ test.describe.serial('Guest management', () => {
     const popup = page.getByRole('dialog', { name: 'Edit guest' });
     await expect(popup.getByLabel('Full name')).toHaveValue(guestName);
     await popup.getByLabel('City').fill('Kozhikode');
+    // ID files can be added while editing too, from the computer or a printer scan (owner request 2026-12-01).
+    const how = popup.getByRole('group', { name: 'How to add the ID' });
+    await expect(how.getByRole('button', { name: 'Upload from computer' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(how.getByRole('button', { name: 'Scan using printer' })).toBeVisible();
+    await popup.getByLabel('ID files (optional)').setInputFiles({ name: 'id-back-later.png', mimeType: 'image/png', buffer: PNG });
+    await expect(popup.getByRole('list', { name: 'Chosen ID files' })).toContainText('id-back-later.png');
     await popup.getByRole('button', { name: 'Save changes' }).click();
     await expect(popup).toBeHidden();
     await expect(page.getByText(`Guest ${guestName} saved.`)).toBeVisible();
     await expect(page.getByRole('row').filter({ hasText: guestName })).toContainText('Kozhikode, India');
+    await page.getByRole('link', { name: guestName }).click();
+    await expect(page.getByRole('region', { name: 'Identification' })).toContainText('Uploaded ID files3');
   });
 
-  // Proves Aadhaar is offered as an ID type and needs a 12-digit number (owner request 2026-11-19 "include adhar").
+  // Proves Aadhaar is offered as an ID type (owner request 2026-11-19 "include adhar"), and that the ID type is required
+  // with no ID number asked for (owner request 2026-12-01).
   test('adds a guest with an Aadhaar ID', async () => {
     const name = `Aadhaar Guest ${runId}`;
-    const digits = `7${String(Date.now()).slice(-11)}`;
     await page.goto('/check-in/walk-in');
     await page.getByRole('button', { name: 'New guest' }).click();
     const popup = page.getByRole('dialog', { name: 'Add guest' });
-    const types = await popup.getByLabel('ID type').locator('option').allTextContents();
-    expect(types).toEqual(['Not recorded', 'Aadhaar', 'Passport', 'National ID', 'Driving licence', 'Visa', 'Other ID']);
+    const typeBox = popup.getByLabel('ID type');
+    const types = await typeBox.locator('option').allTextContents();
+    expect(types).toEqual(['Choose ID type', 'Aadhaar', 'Passport', 'National ID', 'Driving licence', 'Visa', 'Other ID']);
+    await expect(typeBox.locator('option').first()).toBeDisabled();
+    await expect(popup.getByLabel('ID number')).toHaveCount(0);
     await popup.getByLabel('Full name').fill(name);
     await popup.getByLabel('Mobile number').fill('+91 98450 70007');
-    await popup.getByLabel('ID type').selectOption('AADHAAR');
-    await popup.getByLabel('ID number').fill('1234 5678 901');
     await popup.getByLabel('ID files').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PNG });
     await popup.getByRole('button', { name: 'Add guest' }).click();
-    await expect(popup.getByText('An Aadhaar number has 12 digits.')).toBeVisible();
-    await popup.getByLabel('ID number').fill(`${digits.slice(0, 4)} ${digits.slice(4, 8)} ${digits.slice(8)}`);
+    await expect(popup.getByText('Choose the guest’s ID type.')).toBeVisible();
+    await typeBox.selectOption('AADHAAR');
     await popup.getByRole('button', { name: 'Add guest' }).click();
     await expect(popup).toBeHidden();
 
@@ -177,11 +205,10 @@ test.describe.serial('Guest management', () => {
     await page.getByLabel('Search guests').fill(name);
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     const row = page.getByRole('row').filter({ hasText: name });
-    await expect(row).toContainText(`•••• ${digits.slice(-4)}`);
+    await expect(row).toBeVisible();
     await row.getByRole('link', { name }).click();
     const identification = page.getByRole('region', { name: 'Identification' });
     await expect(identification).toContainText('Aadhaar');
-    await expect(identification).toContainText(digits);
   });
 
   // Proves a Receptionist manages guests but never sees or edits the restricted notes.

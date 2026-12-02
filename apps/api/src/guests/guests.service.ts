@@ -178,10 +178,11 @@ function assertNotesAllowed(access: GuestAccess, dto: CreateGuestDto | UpdateGue
   }
 }
 
-// The ID type and number must be recorded together, or both left empty.
+// An ID number needs its ID type; the ID type alone is enough (owner request 2026-12-01: the guest form asks for the ID
+// type only, no ID number).
 function assertIdPair(type: string | null, number: string | null): void {
-  if ((type === null) !== (number === null)) {
-    throw new BadRequestException(['Enter both the ID type and the ID number, or leave both empty.']);
+  if (type === null && number !== null) {
+    throw new BadRequestException(['Choose the ID type for the ID number.']);
   }
 }
 
