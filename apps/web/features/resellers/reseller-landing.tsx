@@ -81,7 +81,8 @@ const FAQ: { q: string; a: string }[] = [
 
 export function ResellerLanding() {
   return (
-    <div className="min-h-screen bg-white font-sans text-slate-800">
+    // light-surface: this page is always light, also on a phone set to dark.
+    <div className="light-surface min-h-screen bg-white font-sans text-slate-800">
       {/* Header */}
       <header className="sticky top-0 z-20 border-b border-slate-100 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">

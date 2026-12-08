@@ -242,7 +242,7 @@ function ThumbnailPanel({ tutorial, onChanged }: { tutorial: VideoTutorialSummar
             <p className="m-0 flex h-full items-center justify-center text-sm text-slate-400">No thumbnail</p>
           )}
         </div>
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 max-w-full flex-col gap-2">
           <label htmlFor="tutorial-thumbnail-file" className="text-sm font-semibold text-slate-600 dark:text-slate-300">
             Thumbnail image (JPG or PNG, up to 2 MB)
           </label>

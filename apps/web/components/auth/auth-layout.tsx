@@ -63,7 +63,8 @@ export interface AuthLayoutProps {
 // Renders the full sign-in page around the form column content.
 export function AuthLayout({ footnote, homeHref = '/login', brandPanel = true, cardWidth = 'max-w-2xl', pageBackground = 'bg-slate-100', children }: AuthLayoutProps) {
   return (
-    <div className={`theme-auth flex min-h-screen w-full items-center justify-center p-4 font-sans lg:px-4 lg:py-8 ${pageBackground}`}>
+    // light-surface: the sign-in pages stay light on a phone set to dark (dark styles made the logo white on white).
+    <div className={`theme-auth light-surface flex min-h-screen w-full items-center justify-center p-4 font-sans lg:px-4 lg:py-8 ${pageBackground}`}>
       {/* Smaller card (owner request 2026-11-24 "reduce width and height of outer box"): up to 1024px wide (was 1280px).
           The card grows with the form (at least 520px tall on large screens), so the form never gets its own scrollbar
           (owner request 2026-11-27 "remove scroll", after Remember me and error messages made it taller). */}

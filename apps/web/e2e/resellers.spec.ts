@@ -27,6 +27,9 @@ async function consoleLogIn(page: Page) {
 
 async function resellerLogIn(page: Page, login: string, password: string) {
   await page.goto('/reseller/login');
+  // A narrow sign-in card (owner request 2026-12-08 "reduce box width": 448px, was 672px).
+  await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
+  expect((await page.getByRole('button', { name: 'Log in' }).boundingBox())!.width).toBeLessThan(450);
   await page.getByLabel('Username or email').fill(login);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -321,6 +324,53 @@ test.describe('Reseller Management', () => {
     // The console's transaction history lists the reseller's entries too.
     await sa.goto('/super-admin/resellers/transactions');
     await expect(sa.getByRole('row').filter({ hasText: resellers.reseller.name }).first()).toBeVisible();
+  });
+
+  // Proves the phone bottom bar (owner request 2026-12-08 "for resellers make useful some menus as bottom fixed like
+  // other users"): Dashboard, Register, Referrals, Wallet, and Account stay at the bottom of the screen; the current page
+  // is marked; Account opens the profile menu (the header's is hidden on phones); wider screens have no bar.
+  test('a reseller on a phone has the everyday menus fixed at the bottom', async ({ browser }) => {
+    const { resellers } = fixture();
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.goto('/reseller/login');
+    await page.getByLabel('Username or email').fill(resellers.reseller.username);
+    await page.getByLabel('Password', { exact: true }).fill(resellers.reseller.password);
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await expect(page).toHaveURL(/\/reseller\/dashboard$/);
+
+    const bar = page.getByRole('navigation', { name: 'Quick menu' });
+    await expect(bar).toBeVisible();
+    // Matched by accessible name: each icon is a hidden ligature, so the raw text also contains the icon word.
+    await expect(bar.getByRole('link')).toHaveCount(4);
+    for (const name of ['Dashboard', 'Register', 'Referrals', 'Wallet']) await expect(bar.getByRole('link', { name, exact: true })).toBeVisible();
+    await expect(bar.getByRole('button', { name: /^Account: / })).toBeVisible();
+    await expect(bar.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+    // Fixed to the bottom edge, also after scrolling.
+    await page.mouse.wheel(0, 2000);
+    const box = (await bar.boundingBox())!;
+    expect(Math.round(box.y + box.height)).toBe(844);
+    // The header's account chip is hidden on phones; the bar's Account is the one.
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Account' })).toBeHidden();
+
+    await bar.getByRole('link', { name: 'Wallet' }).click();
+    await expect(page).toHaveURL(/\/reseller\/wallet$/);
+    await expect(bar.getByRole('link', { name: 'Wallet' })).toHaveAttribute('aria-current', 'page');
+    // Register a business, not My Referrals, is marked on the form.
+    await bar.getByRole('link', { name: 'Register' }).click();
+    await expect(page).toHaveURL(/\/reseller\/referrals\/new$/);
+    await expect(bar.getByRole('link', { name: 'Register' })).toHaveAttribute('aria-current', 'page');
+    await expect(bar.getByRole('link', { name: 'Referrals' })).not.toHaveAttribute('aria-current', 'page');
+
+    await bar.getByRole('button', { name: /^Account: / }).click();
+    const menu = page.getByRole('menu', { name: 'Account' });
+    await expect(menu.getByRole('menuitem', { name: 'Change password' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Log out' })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Larger screens keep the sidebar and the header menu, without the bar.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(bar).toBeHidden();
+    await page.close();
   });
 
   test('the Super Admin unlinks a business linked by mistake, and the referral can be linked again', async ({ page }) => {

@@ -189,7 +189,7 @@ export function ReferralForm({ mode, onSubmitted }: { mode: 'public' | 'reseller
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" noValidate aria-label="Register a business">
       {/* Two columns on wider screens (owner request 2026-12-07 "make two columns fields"). */}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {/* The coupon on its own full line, styled as a coupon ticket (owner request 2026-12-07 "change coupon code to full
             one line and change style as coupon codes"): a tag stub, a dashed tear line, the code in large spaced letters,
             and Apply; it turns green once the code is valid. */}

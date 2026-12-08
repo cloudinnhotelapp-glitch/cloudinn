@@ -2,6 +2,7 @@
 import type { Metadata } from 'next';
 import { DM_Sans, Google_Sans } from 'next/font/google';
 import { FormCapitalize } from '@/components/form-capitalize';
+import { FormKeyboard } from '@/components/form-keyboard';
 import { TableCardLabels } from '@/components/layout/table-card-labels';
 import { EXTENSION_ATTRIBUTE_SCRIPT } from '@/lib/extension-attributes';
 import { LANGUAGE_BOOT_SCRIPT } from '@/lib/i18n/language';
@@ -42,6 +43,8 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <TableCardLabels />
         {/* Form text starts with a capital letter (see components/form-capitalize.tsx). */}
         <FormCapitalize />
+        {/* Enter and the arrow keys move to the next field (see components/form-keyboard.tsx). */}
+        <FormKeyboard />
       </body>
     </html>
   );

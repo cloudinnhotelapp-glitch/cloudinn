@@ -2614,6 +2614,56 @@ Verification for 344: ran web tsc + eslint (clean), web build (ok); Playwright f
 
 ---
 
+## 345. Keyboard-friendly forms: Enter and arrows move to the next field (2026-12-08)
+
+Owner request: "Form fields are user friendly of keyboard keys ex: if one field fill next arrow or enter".
+
+- One listener for the whole app (`apps/web/components/form-keyboard.tsx`, mounted in `app/layout.tsx`), inside forms and popups: Enter moves to the next field (on the last field Enter still submits, e.g. the password on the login pages signs in); Shift+Enter goes back; ↓ / ↑ move to the next / previous field in text, email, phone, URL and password boxes. The next field's text is selected, like Tab.
+- Left alone: text areas (Enter = new line); tick boxes and radio buttons (Space toggles; skipped when moving, so the password before "Remember me" is the last field); buttons and links; the arrows in number, date and drop-down fields (they change the value); search boxes and pick-lists (Enter searches or picks); fields that handle Enter themselves (coupon, reward code, amenity, phone country list: their preventDefault wins, the listener runs after them); Ctrl/Alt/Cmd+Enter; typing in progress (IME); fields outside a form or popup (header location list, filter bars); and anything inside `data-enter-next="off"`.
+- Tests: new `e2e/form-keyboard.spec.ts` (login: Enter on the email goes to the password without submitting, ↑/↓ move between them, Enter on the password signs in; walk-in "Add guest" popup: Enter Full name → Mobile number (country button skipped) → Email, ↓ → Date of birth, Enter → Nationality, ↑ and Shift+Enter go back, nothing saved).
+
+Verification for 345: ran web tsc + eslint (clean), web build (ok); Playwright form-keyboard (2 passed); full Playwright suite (332 passed, 3 skipped (language switch hidden), 1 failed: the attendance camera test's fake video did not start; staff-features rerun on its own: 37 passed). Nothing committed, pushed or deployed.
+
+---
+
+## 346. Reseller login card narrower (2026-12-08)
+
+Owner request (Reseller login screenshot): "reduce box width".
+
+- `/reseller/login` card is now 448px wide (`cardWidth="max-w-md"` in `apps/web/app/reseller/login/page.tsx`); it was the 672px default of `AuthLayout`. Other sign-in pages and the wider reseller "Register a business" form are unchanged.
+- Test: `e2e/resellers.spec.ts` (the reseller login helper) checks the Log in button is under 450px wide.
+
+Verification for 346: ran web tsc (clean), web build (ok); Playwright resellers (7 passed); screenshot of /reseller/login at 1280x720 checked. Nothing committed, pushed or deployed.
+
+---
+
+## 347. Reseller app: phone bottom bar (2026-12-08)
+
+Owner request (reseller dashboard on a phone): "for resellers make useful some menus as bottom fixed like other users".
+
+- Phones (below the "sm" width) now have a bar fixed to the bottom, like the hotel app's: Dashboard, Register (Register New Business), Referrals (My Referrals), Wallet (Commission Wallet), and Account (the profile menu: My profile, Change password, Log out). The current page is highlighted (the referral form marks Register, not Referrals). The header's account chip is hidden on phones (the bar's Account replaces it) and the page leaves room for the bar. Withdrawal Requests, Transaction History, and the rest stay in the ☰ menu. Larger screens are unchanged.
+- Code: `apps/web/features/resellers/reseller-shell.tsx` (`RESELLER_TABS`, the shared `ProfileMenu` with variant "tab").
+- Test: `e2e/resellers.spec.ts` adds "a reseller on a phone has the everyday menus fixed at the bottom" (the four links and Account, fixed to the bottom edge after scrolling, current page marked, Account menu, no bar on a wide screen).
+- Seen in the test server log, existing before this change: `features/resellers/server-session.tsx` calls `resellerLoginUrl()` (from the client module `reseller-session.tsx`) on the server when a signed-out visitor opens a reseller page; Next.js refuses that call ("Attempted to call resellerLoginUrl() from the server"). Not changed here.
+
+Verification for 347: ran web tsc + eslint (clean), web build (ok); Playwright resellers (8 passed); phone screenshot (390px) of the reseller dashboard checked. Nothing committed, pushed or deployed.
+
+---
+
+## 348. Phone layout site wide, and readable sign-in pages on a dark phone (2026-12-08)
+
+Owner requests: (reseller "Register a business" form cut off on a phone) "fix mobile responsive site wide not this all layouts", and (Staff login on a phone set to dark) "for my phone theme is dark when i load this site logo is not visible fix this issue also".
+
+- Audit: every page (104: public and sign-in pages, location choice, 49 hotel-app pages incl. detail pages found from the lists, staff app, reseller app, 32 Super Admin pages) was opened at 360px wide and checked for anything past the right edge (outside boxes meant to scroll sideways). Real problems found: the referral form (public `/reseller/register` and `/reseller/referrals/new`, fields ~450px wide) and the video tutorial editor (thumbnail file picker, page 27px too wide). Tables were fine (they are cards on phones; only their screen-reader header row was reported).
+- Fixes: `features/resellers/referral-form.tsx` grid gets `grid-cols-1` (one column that can shrink; it grew to the coupon box's width); `app/globals.css` base rule `input[type='file'] { max-width: 100%; min-width: 0 }` site wide (a bare file picker is ~300px); the tutorial editor's thumbnail column can shrink. After the fixes the audit found nothing on any page.
+- Dark phone: the sign-in card is always white, but the "dark:" styles followed the phone's dark theme, so "Cloud" of the logo turned white (and the Remember me box dark). The `dark` variant in `globals.css` now skips anything inside `.light-surface`, which also sets `color-scheme: light`; `AuthLayout` (all sign-in pages, the login role popup, the public referral form) and the reseller landing page are marked `light-surface`. The signed-in apps still follow dark mode as before.
+- Note: one `next build` reused a cached stylesheet (the new CSS was missing); a second build had it. If CSS changes seem not to apply after a build, rebuild.
+- Tests: new `e2e/mobile-layout.spec.ts` (Register a business fits 360px with no sideways scroll; with the phone set to dark, the logo on /login/staff, /login/admin, /reseller/login, /reseller/register and the reseller landing header, and the referral form's section heading, are dark text).
+
+Verification for 348: ran web tsc + eslint (clean), web build (ok); the 360px audit of 104 pages (0 problems after the fixes; temporary, removed); Playwright mobile-layout (2 passed); full Playwright suite (336 passed, 3 skipped: the hidden language switch). Dark-phone screenshot of the Staff login checked. Nothing committed, pushed or deployed.
+
+---
+
 ## 15. Exact next task
 
 **Item 41 of §14a (walk-in shows only the dashboard room) is done and awaiting owner review.** **Item 40 of §14a (Check-in and Check-out out of the menu) is done and awaiting owner review.** **Item 39 of §14a (Super Admin Light and Dark theme) is done and awaiting owner review.** **Item 38 of §14a (one Property Setup menu) is done and awaiting owner review.** **Item 37 of §14a (Staff Salary Details like the reference) is done and awaiting owner review.** **Item 36 of §14a (Basic Salary percentages) is done and awaiting owner review.** **Item 35 of §14a (Add Staff Login like the reference) is done and awaiting owner review.** **Item 34 of §14a (no attendance for Admins) is done and awaiting owner review.** **Item 33 of §14a (room board on the dashboard) is done and awaiting owner review.** **Item 32 of §14a (role in Staff Registration) is done and awaiting owner review.** **Item 31 of §14a (Staff Settings tabs: shifts, basic salary, leave settings) is done and awaiting owner review.** **Item 30 of §14a (Staff Management menu, registration, settings, logins, reports) is done and awaiting owner review.** **Item 29 of §14a (Staff accounts and Staff login) is done and awaiting owner review.** **Item 28 of §14a (salary and attendance review) is done and awaiting owner review.** **Item 27 of §14a (owner decisions on attendance and salary) is done and awaiting owner review.** **Item 26 of §14a (staff attendance system) is done and awaiting owner review.** **Item 25 of §14a (theme, mobile dashboards, attendance, favourites, ads, salary) is done and awaiting owner review.** **The location switcher and Phase 6.7 are done and awaiting owner review** (§14a item 24). **The Room Reservation grid (§14 item 23), the owner changes (§14 item 22) and the Room Dashboard (§14 item 21) are also awaiting review.**
