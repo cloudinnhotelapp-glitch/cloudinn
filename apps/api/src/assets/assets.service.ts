@@ -30,6 +30,7 @@ import type { AuditActor, PropertyScope } from '../common/tenancy/property-scope
 import { dateOnly, formatDateOnly, todayInTimeZone } from '../common/time/location-date.js';
 import { FILE_STORAGE, type FileStorage } from '../file-storage/file-storage.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { compressUpload, DOCUMENT_WEBP } from '../common/files/webp.js';
 import { displayFileName, verifyUploadedFile, type UploadedFileInput } from '../guests/documents/file-checks.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -221,10 +222,11 @@ export class AssetsService {
   // Verifies and stores one file for the asset, then records it.
   async upload(scope: PropertyScope, assetId: string, kind: AssetDocumentKind, file: UploadedFileInput | undefined, userId: string, actor: AuditActor): Promise<AssetDocumentView> {
     const asset = await this.findOrThrow(scope, assetId);
-    const contentType = verifyUploadedFile(file);
-    const content = file!.buffer;
+    const checkedType = verifyUploadedFile(file);
     if ((await this.prisma.hotelAssetDocument.count({ where: { assetId: asset.id, deletedAt: null } })) >= ASSET_DOCUMENT_MAX_PER_ASSET) throw tooMany();
 
+    // Pictures are kept as compressed WebP (owner request 2026-12-08); PDFs as they are.
+    const { content, contentType, fileName } = await compressUpload(file!.buffer, checkedType, displayFileName(file!.originalname), DOCUMENT_WEBP);
     const storageKey = `asset-documents/${scope.businessId}/${randomUUID()}`;
     await this.storage.put(storageKey, content);
     try {
@@ -238,7 +240,7 @@ export class AssetsService {
             assetId: asset.id,
             kind,
             storageKey,
-            originalFileName: displayFileName(file!.originalname),
+            originalFileName: fileName,
             contentType,
             sizeBytes: content.length,
             sha256: createHash('sha256').update(content).digest('hex'),

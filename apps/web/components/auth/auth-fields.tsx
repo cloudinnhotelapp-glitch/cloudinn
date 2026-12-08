@@ -5,11 +5,12 @@
 'use client';
 
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useT } from '@/lib/i18n/language';
 import { Icon, type IconName } from '@/components/ui/icons';
 
 // Input classes (reference: w-full pl-12 bg-slate-50 border-0 rounded-2xl text-slate-900 focus:ring-2 ring-teal-600/20).
 const INPUT =
-  'block h-11 w-full rounded-2xl border-0 bg-slate-50 py-0 pl-12 text-[15px] leading-none text-slate-900 placeholder:text-slate-400 outline-none ring-0 transition-all duration-300 focus:ring-2 focus:ring-brand-600/20 aria-[invalid=true]:bg-red-50/60 aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-red-500/30';
+  'block h-11 w-full rounded-2xl border-0 bg-slate-50 py-0 ps-12 text-[15px] leading-none text-slate-900 placeholder:text-slate-400 outline-none ring-0 transition-all duration-300 focus:ring-2 focus:ring-brand-600/20 aria-[invalid=true]:bg-red-50/60 aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-red-500/30';
 
 // Props for one labelled sign-in field.
 export interface AuthFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {
@@ -23,13 +24,14 @@ export interface AuthFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
 
 // A labelled input with a leading icon; password fields get a show/hide button.
 export function AuthField({ id, label, icon, error, labelAside, type = 'text', required, ...rest }: AuthFieldProps) {
+  const t = useT();
   const [show, setShow] = useState(false);
   const isPassword = type === 'password';
   return (
     <div className="space-y-1.5">
       <div className="mb-1 flex items-center justify-between">
         {/* The asterisk sits beside the label (not inside it), so the field's accessible name is exactly the label text. */}
-        <span className="ml-1 text-xs font-bold uppercase tracking-wider text-slate-500">
+        <span className="ms-1 text-xs font-bold uppercase tracking-wider text-slate-500">
           <label htmlFor={id}>{label}</label>
           {required && (
             <span aria-hidden="true" className="text-red-500">
@@ -39,23 +41,24 @@ export function AuthField({ id, label, icon, error, labelAside, type = 'text', r
         </span>
         {labelAside}
       </div>
-      <div className="group relative">
-        <Icon name={icon} className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-300 transition-colors group-focus-within:text-brand-600" />
+      {/* A shown password must keep its first letter as typed (components/form-capitalize.tsx). */}
+      <div className="group relative" data-capitalize={isPassword ? 'off' : undefined}>
+        <Icon name={icon} className="pointer-events-none absolute start-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-300 transition-colors group-focus-within:text-brand-600" />
         <input
           id={id}
           type={isPassword && show ? 'text' : type}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
-          className={`${INPUT} ${isPassword ? 'pr-11' : 'pr-4'}`}
+          className={`${INPUT} ${isPassword ? 'pe-11' : 'pe-4'}`}
           {...rest}
         />
         {isPassword && (
           <button
             type="button"
             onClick={() => setShow((value) => !value)}
-            aria-label={show ? 'Hide password' : 'Show password'}
+            aria-label={show ? t('Hide password') : t('Show password')}
             aria-pressed={show}
-            className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg border-0 bg-transparent p-0 leading-none text-slate-400 transition-colors hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/40"
+            className="absolute end-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg border-0 bg-transparent p-0 leading-none text-slate-400 transition-colors hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/40"
           >
             <Icon name={show ? 'eyeOff' : 'eye'} className="h-5 w-5" />
           </button>

@@ -4,7 +4,7 @@
 
 import { InteractiveAfterHydration } from '@/components/layout/interactive-after-hydration';
 import { usePathname } from 'next/navigation';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { EmptyState } from '@/components/ui/states';
 import { useAppSidebar } from '@/hooks/use-app-sidebar';
 import { BUSINESS_PATHS, BusinessSessionGate, useBusinessSession } from './business-session';
@@ -18,14 +18,12 @@ export function BusinessShell({ children }: { children: ReactNode }) {
   const { info, locationEpoch, logout } = useBusinessSession();
   const pathname = usePathname();
   const sidebar = useAppSidebar('hms.sidebar.collapsed');
-  const [loggingOut, setLoggingOut] = useState(false);
   // "ready" opens the navigation once the session is loaded and a location is active.
   const ready = info !== null && info.activeLocationId !== null;
   const noLocations = info !== null && info.locations.length === 0 && pathname !== BUSINESS_PATHS.changePassword;
 
   // Logs out through the session context (which ends the session on the server).
   const onLogout = useCallback(() => {
-    setLoggingOut(true);
     void logout();
   }, [logout]);
 
@@ -38,8 +36,6 @@ export function BusinessShell({ children }: { children: ReactNode }) {
         onCloseMobile={sidebar.closeMobile}
         onToggle={sidebar.toggle}
         ready={ready}
-        onLogout={onLogout}
-        loggingOut={loggingOut}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopHeader onToggleSidebar={sidebar.toggle} sidebarExpanded={sidebar.expanded} ready={ready} onLogout={onLogout} />

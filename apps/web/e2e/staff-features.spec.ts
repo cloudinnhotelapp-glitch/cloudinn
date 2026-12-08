@@ -1,7 +1,7 @@
 // Browser tests against the test database for the Light/Dark theme, two-column dashboards, attendance with the camera (a simulated device camera and position), favourites, ads, and salary.
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { fixture, type FixtureTenant, type FixtureUser } from './fixture';
-import { darkThemeProblems } from './helpers';
+import { darkThemeProblems, openAccountMenu } from './helpers';
 
 // Positions used by the tests: the two attendance areas, and somewhere far from both.
 const AT_FIRST = { latitude: 10, longitude: 76 };
@@ -88,7 +88,8 @@ async function expectTwoColumns(page: Page) {
 
 
 test.describe('Light and Dark theme', () => {
-  // Proves the toggle sits above Settings, works at once, survives a reload and a new login, and affects only this user.
+  // Proves the toggle sits above Settings in the account menu (owner request 2026-12-04), works at once, survives a reload
+  // and a new login, and affects only this user.
   test('switches, persists, and stays per user', async ({ page, browser }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const { office } = fixture();
@@ -97,16 +98,21 @@ test.describe('Light and Dark theme', () => {
     const html = page.locator('html');
     await expect(html).not.toHaveAttribute('data-theme', /.+/);
 
-    const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
-    const toggle = sidebar.getByRole('button', { name: 'Dark theme' });
-    const settings = sidebar.getByRole('link', { name: 'Settings', exact: true });
+    const menu = await openAccountMenu(page);
+    // Light | Dark in the account menu (owner request 2026-12-04): Light is the chosen side at first.
+    await expect(menu.getByRole('menuitemradio', { name: 'Light theme' })).toHaveAttribute('aria-checked', 'true');
+    const toggle = menu.getByRole('menuitemradio', { name: 'Dark theme' });
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    const settings = menu.getByRole('menuitem', { name: 'Settings' });
     expect((await toggle.boundingBox())!.y).toBeLessThan((await settings.boundingBox())!.y);
     const lightBackground = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
     await toggle.click();
     await expect(html).toHaveAttribute('data-theme', 'dark');
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(lightBackground);
-    await expect(sidebar.getByRole('button', { name: 'Light theme' })).toBeVisible();
+    await expect((await openAccountMenu(page)).getByRole('menuitemradio', { name: 'Dark theme' })).toHaveAttribute('aria-checked', 'true');
+    await expect((await openAccountMenu(page)).getByRole('menuitemradio', { name: 'Light theme' })).toHaveAttribute('aria-checked', 'false');
+    await page.keyboard.press('Escape');
     await page.screenshot({ path: testInfo.outputPath('dark-dashboard.png'), fullPage: true });
 
     await expect.poll(async () => ((await (await page.request.get('/api/v1/auth/me')).json()) as { user: { theme: string } }).user.theme).toBe('DARK');
@@ -120,11 +126,11 @@ test.describe('Light and Dark theme', () => {
     await fresh.close();
     const other = await browser.newPage();
     await signIn(other, office.users.MANAGER, location);
-    await expect(other.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Dark theme' })).toBeVisible();
+    await expect((await openAccountMenu(other)).getByRole('menuitemradio', { name: 'Light theme' })).toHaveAttribute('aria-checked', 'true');
     await expect(other.locator('html')).not.toHaveAttribute('data-theme', /.+/);
     await other.close();
 
-    await sidebar.getByRole('button', { name: 'Light theme' }).click();
+    await (await openAccountMenu(page)).getByRole('menuitemradio', { name: 'Light theme' }).click();
     await expect(html).toHaveAttribute('data-theme', 'light');
     await expect.poll(async () => ((await (await page.request.get('/api/v1/auth/me')).json()) as { user: { theme: string } }).user.theme).toBe('LIGHT');
   });
@@ -136,20 +142,18 @@ test.describe('Light and Dark theme', () => {
     const { office } = fixture();
     await signIn(page, office.users.MANAGER, office.locations[0]!.name);
     await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
-    await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Light theme' })).toBeVisible();
+    await expect((await openAccountMenu(page)).getByRole('menuitemradio', { name: 'Dark theme' })).toHaveAttribute('aria-checked', 'true');
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(11, 17, 32)');
     await context.close();
   });
 
-  // Proves the toggle works from the keyboard with a visible focus ring, and inside the phone drawer.
+  // Proves the toggle works from the keyboard with a visible focus ring, and from the phone bar's Account menu.
   test('is keyboard accessible and works on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const { office } = fixture();
     await signIn(page, office.users.RECEPTIONIST, office.locations[0]!.name);
-    await page.getByRole('button', { name: 'Toggle sidebar' }).click();
-    const drawer = page.locator('#business-sidebar');
-    await expect(drawer).toBeInViewport();
-    const toggle = drawer.getByRole('button', { name: /(Dark|Light) theme/ });
+    // The side that is not chosen yet.
+    const toggle = (await openAccountMenu(page)).getByRole('menuitemradio', { name: /(Dark|Light) theme/, checked: false });
     await toggle.focus();
     await page.keyboard.press('Tab');
     await page.keyboard.press('Shift+Tab');
@@ -169,7 +173,7 @@ test.describe('Light and Dark theme', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const { sweep } = fixture();
     await signIn(page, sweep.users.ADMIN, sweep.locations[0]!.name);
-    await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Dark theme' }).click();
+    await (await openAccountMenu(page)).getByRole('menuitemradio', { name: 'Dark theme' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     const found: Record<string, string[]> = {};
     for (const path of ['/dashboard', '/property/floors', '/property/room-types', '/property/rooms', '/guests', '/reservations', '/reservations/new', '/room-reservation', '/group-reservation', '/availability', '/check-in', '/check-in/walk-in', '/check-out', '/availability/calendar', '/favourites', '/attendance/manage', '/salary', '/ads', '/change-password', '/settings', '/housekeeping', '/inventory']) {
@@ -385,8 +389,7 @@ test.describe('Attendance', () => {
     const context = await deviceAt(browser, AT_FIRST);
     const manager = await context.newPage();
     await signIn(manager, attendance.users.MANAGER, location.name);
-    await manager.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Staff Management', exact: true }).click();
-    await manager.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Staff Attendance', exact: true }).click();
+    await manager.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Staff Management' }).getByRole('link', { name: 'Staff Attendance', exact: true }).click();
     const staff = manager.getByRole('list', { name: 'Staff attendance records' });
     const row = staff.getByRole('listitem').filter({ hasText: 'RECEPTIONIST User' }).first();
     await expect(row).toBeVisible();
@@ -619,7 +622,9 @@ test.describe.serial('Favourites', () => {
     const receptionist = await browser.newPage();
     const { favourites } = fixture();
     await signIn(receptionist, favourites.users.RECEPTIONIST, favourites.locations[0]!.name);
-    await expect(receptionist.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Favourites', exact: true })).toBeVisible();
+    // Nothing starred, so the sidebar has no Favourites section (owner request 2026-12-04 "default hide this").
+    await expect(receptionist.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible();
+    await expect(receptionist.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Favourites', exact: true })).toHaveCount(0);
     await receptionist.goto('/favourites');
     const panel = receptionist.getByRole('region', { name: 'Favourite Items' });
     await expect(panel).toContainText('Nothing here yet');
@@ -718,7 +723,7 @@ test.describe('Salary', () => {
     await expect(row.getByRole('cell').nth(5)).toHaveText('0');
     await expect(row.getByRole('cell').nth(6)).toHaveText('₹0.00');
     // Searching for one staff member shows only them.
-    await page.getByLabel('Staff', { exact: true }).selectOption({ label: name });
+    await page.getByRole('search', { name: 'Find salaries' }).getByLabel('Staff', { exact: true }).selectOption({ label: name });
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(table.getByRole('row')).toHaveCount(2);
     await row.getByRole('button', { name: `Details for ${name}` }).click();
@@ -766,8 +771,7 @@ test.describe('Salary', () => {
     const location = office.locations[0]!.name;
     const manager = await browser.newPage();
     await signIn(manager, office.users.MANAGER, location);
-    await manager.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Staff Management', exact: true }).click();
-    await manager.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Salary Details', exact: true }).click();
+    await manager.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Staff Management' }).getByRole('link', { name: 'Salary Details', exact: true }).click();
     await expect(manager.getByRole('table', { name: 'Staff salaries' })).toBeVisible();
     await manager.close();
 

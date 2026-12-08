@@ -10,6 +10,9 @@ describe('GuestDocumentsService upload consistency', () => {
       put: vi.fn(async (key: string, content: Buffer) => void stored.set(key, content)),
       read: vi.fn(async (key: string) => stored.get(key) ?? null),
       delete: vi.fn(async (key: string) => void stored.delete(key)),
+      putFile: vi.fn(async () => undefined),
+      size: vi.fn(async () => null),
+      openRead: vi.fn(async () => null),
     };
     const prisma = {
       guest: { findFirst: vi.fn(async () => ({ id: 'guest-1' })) },

@@ -9,7 +9,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { MAX_EXTRA_HOURS, PAYMENT_METHOD_LABELS, type CheckOutPreview, type CheckOutResult } from '@hms/shared';
+import { MAX_EXTRA_HOURS, PAYMENT_METHOD_LABELS, rewardDiscountCents, toCents, type CheckOutPreview, type CheckOutResult, type RewardCheck } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, FormErrors, inputClass } from '@/components/ui/fields';
@@ -20,10 +20,11 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
 import { StayConsumptionPanel } from '@/features/inventory/stay-consumption-panel';
 import { StayServicesPanel } from '@/features/stay-services/stay-services-panel';
+import { FeedbackInviteButton } from '@/features/guest-engagement/feedback-invite-button';
 import { GstChoice, gstBody, gstProblems, Item, MONEY, NO_CHOICE, paymentBody, paymentProblems, paymentTotal, PaymentsEditor, Step, type GstState, type PaymentChoice } from '@/features/check-in/check-in-parts';
 import { formatDateTimeIn, formatDay, formatGuests, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
-import { apiRequest } from '@/lib/api-client';
+import { apiRequest, errorMessages } from '@/lib/api-client';
 import { cleanMoney } from '@/lib/money-input';
 
 // Most additional charges one checkout may add (as on the server).
@@ -62,8 +63,17 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
   // With or without GST (owner request 2026-11-29), as chosen at check-in unless changed here.
   const canWithoutGst = can('billing.taxExempt');
   const [gst, setGst] = useState<GstState>({ without: preview.withoutGst, reason: preview.withoutGstReason ?? '' });
-  // The guest agreed to receive the Google review link on WhatsApp (owner request 2026-11-29); off unless ticked.
-  const [reviewConsent, setReviewConsent] = useState(false);
+  // The review and spin wheel tick left the checkout confirmation (owner request 2026-12-06 "remove from checkout"): the
+  // link is sent with "Send review & spin wheel link" in the Totals panel, and the bill's popup still offers the Google link.
+  // A spin wheel reward code (owner request 2026-12-06), checked by the server before it is applied.
+  const [rewardInput, setRewardInput] = useState('');
+  const [reward, setReward] = useState<RewardCheck | null>(null);
+  const [rewardErrors, setRewardErrors] = useState<string[]>([]);
+  const [checkingReward, setCheckingReward] = useState(false);
+  // Whether the guest agrees to receive offers on WhatsApp (owner request 2026-12-07 "while checkout add check box for
+  // receiving offers"): starts as recorded on the guest; shown to users who can edit guests.
+  const canConsent = can('guests.manage');
+  const [offersConsent, setOffersConsent] = useState(preview.offersConsent);
 
   // Clears earlier messages once the charges, payments, or reason change, so only current problems are shown.
   useEffect(() => {
@@ -75,10 +85,14 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
   const roomLines = p.lines.filter((l) => l.type !== 'TAX');
   const extraLines = extraHourAmounts(extra);
   const additional = charges.reduce((sum, c) => sum + (MONEY.test(c.amount) ? Number(c.amount) : 0), 0) + extraLines.charge - extraLines.discount;
-  const subtotal = Number(p.subtotal) + additional;
   // The hotel tax applies to every line except external restaurant bills, which carry their own tax (owner request
   // 2026-11-20), exactly as the server works it out.
-  const taxable = roomLines.filter((l) => l.type !== 'RESTAURANT').reduce((sum, l) => sum + Number(l.amount), 0) + additional;
+  const taxableBefore = roomLines.filter((l) => l.type !== 'RESTAURANT').reduce((sum, l) => sum + Number(l.amount), 0) + additional;
+  // The reward discount: on room charges as the server worked it out, or on the whole bill (taxable lines) with the
+  // charges added here. It is a discount before tax; the server works it out again at checkout.
+  const rewardOff = !reward ? 0 : reward.appliesTo === 'ROOM_CHARGES' ? Number(reward.discount) : rewardDiscountCents(reward, toCents(Math.max(taxableBefore, 0).toFixed(2))) / 100;
+  const subtotal = Number(p.subtotal) + additional - rewardOff;
+  const taxable = taxableBefore - rewardOff;
   const tax = gst.without ? 0 : Math.round(taxable * Number(p.taxRatePercent)) / 100;
   const total = subtotal + tax;
   const creditTotal = p.reservationPayments.reduce((sum, rp) => sum + Number(rp.unallocated), 0);
@@ -116,7 +130,28 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
     ...(payment.mode === 'received' ? { payments: paymentBody(payment).payments } : {}),
     ...(balance > 0.0001 && reason.trim() ? { outstandingReason: reason.trim() } : {}),
     ...gstBody(gst, canWithoutGst),
+    ...(reward ? { rewardCode: reward.code } : {}),
+    ...(canConsent ? { offersConsent } : {}),
   };
+
+  // Checks a reward code with the server and applies it when it can be used on this bill.
+  async function applyReward() {
+    const code = rewardInput.trim().toUpperCase();
+    if (!code) {
+      setRewardErrors(['Enter the reward code.']);
+      return;
+    }
+    setCheckingReward(true);
+    setRewardErrors([]);
+    try {
+      setReward(await apiRequest<RewardCheck>('POST', `/check-out/stays/${stay.stayId}/reward-check`, { body: { code } }));
+    } catch (error) {
+      setReward(null);
+      setRewardErrors(errorMessages(error));
+    } finally {
+      setCheckingReward(false);
+    }
+  }
 
   return (
     <section className="flex flex-col gap-5">
@@ -257,7 +292,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
                         placeholder="0.00"
                         className={inputClass}
                         value={c.amount}
-                        onChange={(e) => setCharges(charges.map((x, i) => (i === index ? { ...x, amount: cleanMoney(cleanMoney(e.target.value)) } : x)))}
+                        onChange={(e) => setCharges(charges.map((x, i) => (i === index ? { ...x, amount: cleanMoney(e.target.value) } : x)))}
                       />
                     </Field>
                     <Button variant="ghost" size="sm" aria-label={`Remove charge ${index + 1}`} onClick={() => setCharges(charges.filter((_, i) => i !== index))}>
@@ -295,6 +330,61 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
           </Step>
 
           <Step number={3} title="Payment">
+            <div className="mb-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700" role="region" aria-label="Reward code">
+              {reward ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                  <span>
+                    <span className="font-semibold">Reward {reward.code}</span> · {reward.description}
+                    <span className="block text-xs text-slate-500">
+                      {money(rewardOff)} off before tax · valid until {formatDay(reward.expiresOn)}
+                      {reward.terms ? ` · ${reward.terms}` : ''}
+                    </span>
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setReward(null);
+                      setRewardInput('');
+                    }}
+                  >
+                    Remove reward
+                  </Button>
+                </div>
+              ) : (
+                // The label above and the hint below the box and button, so the button lines up with the box (owner request
+                // 2026-12-06 "fix alignment").
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor={`${uid}-reward`} className="ui-field-label text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Spin wheel reward code
+                  </label>
+                  <div className="flex flex-wrap items-stretch gap-2">
+                    <input
+                      id={`${uid}-reward`}
+                      maxLength={20}
+                      autoComplete="off"
+                      aria-describedby={`${uid}-reward-hint`}
+                      className={`${inputClass} min-w-[200px] flex-1 uppercase`}
+                      value={rewardInput}
+                      onChange={(e) => setRewardInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void applyReward();
+                        }
+                      }}
+                    />
+                    <Button variant="secondary" busy={checkingReward} onClick={() => void applyReward()} className="self-stretch">
+                      Apply code
+                    </Button>
+                  </div>
+                  <p id={`${uid}-reward-hint`} className="m-0 text-[12px] leading-snug text-slate-400">
+                    Optional: the code the guest won, for example CI-7KQ4M9XP
+                  </p>
+                </div>
+              )}
+              <FormErrors messages={rewardErrors} />
+            </div>
             {afterCredit > 0 ? (
               p.allowed.recordPayments ? (
                 <PaymentsEditor value={payment} onChange={setPayment} currency={currency} outstanding={afterCredit} />
@@ -328,6 +418,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
         <aside aria-label="Totals" className="ui-card flex flex-col gap-3 p-5 xl:sticky xl:top-4">
           <h2 className="ui-section-title m-0">Totals</h2>
           <dl className="m-0 flex flex-col gap-2 text-sm">
+            {reward && <Line label={`Reward ${reward.code}`}>-{money(rewardOff)}</Line>}
             <Line label={`Subtotal (${p.nights} night${p.nights === 1 ? '' : 's'})`}>{money(subtotal)}</Line>
             <Line label={gst.without ? 'Without GST' : `Tax (${Number(p.taxRatePercent)}%)`}>{money(tax)}</Line>
             <Line label="Total" strong>
@@ -344,6 +435,10 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
           <Button onClick={review} disabled={!p.allowed.checkOut} className="w-full">
             Review checkout
           </Button>
+          {/* The review and spin wheel link on WhatsApp, before checkout too (owner request 2026-12-06). */}
+          {can('billing.manage') && p.allowed.checkOut && (
+            <FeedbackInviteButton stayId={stay.stayId} guestName={stay.guest.fullName} phone={stay.guest.phone} hotelName={p.location.name} googleReviewUrl={p.location.googleReviewUrl} invite={p.feedbackInvite} />
+          )}
         </aside>
       </div>
 
@@ -359,7 +454,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
             const result = await apiRequest<CheckOutResult>('POST', `/check-out/stays/${stay.stayId}`, { body });
             notify(`Room ${stay.roomNumber} checked out. Bill ${result.billNumber}.`);
             // The bill opens with "Send on WhatsApp" ready (owner request 2026-11-24).
-            router.push(`/bills/${result.billId}?checkedOut=1${reviewConsent && p.location.googleReviewUrl ? '&review=1' : ''}`);
+            router.push(`/bills/${result.billId}?checkedOut=1`);
           } catch (error) {
             reload();
             throw error;
@@ -382,6 +477,14 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
               </dd>
             </>
           )}
+          {reward && (
+            <>
+              <dt className="text-slate-500">Reward</dt>
+              <dd className="m-0">
+                {reward.code} · -{money(rewardOff)}
+              </dd>
+            </>
+          )}
           <dt className="text-slate-500">Total</dt>
           <dd className="m-0">{money(total)}</dd>
           <dt className="text-slate-500">Reservation payments applied</dt>
@@ -391,14 +494,25 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
           <dt className="text-slate-500">Balance due</dt>
           <dd className="m-0 font-semibold">{money(balance)}</dd>
         </dl>
-        {p.location.googleReviewUrl && (
-          <label className="mt-4 flex items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-emerald-600" checked={reviewConsent} onChange={(e) => setReviewConsent(e.target.checked)} />
-            <span>
-              <span className="font-semibold">Send Google Review link to WhatsApp</span>
-              <span className="block text-xs text-slate-500">Tick only if the guest agrees. The link is added to the bill message on WhatsApp.</span>
-            </span>
-          </label>
+        {canConsent && (
+          <div className="mt-3 flex items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+            <input
+              id={`${uid}-offers-consent`}
+              type="checkbox"
+              aria-describedby={`${uid}-offers-consent-hint`}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600"
+              checked={offersConsent}
+              onChange={(e) => setOffersConsent(e.target.checked)}
+            />
+            <div>
+              <label htmlFor={`${uid}-offers-consent`} className="block font-semibold text-slate-800 dark:text-white">
+                Agrees to receive offers on WhatsApp
+              </label>
+              <p id={`${uid}-offers-consent-hint`} className="m-0 text-xs text-slate-500">
+                Tick only when the guest has said yes. The guest then appears in Offers for sending{stay.guest.phone ? ` to ${stay.guest.phone}` : ''}.
+              </p>
+            </div>
+          </div>
         )}
       </ConfirmDialog>
     </section>

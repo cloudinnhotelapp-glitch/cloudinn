@@ -7,6 +7,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useT } from '@/lib/i18n/language';
 
 // Prefix of the browser storage keys.
 const PREFIX = 'cloudinn.remember.';
@@ -49,10 +50,11 @@ export function useRememberedLogin(key: string) {
 
 // The "Remember me" checkbox shown under the password.
 export function RememberMe({ id, checked, onChange }: { id: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  const t = useT();
   return (
-    <label htmlFor={id} className="ml-1 flex w-fit cursor-pointer items-center gap-2 text-sm text-slate-600">
+    <label htmlFor={id} className="ms-1 flex w-fit cursor-pointer items-center gap-2 text-sm text-slate-600">
       <input id={id} type="checkbox" className="h-4 w-4 cursor-pointer accent-brand-600" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      Remember me
+      {t('Remember me')}
     </label>
   );
 }

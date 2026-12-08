@@ -2,7 +2,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FavouriteItem, FavouritesResponse } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -12,11 +12,17 @@ import { ErrorState, LoadingState } from '@/components/ui/states';
 import { Panel } from '@/components/ui/summary-card';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest } from '@/lib/api-client';
+import { announceFavouritesChanged, FAVOURITES_CHANGED } from '@/lib/favourites-events';
 
 // Loads the user's favourites and shows them as shortcut tiles.
 export function FavouritesPanel() {
   const { data, error, loading, reload } = useApiQuery<FavouritesResponse>('/favourites');
   const [managing, setManaging] = useState(false);
+  // Stars in the sidebar change the same list (owner request 2026-12-04), so the tiles follow them at once.
+  useEffect(() => {
+    window.addEventListener(FAVOURITES_CHANGED, reload);
+    return () => window.removeEventListener(FAVOURITES_CHANGED, reload);
+  }, [reload]);
   return (
     <Panel
       title="Favourite Items"
@@ -74,6 +80,7 @@ function ManageDialog({ data, onClose, onSaved }: { data: FavouritesResponse; on
   async function save() {
     await apiRequest('PUT', '/favourites', { body: { keys } });
     notify('Favourites saved.');
+    announceFavouritesChanged();
     onSaved();
   }
 

@@ -31,6 +31,7 @@ import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
+import { useLocationConfirm } from '@/features/business/location-confirm';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 import { addDays, formatGuests, formatMoney, hotelToday, nightsBetween } from './reservation-format';
@@ -130,6 +131,8 @@ function ReservationFormBody({
   const { info, can } = useBusinessSession();
   const editing = Boolean(existing);
   const canOverride = existing ? existing.allowed.overrideRate : can('billing.rateOverride');
+  // A new booking first confirms the location it is saved at (owner request 2026-12-08); editing keeps its own location.
+  const location = useLocationConfirm({ action: 'booking', confirmLabel: 'Yes, create reservation' });
 
   // Guest.
   const [guestMode, setGuestMode] = useState<'existing' | 'new'>('existing');
@@ -270,6 +273,7 @@ function ReservationFormBody({
     }
     setErrors(problems);
     if (problems.length > 0) return;
+    if (!editing && !(await location.confirm())) return;
 
     const body: Record<string, unknown> = {
       checkInDate,
@@ -645,6 +649,7 @@ function ReservationFormBody({
           </Button>
         </aside>
       </div>
+      {location.dialog}
     </section>
   );
 }

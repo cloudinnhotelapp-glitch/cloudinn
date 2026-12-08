@@ -19,7 +19,7 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { BOOKING_SOURCE_LABELS, ROOM_BOARD_STATUSES, type RoomAvailability, type RoomBoardRow, type RoomBoardStatus, type RoomStatusBoard, type StayExtraBedResult, type StayRoomShiftResult } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { compactInputClass, searchInputClass } from '@/components/ui/fields';
@@ -29,6 +29,8 @@ import { useNotify } from '@/components/ui/notifications';
 import { Alert, EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
+import { useLocationConfirmedLink } from '@/features/business/location-confirm';
+import { useT } from '@/lib/i18n/language';
 import { addDays, formatDateTimeIn, formatDay, formatMoney, hotelToday } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
@@ -43,6 +45,10 @@ const REFRESH_MS = 30_000;
 const SHOWN_STATUSES = ROOM_BOARD_STATUSES.filter((value) => value !== 'INACTIVE');
 
 // Reads a valid status from the URL (for example an old /room-status?status=… link, now redirected here), or none.
+// A click on any "Check in" of the board first confirms the location (owner request 2026-12-08 "when click checkin show
+// that popup"); one popup for the whole board, shared with the cards and the room popup.
+const CheckInClick = createContext<(event: MouseEvent<HTMLAnchorElement>, before?: () => void) => void>(() => {});
+
 function initialStatus(value: string | null): RoomBoardStatus | '' {
   return value && (SHOWN_STATUSES as readonly string[]).includes(value) ? (value as RoomBoardStatus) : '';
 }
@@ -62,6 +68,9 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
   const notify = useNotify();
   const { info, can, switchLocation, uiStyle } = useBusinessSession();
   const classic = uiStyle === 'CLASSIC';
+  const checkInLink = useLocationConfirmedLink({ action: 'check-in', confirmLabel: 'Yes, check in' });
+  // Shown in the user's language (owner request 2026-12-08).
+  const t = useT();
   const [floorId, setFloorId] = useState('');
   const [roomTypeId, setRoomTypeId] = useState('');
   const [status, setStatus] = useState<RoomBoardStatus | ''>(initialStatus(searchParams.get('status')));
@@ -148,37 +157,37 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
   const counts = board.data?.counts;
   const total = counts ? SHOWN_STATUSES.reduce((sum, value) => sum + counts[value], 0) : 0;
 
-  return (
+  const content = (
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="mr-auto">
-          {embedded ? <h2 className="ui-section-title m-0">{title}</h2> : <h1 className="ui-page-title">{title}</h1>}
+          {embedded ? <h2 className="ui-section-title m-0">{t(title)}</h2> : <h1 className="ui-page-title">{t(title)}</h1>}
           {/* Embedded in the Classic dashboard, whose heading already names the location and the day. */}
           {!embedded && (
             <p className="m-0 text-sm text-slate-500">
               {locationName ? `${locationName} · ` : ''}
-              {board.data ? `Today: ${formatDay(board.data.date)}` : 'Loading rooms…'}
+              {board.data ? t('Today: {date}', { date: formatDay(board.data.date) }) : t('Loading rooms…')}
             </p>
           )}
         </div>
         <Button variant="secondary" onClick={reload} busy={board.loading && !!board.data}>
-          Refresh
+          {t('Refresh')}
         </Button>
       </div>
 
       {counts && classic && (
         <ul aria-label="Status counts" className="classic-counters m-0 grid list-none grid-cols-3 gap-3 p-0 sm:grid-cols-6">
-          <ClassicCounter label="Total rooms" colour={CLASSIC_COLOURS.TOTAL} count={total} pressed={status === ''} onClick={() => setStatus('')} />
+          <ClassicCounter label={t('Total rooms')} colour={CLASSIC_COLOURS.TOTAL} count={total} pressed={status === ''} onClick={() => setStatus('')} />
           {CLASSIC_ORDER.map((value) => (
-            <ClassicCounter key={value} label={BOARD_STATUS_STYLES[value].label} colour={CLASSIC_COLOURS[value]} count={counts[value]} pressed={status === value} onClick={() => setStatus(status === value ? '' : value)} />
+            <ClassicCounter key={value} label={t(BOARD_STATUS_STYLES[value].label)} colour={CLASSIC_COLOURS[value]} count={counts[value]} pressed={status === value} onClick={() => setStatus(status === value ? '' : value)} />
           ))}
         </ul>
       )}
       {counts && !classic && (
         <ul aria-label="Status counts" className="m-0 grid list-none grid-cols-2 gap-4 p-0 sm:grid-cols-3 lg:grid-cols-6">
-          <Counter label="Total rooms" count={total} look={COUNTER_TILES.TOTAL} pressed={status === ''} onClick={() => setStatus('')} />
+          <Counter label={t('Total rooms')} count={total} look={COUNTER_TILES.TOTAL} pressed={status === ''} onClick={() => setStatus('')} />
           {SHOWN_STATUSES.map((value) => (
-            <Counter key={value} label={BOARD_STATUS_STYLES[value].label} count={counts[value]} look={COUNTER_TILES[value]} pressed={status === value} onClick={() => setStatus(status === value ? '' : value)} />
+            <Counter key={value} label={t(BOARD_STATUS_STYLES[value].label)} count={counts[value]} look={COUNTER_TILES[value]} pressed={status === value} onClick={() => setStatus(status === value ? '' : value)} />
           ))}
         </ul>
       )}
@@ -187,20 +196,20 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
           <form onSubmit={applySearch} role="search" className="flex min-w-[16rem] flex-1 gap-2 sm:max-w-[360px]">
             <label htmlFor={`${idPrefix}-search`} className="sr-only">
-              Search rooms
+              {t('Search rooms')}
             </label>
             <div className="relative flex min-w-0 flex-1 items-center">
-              <Icon name="search" className="pointer-events-none absolute left-3 h-[18px] w-[18px] text-slate-400" />
-              <input id={`${idPrefix}-search`} className={searchInputClass} placeholder="Room, guest, GRC, or reservation" maxLength={100} value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
+              <Icon name="search" className="pointer-events-none absolute start-3 h-[18px] w-[18px] text-slate-400" />
+              <input id={`${idPrefix}-search`} className={searchInputClass} placeholder={t('Room, guest, GRC, or reservation')} maxLength={100} value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
             </div>
             <Button type="submit" variant="secondary" className="rounded-full! py-2!">
-              Search
+              {t('Search')}
             </Button>
           </form>
           {locations.length > 1 && (
             <>
               <label htmlFor={`${idPrefix}-location`} className="sr-only">
-                Property shown
+                {t('Property shown')}
               </label>
               <select id={`${idPrefix}-location`} className={compactInputClass} value={info?.activeLocationId ?? ''} onChange={(e) => void changeLocation(e.target.value)}>
                 {locations.map((location) => (
@@ -212,10 +221,10 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
             </>
           )}
           <label htmlFor={`${idPrefix}-floor`} className="sr-only">
-            Floor
+            {t('Floor')}
           </label>
           <select id={`${idPrefix}-floor`} className={compactInputClass} value={floorId} onChange={(e) => setFloorId(e.target.value)}>
-            <option value="">All floors</option>
+            <option value="">{t('All floors')}</option>
             {facets.floors.map(([id, name]) => (
               <option key={id} value={id}>
                 {name}
@@ -223,10 +232,10 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
             ))}
           </select>
           <label htmlFor={`${idPrefix}-type`} className="sr-only">
-            Room type
+            {t('Room type')}
           </label>
           <select id={`${idPrefix}-type`} className={compactInputClass} value={roomTypeId} onChange={(e) => setRoomTypeId(e.target.value)}>
-            <option value="">All room types</option>
+            <option value="">{t('All room types')}</option>
             {facets.types.map(([id, name]) => (
               <option key={id} value={id}>
                 {name}
@@ -234,13 +243,13 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
             ))}
           </select>
           <label htmlFor={`${idPrefix}-status`} className="sr-only">
-            Status
+            {t('Status')}
           </label>
           <select id={`${idPrefix}-status`} className={compactInputClass} value={status} onChange={(e) => setStatus(e.target.value as RoomBoardStatus | '')}>
-            <option value="">All statuses</option>
+            <option value="">{t('All statuses')}</option>
             {SHOWN_STATUSES.map((value) => (
               <option key={value} value={value}>
-                {BOARD_STATUS_STYLES[value].label}
+                {t(BOARD_STATUS_STYLES[value].label)}
               </option>
             ))}
           </select>
@@ -248,7 +257,7 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
 
         {board.error ? <ErrorState error={board.error} onRetry={reload} /> : null}
         {board.loading && !board.data ? <LoadingState /> : null}
-        {board.data && rows && rows.length === 0 && <EmptyState message="No rooms match these filters." />}
+        {board.data && rows && rows.length === 0 && <EmptyState message={t('No rooms match these filters.')} />}
         {classic && board.data && rows && rows.length > 0 && (
           <ClassicRoomCards rows={rows} timezone={board.data.timezone} abilities={abilities} onOpen={setSelected} onClean={markClean} />
         )}
@@ -276,8 +285,10 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
           all.reload();
         }}
       />
+      {checkInLink.dialog}
     </section>
   );
+  return <CheckInClick.Provider value={checkInLink.onClick}>{content}</CheckInClick.Provider>;
 }
 
 // Colours of the Classic room board (shared with the check-in room grid).
@@ -345,6 +356,8 @@ function ClassicRoomCard({
   onOpen: () => void;
   onClean: (row: RoomBoardRow) => Promise<void>;
 }) {
+  const checkInClick = useContext(CheckInClick);
+  const t = useT();
   const style = BOARD_STATUS_STYLES[row.boardStatus];
   const colour = CLASSIC_COLOURS[row.boardStatus];
   const [busy, setBusy] = useState(false);
@@ -352,30 +365,30 @@ function ClassicRoomCard({
   const currency = row.money?.currencyCode ?? 'INR';
   const lines: { label?: string; value: string; strong?: boolean }[] = [];
   if (row.boardStatus === 'OCCUPIED' && r) {
-    lines.push({ value: row.stay?.grcNumber ? `GRC No: ${row.stay.grcNumber}` : `Reservation ${r.reservationNumber}`, strong: true });
-    lines.push({ label: 'Name', value: r.guestName });
-    if (row.stay) lines.push({ label: 'Check-in', value: formatDateTimeIn(row.stay.checkedInAt, timezone) });
-    lines.push({ label: 'Days', value: String(nightsOf(r.startDate, row.stay?.expectedCheckOutDate ?? r.endDate)) });
-    lines.push({ label: 'Given rent', value: formatMoney(r.nightlyRate, currency) });
-    lines.push({ label: 'Via', value: r.source ? BOOKING_SOURCE_LABELS[r.source] : 'Direct' });
-    if (row.stay?.overdue) lines.push({ value: 'Checkout overdue', strong: true });
+    lines.push({ value: row.stay?.grcNumber ? `${t('GRC No')}: ${row.stay.grcNumber}` : `${t('Reservation')} ${r.reservationNumber}`, strong: true });
+    lines.push({ label: t('Name'), value: r.guestName });
+    if (row.stay) lines.push({ label: t('Check-in'), value: formatDateTimeIn(row.stay.checkedInAt, timezone) });
+    lines.push({ label: t('Days'), value: String(nightsOf(r.startDate, row.stay?.expectedCheckOutDate ?? r.endDate)) });
+    lines.push({ label: t('Given rent'), value: formatMoney(r.nightlyRate, currency) });
+    lines.push({ label: t('Via'), value: t(r.source ? BOOKING_SOURCE_LABELS[r.source] : 'Direct') });
+    if (row.stay?.overdue) lines.push({ value: t('Checkout overdue'), strong: true });
   } else if (row.boardStatus === 'RESERVED' && r) {
-    lines.push({ value: `Reservation ${r.reservationNumber}`, strong: true });
-    lines.push({ label: 'Name', value: r.guestName });
-    lines.push({ label: 'Arrival', value: `${formatDay(r.startDate)}${r.checkInTime ? `, ${r.checkInTime}` : ''}` });
-    lines.push({ label: 'Days', value: String(nightsOf(r.startDate, r.endDate)) });
-    lines.push({ label: 'Given rent', value: formatMoney(r.nightlyRate, currency) });
-    lines.push({ label: 'Via', value: r.source ? BOOKING_SOURCE_LABELS[r.source] : 'Direct' });
+    lines.push({ value: `${t('Reservation')} ${r.reservationNumber}`, strong: true });
+    lines.push({ label: t('Name'), value: r.guestName });
+    lines.push({ label: t('Arrival'), value: `${formatDay(r.startDate)}${r.checkInTime ? `, ${r.checkInTime}` : ''}` });
+    lines.push({ label: t('Days'), value: String(nightsOf(r.startDate, r.endDate)) });
+    lines.push({ label: t('Given rent'), value: formatMoney(r.nightlyRate, currency) });
+    lines.push({ label: t('Via'), value: t(r.source ? BOOKING_SOURCE_LABELS[r.source] : 'Direct') });
   } else if (row.boardStatus === 'NEEDS_CLEANING') {
-    lines.push({ value: 'Needs cleaning', strong: true });
-    if (row.housekeeping) lines.push({ label: 'Since', value: formatDateTimeIn(row.housekeeping.createdAt, timezone) });
-    if (row.housekeeping?.assignedStaffName) lines.push({ label: 'Assigned to', value: row.housekeeping.assignedStaffName });
+    lines.push({ value: t('Needs cleaning'), strong: true });
+    if (row.housekeeping) lines.push({ label: t('Since'), value: formatDateTimeIn(row.housekeeping.createdAt, timezone) });
+    if (row.housekeeping?.assignedStaffName) lines.push({ label: t('Assigned to'), value: row.housekeeping.assignedStaffName });
   } else if (row.boardStatus === 'AVAILABLE') {
-    lines.push({ value: 'Available', strong: true });
-    lines.push({ value: 'Ready for a guest' });
+    lines.push({ value: t('Available'), strong: true });
+    lines.push({ value: t('Ready for a guest') });
   } else {
     lines.push({ value: style.label, strong: true });
-    lines.push({ value: row.notes ?? 'Not available for guests.' });
+    lines.push({ value: row.notes ?? t('Not available for guests.') });
   }
   // As on the Modern card (owner request 2026-11-27): the room number and type at the top (opening the room), and the
   // actions with their names at the bottom, each shown only when the user may do it.
@@ -392,7 +405,7 @@ function ClassicRoomCard({
   return (
     <li className="classic-room-card" style={{ borderColor: colour, ['--room-colour' as string]: colour }} data-testid={`room-card-${row.roomNumber}`}>
       {checkIn ? (
-        <Link href={`/check-in/walk-in?roomId=${row.id}`} aria-label={`Room ${row.roomNumber}, ${style.label}: check in a guest`} className="classic-room-header">
+        <Link onClick={(e) => checkInClick(e)} href={`/check-in/walk-in?roomId=${row.id}`} aria-label={`Room ${row.roomNumber}, ${style.label}: check in a guest`} className="classic-room-header">
           {header}
         </Link>
       ) : (
@@ -402,7 +415,7 @@ function ClassicRoomCard({
       )}
       <div className="classic-room-body">
         <span className="sr-only">
-          Room {row.roomNumber}, {style.label}
+          {t('Room')} {row.roomNumber}, {t(style.label)}
         </span>
         {lines.map((line, index) => (
           <p key={index} className={line.strong ? 'classic-room-title' : 'classic-room-line'}>
@@ -413,18 +426,18 @@ function ClassicRoomCard({
       </div>
       <div className="classic-room-footer">
         {checkIn && (
-          <Link href={`/check-in/walk-in?roomId=${row.id}`} className="classic-room-button">
-            Check in
+          <Link onClick={(e) => checkInClick(e)} href={`/check-in/walk-in?roomId=${row.id}`} className="classic-room-button">
+            {t('Check in')}
           </Link>
         )}
         {checkOut && (
           <Link href={`/check-out/stays/${row.stay!.id}`} aria-label={`Check out room ${row.roomNumber}`} className="classic-room-button">
-            Check out
+            {t('Check out')}
           </Link>
         )}
         {checkInReservation && (
-          <Link href={`/check-in/reservations/${r!.reservationId}`} aria-label={`Check in reservation ${r!.reservationNumber}`} className="classic-room-button">
-            Check in
+          <Link onClick={(e) => checkInClick(e)} href={`/check-in/reservations/${r!.reservationId}`} aria-label={`Check in reservation ${r!.reservationNumber}`} className="classic-room-button">
+            {t('Check in')}
           </Link>
         )}
         {clean && (
@@ -443,11 +456,11 @@ function ClassicRoomCard({
               }
             }}
           >
-            {busy ? 'Saving…' : 'Mark cleaned'}
+            {busy ? t('Saving…') : t('Mark cleaned')}
           </button>
         )}
         <button type="button" onClick={onOpen} aria-label={`Details of room ${row.roomNumber}`} className="classic-room-details">
-          Details
+          {t('Details')}
         </button>
       </div>
     </li>
@@ -542,6 +555,8 @@ const ACTION_CLASS = 'inline-flex min-w-0 flex-1 items-center justify-center gap
 // One compact room card (six in a row on wide screens): a colour strip, the room number with its status icon, the room
 // type and status, a few short lines for that status, and the main action with a round Details button.
 function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoardRow; timezone: string; abilities: Abilities; onOpen: () => void; onClean: (row: RoomBoardRow) => Promise<void> }) {
+  const checkInClick = useContext(CheckInClick);
+  const t = useT();
   const style = BOARD_STATUS_STYLES[row.boardStatus];
   const look = CARD_LOOKS[row.boardStatus];
   const [busy, setBusy] = useState(false);
@@ -560,20 +575,20 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
       </div>
       <span className="mt-2 inline-flex w-fit max-w-full items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">
         <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`} />
-        <span className="truncate">{style.label}</span>
+        <span className="truncate">{t(style.label)}</span>
       </span>
       <div className="mt-2 flex min-h-[2.5rem] flex-col gap-0.5 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
         {row.boardStatus === 'OCCUPIED' && r && (
           <>
             <span className="truncate text-xs font-semibold text-slate-900 dark:text-white">{r.guestName}</span>
-            {row.stay?.grcNumber && <span className="truncate">GRC {row.stay.grcNumber}</span>}
+            {row.stay?.grcNumber && <span className="truncate">{t('GRC')} {row.stay.grcNumber}</span>}
             <span className={`truncate ${row.stay?.overdue ? 'font-semibold text-red-600 dark:text-red-400' : ''}`}>
-              Checkout {formatDay(row.stay?.expectedCheckOutDate ?? r.endDate)}, {r.checkOutTime}
-              {row.stay?.overdue ? ' (overdue)' : ''}
+              {t('Checkout')} {formatDay(row.stay?.expectedCheckOutDate ?? r.endDate)}, {r.checkOutTime}
+              {row.stay?.overdue ? ` (${t('overdue')})` : ''}
             </span>
           </>
         )}
-        {row.boardStatus === 'OCCUPIED' && !r && <span>A guest is in this room.</span>}
+        {row.boardStatus === 'OCCUPIED' && !r && <span>{t('A guest is in this room.')}</span>}
         {row.boardStatus === 'RESERVED' && r && (
           <>
             <span className="truncate text-xs font-semibold text-slate-900 dark:text-white">{r.guestName}</span>
@@ -581,17 +596,17 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
             <span className="truncate">
               {formatDay(r.startDate)} – {formatDay(r.endDate)}
             </span>
-            {r.arrivingToday && <span className="mt-0.5 w-fit rounded-full bg-[#1d5bb5] px-1.5 py-0.5 text-[10px] font-bold text-white">Arriving today{r.checkInTime ? ` · ${r.checkInTime}` : ''}</span>}
+            {r.arrivingToday && <span className="mt-0.5 w-fit rounded-full bg-[#1d5bb5] px-1.5 py-0.5 text-[10px] font-bold text-white">{t('Arriving today')}{r.checkInTime ? ` · ${r.checkInTime}` : ''}</span>}
           </>
         )}
-        {row.boardStatus === 'NEEDS_CLEANING' && <span className="line-clamp-2">{row.housekeeping ? `Cleaning needed since ${formatDateTimeIn(row.housekeeping.createdAt, timezone)}` : 'Cleaning needed'}</span>}
+        {row.boardStatus === 'NEEDS_CLEANING' && <span className="line-clamp-2">{row.housekeeping ? t('Cleaning needed since {time}', { time: formatDateTimeIn(row.housekeeping.createdAt, timezone) }) : t('Cleaning needed')}</span>}
         {row.boardStatus === 'NEEDS_CLEANING' && row.housekeeping?.assignedStaffName && <span className="truncate font-semibold">{row.housekeeping.assignedStaffName}</span>}
-        {(row.boardStatus === 'OUT_OF_SERVICE' || row.boardStatus === 'INACTIVE') && <span className="line-clamp-2">{row.notes ?? 'Not available for guests.'}</span>}
-        {row.boardStatus === 'AVAILABLE' && <span>Ready for a guest.</span>}
+        {(row.boardStatus === 'OUT_OF_SERVICE' || row.boardStatus === 'INACTIVE') && <span className="line-clamp-2">{row.notes ?? t('Not available for guests.')}</span>}
+        {row.boardStatus === 'AVAILABLE' && <span>{t('Ready for a guest.')}</span>}
       </div>
     </>
   );
-  const mainClass = 'block w-full flex-1 cursor-pointer border-0 bg-transparent px-3 pb-2 pt-3.5 text-left no-underline';
+  const mainClass = 'block w-full flex-1 cursor-pointer border-0 bg-transparent px-3 pb-2 pt-3.5 text-start no-underline';
   const hasAction =
     checkInHere ||
     (row.boardStatus === 'OCCUPIED' && Boolean(row.stay) && abilities.checkInOut) ||
@@ -604,7 +619,7 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
     >
       <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${look.bar}`} />
       {checkInHere ? (
-        <Link href={`/check-in/walk-in?roomId=${row.id}`} aria-label={`Room ${row.roomNumber}, ${style.label}: check in a guest`} className={mainClass}>
+        <Link onClick={(e) => checkInClick(e)} href={`/check-in/walk-in?roomId=${row.id}`} aria-label={`Room ${row.roomNumber}, ${style.label}: check in a guest`} className={mainClass}>
           {body}
         </Link>
       ) : (
@@ -614,21 +629,21 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
       )}
       <div className="flex items-center gap-1.5 px-3 pb-3">
         {checkInHere && (
-          <Link href={`/check-in/walk-in?roomId=${row.id}`} className={`${ACTION_CLASS} ${look.action}`}>
+          <Link onClick={(e) => checkInClick(e)} href={`/check-in/walk-in?roomId=${row.id}`} className={`${ACTION_CLASS} ${look.action}`}>
             <Icon name="key" className="h-4 w-4" />
-            Check in
+            {t('Check in')}
           </Link>
         )}
         {row.boardStatus === 'OCCUPIED' && row.stay && abilities.checkInOut && (
           <Link href={`/check-out/stays/${row.stay.id}`} aria-label={`Check out room ${row.roomNumber}`} className={`${ACTION_CLASS} ${look.action}`}>
             <Icon name="departures" className="h-4 w-4" />
-            Check out
+            {t('Check out')}
           </Link>
         )}
         {row.boardStatus === 'RESERVED' && r && abilities.checkInOut && (
-          <Link href={`/check-in/reservations/${r.reservationId}`} aria-label={`Check in reservation ${r.reservationNumber}`} className={`${ACTION_CLASS} ${look.action}`}>
+          <Link onClick={(e) => checkInClick(e)} href={`/check-in/reservations/${r.reservationId}`} aria-label={`Check in reservation ${r.reservationNumber}`} className={`${ACTION_CLASS} ${look.action}`}>
             <Icon name="key" className="h-4 w-4" />
-            Check in
+            {t('Check in')}
           </Link>
         )}
         {row.boardStatus === 'NEEDS_CLEANING' && abilities.clean && (
@@ -648,18 +663,18 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
             }}
           >
             {/* No icon here, so the whole label fits on the narrow card. */}
-            <span className="truncate">{busy ? 'Saving…' : 'Mark cleaned'}</span>
+            <span className="truncate">{busy ? t('Saving…') : t('Mark cleaned')}</span>
           </button>
         )}
         <button
           type="button"
           onClick={onOpen}
           aria-label={`Details of room ${row.roomNumber}`}
-          title="Details"
+          title={t('Details')}
           className={`inline-flex h-[30px] items-center justify-center gap-1 rounded-lg border bg-white/90 text-[11px] font-bold transition-colors hover:bg-white dark:bg-slate-900/70 dark:hover:bg-slate-900 ${hasAction ? 'w-[30px] shrink-0' : 'flex-1 px-2'} ${look.details}`}
         >
           <Icon name="info" className="h-4 w-4" />
-          {!hasAction && 'Details'}
+          {!hasAction && t('Details')}
         </button>
       </div>
     </li>
@@ -668,6 +683,8 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
 
 // Popup with a room's details and the actions for its status (built on the native <dialog> element).
 function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChanged }: { row: RoomBoardRow | null; timezone: string; abilities: Abilities; onClose: () => void; onClean: (row: RoomBoardRow) => Promise<void>; onChanged: () => void }) {
+  const checkInClick = useContext(CheckInClick);
+  const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
   const open = row !== null;
   useEffect(() => {
@@ -702,13 +719,13 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
         <div className="flex max-h-[90vh] flex-col">
           <div className="flex items-start justify-between gap-4 border-b border-slate-100 p-6 dark:border-slate-800">
             <div>
-              <h2 className="m-0 text-xl font-bold">Room {row.roomNumber}</h2>
+              <h2 className="m-0 text-xl font-bold">{t('Room')} {row.roomNumber}</h2>
               <p className="m-0 text-sm text-slate-500">
                 {row.roomType.name} · {row.floor.name}
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <StatusBadge status={row.boardStatus} label={style.label} />
+              <StatusBadge status={row.boardStatus} label={t(style.label)} />
               <Button variant="ghost" size="sm" aria-label="Close" onClick={onClose}>
                 <Icon name="close" className="h-5 w-5" />
               </Button>
@@ -718,18 +735,18 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
             <dl className="m-0 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {r && (
                 <>
-                  <Pair label="Guest">
+                  <Pair label={t('Guest')}>
                     {abilities.reservations ? <Link onClick={onClose} href={`/guests/${r.guestId}`}>{r.guestName}</Link> : r.guestName}
                   </Pair>
                   {/* A checked-in guest is known by the GRC number, shown in place of the reservation number (owner request
                       2026-11-30); a room not checked in yet has no GRC, so it shows the reservation number. */}
                   {row.stay?.grcNumber ? (
-                    <Pair label="GRC No.">
+                    <Pair label={t('GRC No.')}>
                       {row.stay.grcNumber}
                       {r.roomsInReservation > 1 ? ` · ${r.roomsInReservation} rooms` : ''}
                     </Pair>
                   ) : (
-                    <Pair label="Reservation">
+                    <Pair label={t('Reservation')}>
                       {r.reservationNumber}
                       {r.roomsInReservation > 1 ? ` · ${r.roomsInReservation} rooms` : ''}
                     </Pair>
@@ -738,53 +755,53 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
               )}
               {row.stay && (
                 <>
-                  <Pair label="Checked in">{formatDateTimeIn(row.stay.checkedInAt, timezone)}</Pair>
-                  <Pair label="Expected checkout">
+                  <Pair label={t('Checked in')}>{formatDateTimeIn(row.stay.checkedInAt, timezone)}</Pair>
+                  <Pair label={t('Expected checkout')}>
                     {formatDay(row.stay.expectedCheckOutDate)}, {r?.checkOutTime}
-                    {row.stay.overdue && <span className="font-semibold text-red-600"> · overdue</span>}
+                    {row.stay.overdue && <span className="font-semibold text-red-600"> · {t('overdue')}</span>}
                   </Pair>
-                  <Pair label="Guests">
+                  <Pair label={t('Guests')}>
                     {row.stay.adults} adult{row.stay.adults === 1 ? '' : 's'}
                     {row.stay.children ? `, ${row.stay.children} child${row.stay.children === 1 ? '' : 'ren'}` : ''}
                   </Pair>
-                  <Pair label="Extra beds">{row.stay.maxExtraBeds > 0 ? `${row.stay.extraBeds} of ${row.stay.maxExtraBeds}` : 'Not available in this room'}</Pair>
+                  <Pair label={t('Extra beds')}>{row.stay.maxExtraBeds > 0 ? t('{count} of {max}', { count: row.stay.extraBeds, max: row.stay.maxExtraBeds }) : t('Not available in this room')}</Pair>
                 </>
               )}
               {!row.stay && r && (
                 <>
-                  <Pair label="Arrival">
+                  <Pair label={t('Arrival')}>
                     {formatDay(r.startDate)}
                     {r.checkInTime ? `, ${r.checkInTime}` : ''}
-                    {r.arrivingToday && <span className="font-semibold text-blue-700"> · arriving today</span>}
+                    {r.arrivingToday && <span className="font-semibold text-blue-700"> · {t('arriving today')}</span>}
                   </Pair>
-                  <Pair label="Departure">
+                  <Pair label={t('Departure')}>
                     {formatDay(r.endDate)}, {r.checkOutTime}
                   </Pair>
                 </>
               )}
               {money && (
                 <>
-                  <Pair label="Estimated total (reservation)">{formatMoney(money.total, money.currencyCode)}</Pair>
-                  <Pair label="Paid so far">{formatMoney(money.paid, money.currencyCode)}</Pair>
-                  <Pair label="Outstanding">
+                  <Pair label={t('Estimated total (reservation)')}>{formatMoney(money.total, money.currencyCode)}</Pair>
+                  <Pair label={t('Paid so far')}>{formatMoney(money.paid, money.currencyCode)}</Pair>
+                  <Pair label={t('Outstanding')}>
                     <strong>{formatMoney(money.outstanding, money.currencyCode)}</strong>
                   </Pair>
                 </>
               )}
               {row.housekeeping && (
                 <>
-                  <Pair label="Housekeeping">{row.housekeeping.source === 'CHECKOUT' ? 'Cleaning after checkout' : 'Cleaning requested'}</Pair>
-                  <Pair label="Since">{formatDateTimeIn(row.housekeeping.createdAt, timezone)}</Pair>
-                  {row.housekeeping.notes && <Pair label="Task">{row.housekeeping.notes}</Pair>}
-                  <Pair label="Assigned to">{row.housekeeping.assignedStaffName ?? 'Not assigned'}</Pair>
+                  <Pair label={t('Housekeeping')}>{row.housekeeping.source === 'CHECKOUT' ? t('Cleaning after checkout') : t('Cleaning requested')}</Pair>
+                  <Pair label={t('Since')}>{formatDateTimeIn(row.housekeeping.createdAt, timezone)}</Pair>
+                  {row.housekeeping.notes && <Pair label={t('Task')}>{row.housekeeping.notes}</Pair>}
+                  <Pair label={t('Assigned to')}>{row.housekeeping.assignedStaffName ?? t('Not assigned')}</Pair>
                 </>
               )}
-              {(row.boardStatus === 'OUT_OF_SERVICE' || row.boardStatus === 'INACTIVE') && <Pair label="Room notes">{row.notes ?? '—'}</Pair>}
+              {(row.boardStatus === 'OUT_OF_SERVICE' || row.boardStatus === 'INACTIVE') && <Pair label={t('Room notes')}>{row.notes ?? '—'}</Pair>}
             </dl>
             {row.boardStatus === 'OUT_OF_SERVICE' || row.boardStatus === 'INACTIVE' ? (
-              <Alert tone="warning">This room cannot be checked in or booked while it is {style.label.toLowerCase()}. Its status is set by the platform administrator.</Alert>
+              <Alert tone="warning">{t('This room cannot be checked in or booked while it is {status}. Its status is changed by editing the room in Settings → Rooms.', { status: t(style.label).toLowerCase() })}</Alert>
             ) : null}
-            {row.boardStatus === 'NEEDS_CLEANING' && !abilities.clean && <p className="m-0 text-slate-500">You cannot mark rooms cleaned.</p>}
+            {row.boardStatus === 'NEEDS_CLEANING' && !abilities.clean && <p className="m-0 text-slate-500">{t('You cannot mark rooms cleaned.')}</p>}
             {/* Extra beds first, the most common change to an occupied room (owner request 2026-11-17). */}
             {row.boardStatus === 'OCCUPIED' && row.stay && abilities.checkInOut && <ExtraBedSection row={row} onAdded={onChanged} />}
             {row.boardStatus === 'OCCUPIED' && row.stay && abilities.checkInOut && abilities.reservations && (
@@ -802,17 +819,17 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
             {/* No View reservation button here (owner request 2026-11-30). */}
             {row.stay && abilities.checkInOut && (
               <Link onClick={onClose} href={`/registration-cards/${r?.reservationId}`} className={linkClass}>
-                Print GRC
+                {t('Print GRC')}
               </Link>
             )}
             {row.boardStatus === 'AVAILABLE' && abilities.walkIn && (
-              <Link onClick={onClose} href={`/check-in/walk-in?roomId=${row.id}`} className={primaryClass}>
-                Check in a guest
+              <Link onClick={(e) => checkInClick(e, onClose)} href={`/check-in/walk-in?roomId=${row.id}`} className={primaryClass}>
+                {t('Check in a guest')}
               </Link>
             )}
             {row.boardStatus === 'RESERVED' && r && abilities.checkInOut && (
-              <Link onClick={onClose} href={`/check-in/reservations/${r.reservationId}`} className={primaryClass}>
-                Check in
+              <Link onClick={(e) => checkInClick(e, onClose)} href={`/check-in/reservations/${r.reservationId}`} className={primaryClass}>
+                {t('Check in')}
               </Link>
             )}
             {row.boardStatus === 'OCCUPIED' && row.stay && abilities.checkInOut && (

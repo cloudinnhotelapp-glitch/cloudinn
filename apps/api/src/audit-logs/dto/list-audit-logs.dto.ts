@@ -12,10 +12,10 @@ export class ListAuditLogsQueryDto extends PaginationQueryDto {
   @IsUUID()
   businessId?: string;
 
-  @ApiPropertyOptional({ enum: ['SUPER_ADMIN', 'BUSINESS_USER', 'SYSTEM'] })
+  @ApiPropertyOptional({ enum: ['SUPER_ADMIN', 'BUSINESS_USER', 'SYSTEM', 'RESELLER'] })
   @IsOptional()
-  @IsIn(['SUPER_ADMIN', 'BUSINESS_USER', 'SYSTEM'])
-  actorType?: 'SUPER_ADMIN' | 'BUSINESS_USER' | 'SYSTEM';
+  @IsIn(['SUPER_ADMIN', 'BUSINESS_USER', 'SYSTEM', 'RESELLER'])
+  actorType?: 'SUPER_ADMIN' | 'BUSINESS_USER' | 'SYSTEM' | 'RESELLER';
 
   @ApiPropertyOptional({ description: 'Action name or prefix, for example "business." or "auth.login"' })
   @Transform(trimOrNull)

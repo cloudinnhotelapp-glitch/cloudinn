@@ -39,13 +39,13 @@ export function HeaderBar({ sidebarId, sidebarExpanded, onToggleSidebar, title, 
           aria-label="Toggle sidebar"
           aria-controls={sidebarId}
           aria-expanded={sidebarExpanded}
-          className="-ml-2 flex items-center justify-center rounded-xl border-none bg-transparent p-2 text-slate-500 transition-all hover:bg-emerald-100/40 hover:text-emerald-700 active:scale-95 lg:hidden"
+          className="-ms-2 flex items-center justify-center rounded-xl border-none bg-transparent p-2 text-slate-500 transition-all hover:bg-emerald-100/40 hover:text-emerald-700 active:scale-95 lg:hidden"
         >
           <Icon name="menu" className="h-6 w-6" />
         </button>
         {/* On phones the logo replaces the page title and location name (owner request 2026-11-28). */}
         {/* Right next to the menu button, no gap (owner request 2026-11-28). */}
-        <span role="img" aria-label={PRODUCT_NAME} data-testid="header-logo" className="-ml-1.5 flex shrink-0 sm:hidden">
+        <span role="img" aria-label={PRODUCT_NAME} data-testid="header-logo" className="-ms-1.5 flex shrink-0 sm:hidden">
           {/* Large tile (owner requests 2026-11-28 "make logo large", "make logo little big"): 48px, no inner padding, so
               the mark fills it; no border or shadow ("no border on logo"). */}
           <CloudInnLogo inverted className="h-12 w-12" />

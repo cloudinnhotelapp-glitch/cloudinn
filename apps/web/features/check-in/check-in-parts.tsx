@@ -182,7 +182,7 @@ export function PaymentsEditor({ value, onChange, currency, outstanding }: { val
           {value.entries.map((entry, index) => (
             <div key={index} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1fr_1.4fr_auto]" data-testid="payment-entry">
               <Field id={`${uid}-amount-${index}`} label={`Amount (${currency})`}>
-                <input id={`${uid}-amount-${index}`} inputMode="decimal" placeholder="0.00" className={inputClass} value={entry.amount} onChange={(e) => update(index, { amount: cleanMoney(cleanMoney(e.target.value)) })} />
+                <input id={`${uid}-amount-${index}`} inputMode="decimal" placeholder="0.00" className={inputClass} value={entry.amount} onChange={(e) => update(index, { amount: cleanMoney(e.target.value) })} />
               </Field>
               <Field id={`${uid}-method-${index}`} label="Method">
                 <select id={`${uid}-method-${index}`} className={inputClass} value={entry.method} onChange={(e) => update(index, { method: e.target.value as PaymentMethod })}>

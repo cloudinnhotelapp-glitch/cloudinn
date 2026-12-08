@@ -1,4 +1,5 @@
-// Business-user page for the Super Admin: edit name/email, assign locations, activate/deactivate, and reset the password.
+// Business-user page for the Super Admin: edit name/email, assign locations, set the user's permissions (owner request
+// 2026-12-05), activate/deactivate, and reset the password.
 'use client';
 
 import Link from 'next/link';
@@ -16,6 +17,7 @@ import { apiRequest, errorMessages } from '@/lib/api-client';
 import { formatDateTime, titleCase } from '@/lib/format';
 import { LocationChecklist } from './location-checklist';
 import { TemporaryPasswordPanel } from './temporary-password-panel';
+import { UserPermissionsPanel } from './user-permissions-panel';
 
 // Loads the user from the URL and renders all sections.
 export function UserDetailView() {
@@ -102,6 +104,7 @@ export function UserDetailView() {
         <>
           <ProfileForm key={`${user.id}-${user.name}-${user.email}`} user={user} onSaved={reload} />
           <LocationAssignment key={user.locations.map((l) => l.id).join(',')} user={user} onSaved={reload} />
+          <UserPermissionsPanel key={[...user.extraPermissions, '|', ...user.removedPermissions].join(',')} user={user} endpoint={`/super-admin/users/${user.id}/permissions`} onSaved={reload} />
         </>
       )}
 

@@ -6,6 +6,7 @@
 // looks the same and opens the separate staff sign-in.
 import Link from 'next/link';
 import { Icon, type IconName } from '@/components/ui/icons';
+import { T } from '@/lib/i18n/language-scope';
 import type { RoleOption } from './business-roles';
 
 // Per-role colours (the reference uses violet, blue, and emerald for its three main options).
@@ -45,8 +46,12 @@ function ChoiceCard({ href, cta, icon, title, look }: { href: string; cta: strin
       <span className={`mb-3 grid h-12 w-12 place-items-center rounded-2xl sm:h-14 sm:w-14 ${look.tile}`}>
         <Icon name={icon} className="h-7 w-7 sm:h-8 sm:w-8" />
       </span>
-      <span className="m-0 block text-[15px] font-extrabold leading-tight text-slate-800">{title}</span>
-      <span className={`mt-2 inline-block rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${look.badge}`}>{look.label}</span>
+      <span className="m-0 block text-[15px] font-extrabold leading-tight text-slate-800">
+        <T>{title}</T>
+      </span>
+      <span className={`mt-2 inline-block rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${look.badge}`}>
+        <T>{look.label}</T>
+      </span>
     </Link>
   );
 }

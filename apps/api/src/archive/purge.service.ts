@@ -167,8 +167,18 @@ export class PurgeService {
     switch (target.kind) {
       case 'BUSINESS': {
         const b = { businessId: target.id };
+        // A business referred by a reseller keeps its referral and commission history (owner request 2026-12-07).
+        const referred = (await db.resellerReferral.count({ where: b })) > 0;
+        if (referred) {
+          return decide(
+            ['This business was referred by a reseller. Its referral and commission history must be kept, so it cannot be deleted permanently.'],
+            { action: 'DELETE', summary: '', blockers: [], linked: [] },
+            [],
+            'This business cannot be deleted permanently.',
+          );
+        }
         return allowed(
-          'The business and everything in it will be deleted permanently: its locations, rooms, guests and their ID documents, reservations, bills, payments, staff records, advertisements, and its audit history.',
+          'The business and everything in it will be deleted permanently: its locations, rooms, guests and their ID documents, reservations, bills, payments, staff records, advertisements, its subscription and payment history, and its audit history.',
           [
             { label: 'Locations', count: await db.location.count({ where: b }) },
             { label: 'Rooms', count: await db.room.count({ where: b }) },
@@ -253,6 +263,7 @@ export class PurgeService {
       { label: 'payments recorded', count: await db.payment.count({ where: { recordedByUserId: u } }) },
       { label: 'payment allocations', count: await db.paymentAllocation.count({ where: { createdByUserId: u } }) },
       { label: 'bill charges', count: await db.charge.count({ where: { createdByUserId: u } }) },
+      { label: 'credit notes issued', count: await db.creditNote.count({ where: { createdByUserId: u } }) },
       { label: 'food and service charges', count: await db.stayServiceCharge.count({ where: { createdByUserId: u } }) },
       { label: 'items used by guests', count: await db.stayConsumption.count({ where: { recordedByUserId: u } }) },
       { label: 'extra beds', count: await db.stayExtraBed.count({ where: { addedByUserId: u } }) },
@@ -262,6 +273,9 @@ export class PurgeService {
       { label: 'stock movements', count: await db.inventoryMovement.count({ where: { userId: u } }) },
       { label: 'advertisements', count: await db.advertisement.count({ where: { createdByUserId: u } }) },
       { label: 'WhatsApp sends', count: await db.adWhatsAppSend.count({ where: { sentByUserId: u } }) },
+      // Guest offers (owner request 2026-12-07).
+      { label: 'guest offers added', count: await db.guestOffer.count({ where: { createdByUserId: u } }) },
+      { label: 'guest offers sent on WhatsApp', count: await db.guestOfferSend.count({ where: { lastSentByUserId: u } }) },
       { label: 'payouts recorded', count: await db.payout.count({ where: { createdByUserId: u } }) },
       { label: 'enquiries recorded', count: await db.enquiry.count({ where: { createdByUserId: u } }) },
       { label: 'hotel assets recorded', count: await db.hotelAsset.count({ where: { createdByUserId: u } }) },
@@ -346,6 +360,8 @@ export class PurgeService {
     await deletePayments(tx, payments);
     await deleteCharges(tx, { billId: { in: bills } });
     await tx.stayServiceCharge.deleteMany({ where: { OR: [{ stayId: { in: stays } }, { billId: { in: bills } }] } });
+    // Credit notes on the bills (owner request 2026-12-02).
+    await tx.creditNote.deleteMany({ where: { billId: { in: bills } } });
     await tx.stayConsumption.deleteMany({ where: { stayId: { in: stays } } });
     await tx.inventoryMovement.deleteMany({ where: { stayId: { in: stays } } });
     await tx.stayExtraBed.deleteMany({ where: { stayId: { in: stays } } });
@@ -371,6 +387,7 @@ export class PurgeService {
     await deletePayments(tx, l);
     await deleteCharges(tx, l);
     await tx.stayServiceCharge.deleteMany({ where: l });
+    await tx.creditNote.deleteMany({ where: l });
     await tx.stayConsumption.deleteMany({ where: l });
     await tx.inventoryMovement.deleteMany({ where: l });
     await tx.stayExtraBed.deleteMany({ where: l });
@@ -454,6 +471,10 @@ export class PurgeService {
     await tx.adWhatsAppRecipient.deleteMany({ where: b });
     await tx.adWhatsAppSend.deleteMany({ where: b });
     await tx.advertisement.deleteMany({ where: b });
+    // Guest offers, their tracking, and their images (owner request 2026-12-07).
+    files.push(...(await tx.guestOffer.findMany({ where: b, select: { imageStorageKey: true } })).map((row) => row.imageStorageKey));
+    await tx.guestOfferSend.deleteMany({ where: b });
+    await tx.guestOffer.deleteMany({ where: b });
     await tx.guestDocument.deleteMany({ where: b });
     await tx.guest.deleteMany({ where: b });
     await tx.staffLeaveDay.deleteMany({ where: b });
@@ -469,6 +490,11 @@ export class PurgeService {
     await tx.staffDepartment.deleteMany({ where: b });
     await tx.businessWhatsAppSettings.deleteMany({ where: b });
     await tx.grcSequence.deleteMany({ where: b });
+    // Its subscription history, payments, and payment receipts (owner request 2026-12-04).
+    files.push(...(await tx.subscriptionPayment.findMany({ where: b, select: { receiptStorageKey: true } })).map((row) => row.receiptStorageKey).filter((key): key is string => Boolean(key)));
+    await tx.subscriptionPayment.deleteMany({ where: b });
+    await tx.businessSubscription.updateMany({ where: b, data: { renewalOfId: null } });
+    await tx.businessSubscription.deleteMany({ where: b });
     await tx.business.delete({ where: { id: businessId } });
     return files;
   }
@@ -486,9 +512,9 @@ function allowed(summary: string, linked: LinkedRecordCount[]): DeletionCheck {
   return { action: 'DELETE', summary: `${summary} ${CANNOT_UNDO}`, blockers: [], linked: nonZero(linked) };
 }
 
-// Deletes payments; reversal entries point at the payment they reverse, so they go first.
+// Deletes payments; reversal and refund entries point at the payment they reverse or refund, so they go first.
 async function deletePayments(tx: Tx, where: Prisma.PaymentWhereInput): Promise<void> {
-  await tx.payment.deleteMany({ where: { AND: [where, { reversesPaymentId: { not: null } }] } });
+  await tx.payment.deleteMany({ where: { AND: [where, { OR: [{ reversesPaymentId: { not: null } }, { refundsPaymentId: { not: null } }] }] } });
   await tx.payment.deleteMany({ where });
 }
 

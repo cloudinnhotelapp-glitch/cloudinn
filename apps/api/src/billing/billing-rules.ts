@@ -3,7 +3,7 @@
 // bill number format. All money is Prisma.Decimal (never floating point); tax is rounded half up to 2 decimals on the
 // taxable subtotal, exactly as the reservation estimate does.
 import { BadRequestException } from '@nestjs/common';
-import { discountLabel, MAX_EXTRA_HOURS, type BillLine, type BillLineType } from '@hms/shared';
+import { discountLabel, MAX_EXTRA_HOURS, rewardDiscountCents, type BillLine, type BillLineType, type SpinOfferKind, type SpinOfferScope } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { nightsBetween } from '../reservations/reservation-rules.js';
 
@@ -155,6 +155,17 @@ export interface DraftBill {
   total: Prisma.Decimal;
 }
 
+// A spin wheel reward used on this bill (owner request 2026-12-06): a percentage (capped) or a fixed amount off the room
+// charges (nights and extra beds, after any group discount) or off every charge the hotel's tax applies to, before tax.
+export interface BillRewardInput {
+  code: string;
+  title: string;
+  kind: SpinOfferKind;
+  value: string | null;
+  maxDiscountAmount: string | null;
+  appliesTo: SpinOfferScope;
+}
+
 // Most additional charges one checkout may add.
 export const MAX_ADDITIONAL_CHARGES = 10;
 
@@ -166,6 +177,7 @@ export function draftBill(
   taxRatePercent: Prisma.Decimal,
   services: ServiceChargeInput[] = [],
   extraHours?: { input: ExtraHoursInput; checkOutTime: string },
+  reward?: BillRewardInput,
 ): DraftBill {
   const zero = new Prisma.Decimal(0);
   const nightsText = `${room.nights} night${room.nights === 1 ? '' : 's'}`;
@@ -218,6 +230,7 @@ export function draftBill(
     : room.discount?.amount
       ? Prisma.Decimal.min(room.discount.amount, roomBase)
       : zero;
+  const roomNet = roomBase.sub(discount);
   if (discount.gt(0)) {
     lines.push({ type: 'DISCOUNT', description: discountLabel(room.discount?.percent ? room.discount.percent.toString() : null), quantity: new Prisma.Decimal(1), unitAmount: discount.neg(), amount: discount.neg(), isTaxable: true, rateOverridden: false, overrideReason: null });
   }
@@ -229,6 +242,14 @@ export function draftBill(
     const amount = new Prisma.Decimal(charge.amount);
     if (!amount.gt(0)) throw new BadRequestException(['Each additional charge must be more than 0.']);
     lines.push({ type: 'ADDITIONAL', description: charge.description, quantity: new Prisma.Decimal(1), unitAmount: amount, amount, isTaxable: true, rateOverridden: false, overrideReason: null });
+  }
+  // Spin wheel reward (owner request 2026-12-06), the last line before tax.
+  if (reward) {
+    const base = reward.appliesTo === 'ROOM_CHARGES' ? roomNet : lines.filter((line) => line.isTaxable).reduce((sum, line) => sum.add(line.amount), zero);
+    const off = new Prisma.Decimal(rewardDiscountCents(reward, Math.round(base.toNumber() * 100))).div(100);
+    if (off.gt(0)) {
+      lines.push({ type: 'DISCOUNT', description: `Reward ${reward.code} · ${reward.title}`.slice(0, 200), quantity: new Prisma.Decimal(1), unitAmount: off.neg(), amount: off.neg(), isTaxable: true, rateOverridden: false, overrideReason: null });
+    }
   }
   const subtotal = lines.reduce((sum, line) => sum.add(line.amount), zero);
   const taxable = lines.filter((line) => line.isTaxable).reduce((sum, line) => sum.add(line.amount), zero);

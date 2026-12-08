@@ -24,6 +24,7 @@ import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
+import { LocationCheck, atLocationLabel, useActiveLocation } from '@/features/business/location-confirm';
 import { GuestFormDialog } from '@/features/guests/guest-form-dialog';
 import { addDays, formatDay, formatGuests, formatMoney, hotelTime, hotelToday, nightsBetween } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
@@ -135,6 +136,9 @@ function WalkInForm({ locationId }: { locationId: string }) {
   const [payment, setPayment] = useState<PaymentChoice>(NO_CHOICE);
   const [errors, setErrors] = useState<string[]>([]);
   const [reviewing, setReviewing] = useState(false);
+  // The review asks to confirm the location (owner request 2026-12-08); picking another one waits for the switch.
+  const [otherLocation, setOtherLocation] = useState(false);
+  const here = useActiveLocation();
 
   const nights = nightsBetween(today, checkOutDate);
   const datesValid = nights >= 1 && nights <= RESERVATION_LIMITS.maxNights;
@@ -451,7 +455,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                     placeholder="Min rate"
                     className={`${compactInputClass} pr-4!`}
                     value={filters.minRate}
-                    onChange={(e) => setFilters({ ...filters, minRate: cleanMoney(cleanMoney(e.target.value)) })}
+                    onChange={(e) => setFilters({ ...filters, minRate: cleanMoney(e.target.value) })}
                   />
                   <input
                     aria-label="Max rate"
@@ -459,7 +463,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                     placeholder="Max rate"
                     className={`${compactInputClass} pr-4!`}
                     value={filters.maxRate}
-                    onChange={(e) => setFilters({ ...filters, maxRate: cleanMoney(cleanMoney(e.target.value)) })}
+                    onChange={(e) => setFilters({ ...filters, maxRate: cleanMoney(e.target.value) })}
                   />
                 </div>
                 {!datesValid && <p className="m-0 text-sm text-slate-500">Choose the check-out date to see the free rooms.</p>}
@@ -616,7 +620,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                                           readOnly={!canOverride}
                                           className={`${compactInputClass} w-28 pl-3! pr-3! text-right ${canOverride ? '' : 'bg-slate-100 dark:bg-slate-800'}`}
                                           value={canOverride ? choice.rate : option.standardRate}
-                                          onChange={(e) => updateGroupRoom(option.id, { rate: cleanMoney(cleanMoney(e.target.value)) })}
+                                          onChange={(e) => updateGroupRoom(option.id, { rate: cleanMoney(e.target.value) })}
                                         />
                                       ) : null}
                                     </td>
@@ -649,7 +653,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                         {discountType !== '' && (
                           <>
                             <Field id="walkin-discount-value" label={discountType === 'PERCENT' ? 'Discount (%)' : `Discount (${currency}, whole group)`} required>
-                              <input id="walkin-discount-value" inputMode="decimal" className={inputClass} value={discountValue} placeholder={discountType === 'PERCENT' ? '10' : '1000'} onChange={(e) => setDiscountValue(cleanMoney(cleanMoney(e.target.value)))} />
+                              <input id="walkin-discount-value" inputMode="decimal" className={inputClass} value={discountValue} placeholder={discountType === 'PERCENT' ? '10' : '1000'} onChange={(e) => setDiscountValue(cleanMoney(e.target.value))} />
                             </Field>
                             <Field id="walkin-discount-reason" label="Reason for the discount" required>
                               <input id="walkin-discount-reason" maxLength={200} className={inputClass} value={discountReason} onChange={(e) => setDiscountReason(e.target.value)} />
@@ -800,7 +804,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                       className={inputClass}
                       readOnly={!canOverride}
                       value={canOverride ? rate : (listed?.applicableRate ?? '')}
-                      onChange={(e) => setRate(cleanMoney(cleanMoney(e.target.value)))}
+                      onChange={(e) => setRate(cleanMoney(e.target.value))}
                     />
                   </Field>
                   {agreed && (
@@ -855,8 +859,12 @@ function WalkInForm({ locationId }: { locationId: string }) {
         open={reviewing}
         size="lg"
         title={group ? 'Confirm group check-in' : 'Confirm walk-in check-in'}
-        confirmLabel="Confirm check-in"
-        onClose={() => setReviewing(false)}
+        confirmLabel={atLocationLabel('Confirm check-in', here.active, here.several)}
+        confirmDisabled={otherLocation}
+        onClose={() => {
+          setReviewing(false);
+          setOtherLocation(false);
+        }}
         onConfirm={async () => {
           try {
             const result = await apiRequest<CheckInResult>('POST', '/check-in/walk-in', { body });
@@ -868,6 +876,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
           }
         }}
       >
+        {reviewing && <LocationCheck action="check-in" onChoosingOther={setOtherLocation} />}
         <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm dark:border-slate-800 dark:bg-slate-950">
           <dt className="text-slate-500">{group ? 'Group leader' : 'Guest'}</dt>
           <dd className="m-0 font-semibold">{guest?.fullName}</dd>

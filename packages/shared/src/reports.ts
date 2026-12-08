@@ -44,9 +44,10 @@ export interface ReportSummary {
   /** Bookings arriving in the range, by what happened to them. */
   reservations: { arrivals: number; confirmed: number; checkedIn: number; checkedOut: number; cancelled: number; noShow: number; guests: number };
   /** Payments received in the range, less reversals. */
-  payments: { total: string; count: number; byMethod: { method: PaymentMethod; amount: string; count: number }[] };
+  /** Payments received, less reversals and refunds (owner request 2026-12-02: reversals and refunds shown too). */
+  payments: { total: string; count: number; byMethod: { method: PaymentMethod; amount: string; count: number }[]; reversals: string; refunds: string };
   /** Bills finalized in the range, and what is still unpaid on finalized bills today. */
-  bills: { finalized: number; billed: string; outstandingCount: number; outstanding: string };
+  bills: { finalized: number; billed: string; outstandingCount: number; outstanding: string; creditNotes: number; credited: string };
   /** Booked nights and room revenue per room type, busiest first. */
   roomTypes: { name: string; roomNights: number; revenue: string }[];
   daily: ReportDay[];

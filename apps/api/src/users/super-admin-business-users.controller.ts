@@ -21,6 +21,7 @@ import {
   ListAllBusinessUsersQueryDto,
   ListBusinessUsersQueryDto,
   SetUserLocationsDto,
+  SetUserPermissionsDto,
   UpdateBusinessUserDto,
 } from './dto/business-user.dto.js';
 
@@ -98,6 +99,18 @@ export class SuperAdminBusinessUsersController {
     @Req() req: Request,
   ): Promise<BusinessUserDetail> {
     return this.users.setLocations(userId, body, superAdminActor(auth, getClientMeta(req)));
+  }
+
+  // Sets exactly which permissions the user holds (owner request 2026-12-05).
+  @Put('users/:userId/permissions')
+  @ApiOperation({ summary: 'Set the permissions of one business user (Admin, Manager, or Receptionist)' })
+  setPermissions(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() body: SetUserPermissionsDto,
+    @CurrentSuperAdmin() auth: SuperAdminAuthContext,
+    @Req() req: Request,
+  ): Promise<BusinessUserDetail> {
+    return this.users.setPermissions(userId, body, superAdminActor(auth, getClientMeta(req)));
   }
 
   // Activates a user.

@@ -25,7 +25,7 @@ export interface ConfirmDialogProps {
    *  request 2026-11-19 "remove subheading like this"). */
   description?: ReactNode;
   confirmLabel: string;
-  tone?: 'primary' | 'danger';
+  tone?: 'primary' | 'danger' | 'whatsapp';
   /** Icon in the red circle of a danger dialog (default: warning). */
   icon?: IconName;
   size?: keyof typeof SIZES;
@@ -144,7 +144,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel, tone = '
             <Button variant="secondary" className="px-5! font-medium!" onClick={close} disabled={busy}>
               Cancel
             </Button>
-            <Button variant="primary" className="px-5!" onClick={() => void confirm()} busy={busy} disabled={confirmDisabled}>
+            <Button variant={tone === 'whatsapp' ? 'whatsapp' : 'primary'} className="px-5!" onClick={() => void confirm()} busy={busy} disabled={confirmDisabled}>
               {confirmLabel}
             </Button>
           </div>

@@ -1,47 +1,51 @@
-// Browser tests for the theme controls in the header on phones (owner request 2026-11-28: "on mobile display classic and
-// modern theme switcher and dark and light theme switcher on header"), in the hotel app and the Super Admin console:
-// both controls show at phone width (and not on desktop, which keeps its own), switch Modern/Classic and Dark/Light, and
-// the header still fits the screen. Each test puts the user back on Modern and Light.
+// Browser tests for the header's theme controls on phones and desktop. The header once had them (owner request 2026-11-28);
+// since the owner request 2026-12-04 ("remove theme from header") Modern/Classic and Light/Dark are only in the account
+// menu: the header shows neither control at any width, switching from the menu still works on a phone, and the header
+// still fits the screen. Each test puts the user back on Modern and Light.
 import { expect, test, type Page } from '@playwright/test';
 import { fixture } from './fixture';
+import { openAccountMenu } from './helpers';
 
 const PHONE = { width: 390, height: 844 };
 
-// Switches with the phone controls and checks the page follows, then restores Modern and Light.
+// No theme control of any kind in the header.
+async function headerHasNoThemeControls(page: Page) {
+  const header = page.locator('header[data-header="app"]');
+  await expect(header.getByRole('combobox', { name: 'Theme:' })).toHaveCount(0);
+  await expect(header.getByRole('button', { name: /^(Modern|Classic|Dark|Light) theme$/ })).toHaveCount(0);
+  await expect(page.getByTestId('mobile-theme-controls')).toHaveCount(0);
+}
+
+// Switches Classic and Dark from the account menu on a phone, checks the page follows and fits, then restores Modern and Light.
 async function exercise(page: Page, prefix: string) {
   const html = page.locator('html');
-  const controls = page.getByTestId('mobile-theme-controls');
-  await expect(controls).toBeVisible();
-  const style = controls.locator(`#${prefix}-mobile-ui-style`);
-  // Modern/Classic is an icon button (owner request 2026-11-28); start from Modern.
-  if ((await style.getAttribute('aria-label')) === 'Modern theme') await style.click();
-  await expect(style).toHaveAttribute('aria-label', 'Classic theme');
-  const toggle = controls.getByRole('button', { name: /^(Dark|Light) theme$/ });
-  // Start from Light (no saved choice follows the device, which is light in the test browser).
-  if ((await toggle.getAttribute('aria-label')) === 'Light theme') await toggle.click();
+  await headerHasNoThemeControls(page);
+  const menu = await openAccountMenu(page);
+  await menu.getByRole('menuitemradio', { name: 'Modern theme' }).click();
+  await menu.getByRole('menuitemradio', { name: 'Light theme' }).click();
+  await expect(html).not.toHaveAttribute('data-ui', /.*/);
   await expect(html).not.toHaveAttribute('data-theme', 'dark');
 
-  await style.click();
+  await menu.getByRole('menuitemradio', { name: 'Classic theme' }).click();
   await expect(html).toHaveAttribute('data-ui', 'classic');
-  await expect(style).toHaveAttribute('aria-label', 'Modern theme');
-  await controls.getByRole('button', { name: 'Dark theme' }).click();
+  await menu.getByRole('menuitemradio', { name: 'Dark theme' }).click();
   await expect(html).toHaveAttribute('data-theme', 'dark');
-  await expect(controls.getByRole('button', { name: 'Light theme' })).toBeVisible();
-  // The header fits the phone screen with the controls in it.
-  // Polled: the page settles a moment after the style switches.
+  await page.keyboard.press('Escape');
+  // The page and header fit the phone screen. Polled: the page settles a moment after the style switches.
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const header = page.locator('header[data-header="app"]');
   await expect.poll(() => header.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await page.screenshot({ path: test.info().outputPath(`${prefix}-mobile-header.png`) });
 
-  await controls.getByRole('button', { name: 'Light theme' }).click();
+  const again = await openAccountMenu(page);
+  await again.getByRole('menuitemradio', { name: 'Light theme' }).click();
   await expect(html).toHaveAttribute('data-theme', 'light');
-  await style.click();
+  await again.getByRole('menuitemradio', { name: 'Modern theme' }).click();
   await expect(html).not.toHaveAttribute('data-ui', /.*/);
-  await expect(style).toHaveAttribute('aria-label', 'Classic theme');
+  await page.keyboard.press('Escape');
 }
 
-test('the hotel app header has the theme controls on a phone', async ({ browser }) => {
+test('the hotel app header has no theme controls; the phone Account menu switches them', async ({ browser }) => {
   const { payouts } = fixture();
   const page = await browser.newPage({ viewport: PHONE });
   const user = payouts.users.ADMIN;
@@ -51,13 +55,12 @@ test('the hotel app header has the theme controls on a phone', async ({ browser 
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await exercise(page, 'business');
-  // Desktop keeps the header Theme drop-down and the sidebar item instead.
+  // Desktop has no header theme controls either.
   await page.setViewportSize({ width: 1440, height: 900 });
   // Wider screens show the page title, not the header logo.
   await expect(page.getByTestId('page-title')).toBeVisible();
   await expect(page.getByTestId('header-logo')).toBeHidden();
-  await expect(page.getByTestId('mobile-theme-controls')).toBeHidden();
-  await expect(page.locator('#ui-style-switcher')).toBeVisible();
+  await headerHasNoThemeControls(page);
   await page.close();
 });
 
@@ -75,7 +78,7 @@ test('a user with two locations sees the whole page on a narrow phone', async ({
   await expect(page).toHaveURL(/\/dashboard$/);
   const header = page.locator('header[data-header="app"]');
   await expect(header.locator('#location-switcher')).toBeVisible();
-  await expect(page.getByTestId('mobile-theme-controls')).toBeVisible();
+  await headerHasNoThemeControls(page);
   await expect(header.getByTestId('page-title')).toHaveText('Dashboard');
   // On phones the logo stands where the page title and location name were (owner request 2026-11-28).
   await expect(header.getByTestId('header-logo')).toBeVisible();
@@ -94,18 +97,19 @@ test('a user with two locations sees the whole page on a narrow phone', async ({
   await expect(tile).toHaveCSS('box-shadow', 'none');
   await expect(header.getByTestId('page-title')).toBeHidden();
   await expect(header.getByText(hotel.businessName)).toBeHidden();
-  for (let i = 0; i < 2; i++) {
-    await page.locator('#business-mobile-ui-style').click();
+  // Classic and back to Modern from the Account menu: the page and header still fit.
+  for (const style of ['Classic', 'Modern']) {
+    await (await openAccountMenu(page)).getByRole('menuitemradio', { name: `${style} theme` }).click();
+    await page.keyboard.press('Escape');
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    const box = await page.getByTestId('mobile-theme-controls').boundingBox();
-    expect(box!.x + box!.width).toBeLessThanOrEqual(360);
-    expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect.poll(() => header.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   }
+  await expect(page.locator('html')).not.toHaveAttribute('data-ui', /.*/);
   await page.screenshot({ path: test.info().outputPath('two-locations-360.png'), fullPage: false });
   await page.close();
 });
 
-test('the Super Admin header has the theme controls on a phone', async ({ browser }) => {
+test('the Super Admin header has no theme controls; the phone account menu switches them', async ({ browser }) => {
   const { consoleAdmin } = fixture();
   const page = await browser.newPage({ viewport: PHONE });
   await page.goto('/super-admin/login');
@@ -118,7 +122,6 @@ test('the Super Admin header has the theme controls on a phone', async ({ browse
   // Wider screens show the page title, not the header logo.
   await expect(page.getByTestId('page-title')).toBeVisible();
   await expect(page.getByTestId('header-logo')).toBeHidden();
-  await expect(page.getByTestId('mobile-theme-controls')).toBeHidden();
-  await expect(page.locator('#console-ui-style-switcher')).toBeVisible();
+  await headerHasNoThemeControls(page);
   await page.close();
 });

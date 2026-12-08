@@ -3,10 +3,10 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { SESSION_COOKIES, type BusinessDetail, type BusinessUserDetail, type LocationDetail, type TemporaryPasswordResult } from '@hms/shared';
+import { SESSION_COOKIES, SUBSCRIPTION_INACTIVE_CODE, type BusinessDetail, type BusinessUserDetail, type LocationDetail, type TemporaryPasswordResult } from '@hms/shared';
 import { hashSessionToken } from '../src/auth/session/session-tokens.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
-import { createSuperAdmin, createTenant, randomPassword, uniqueSuffix, type TestSuperAdmin } from './support/fixtures.js';
+import { createSuperAdmin, createTenant, randomPassword, subscribeBusiness, uniqueSuffix, type TestSuperAdmin } from './support/fixtures.js';
 import { captureSession, sessionHeaders, type SessionCookies } from './support/http.js';
 import { createTestApp } from './support/test-app.js';
 
@@ -266,6 +266,10 @@ describe('Super Admin console (e2e)', () => {
       const login = await businessLogin('RECEPTIONIST', email, initialPassword).expect(200);
       expect(login.body.activeLocationId).toBe(location.id);
       const session = captureSession(login, SESSION_COOKIES.businessUser);
+      // A new business has no subscription yet, so its users are blocked until the Super Admin activates one (owner
+      // request 2026-12-04); then the same session works.
+      expect((await request(app.getHttpServer()).get('/api/v1/dashboard').set(sessionHeaders(session)).expect(403)).body.code).toBe(SUBSCRIPTION_INACTIVE_CODE);
+      await subscribeBusiness(prisma, business.id);
       await request(app.getHttpServer()).get('/api/v1/dashboard').set(sessionHeaders(session)).expect(200);
 
       const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: user.id, action: 'business_user.created' } });

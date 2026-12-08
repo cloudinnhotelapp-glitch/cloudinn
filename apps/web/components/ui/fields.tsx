@@ -19,8 +19,9 @@ export const searchPillClass =
   'ui-input rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700 placeholder:text-slate-400 outline-none transition-colors focus:border-brand-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
 
 // Pill-shaped search box with room for the leading search icon (reference: w-[280px] py-2 pl-9 pr-4 rounded-full).
+// "ui-search" (no styles) marks it as a search box, so its text is not capitalised (components/form-capitalize.tsx).
 export const searchInputClass =
-  'ui-input w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-9 pr-4 text-sm text-slate-700 placeholder:text-slate-400 outline-none transition-colors focus:border-brand-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
+  'ui-input ui-search w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-9 pr-4 text-sm text-slate-700 placeholder:text-slate-400 outline-none transition-colors focus:border-brand-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
 
 // Props for a labelled field.
 export interface FieldProps {

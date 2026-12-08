@@ -6,7 +6,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { BOOKING_SOURCE_LABELS, PAYMENT_METHOD_LABELS, RESERVATION_STATUS_LABELS, type ReservationDetail, type ReservationRoomDetail } from '@hms/shared';
+import { BOOKING_SOURCE_LABELS, PAYMENT_ENTRY_TYPE_LABELS, PAYMENT_METHOD_LABELS, RESERVATION_STATUS_LABELS, type ReservationDetail, type ReservationRoomDetail } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
@@ -19,6 +19,7 @@ import { advanceBadge, formatDateTimeIn, formatDay, formatGuests, formatMoney } 
 import { AddExtraBedsDialog, extraBedsAddedMessage, type ExtraBedTarget } from './add-extra-beds-dialog';
 import { ChangeRoomDialog, ReleaseRoomDialog } from './change-room-dialog';
 import { CancelReservationDialog, NoShowDialog, PaymentDialog, summaryOf, type ReservationSummary } from './reservation-dialogs';
+import { RefundDialog, ReversePaymentDialog, type RefundTarget, type ReverseTarget } from '@/features/billing/refund-dialogs';
 
 // Loads the reservation from the URL and renders the page.
 // `from="check-in"`: opened from the Check-in list (/walk-ins/:id), so the back link returns there (owner question 2026-11-29).
@@ -32,6 +33,8 @@ export function ReservationDetailView({ from }: { from?: 'check-in' } = {}) {
   const [changing, setChanging] = useState<ReservationRoomDetail | null>(null);
   const [releasing, setReleasing] = useState<ReservationRoomDetail | null>(null);
   const [addingBeds, setAddingBeds] = useState<ExtraBedTarget | null>(null);
+  const [refunding, setRefunding] = useState<RefundTarget | null>(null);
+  const [reversing, setReversing] = useState<ReverseTarget | null>(null);
 
   if (!info) return <LoadingState />;
   if (!allowed) return <EmptyState message="You do not have access to reservations." />;
@@ -43,6 +46,20 @@ export function ReservationDetailView({ from }: { from?: 'check-in' } = {}) {
   // A room can be moved while it is still waiting for check-in (also on a partly checked-in reservation).
   const canChange = (room: ReservationRoomDetail) => room.status === 'RESERVED' && (r.allowed.edit || (r.status === 'CHECKED_IN' && can('reservations.manage')));
   const roomActions = r.rooms.some((room) => canChange(room) || (r.allowed.releaseRooms && room.status === 'RESERVED') || (room.stay?.status === 'IN_HOUSE' && can('stays.checkInOut')));
+  // Money still refundable on the reservation's payments (owner request 2026-12-02: make the refund easy to find).
+  const refundable = r.payments.filter((p) => p.entryType === 'PAYMENT' && Number(p.refundable) > 0);
+  const refundableTotal = refundable.reduce((sum, p) => sum + Number(p.refundable), 0);
+  const closed = r.status === 'CANCELLED' || r.status === 'NO_SHOW';
+  const showRefund = closed && r.allowed.refundPayments && refundableTotal > 0;
+  // One payment to refund: its popup opens at once; several: the Payments section is shown.
+  const startRefund = () => {
+    const only = refundable.length === 1 ? refundable[0]! : null;
+    if (only) {
+      setRefunding({ url: `/payments/${only.id}/refund`, title: `Refund from the ${PAYMENT_METHOD_LABELS[only.method]} payment`, max: only.refundable, currencyCode: only.currencyCode });
+      return;
+    }
+    document.getElementById('reservation-payments')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
   const done = (message: string) => (updated: ReservationDetail) => {
     notify(message.replace('{n}', updated.reservationNumber));
     reload();
@@ -118,7 +135,18 @@ export function ReservationDetailView({ from }: { from?: 'check-in' } = {}) {
             {r.cancellationReason ?? 'No reason recorded.'}
             {r.cancelledAt ? ` · ${formatDateTime(r.cancelledAt)}${r.cancelledBy ? ` by ${r.cancelledBy.name}` : ''}` : ''}
           </p>
-          <p className="m-0 mt-1 text-xs">The rooms were released. Advance payments stay recorded; refunds are handled separately.</p>
+          <p className="m-0 mt-1 text-xs">The rooms were released. Advance payments stay recorded; an Admin or Manager can refund them under Payments.</p>
+          {showRefund && (
+            <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-rose-200 pt-3 dark:border-rose-900" data-testid="refund-banner">
+              <span className="text-sm font-semibold">
+                Advance to refund: <span className="tabular-nums">{formatMoney(refundableTotal.toFixed(2), r.estimate.currencyCode)}</span>
+              </span>
+              <Button size="toolbar" onClick={startRefund}>
+                <Icon name="payments" className="h-[18px] w-[18px]" />
+                Refund advance
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -284,29 +312,63 @@ export function ReservationDetailView({ from }: { from?: 'check-in' } = {}) {
           </div>
         </section>
 
-        <section aria-label="Payments" className="ui-card p-5">
-          <h2 className="ui-section-title m-0">Advance payments</h2>
+        {/* Payments, reversals, and refunds (owner request 2026-12-02): Admins and Managers can refund the unused part of
+            an advance or reverse a payment recorded by mistake, with a reason. */}
+        <section id="reservation-payments" aria-label="Payments" className={`ui-card scroll-mt-24 p-5 ${showRefund ? 'ring-2 ring-rose-300 dark:ring-rose-800' : ''}`}>
+          <h2 className="ui-section-title m-0">Payments</h2>
           {r.payments.length === 0 ? (
             <p className="m-0 mt-4 text-sm text-slate-500">No advance received.</p>
           ) : (
             <ul className="m-0 mt-3 flex list-none flex-col divide-y divide-slate-100 p-0 dark:divide-slate-800">
-              {r.payments.map((p) => (
-                <li key={p.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
-                  <div>
-                    <p className="m-0 font-semibold">
-                      {PAYMENT_METHOD_LABELS[p.method]}
-                      {p.reference ? <span className="font-normal text-slate-500"> · {p.reference}</span> : null}
-                    </p>
-                    <p className="m-0 text-xs text-slate-500">
-                      {formatDateTime(p.receivedAt)} · recorded by {p.recordedBy.name}
-                    </p>
-                  </div>
-                  <span className={`tabular-nums font-semibold ${p.entryType === 'REVERSAL' ? 'text-red-600' : ''}`}>
-                    {p.entryType === 'REVERSAL' ? '−' : ''}
-                    {formatMoney(p.amount, p.currencyCode)}
-                  </span>
-                </li>
-              ))}
+              {r.payments.map((p) => {
+                const out = p.entryType !== 'PAYMENT';
+                const refunded = r.payments.some((other) => other.refundsPaymentId === p.id);
+                const canRefund = r.allowed.refundPayments && p.entryType === 'PAYMENT' && Number(p.refundable) > 0;
+                const canReverse = r.allowed.reversePayments && p.entryType === 'PAYMENT' && !p.reversed && !refunded;
+                return (
+                  <li key={p.id} className="flex flex-wrap items-start justify-between gap-3 py-2.5 text-sm" data-testid="reservation-payment">
+                    <div className="min-w-0">
+                      <p className={`m-0 font-semibold ${p.reversed ? 'text-slate-400 line-through' : ''}`}>
+                        {out ? `${PAYMENT_ENTRY_TYPE_LABELS[p.entryType]} · ` : ''}
+                        {PAYMENT_METHOD_LABELS[p.method]}
+                        {p.reference ? <span className="font-normal text-slate-500"> · {p.reference}</span> : null}
+                      </p>
+                      {out && p.notes && <p className="m-0 text-xs text-slate-600 dark:text-slate-300">{p.notes}</p>}
+                      <p className="m-0 text-xs text-slate-500">
+                        {formatDateTime(p.receivedAt)} · recorded by {p.recordedBy.name}
+                        {p.reversed ? ' · reversed' : ''}
+                        {canRefund && Number(p.refundable) < Number(p.amount) ? ` · ${formatMoney(p.refundable, p.currencyCode)} can be refunded` : ''}
+                      </p>
+                      {(canRefund || canReverse) && (
+                        <div className="mt-1.5 flex gap-2">
+                          {canRefund && (
+                            <button
+                              type="button"
+                              className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-600"
+                              onClick={() => setRefunding({ url: `/payments/${p.id}/refund`, title: `Refund from the ${PAYMENT_METHOD_LABELS[p.method]} payment`, max: p.refundable, currencyCode: p.currencyCode })}
+                            >
+                              Refund
+                            </button>
+                          )}
+                          {canReverse && (
+                            <button
+                              type="button"
+                              className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950"
+                              onClick={() => setReversing({ paymentId: p.id, label: `${PAYMENT_METHOD_LABELS[p.method]} payment of ${formatDateTime(p.receivedAt)}`, amount: p.amount, currencyCode: p.currencyCode })}
+                            >
+                              Reverse
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <span className={`tabular-nums font-semibold ${out ? 'text-red-600' : p.reversed ? 'text-slate-400 line-through' : ''}`}>
+                      {out ? '−' : ''}
+                      {formatMoney(p.amount, p.currencyCode)}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
@@ -335,6 +397,8 @@ export function ReservationDetailView({ from }: { from?: 'check-in' } = {}) {
         </ol>
       </section>
 
+      <RefundDialog target={refunding} onClose={() => setRefunding(null)} onDone={reload} />
+      <ReversePaymentDialog target={reversing} onClose={() => setReversing(null)} onDone={reload} />
       <CancelReservationDialog summary={dialog?.kind === 'cancel' ? dialog.summary : null} onClose={() => setDialog(null)} onDone={done('Reservation {n} cancelled.')} />
       <NoShowDialog summary={dialog?.kind === 'noShow' ? dialog.summary : null} onClose={() => setDialog(null)} onDone={done('Reservation {n} marked as a no-show.')} />
       <PaymentDialog summary={dialog?.kind === 'payment' ? dialog.summary : null} onClose={() => setDialog(null)} onDone={done('Payment recorded for {n}.')} />

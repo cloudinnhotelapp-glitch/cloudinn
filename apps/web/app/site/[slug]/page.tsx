@@ -7,9 +7,10 @@ import { notFound } from 'next/navigation';
 import { cache, Suspense } from 'react';
 import type { PublicWebsite } from '@hms/shared';
 import { HotelSite } from '@/features/website/hotel-site';
+import { resolveApiInternalUrl } from '@/lib/api-url';
 
 // The API's address as seen from the web server.
-const API_INTERNAL_URL = (process.env.API_INTERNAL_URL ?? 'http://localhost:4000').replace(/\/+$/, '');
+const API_INTERNAL_URL = resolveApiInternalUrl();
 
 // Loads a published website once per request (shared by the page and its metadata); null when there is none.
 const loadSite = cache(async (slug: string): Promise<PublicWebsite | null> => {

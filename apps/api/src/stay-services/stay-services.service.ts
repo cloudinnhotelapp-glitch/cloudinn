@@ -8,7 +8,6 @@
 // External restaurant bills never touch the inventory.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  hasPermission,
   SERVICE_CHARGE_MAX_AMOUNT,
   type StayServiceChargeType,
   type StayServiceChargeView,
@@ -139,9 +138,9 @@ export class StayServicesService {
       currencyCode: stay.location.currencyCode,
       editable,
       allowed: {
-        add: editable && hasPermission(access.role, 'billing.manage'),
-        edit: editable && hasPermission(access.role, 'billing.editCharges'),
-        void: editable && hasPermission(access.role, 'billing.editCharges'),
+        add: editable && access.permissions.includes('billing.manage'),
+        edit: editable && access.permissions.includes('billing.editCharges'),
+        void: editable && access.permissions.includes('billing.editCharges'),
       },
       charges: rows.map(toView),
       unpaidTotal: unpaid.toFixed(2),

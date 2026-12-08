@@ -143,6 +143,7 @@ body {
   [role='button']:not([aria-disabled='true']),
   [role='tab'],
   [role='menuitem'],
+  [role='menuitemradio'],
   summary,
   select:not(:disabled),
   label[for],
@@ -640,15 +641,24 @@ select:not([multiple]):not([size]) {
   }
 }
 
-/* Inter (owner request 2026-12-01, was the Segoe UI system font), compact but comfortable size. */
+/* DM Sans (owner request 2026-12-04; Inter from 2026-12-01, the Segoe UI system font before), compact but comfortable size. */
 :root[data-ui="classic"] body {
-  font-family: var(--font-inter), Inter, "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-dm-sans), "DM Sans", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 14px;
 }
 
 /* Calm screens: no hover lifts, slides, or pulsing (spinners still turn so loading is visible). */
 :root[data-ui="classic"] :is(.business-app, .console-app) * {
   transition-duration: 0s !important;
+}
+/* Except the sidebar groups, which slide open and closed in both themes (owner request 2026-12-04 "make smooth toggle"). */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-ui="classic"] :is(.business-app, .console-app) .sidebar-group-items {
+    transition-duration: 250ms, 200ms, 0s !important;
+  }
+  :root[data-ui="classic"] :is(.business-app, .console-app) .sidebar-group-chevron {
+    transition-duration: 250ms !important;
+  }
 }
 :root[data-ui="classic"] :is(.business-app, .console-app) .animate-heartbeat,
 :root[data-ui="classic"] .toast-in {
@@ -674,7 +684,8 @@ select:not([multiple]):not([size]) {
   height: 48px;
   background: var(--classic-surface);
   backdrop-filter: none;
-  border-bottom: 1px solid var(--classic-border);
+  /* No line under the header (owner request 2026-12-04 "remove this line also"). */
+  border-bottom: 0;
 }
 :root[data-ui="classic"] [data-header="app"] [data-testid="page-title"] {
   font-size: 15px;
@@ -685,35 +696,42 @@ select:not([multiple]):not([size]) {
   padding-top: 5px;
   padding-bottom: 5px;
 }
+/* The account chip has no hover colour in Classic (owner request 2026-12-04 "for classic theme remove hover"); the mint
+   hover pill is the Modern theme's. */
+:root[data-ui="classic"] [data-header="app"] .profile-chip,
+:root[data-ui="classic"] [data-header="app"] .profile-chip:is(:hover, [aria-expanded="true"]) {
+  background: var(--classic-surface);
+}
 
 /* Sidebar: white, compact rows with clear text, group headings, and a plain highlighted current page. */
 :root[data-ui="classic"] [data-sidebar="app"] {
   background: var(--classic-surface);
-  border-right: 1px solid var(--classic-border);
+  /* No line down the right edge (owner request 2026-12-04 "remove"); the white sidebar stands apart from the grey page. */
+  border-right: 0;
 }
-:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button) {
+:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button:where(:not(.sidebar-group-title, .sidebar-star))) {
   border-radius: 3px;
   padding-top: 6px;
   padding-bottom: 6px;
   color: var(--classic-text);
   box-shadow: none;
 }
-:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button) span {
+:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button:where(:not(.sidebar-group-title, .sidebar-star))) span {
   font-size: 13.5px;
 }
 /* Menu text in normal weight, the current page too (owner request 2026-12-02 "side bar text font bold remove"); the group
    headings stay bold. */
-:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button, .sidebar-footer a, .sidebar-footer button),
-:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button, .sidebar-footer a, .sidebar-footer button) span {
+:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button:where(:not(.sidebar-group-title, .sidebar-star)), .sidebar-footer a, .sidebar-footer button),
+:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button:where(:not(.sidebar-group-title, .sidebar-star)), .sidebar-footer a, .sidebar-footer button) span {
   font-weight: 400;
 }
 /* Hover (owner request 2026-11-24): the same #1e64ef as the current page, with white text and icon, on the menu and the
    footer links (Log out keeps its red warning hover). */
-:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button, .sidebar-footer a, .sidebar-footer button:not([aria-label="Log out"])):hover {
+:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button:where(:not(.sidebar-group-title, .sidebar-star)), .sidebar-footer a, .sidebar-footer button:not([aria-label="Log out"])):hover {
   background: #1e64ef;
   color: #fff;
 }
-:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button, .sidebar-footer a, .sidebar-footer button:not([aria-label="Log out"])):hover * {
+:root[data-ui="classic"] [data-sidebar="app"] :is(nav a, nav button:where(:not(.sidebar-group-title, .sidebar-star)), .sidebar-footer a, .sidebar-footer button:not([aria-label="Log out"])):hover * {
   color: #fff;
 }
 :root[data-ui="classic"] [data-sidebar="app"] a[aria-current="page"] {
@@ -721,14 +739,77 @@ select:not([multiple]):not([size]) {
   color: var(--classic-active-text);
   box-shadow: inset 3px 0 0 var(--classic-accent);
 }
+/* Group headings that open and close their group (owner request 2026-12-04, Modern and Classic): grey sentence-case text
+   with a chevron on the right, pointing down while open and right while closed. */
 .sidebar-group-title {
-  display: block;
-  padding: 10px 12px 3px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  padding: 10px 12px 4px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
   color: var(--classic-muted, #64748b);
+  cursor: pointer;
+}
+.sidebar-group-title:hover {
+  color: #0f172a;
+}
+.sidebar-group-title:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-brand-500, #1e64ef) 40%, transparent);
+  outline-offset: 1px;
+}
+.sidebar-group-title .sidebar-group-chevron {
+  transition: transform 250ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* The group's pages slide open and closed with a fade (owner request 2026-12-04 "make smooth toggle"): the grid row
+   grows from 0fr to 1fr, so the height animates without a fixed size. Once closed, the pages are hidden (visibility
+   switches after the slide ends) so they are skipped by screen readers. */
+.sidebar-group-items {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows 250ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 200ms ease,
+    visibility 0s linear 0s;
+}
+.sidebar-group-items[data-open="false"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 250ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 200ms ease,
+    visibility 0s linear 250ms;
+}
+.sidebar-group-items-inner {
+  min-height: 0;
+  overflow: hidden;
+  /* Room at the sides so the focus ring of a page link is not cut off. */
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-group-items,
+  .sidebar-group-items[data-open="false"],
+  .sidebar-group-title .sidebar-group-chevron {
+    transition: none;
+  }
+}
+.sidebar-group-title[aria-expanded="false"] .sidebar-group-chevron {
+  transform: rotate(-90deg);
+}
+:root[data-theme="dark"] .sidebar-group-title:hover {
+  color: #f1f5f9;
 }
 .sidebar-group:first-child .sidebar-group-title {
   padding-top: 0;
@@ -1071,13 +1152,10 @@ select:not([multiple]):not([size]) {
 :root[data-ui="classic"][data-theme="dark"] [data-sidebar="app"] {
   background: var(--classic-surface);
 }
-/* The footer (Dark theme, Settings, Log out) keeps the earlier light grey (owner request 2026-12-01). */
-:root[data-ui="classic"]:not([data-theme="dark"]) [data-sidebar="app"] .sidebar-footer {
-  background: #f8fafc;
-}
 :root[data-ui="classic"] [data-sidebar="app"] .sidebar-brand {
   height: 48px;
-  border-bottom: 1px solid var(--classic-border);
+  /* No line under the brand row (owner request 2026-12-04 "remove border lines from side bar header"). */
+  border-bottom: 0;
   background: var(--classic-surface);
 }
 :root[data-ui="classic"] [data-sidebar="app"] .sidebar-brand svg,
@@ -1094,6 +1172,9 @@ select:not([multiple]):not([size]) {
 :root[data-ui="classic"] [data-sidebar="app"] .sidebar-group-title {
   padding-top: 4px;
   color: #64748b;
+}
+:root[data-ui="classic"] [data-sidebar="app"] .sidebar-group-title:hover {
+  color: var(--classic-text);
 }
 /* The current page: a solid #1e64ef row with white text and icon (owner request 2026-11-24), in light and dark. */
 :root[data-ui="classic"] [data-sidebar="app"] a[aria-current="page"],
@@ -1176,4 +1257,149 @@ select:not([multiple]):not([size]) {
   background: var(--classic-head) !important;
   color: var(--classic-accent) !important;
   border: 1px solid var(--classic-border);
+}
+
+/* Tables as cards on phones, site wide (owner request 2026-12-08: "mobile view tables use as card not scrolls site wide").
+   Below 768px every shared data table (.ui-table) shows each row as a card: one line per cell with its column name
+   (data-label, written by components/layout/table-card-labels.tsx) on the left and the value on the right; no sideways
+   scrolling. The headings stay for screen readers. A row with one wide cell (an empty or loading message) is shown as a
+   plain line. Unlayered and !important so it also wins over the Classic style's table rules. Calendars and grids that
+   are not .ui-table are unchanged. */
+@media (max-width: 767.98px) {
+  .ui-table-wrap {
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .ui-list-panel > .ui-table-wrap {
+    padding: 0.75rem !important;
+  }
+  .ui-table {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto !important;
+  }
+  .ui-table thead {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip: rect(0 0 0 0) !important;
+    white-space: nowrap !important;
+  }
+  .ui-table tbody {
+    display: flex !important;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .ui-table tbody tr,
+  .ui-table tbody tr:nth-child(even),
+  .ui-table tbody tr:hover {
+    display: block !important;
+    padding: 0.375rem 0.875rem !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 0.875rem !important;
+    background: #ffffff !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+  }
+  /* Two columns per line: the column name on the left; everything in the cell (a value and its second line, a name and
+     its phone, badges) stacked on the right, right-aligned (owner report 2026-12-08 "arrange correctly"). */
+  .ui-table td {
+    display: grid !important;
+    grid-template-columns: minmax(5.5rem, 38%) minmax(0, 1fr);
+    align-items: start;
+    column-gap: 0.75rem;
+    row-gap: 0;
+    min-width: 0;
+    padding: 0.5rem 0 !important;
+    border: 0 !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    text-align: right !important;
+    white-space: normal !important;
+    word-break: break-word;
+    font-size: 13px !important;
+  }
+  .ui-table td:last-child {
+    border-bottom: 0 !important;
+  }
+  .ui-table td > * + * {
+    margin-top: 0.125rem;
+  }
+  .ui-table td > * {
+    grid-column: 2;
+    justify-self: end;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .ui-table td::before {
+    content: attr(data-label);
+    grid-column: 1;
+    grid-row: 1 / span 12;
+    padding-top: 0.125rem;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+  /* A column without a heading (row actions): its buttons on the right, without a label. */
+  .ui-table td:not([data-label])::before,
+  .ui-table td[data-label='']::before {
+    content: none;
+  }
+  .ui-table td[data-label=''],
+  .ui-table td:not([data-label]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-table td[data-label=''] > *,
+  .ui-table td:not([data-label]) > * {
+    grid-column: 1;
+  }
+  /* The first cell is the card's title. */
+  .ui-table td:first-child {
+    font-size: 14px !important;
+    font-weight: 700 !important;
+  }
+  /* A row with a single wide cell: an empty, loading, or message row. */
+  .ui-table td:only-child {
+    display: block !important;
+    text-align: center !important;
+    font-weight: 500 !important;
+  }
+  .ui-table td:only-child::before {
+    content: none;
+  }
+  .ui-table-footer {
+    border-radius: 0.5rem !important;
+  }
+
+  /* Dark theme (chosen, or the device's when none was chosen). */
+  :root[data-theme='dark'] .ui-table tbody tr {
+    border-color: #1e293b !important;
+    background: #0f172a !important;
+    box-shadow: none !important;
+  }
+  :root[data-theme='dark'] .ui-table td {
+    border-bottom-color: #1e293b !important;
+  }
+  :root[data-theme='dark'] .ui-table td::before {
+    color: #94a3b8;
+  }
+}
+@media (max-width: 767.98px) and (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ui-table tbody tr {
+    border-color: #1e293b !important;
+    background: #0f172a !important;
+    box-shadow: none !important;
+  }
+  :root:not([data-theme='light']) .ui-table td {
+    border-bottom-color: #1e293b !important;
+  }
+  :root:not([data-theme='light']) .ui-table td::before {
+    color: #94a3b8;
+  }
 }

@@ -1,6 +1,7 @@
 // Browser tests for the header's zoom control (owner request 2026-11-16: zoom in and zoom out for the Super Admin and every
 // user). The Staff app's control is checked in staff-portal.spec.ts.
 import { expect, test, type Page } from '@playwright/test';
+import { openAccountMenu } from './helpers';
 import { fixture, type FixtureUser } from './fixture';
 
 // Signs a business user in through their role login page and picks the first location when asked.
@@ -18,7 +19,7 @@ const level = (page: Page) => zoomGroup(page).getByTestId('zoom-level');
 
 test.describe('Header zoom', () => {
   // Proves the control steps through the levels, stops at both ends, resets, survives a reload, and keeps the sidebar one
-  // screen tall (so Settings and Log out stay reachable) and the row menus beside their button.
+  // screen tall and the row menus beside their button.
   test('business users zoom in and out', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const { hotel } = fixture();
@@ -40,11 +41,12 @@ test.describe('Header zoom', () => {
     await expect(level(page)).toHaveText('125%');
     await expect(html).toHaveCSS('zoom', '1.25');
 
-    // The sidebar still ends at the bottom of the screen, with Log out visible.
+    // The sidebar still ends at the bottom of the screen; Log out (in the account menu) stays on screen.
     const sidebar = page.locator('#business-sidebar');
     const box = (await sidebar.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(901);
-    await expect(sidebar.getByRole('button', { name: 'Log out' })).toBeInViewport();
+    await expect((await openAccountMenu(page)).getByRole('menuitem', { name: 'Log out' })).toBeInViewport();
+    await page.keyboard.press('Escape');
 
     // A row menu opens right beside its button.
     await page.goto('/property/room-types');

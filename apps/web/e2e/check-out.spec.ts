@@ -18,7 +18,7 @@ function day(offset: number): string {
 
 // Signs in through the user's role login page, choosing the first location when asked.
 // A tiny but genuine PNG (the server checks the file's real content).
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('fake-png-body')]);
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 async function signIn(page: Page, user: FixtureUser) {
   await page.goto(`/login/${user.role.toLowerCase()}`);
@@ -101,15 +101,23 @@ test.describe.serial('Check-out', () => {
     await page.getByRole('button', { name: 'Review checkout' }).click();
     const review = page.getByRole('dialog', { name: `Confirm checkout of room ${room}` });
     await expect(review).toContainText(guestName);
-    // The Google review link is sent only with the guest's consent (owner request 2026-11-29): unticked unless ticked.
-    const consent = review.getByRole('checkbox', { name: /Send Google Review link to WhatsApp/ });
-    await expect(consent).not.toBeChecked();
-    await consent.check();
+    // No review or spin wheel tick in the confirmation (owner request 2026-12-06 "remove from checkout"); only the tick for
+    // receiving offers on WhatsApp (owner request 2026-12-07), unticked until the guest agrees.
+    await expect(review.getByRole('checkbox')).toHaveCount(1);
+    await expect(review).not.toContainText('spin wheel');
+    const offers = review.getByRole('checkbox', { name: 'Agrees to receive offers on WhatsApp' });
+    await expect(offers).not.toBeChecked();
+    await offers.check();
     await review.getByRole('button', { name: 'Confirm checkout' }).click();
+    await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1$/);
+    // The guest's agreement to offers was saved with the checkout.
+    const found = (await (await page.request.get(`/api/v1/guests?search=${encodeURIComponent(guestName)}`)).json()) as { items: { id: string }[] };
+    expect(found.items).toHaveLength(1);
+    expect((await (await page.request.get(`/api/v1/guests/${found.items[0]!.id}`)).json()).whatsappOffersConsent).toBe(true);
 
     // Right after checkout, "Send on WhatsApp" opens by itself with the checkout details and the final bill (owner
     // request 2026-11-24), to the guest's stored number.
-    await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1&review=1$/);
+    await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1$/);
     const whatsapp = page.getByRole('dialog', { name: `Send to ${guestName} on WhatsApp` });
     await expect(whatsapp).toBeVisible();
     // The number box has its country code picker in front (owner request 2026-12-01).
@@ -128,16 +136,11 @@ test.describe.serial('Check-out', () => {
     await expect(message).toContainText('Cash ₹1,000.00');
     await expect(message).toContainText('Cash ₹2,472.00');
     await expect(message).toContainText('Balance due: nil (fully paid)');
-    // The location's Google review link (set by the test fixture; owner request 2026-11-28), included because the guest
-    // agreed at checkout; the popup shows the consent ticked.
-    const reviewBox = whatsapp.getByRole('checkbox', { name: /Send Google Review link to WhatsApp/ });
-    await expect(reviewBox).toBeChecked();
-    await expect(message).toContainText('Please review us on Google: https://g.page/r/cloudinn-test/review');
-    // Staff can still change it in the popup (if the guest changes their mind): unticked, the link leaves the message.
-    await reviewBox.uncheck();
+    // No review or spin wheel tick in this popup (owner request 2026-12-06 "after checkout no need review link and spinner
+    // link checkbox on this popup"), even though the location has a Google review link (set by the test fixture).
+    await expect(whatsapp.getByRole('checkbox')).toHaveCount(0);
     await expect(message).not.toContainText('review us on Google');
-    await reviewBox.check();
-    await expect(message).toContainText('Please review us on Google: https://g.page/r/cloudinn-test/review');
+    await expect(message).not.toContainText('/spin/');
     // The popup's preview shows headings and amounts bold, without WhatsApp's asterisks (owner request 2026-12-02).
     await expect(message.locator('strong', { hasText: 'Checkout details' })).toHaveCount(1);
     await expect(message).not.toContainText('*');
@@ -152,7 +155,8 @@ test.describe.serial('Check-out', () => {
     expect(link.searchParams.get('text')).toContain('*Checkout details*');
     expect(link.searchParams.get('text')).toContain('\n*Bill*\n');
     expect(link.searchParams.get('text')).toContain('Total: *₹3,472.00*');
-    expect(link.searchParams.get('text')).toContain('Please review us on Google: https://g.page/r/cloudinn-test/review\n\n');
+    // No review link in the bill message (owner request 2026-12-06): it goes with the checkout page's spin wheel link.
+    expect(link.searchParams.get('text')).not.toContain('review us on Google');
     await tab.close();
     await expect(whatsapp).toBeHidden();
     // The marker is dropped, so a reload does not open the popup again; the button still offers it.
@@ -220,11 +224,14 @@ test.describe.serial('Check-out', () => {
     await page.getByRole('dialog', { name: `Confirm checkout of room ${room}` }).getByRole('button', { name: 'Confirm checkout' }).click();
 
     // The WhatsApp popup shows the balance still due; staff may close it without sending. This location has no Google
-    // review link, so neither checkout nor the popup offers one (owner request 2026-11-29).
+    // review link and the guest was not invited at checkout, so the popup offers neither link (owner requests 2026-11-29
+    // and 2026-12-06).
     await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1$/);
     const whatsapp = page.getByRole('dialog', { name: `Send to ${guestName} on WhatsApp` });
     await expect(whatsapp.getByTestId('bill-whatsapp-message')).toContainText('Balance due: ₹3,360.00');
     await expect(whatsapp.getByRole('checkbox', { name: /Send Google Review link to WhatsApp/ })).toHaveCount(0);
+    await expect(whatsapp.getByRole('checkbox', { name: /Add our review link and spin wheel offer/ })).toHaveCount(0);
+    await expect(whatsapp.getByTestId('bill-whatsapp-message')).not.toContainText('/spin/');
     await expect(whatsapp.getByTestId('bill-whatsapp-message')).not.toContainText('review us on Google');
     await whatsapp.getByRole('button', { name: 'Cancel' }).click();
     await expect(whatsapp).toBeHidden();

@@ -9,21 +9,23 @@ import { cookies, headers } from 'next/headers';
 import { ACCOUNT_KIND_HEADER, SESSION_COOKIES } from '@hms/shared';
 import type { QueryParams } from './api-client';
 import { apiCacheKey } from './api-key';
+import { resolveApiInternalUrl } from './api-url';
 
 // The API's address as seen from the web server (the same setting the /api/v1 rewrite uses).
-const API_INTERNAL_URL = (process.env.API_INTERNAL_URL ?? 'http://localhost:4000').replace(/\/+$/, '');
+const API_INTERNAL_URL = resolveApiInternalUrl();
 
 // A slow API must not hold the page: after this the page renders without the data and the browser loads it.
 const TIMEOUT_MS = 4000;
 
 // Which session a server request uses.
-export type ServerAccount = 'business' | 'staff' | 'superAdmin';
+export type ServerAccount = 'business' | 'staff' | 'superAdmin' | 'reseller';
 
 // The session cookie of each account kind.
 const SESSION_COOKIE: Record<ServerAccount, string> = {
   business: SESSION_COOKIES.businessUser.session,
   staff: SESSION_COOKIES.staff.session,
   superAdmin: SESSION_COOKIES.superAdmin.session,
+  reseller: SESSION_COOKIES.reseller.session,
 };
 
 // The result of one server request: the data, or the HTTP status (0 when the API could not be reached).

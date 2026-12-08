@@ -1,15 +1,18 @@
 // Root layout that wraps every page with the HTML shell, the theme font, global styles, and page metadata.
 import type { Metadata } from 'next';
-import { Google_Sans, Inter } from 'next/font/google';
+import { DM_Sans, Google_Sans } from 'next/font/google';
+import { FormCapitalize } from '@/components/form-capitalize';
+import { TableCardLabels } from '@/components/layout/table-card-labels';
 import { EXTENSION_ATTRIBUTE_SCRIPT } from '@/lib/extension-attributes';
+import { LANGUAGE_BOOT_SCRIPT } from '@/lib/i18n/language';
 import { PICKER_INPUT_SCRIPT } from '@/lib/picker-inputs';
 import { ZOOM_BOOT_SCRIPT } from '@/lib/zoom';
 import './globals.css';
 
 // Google Sans (self-hosted by next/font at build time), exposed as a CSS variable used by the "font-sans" theme token.
 const googleSans = Google_Sans({ subsets: ['latin'], weight: 'variable', variable: '--font-google-sans', display: 'swap' });
-// Inter, the Classic theme's font (owner request 2026-12-01), self-hosted the same way.
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
+// DM Sans, the Classic theme's font (owner request 2026-12-04, was Inter), self-hosted the same way.
+const dmSans = DM_Sans({ subsets: ['latin'], variable: '--font-dm-sans', display: 'swap' });
 
 // Browser tab title and description; search engines are told not to index this internal tool.
 export const metadata: Metadata = {
@@ -22,16 +25,24 @@ export const metadata: Metadata = {
 // Renders the outer HTML structure shared by all pages.
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="en" className={`${googleSans.variable} ${inter.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" dir="ltr" className={`${googleSans.variable} ${dmSans.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         {/* Applies the zoom chosen in the header before the first paint (see lib/zoom.ts). */}
         <script dangerouslySetInnerHTML={{ __html: ZOOM_BOOT_SCRIPT }} />
+        {/* Sets the chosen language and, for Arabic, right to left before the first paint (see lib/i18n/language.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: LANGUAGE_BOOT_SCRIPT }} />
         {/* Removes marker attributes that form-filling browser extensions add before React loads (see lib/extension-attributes.ts). */}
         <script dangerouslySetInnerHTML={{ __html: EXTENSION_ATTRIBUTE_SCRIPT }} />
         {/* Opens a date or time box's picker from a click anywhere in the box, not only its icon (see lib/picker-inputs.ts). */}
         <script dangerouslySetInnerHTML={{ __html: PICKER_INPUT_SCRIPT }} />
       </head>
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        {children}
+        {/* Column names for tables shown as cards on phones (see components/layout/table-card-labels.tsx). */}
+        <TableCardLabels />
+        {/* Form text starts with a capital letter (see components/form-capitalize.tsx). */}
+        <FormCapitalize />
+      </body>
     </html>
   );
 }

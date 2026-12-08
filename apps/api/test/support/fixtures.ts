@@ -45,6 +45,8 @@ export interface TenantOptions {
   /** Which location indexes each role is assigned to (default: every role gets every location). */
   assignments?: Partial<Record<BusinessRole, number[]>>;
   mustChangePassword?: boolean;
+  /** Gives the business an Active subscription covering today (default true), so its users can use the app; false leaves it without one. */
+  subscribed?: boolean;
 }
 
 // Creates a business with locations, a floor and room type per location, rooms, one user per role, and a guest.
@@ -53,6 +55,7 @@ export async function createTenant(prisma: PrismaClient, options: TenantOptions 
   const locationCount = options.locationCount ?? 1;
   const roomsPerLocation = options.roomsPerLocation ?? 2;
   const business = await prisma.business.create({ data: { name: `Test Hotel ${suffix}` } });
+  if (options.subscribed !== false) await subscribeBusiness(prisma, business.id);
 
   const locations: TestLocation[] = [];
   for (let i = 0; i < locationCount; i++) {
@@ -134,4 +137,24 @@ export async function createSuperAdmin(prisma: PrismaClient, mustChangePassword 
     data: { email, name: 'Test Super Admin', passwordHash: await hashPassword(password), mustChangePassword },
   });
   return { id: admin.id, email, password };
+}
+
+// Gives a business an Active subscription covering today (from a year ago to a year ahead), with its payment, as the Super
+// Admin would record it (owner request 2026-12-04: without one, a business cannot use the app).
+export async function subscribeBusiness(prisma: PrismaClient, businessId: string, options: { startDate?: string; endDate?: string; status?: 'ACTIVE' | 'PENDING' | 'EXPIRED' | 'SUSPENDED' } = {}): Promise<string> {
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const subscription = await prisma.businessSubscription.create({
+    data: {
+      businessId,
+      plan: 'CUSTOM',
+      startDate: new Date(`${options.startDate ?? day(-365)}T00:00:00Z`),
+      endDate: new Date(`${options.endDate ?? day(365)}T00:00:00Z`),
+      status: options.status ?? 'ACTIVE',
+      suspendedAt: options.status === 'SUSPENDED' ? new Date() : null,
+    },
+  });
+  await prisma.subscriptionPayment.create({
+    data: { businessId, subscriptionId: subscription.id, amount: '1000.00', currency: 'INR', paymentDate: new Date(`${day(0)}T00:00:00Z`), method: 'BANK_TRANSFER' },
+  });
+  return subscription.id;
 }

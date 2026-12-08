@@ -4,6 +4,7 @@
 // signing in to find the new room on their dashboard.
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { subscriptionPlanEndDate } from '@hms/shared';
 import { fixture } from './fixture';
 
 const runId = randomBytes(3).toString('hex').toUpperCase();
@@ -179,6 +180,20 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
   await admin.getByLabel('Email address').fill(adminEmail);
   await admin.getByLabel('Password', { exact: true }).fill(adminPassword);
   await admin.getByRole('button', { name: 'Sign in' }).click();
+  // A new business has no subscription yet, so its Admin is sent to the subscription page (owner request 2026-12-04)...
+  await expect(admin).toHaveURL(/\/subscription$/);
+  // ...until the Super Admin records a payment and activates a subscription.
+  const list = await (await page.request.get(`/api/v1/super-admin/subscriptions?search=${encodeURIComponent(businessName)}`)).json() as { items: { businessId: string; state: string }[] };
+  expect(list.items).toHaveLength(1);
+  expect(list.items[0]!.state).toBe('NONE');
+  const today = new Date().toISOString().slice(0, 10);
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'hms_sa_csrf')?.value ?? '';
+  const subscribed = await page.request.post(`/api/v1/super-admin/subscriptions/businesses/${list.items[0]!.businessId}`, {
+    data: { payment: { amount: '1000.00', currency: 'INR', paymentDate: today, method: 'CASH', receivedBy: 'Tini' }, subscription: { plan: 'YEARLY', startDate: today, endDate: subscriptionPlanEndDate('YEARLY', today), status: 'ACTIVE', addedBy: 'Tini' } },
+    headers: { 'x-csrf-token': csrf, Origin: new URL(page.url()).origin },
+  });
+  expect(subscribed.status()).toBe(201);
+  await admin.goto('/subscription');
   await expect(admin).toHaveURL(/\/dashboard$/);
   await expect(admin.getByTestId('room-tile-101').filter({ visible: true })).toContainText('Available');
   await admin.close();

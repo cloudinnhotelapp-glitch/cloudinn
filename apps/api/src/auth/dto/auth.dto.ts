@@ -1,7 +1,7 @@
 // Request bodies for login and password change, validated before they reach any service.
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, IsIn, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
-import { BUSINESS_ROLES, THEME_PREFERENCES, UI_STYLES, type BusinessRole, type ThemePreference, type UiStyle } from '@hms/shared';
+import { APP_LANGUAGES, BUSINESS_ROLES, THEME_PREFERENCES, UI_STYLES, type AppLanguage, type BusinessRole, type ThemePreference, type UiStyle } from '@hms/shared';
 import { PASSWORD_MAX_LENGTH } from '../password/password-policy.js';
 
 // Body of the Super Admin login request.
@@ -69,4 +69,11 @@ export class SetUiStyleDto {
   @ApiProperty({ enum: UI_STYLES })
   @IsIn(UI_STYLES)
   uiStyle!: UiStyle;
+}
+
+// Body of a language change (English, Malayalam, or Arabic).
+export class SetLanguageDto {
+  @ApiProperty({ enum: APP_LANGUAGES })
+  @IsIn(APP_LANGUAGES)
+  language!: AppLanguage;
 }

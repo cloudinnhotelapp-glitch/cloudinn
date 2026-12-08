@@ -49,7 +49,7 @@ export function SendOnWhatsApp({ ad, status, onChanged }: { ad: AdvertisementSum
   return (
     <div className="mt-2 flex flex-col gap-2">
       <div>
-        <Button variant="secondary" size="sm" aria-label={`Send ${ad.title} on WhatsApp`} disabled={blocked} onClick={() => setConfirming(true)}>
+        <Button variant="whatsapp" size="sm" aria-label={`Send ${ad.title} on WhatsApp`} disabled={blocked} onClick={() => setConfirming(true)}>
           Send on WhatsApp
         </Button>
       </div>
@@ -77,6 +77,7 @@ export function SendOnWhatsApp({ ad, status, onChanged }: { ad: AdvertisementSum
             : ''
         }
         confirmLabel="Send"
+        tone="whatsapp"
         onClose={() => setConfirming(false)}
         onConfirm={async () => {
           await apiRequest('POST', `/ads/${ad.id}/whatsapp`);

@@ -18,6 +18,7 @@ import { ApiError, apiGet, apiRequest, setUnauthorizedHandler } from '@/lib/api-
 import { useNotify } from '@/components/ui/notifications';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import { applyTheme, applyUiStyle, clearTheme, SUPER_ADMIN_THEME_KEY, SUPER_ADMIN_UI_KEY } from '@/features/business/theme';
+import { forgetClosedSidebarGroups } from '@/lib/sidebar-groups';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
 // Console path that is allowed while a password change is pending.
@@ -111,6 +112,7 @@ export function SuperAdminSessionProvider({ children, initialProfile = null }: {
       await apiRequest('POST', '/super-admin/auth/logout');
     } finally {
       clearTheme(SUPER_ADMIN_THEME_KEY);
+      forgetClosedSidebarGroups();
       // A full page load, so the next person sees nothing of this session (see lib/start-fresh.ts).
       startFresh('/super-admin/login');
     }

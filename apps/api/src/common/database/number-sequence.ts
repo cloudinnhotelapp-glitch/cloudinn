@@ -4,7 +4,7 @@
 import type { Prisma } from '../../generated/prisma/client.js';
 
 // Which counter to advance (mirrors the database enum NumberSequenceKind).
-export type SequenceKind = 'RESERVATION' | 'GRC' | 'BILL';
+export type SequenceKind = 'RESERVATION' | 'GRC' | 'BILL' | 'CREDIT_NOTE';
 
 // Takes the next GRC number of a business for a financial year ("2026-2027"): one series for all its locations, starting
 // at 1 each year. The single statement is atomic, so two check-ins at the same moment never share a number.

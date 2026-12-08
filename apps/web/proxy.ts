@@ -28,6 +28,13 @@ export function proxy(request: NextRequest) {
     return toLogin(request, '/super-admin/login');
   }
 
+  // The reseller app (owner request 2026-12-07) needs the reseller session; the landing page (/reseller), its login, and
+  // the public referral form are open.
+  if (pathname === '/reseller' || pathname.startsWith('/reseller/')) {
+    if (pathname === '/reseller' || pathname === '/reseller/login' || pathname === '/reseller/register') return pass(request);
+    return request.cookies.has(SESSION_COOKIES.reseller.session) ? pass(request) : toLogin(request, '/reseller/login');
+  }
+
   // Staff pages need the Staff session; the Staff login page (/login/staff) is open to everyone.
   if (pathname === '/staff' || pathname.startsWith('/staff/')) {
     if (request.cookies.has(SESSION_COOKIES.staff.session)) return pathname === '/staff' ? NextResponse.redirect(new URL('/staff/attendance', request.url)) : pass(request);
@@ -49,12 +56,19 @@ export const config = {
     '/super-admin/:path*',
     '/staff',
     '/staff/:path*',
+    // Reseller app (owner request 2026-12-07).
+    '/reseller',
+    '/reseller/:path*',
     '/dashboard',
     '/favourites',
     '/room-status',
     '/select-location',
     '/change-password',
     '/settings',
+    // The page a business sees while its subscription does not allow access (owner request 2026-12-04).
+    '/subscription',
+    // The business's own subscription transactions (owner request 2026-12-04).
+    '/my-subscription',
     // Archived list and conference hall pages (owner requests 2026-11-27).
     '/archived',
     '/payouts',
@@ -69,6 +83,11 @@ export const config = {
     '/assets',
     // Customer enquiries (owner request 2026-11-30).
     '/enquiries',
+    // Guest Engagement (owner request 2026-12-06); the guest's /spin/<token> page is public and not listed.
+    '/spin-wheel',
+    // Help Center: video tutorials and help articles (owner request 2026-12-05).
+    '/help-center',
+    '/help-center/:path*',
     '/inventory',
     '/reports',
     '/property',
@@ -76,6 +95,9 @@ export const config = {
     // Business pages that were missing from this list (found in the SSR audit, 2026-11-16): without it a visitor with
     // no session saw the page frame until the browser's first API answer (401) sent them to the login page.
     '/ads',
+    // Guest offers (owner request 2026-12-07); the guest's /offer/<token> page is public and not listed.
+    '/offers',
+    '/offers/:path*',
     '/attendance',
     '/attendance/:path*',
     '/availability',

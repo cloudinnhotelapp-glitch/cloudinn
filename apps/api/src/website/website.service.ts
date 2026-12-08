@@ -31,6 +31,7 @@ import { businessUserActor } from '../common/tenancy/property-scope.js';
 import type { Env } from '../config/env.validation.js';
 import { FILE_STORAGE, type FileStorage } from '../file-storage/file-storage.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { DISPLAY_WEBP, toWebp, webpFileName } from '../common/files/webp.js';
 import { verifyUploadedFile, type UploadedFileInput, displayFileName } from '../guests/documents/file-checks.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SaveWebsiteDto } from './dto/website.dto.js';
@@ -133,18 +134,20 @@ export class WebsiteService {
 
   // Stores an uploaded image for the website (the website must have been saved once, which fixes its address).
   async upload(auth: BusinessAuthContext, kind: WebsiteFileKind, file: UploadedFileInput | undefined, meta: ClientMeta): Promise<WebsiteFileView> {
-    const contentType = verifyUploadedFile(file, { allowed: ['image/jpeg', 'image/png'], maxBytes: WEBSITE_IMAGE_MAX_BYTES, unsupported: IMAGES_ONLY });
+    verifyUploadedFile(file, { allowed: ['image/jpeg', 'image/png'], maxBytes: WEBSITE_IMAGE_MAX_BYTES, unsupported: IMAGES_ONLY });
     const website = await this.findWebsite(auth.businessId);
     if (!website) throw new BadRequestException(['Save the website before adding images.']);
     if ((await this.prisma.websiteFile.count({ where: { websiteId: website.id } })) >= MAX_FILES) {
       throw new BadRequestException([`This website already has ${MAX_FILES} images. Remove some photos and save before adding more.`]);
     }
-    const content = file!.buffer;
+    // Stored as compressed WebP (owner request 2026-12-08).
+    const content = await toWebp(file!.buffer, DISPLAY_WEBP);
+    const contentType = 'image/webp';
     const storageKey = `websites/${auth.businessId}/${randomUUID()}`;
     await this.storage.put(storageKey, content);
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        const created = await tx.websiteFile.create({ data: { websiteId: website.id, businessId: auth.businessId, kind, storageKey, contentType, sizeBytes: content.length, sha256: createHash('sha256').update(content).digest('hex'), originalFileName: displayFileName(file!.originalname) } });
+        const created = await tx.websiteFile.create({ data: { websiteId: website.id, businessId: auth.businessId, kind, storageKey, contentType, sizeBytes: content.length, sha256: createHash('sha256').update(content).digest('hex'), originalFileName: webpFileName(displayFileName(file!.originalname)) } });
         await this.audit.record({ ...businessUserActor(auth, meta), businessId: auth.businessId, action: 'website.image_uploaded', entityType: 'WebsiteFile', entityId: created.id, metadata: { kind, contentType, sizeBytes: content.length } }, tx);
         return created;
       });
@@ -192,7 +195,7 @@ export class WebsiteService {
   private async readFile(row: { id: string; kind: string; contentType: string; storageKey: string }): Promise<PrivateFile> {
     const content = await this.storage.read(row.storageKey);
     if (!content) throw new NotFoundException('This image is no longer available.');
-    const extension = row.contentType === 'image/png' ? 'png' : 'jpg';
+    const extension = row.contentType === 'image/webp' ? 'webp' : row.contentType === 'image/png' ? 'png' : 'jpg';
     return { fileName: `${row.kind.toLowerCase()}-${row.id}.${extension}`, contentType: row.contentType, content };
   }
 

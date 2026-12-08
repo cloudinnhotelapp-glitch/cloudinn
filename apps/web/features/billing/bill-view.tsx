@@ -3,6 +3,8 @@
 // payments applied (reservation payments such as advances, payments at checkout, and later payments), what was paid, and
 // the balance due. Reservation payments not yet applied to any room bill are shown as such, never twice. "Print" prints
 // only the bill; "Record payment" (when allowed and a balance is due) records a later payment, which the server checks.
+// Admins and Managers can also issue a credit note, refund a credit, and reverse a payment recorded by mistake (owner
+// request 2026-12-02); credit notes and refunds are listed on the bill and printed with it.
 'use client';
 
 import Link from 'next/link';
@@ -22,6 +24,7 @@ import { formatDateTimeIn, formatGuests, formatMoney } from '@/features/reservat
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { SendBillOnWhatsApp } from './bill-whatsapp';
+import { CreditNoteDialog, RefundDialog, ReversePaymentDialog, type RefundTarget, type ReverseTarget } from './refund-dialogs';
 import { cleanMoney } from '@/lib/money-input';
 
 // Where an applied payment came from, in words.
@@ -37,17 +40,17 @@ export function BillView() {
   const allowed = can('billing.manage');
   const bill = useApiQuery<BillDetail>(info && allowed ? `/bills/${billId}` : null);
   const [paying, setPaying] = useState(false);
+  const [crediting, setCrediting] = useState(false);
+  const [refunding, setRefunding] = useState<RefundTarget | null>(null);
+  const [reversing, setReversing] = useState<ReverseTarget | null>(null);
   // Right after a checkout (?checkedOut=1) the WhatsApp popup opens by itself (owner request 2026-11-24); closing it
   // drops the marker so a reload does not open it again.
   const router = useRouter();
   const [justCheckedOut, setJustCheckedOut] = useState(false);
-  // The guest's consent to the Google review link, ticked at checkout (?review=1, owner request 2026-11-29).
-  const [reviewConsent, setReviewConsent] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the address once in the browser
     setJustCheckedOut(params.get('checkedOut') === '1');
-    setReviewConsent(params.get('review') === '1');
   }, []);
   if (!info) return <LoadingState />;
   if (!allowed) return <EmptyState message="You do not have access to bills." />;
@@ -57,6 +60,8 @@ export function BillView() {
   const money = (amount: string) => formatMoney(amount, b.currencyCode);
   const tz = b.property.timezone;
   const balanceDue = Number(b.balance) > 0;
+  const refundDue = Number(b.refundDue) > 0;
+  const credited = Number(b.credited) > 0;
 
   return (
     <section className="flex flex-col gap-5">
@@ -72,12 +77,23 @@ export function BillView() {
               Record payment
             </Button>
           )}
+          {b.allowed.creditNote && (
+            <Button variant="secondary" onClick={() => setCrediting(true)}>
+              <Icon name="file" className="h-[18px] w-[18px]" />
+              Credit note
+            </Button>
+          )}
+          {b.allowed.refund && (
+            <Button variant="secondary" onClick={() => setRefunding({ url: `/bills/${b.id}/refunds`, title: `Refund on bill ${b.billNumber ?? ''}`, max: b.refundDue, currencyCode: b.currencyCode })}>
+              <Icon name="payments" className="h-[18px] w-[18px]" />
+              Refund
+            </Button>
+          )}
           {b.status === 'FINALIZED' && (
             <SendBillOnWhatsApp
               key={justCheckedOut ? 'after-checkout' : 'bill'}
               bill={b}
               initiallyOpen={justCheckedOut}
-              reviewConsent={justCheckedOut && reviewConsent}
               onClose={() => {
                 if (!justCheckedOut) return;
                 setJustCheckedOut(false);
@@ -115,7 +131,7 @@ export function BillView() {
               </p>
               <p className="m-0 text-slate-500">{b.finalizedAt ? formatDateTimeIn(b.finalizedAt, tz) : ''}</p>
               <div className="mt-1">
-                <StatusBadge status={balanceDue ? 'UNPAID' : 'PAID'} label={balanceDue ? 'Balance due' : 'Paid'} />
+                <StatusBadge status={balanceDue || refundDue ? 'UNPAID' : 'PAID'} label={balanceDue ? 'Balance due' : refundDue ? 'Refund due' : 'Paid'} />
               </div>
             </div>
           </header>
@@ -171,11 +187,61 @@ export function BillView() {
             <Total label="Total" strong>
               {money(b.total)}
             </Total>
+            {credited && (
+              <>
+                <Total label="Credit notes">−{money(b.credited)}</Total>
+                <Total label="Net total" strong>
+                  {money(b.netTotal)}
+                </Total>
+              </>
+            )}
             <Total label="Paid">{money(b.paid)}</Total>
             <Total label="Balance due" strong>
               {money(b.balance)}
             </Total>
+            {refundDue && (
+              <Total label="Refund due" strong>
+                {money(b.refundDue)}
+              </Total>
+            )}
           </dl>
+
+          {b.creditNotes.length > 0 && (
+            <section className="mt-5" aria-label="Credit notes">
+              <h2 className="m-0 mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Credit notes</h2>
+              <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                {b.creditNotes.map((note) => (
+                  <li key={note.id} className="flex justify-between gap-3">
+                    <span>
+                      <span className="font-semibold">{note.creditNoteNumber}</span> · {formatDateTimeIn(note.createdAt, tz)} · {note.reason}
+                      {Number(note.taxAmount) > 0 ? <span className="text-slate-500"> (taxable {money(note.taxableAmount)} + tax {money(note.taxAmount)})</span> : null}
+                      <span className="text-slate-500"> · {note.createdBy}</span>
+                    </span>
+                    <span className="tabular-nums">−{money(note.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {b.refunds.length > 0 && (
+            <section className="mt-5" aria-label="Refunds">
+              <h2 className="m-0 mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Refunds</h2>
+              <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                {b.refunds.map((refund) => (
+                  <li key={refund.id} className="flex justify-between gap-3">
+                    <span>
+                      {PAYMENT_METHOD_LABELS[refund.method]} · {formatDateTimeIn(refund.refundedAt, tz)}
+                      {refund.reference ? ` · ${refund.reference}` : ''}
+                      {refund.reason ? ` · ${refund.reason}` : ''}
+                      <span className="text-slate-500"> · {refund.refundedBy}</span>
+                    </span>
+                    <span className="tabular-nums">−{money(refund.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section className="mt-5">
             <h2 className="m-0 mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Payments applied</h2>
@@ -184,13 +250,24 @@ export function BillView() {
             ) : (
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {b.payments.map((payment) => (
-                  <li key={payment.paymentId} className="flex justify-between gap-3">
-                    <span>
+                  <li key={payment.paymentId} className="flex items-center justify-between gap-3" data-testid="bill-payment">
+                    <span className={payment.reversed ? 'text-slate-400 line-through' : ''}>
                       {PAYMENT_METHOD_LABELS[payment.method]} · {SOURCE_LABELS[payment.source]} · {formatDateTimeIn(payment.receivedAt, tz)}
                       {payment.reference ? ` · ${payment.reference}` : ''}
                       {payment.applied !== payment.amount ? <span className="text-slate-500"> (part of {money(payment.amount)})</span> : null}
                     </span>
-                    <span className="tabular-nums">{money(payment.applied)}</span>
+                    {payment.reversed && <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">Reversed</span>}
+                    {b.allowed.reversePayment && !payment.reversed && (
+                      <button
+                        type="button"
+                        className="print-hide ml-auto rounded-lg px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
+                        aria-label={`Reverse payment ${PAYMENT_METHOD_LABELS[payment.method]} ${money(payment.amount)}`}
+                        onClick={() => setReversing({ paymentId: payment.paymentId, label: `${PAYMENT_METHOD_LABELS[payment.method]} payment, ${SOURCE_LABELS[payment.source].toLowerCase()}`, amount: payment.amount, currencyCode: b.currencyCode })}
+                      >
+                        Reverse
+                      </button>
+                    )}
+                    <span className={`tabular-nums ${payment.reversed ? 'text-slate-400 line-through' : ''}`}>{money(payment.applied)}</span>
                   </li>
                 ))}
               </ul>
@@ -211,6 +288,9 @@ export function BillView() {
       </div>
 
       <BillPaymentDialog bill={paying ? b : null} onClose={() => setPaying(false)} onDone={() => bill.reload()} />
+      <CreditNoteDialog bill={crediting ? b : null} onClose={() => setCrediting(false)} onDone={() => bill.reload()} />
+      <RefundDialog target={refunding} onClose={() => setRefunding(null)} onDone={() => bill.reload()} />
+      <ReversePaymentDialog target={reversing} onClose={() => setReversing(null)} onDone={() => bill.reload()} />
     </section>
   );
 }
@@ -243,7 +323,7 @@ function BillPaymentDialog({ bill, onClose, onDone }: { bill: BillDetail | null;
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field id={`${uid}-amount`} label={`Amount (${bill?.currencyCode ?? ''})`}>
-          <input id={`${uid}-amount`} inputMode="decimal" className={inputClass} value={amount} onChange={(e) => setAmount(cleanMoney(cleanMoney(e.target.value)))} />
+          <input id={`${uid}-amount`} inputMode="decimal" className={inputClass} value={amount} onChange={(e) => setAmount(cleanMoney(e.target.value))} />
         </Field>
         <Field id={`${uid}-method`} label="Method">
           <select id={`${uid}-method`} className={inputClass} value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>

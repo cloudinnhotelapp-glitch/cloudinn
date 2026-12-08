@@ -14,7 +14,7 @@ import { createTestApp } from './support/test-app.js';
 const d = (offset: number) => addDays(todayInTimeZone('Asia/Kolkata'), offset);
 
 // A smallest valid PNG header, enough for the document upload's content check.
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 // One request of the matrix.
 interface Attack {

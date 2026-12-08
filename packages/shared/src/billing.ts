@@ -74,6 +74,11 @@ export interface CheckOutPreview {
   stay: InHouseStay & { extraBeds: number };
   /** googleReviewUrl: the location's Google review link, offered on the WhatsApp message only with the guest's consent. */
   location: { name: string; timezone: string; googleReviewUrl: string | null };
+  /** The guest's feedback and spin wheel link, when already created (owner request 2026-12-06: "add button to send on
+   *  whatsapp review link and spin wheel link" on the checkout page). */
+  feedbackInvite: import('./spin-wheel.js').BillFeedbackInvite | null;
+  /** Whether the guest has agreed to receive offers on WhatsApp; the checkout confirmation has a tick box for it (owner request 2026-12-07). */
+  offersConsent: boolean;
   today: string;
   /** Hotel time now ("HH:mm"); the actual checkout time is recorded by the server when confirmed. */
   timeNow: string;
@@ -115,6 +120,8 @@ export interface CheckOutResult {
   balance: string;
   reservationStatus: string;
   housekeepingTaskId: string;
+  /** The feedback invitation created with the guest's agreement (owner request 2026-12-06), or null. */
+  feedbackId: string | null;
 }
 
 // One payment applied to a bill.
@@ -128,6 +135,37 @@ export interface BillPaymentLine {
   applied: string;
   /** Where the money came from: an advance or a payment at check-in on the reservation, at checkout, or later. */
   source: 'RESERVATION' | 'CHECKOUT' | 'LATER';
+  /** Reversed as recorded by mistake (owner request 2026-12-02): it no longer counts as paid. */
+  reversed: boolean;
+}
+
+// A credit note on a bill (owner request 2026-12-02): lowers what the guest owes; the amount includes tax.
+export interface CreditNoteView {
+  id: string;
+  creditNoteNumber: string;
+  amount: string;
+  taxableAmount: string;
+  taxAmount: string;
+  reason: string;
+  createdAt: string;
+  createdBy: string;
+}
+
+// Money given back to the guest from a bill's credit (owner request 2026-12-02).
+export interface BillRefundLine {
+  id: string;
+  method: PaymentMethod;
+  amount: string;
+  reference: string | null;
+  reason: string | null;
+  refundedAt: string;
+  refundedBy: string;
+}
+
+// A credit note's taxable part and tax at the bill's tax rate (the amount includes tax), in paise/cents.
+export function splitCreditNote(amountCents: number, taxRatePercent: number): { taxableCents: number; taxCents: number } {
+  const taxableCents = taxRatePercent > 0 ? Math.round((amountCents * 100) / (100 + taxRatePercent)) : amountCents;
+  return { taxableCents, taxCents: amountCents - taxableCents };
 }
 
 // A printable bill.
@@ -149,12 +187,22 @@ export interface BillDetail {
   subtotal: string;
   tax: string;
   total: string;
+  /** Payments applied, less reversed payments and refunds. */
   paid: string;
+  /** What is still owed (never below 0). */
   balance: string;
+  /** Credit notes issued, the total after them, and paid above that total (a refund due). */
+  credited: string;
+  netTotal: string;
+  refundDue: string;
+  creditNotes: CreditNoteView[];
+  refunds: BillRefundLine[];
   payments: BillPaymentLine[];
   /** Reservation payments not applied to any room bill yet (other rooms still to bill, or a credit to settle). */
   reservationUnallocated: string;
-  allowed: { recordPayment: boolean };
+  allowed: { recordPayment: boolean; reversePayment: boolean; creditNote: boolean; refund: boolean };
+  /** The feedback invitation of this checkout (owner request 2026-12-06): its link goes into the WhatsApp message. */
+  feedbackInvite: import('./spin-wheel.js').BillFeedbackInvite | null;
 }
 
 // One bill in a list (reservation, guest).

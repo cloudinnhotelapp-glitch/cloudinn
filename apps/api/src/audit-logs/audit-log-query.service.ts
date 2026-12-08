@@ -24,6 +24,7 @@ export class AuditLogQueryService {
         include: {
           superAdmin: { select: { email: true } },
           businessUser: { select: { email: true } },
+          reseller: { select: { email: true } },
           business: { select: { name: true } },
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -36,7 +37,7 @@ export class AuditLogQueryService {
         id: row.id,
         createdAt: row.createdAt.toISOString(),
         actorType: row.actorType,
-        actorLabel: row.superAdmin?.email ?? row.businessUser?.email ?? null,
+        actorLabel: row.superAdmin?.email ?? row.businessUser?.email ?? row.reseller?.email ?? null,
         businessId: row.businessId,
         businessName: row.business?.name ?? null,
         locationId: row.locationId,

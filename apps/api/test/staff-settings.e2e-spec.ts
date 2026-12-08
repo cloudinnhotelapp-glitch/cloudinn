@@ -11,7 +11,7 @@ import { captureSession, sessionHeaders, type SessionCookies } from './support/h
 import { createTestApp } from './support/test-app.js';
 
 // A JPEG shaped like the page's canvas capture, and a position inside the first location's attendance area.
-const SELFIE = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x4a, 0x46, 0xff, 0xda, 0x00, 0x02, 0xff, 0xd9]);
+const SELFIE = Buffer.from('/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABv/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKkAZIX/2Q==', 'base64');
 const AT_OFFICE = { latitude: 10, longitude: 76, accuracy: 10 };
 
 // A date a number of days after another "YYYY-MM-DD" date.

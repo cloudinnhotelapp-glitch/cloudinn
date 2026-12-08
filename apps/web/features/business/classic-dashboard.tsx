@@ -9,6 +9,7 @@ import type { BusinessDashboard, CheckInArrival, InHouseStay } from '@hms/shared
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { formatDay, formatGuests, hotelToday } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { useT } from '@/lib/i18n/language';
 import { useBusinessSession } from './business-session';
 import { RoomStatusBoardView } from './room-status-board-view';
 
@@ -18,14 +19,16 @@ const ACTION = 'ui-btn ui-btn-primary inline-flex items-center rounded bg-brand-
 // The Classic dashboard.
 export function ClassicDashboard() {
   const { info, can } = useBusinessSession();
+  const t = useT();
   const location = info?.locations.find((l) => l.id === info.activeLocationId);
   const today = hotelToday(location?.timezone);
   return (
     <div className="classic-dashboard flex flex-col gap-5">
       <div>
-        <h1 className="ui-page-title">Dashboard</h1>
+        <h1 className="ui-page-title">{t('Dashboard')}</h1>
         <p className="m-0 text-sm text-slate-600">
-          {location ? `${location.name} · ` : ''}Today: {formatDay(today)}
+          {location ? `${location.name} · ` : ''}
+          {t('Today: {date}', { date: formatDay(today) })}
         </p>
       </div>
       {/* Room Status first (owner request 2026-11-24), then Today's Operations, then arrivals and departures. */}
@@ -44,21 +47,22 @@ export function ClassicDashboard() {
 // Today's counts as one row of plain figures; the room figures link to the Room Status list filtered by that status.
 function TodaysOperations() {
   const { can } = useBusinessSession();
+  const t = useT();
   const { data, error, loading, reload } = useApiQuery<BusinessDashboard>('/dashboard');
   const figures: { label: string; value: number | undefined; href?: string }[] = [
-    { label: 'Arrivals', value: data?.arrivalsToday, href: can('stays.checkInOut') ? '/check-in' : undefined },
-    { label: 'Departures', value: data?.departuresToday, href: can('stays.checkInOut') ? '/walk-ins' : undefined },
-    { label: 'Occupied', value: data?.rooms.occupied, href: can('roomStatus.view') ? '/room-status?status=OCCUPIED' : undefined },
-    { label: 'Available', value: data?.rooms.available, href: can('roomStatus.view') ? '/room-status?status=AVAILABLE' : undefined },
-    { label: 'Needs cleaning', value: data?.rooms.needsCleaning, href: can('roomStatus.view') ? '/room-status?status=NEEDS_CLEANING' : undefined },
-    { label: 'Out of service', value: data?.rooms.outOfService, href: can('roomStatus.view') ? '/room-status?status=OUT_OF_SERVICE' : undefined },
-    { label: 'Housekeeping tasks', value: data?.pendingHousekeepingTasks, href: can('housekeeping.manage') ? '/housekeeping' : undefined },
-    { label: 'Current reservations', value: data?.currentReservations, href: can('reservations.manage') ? '/reservations' : undefined },
+    { label: t('Arrivals'), value: data?.arrivalsToday, href: can('stays.checkInOut') ? '/check-in' : undefined },
+    { label: t('Departures'), value: data?.departuresToday, href: can('stays.checkInOut') ? '/walk-ins' : undefined },
+    { label: t('Occupied'), value: data?.rooms.occupied, href: can('roomStatus.view') ? '/room-status?status=OCCUPIED' : undefined },
+    { label: t('Available'), value: data?.rooms.available, href: can('roomStatus.view') ? '/room-status?status=AVAILABLE' : undefined },
+    { label: t('Needs cleaning'), value: data?.rooms.needsCleaning, href: can('roomStatus.view') ? '/room-status?status=NEEDS_CLEANING' : undefined },
+    { label: t('Out of service'), value: data?.rooms.outOfService, href: can('roomStatus.view') ? '/room-status?status=OUT_OF_SERVICE' : undefined },
+    { label: t('Housekeeping tasks'), value: data?.pendingHousekeepingTasks, href: can('housekeeping.manage') ? '/housekeeping' : undefined },
+    { label: t('Current reservations'), value: data?.currentReservations, href: can('reservations.manage') ? '/reservations' : undefined },
   ];
   return (
     <section aria-labelledby="classic-operations" className="ui-card">
       <h2 id="classic-operations" className="classic-panel-head ui-section-title m-0 border-b border-slate-200 px-4 py-2.5">
-        Today&apos;s Operations
+        {t("Today's Operations")}
       </h2>
       {error ? <ErrorState error={error} onRetry={reload} /> : null}
       {loading && !data ? <LoadingState /> : null}
@@ -86,31 +90,32 @@ function TodaysOperations() {
 
 // Guests due to arrive today (and late arrivals still within their stay), with Check in.
 function TodaysArrivals({ today }: { today: string }) {
+  const t = useT();
   const arrivals = useApiQuery<CheckInArrival[]>('/check-in/arrivals');
   return (
     <section aria-labelledby="classic-arrivals" className="ui-card">
       <div className="classic-panel-head flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5">
         <h2 id="classic-arrivals" className="ui-section-title m-0">
-          Today&apos;s Arrivals
+          {t("Today's Arrivals")}
         </h2>
         <Link href="/check-in" className="text-sm font-semibold">
-          All arrivals
+          {t('All arrivals')}
         </Link>
       </div>
       {arrivals.error ? <ErrorState error={arrivals.error} onRetry={arrivals.reload} /> : null}
       {arrivals.loading && !arrivals.data ? <LoadingState /> : null}
-      {arrivals.data && arrivals.data.length === 0 && <EmptyState message="No arrivals are expected today." />}
+      {arrivals.data && arrivals.data.length === 0 && <EmptyState message={t('No arrivals are expected today.')} />}
       {arrivals.data && arrivals.data.length > 0 && (
         <div className="ui-table-wrap rounded-none border-0">
           <table className="ui-table" aria-label="Today's arrivals">
             <thead>
               <tr>
-                <th>Guest</th>
-                <th>Room</th>
-                <th>Arrival</th>
-                <th>Guests</th>
-                <th>Status</th>
-                <th className="text-right">Action</th>
+                <th>{t('Guest')}</th>
+                <th>{t('Room')}</th>
+                <th>{t('Arrival')}</th>
+                <th>{t('Guests')}</th>
+                <th>{t('Status')}</th>
+                <th className="text-end">{t('Action')}</th>
               </tr>
             </thead>
             <tbody>
@@ -123,12 +128,12 @@ function TodaysArrivals({ today }: { today: string }) {
                       <span className="block text-xs font-normal text-slate-500">{a.reservationNumber}</span>
                     </td>
                     <td>{a.rooms.map((r) => r.roomNumber).join(', ') || '—'}</td>
-                    <td>{late ? formatDay(a.checkInDate) : (a.checkInTime ?? 'Today')}</td>
+                    <td>{late ? formatDay(a.checkInDate) : (a.checkInTime ?? t('Today'))}</td>
                     <td>{formatGuests(a.adults, a.children)}</td>
-                    <td>{late ? <span className="font-semibold text-red-700">Late</span> : 'Expected'}</td>
-                    <td className="text-right">
+                    <td>{late ? <span className="font-semibold text-red-700">{t('Late')}</span> : t('Expected')}</td>
+                    <td className="text-end">
                       <Link href={`/check-in/reservations/${a.id}`} className={ACTION} aria-label={`Check in ${a.guest.fullName}`}>
-                        Check In
+                        {t('Check In')}
                       </Link>
                     </td>
                   </tr>
@@ -144,31 +149,32 @@ function TodaysArrivals({ today }: { today: string }) {
 
 // Guests due to leave today or overdue, with Check out.
 function TodaysDepartures() {
+  const t = useT();
   const stays = useApiQuery<InHouseStay[]>('/check-out/stays');
   const due = stays.data?.filter((s) => s.dueToday || s.overdue) ?? [];
   return (
     <section aria-labelledby="classic-departures" className="ui-card">
       <div className="classic-panel-head flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5">
         <h2 id="classic-departures" className="ui-section-title m-0">
-          Today&apos;s Departures
+          {t("Today's Departures")}
         </h2>
         <Link href="/walk-ins" className="text-sm font-semibold">
-          All guests in house
+          {t('All guests in house')}
         </Link>
       </div>
       {stays.error ? <ErrorState error={stays.error} onRetry={stays.reload} /> : null}
       {stays.loading && !stays.data ? <LoadingState /> : null}
-      {stays.data && due.length === 0 && <EmptyState message="No departures are due today." />}
+      {stays.data && due.length === 0 && <EmptyState message={t('No departures are due today.')} />}
       {due.length > 0 && (
         <div className="ui-table-wrap rounded-none border-0">
           <table className="ui-table" aria-label="Today's departures">
             <thead>
               <tr>
-                <th>Guest</th>
-                <th>Room</th>
-                <th>Check-out</th>
-                <th>Status</th>
-                <th className="text-right">Action</th>
+                <th>{t('Guest')}</th>
+                <th>{t('Room')}</th>
+                <th>{t('Check-out')}</th>
+                <th>{t('Status')}</th>
+                <th className="text-end">{t('Action')}</th>
               </tr>
             </thead>
             <tbody>
@@ -183,10 +189,10 @@ function TodaysDepartures() {
                     {s.overdue ? `${formatDay(s.expectedCheckOutDate)}, ` : ''}
                     {s.expectedCheckOutTime}
                   </td>
-                  <td>{s.overdue ? <span className="font-semibold text-red-700">Overdue</span> : 'Due today'}</td>
-                  <td className="text-right">
+                  <td>{s.overdue ? <span className="font-semibold text-red-700">{t('Overdue')}</span> : t('Due today')}</td>
+                  <td className="text-end">
                     <Link href={`/check-out/stays/${s.stayId}`} className={ACTION} aria-label={`Check out room ${s.roomNumber}`}>
-                      Check Out
+                      {t('Check Out')}
                     </Link>
                   </td>
                 </tr>

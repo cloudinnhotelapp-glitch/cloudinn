@@ -150,7 +150,14 @@ export interface ReservationRoomDetail {
 // One advance payment entry.
 export interface ReservationPayment {
   id: string;
-  entryType: 'PAYMENT' | 'REVERSAL';
+  /** PAYMENT received, REVERSAL of a payment recorded by mistake, or REFUND given back (owner request 2026-12-02). */
+  entryType: PaymentEntryType;
+  /** A PAYMENT that has been reversed. */
+  reversed: boolean;
+  /** How much of a PAYMENT can still be refunded: the part not applied to a bill and not refunded yet ("0.00" otherwise). */
+  refundable: string;
+  /** A REFUND of an advance: the payment it gives back. */
+  refundsPaymentId: string | null;
   method: PaymentMethod;
   amount: string;
   currencyCode: string;
@@ -182,8 +189,12 @@ export interface ReservationDetail extends Omit<ReservationListItem, 'rooms'> {
   cancelledBy: { id: string; name: string } | null;
   history: ReservationHistoryEntry[];
   /** Which actions the current user may take right now (also enforced by the API). */
-  allowed: { edit: boolean; cancel: boolean; noShow: boolean; recordPayment: boolean; overrideRate: boolean; checkIn: boolean; releaseRooms: boolean };
+  allowed: { edit: boolean; cancel: boolean; noShow: boolean; recordPayment: boolean; overrideRate: boolean; checkIn: boolean; releaseRooms: boolean; reversePayments: boolean; refundPayments: boolean };
 }
+
+// The kinds of payment entries (owner request 2026-12-02: refunds and reversals).
+export type PaymentEntryType = 'PAYMENT' | 'REVERSAL' | 'REFUND';
+export const PAYMENT_ENTRY_TYPE_LABELS: Record<PaymentEntryType, string> = { PAYMENT: 'Payment', REVERSAL: 'Reversal', REFUND: 'Refund' };
 
 // Operational, occupancy, and housekeeping states of a room, mirrored from the database enums.
 export type RoomOperationalState = 'ACTIVE' | 'OUT_OF_SERVICE' | 'INACTIVE';

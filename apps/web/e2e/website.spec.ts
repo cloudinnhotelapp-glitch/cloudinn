@@ -62,7 +62,7 @@ test('the Admin builds and publishes the hotel website; visitors see it', async 
   // Several homepage banners at once, each a row like the gallery's (owner request 2026-12-01).
   await page.locator('#wb-banner-input').setInputFiles([image('banner-a.png'), image('banner-b.png')]);
   const banners = builder.getByTestId('wb-banners');
-  await expect(banners.getByRole('listitem')).toHaveText([/banner-a\.png/, /banner-b\.png/]);
+  await expect(banners.getByRole('listitem')).toHaveText([/banner-a\.webp/, /banner-b\.webp/]);
   await expect(banners.getByRole('checkbox', { name: 'Active, banner 1' })).toBeChecked();
   await expect(banners.getByRole('button', { name: 'Move banner 2 down' })).toBeDisabled();
   await expect(builder.getByRole('button', { name: 'Add banners' })).toBeVisible();
@@ -70,10 +70,10 @@ test('the Admin builds and publishes the hotel website; visitors see it', async 
   const gallery = builder.getByTestId('wb-gallery');
   await expect(gallery.getByRole('img')).toHaveCount(2);
   // Each photo is a row with its file name, Active, up/down, and delete (owner request 2026-12-01).
-  await expect(gallery.getByRole('listitem')).toHaveText([/one\.png/, /two\.png/]);
-  await expect(builder.getByRole('listitem').filter({ has: page.getByRole('img', { name: 'Hotel logo' }) })).toContainText('logo.png');
+  await expect(gallery.getByRole('listitem')).toHaveText([/one\.webp/, /two\.webp/]);
+  await expect(builder.getByRole('listitem').filter({ has: page.getByRole('img', { name: 'Hotel logo' }) })).toContainText('logo.webp');
   await gallery.getByRole('button', { name: 'Move photo 2 up' }).click();
-  await expect(gallery.getByRole('listitem')).toHaveText([/two\.png/, /one\.png/]);
+  await expect(gallery.getByRole('listitem')).toHaveText([/two\.webp/, /one\.webp/]);
   await expect(gallery.getByRole('button', { name: 'Move photo 1 up' })).toBeDisabled();
   const active = gallery.getByRole('checkbox', { name: 'Active, gallery photo 2' });
   await expect(active).toBeChecked();
@@ -86,9 +86,9 @@ test('the Admin builds and publishes the hotel website; visitors see it', async 
   await builder.getByRole('button', { name: 'Edit details of Deluxe' }).click();
   const deluxe = builder.getByRole('group', { name: 'Deluxe on the website' });
   await expect(deluxe.getByRole('list', { name: 'Photos of Deluxe' }).getByRole('listitem')).toHaveCount(2);
-  await expect(deluxe.getByRole('list', { name: 'Photos of Deluxe' })).toContainText('deluxe-bath.png');
+  await expect(deluxe.getByRole('list', { name: 'Photos of Deluxe' })).toContainText('deluxe-bath.webp');
   await deluxe.getByRole('button', { name: 'Move Deluxe photo 2 up' }).click();
-  await expect(deluxe.getByRole('list', { name: 'Photos of Deluxe' }).getByRole('listitem').first()).toContainText('deluxe-bath.png');
+  await expect(deluxe.getByRole('list', { name: 'Photos of Deluxe' }).getByRole('listitem').first()).toContainText('deluxe-bath.webp');
   // The boxes open filled in from the CloudInn room type (owner request 2026-12-01 "fetch room details here").
   await expect(deluxe.getByLabel('Name on website')).toHaveValue('Deluxe');
   await expect(deluxe.getByLabel('Rate per night')).toHaveValue('3000.00');

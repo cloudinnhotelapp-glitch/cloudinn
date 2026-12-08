@@ -36,6 +36,6 @@ These appear in the requirements PDF but are out of scope for Version 1. Version
 - Bill revisions
 - Split rent
 - Cancellation and refund approval workflows (Version 1 allows only a simple cancellation with a reason and an audit entry, with no refunds)
-- Subscription plans
+- Subscription plans (manual subscription management and access control were built on 2026-12-04, item 277 of PROJECT_PROGRESS.md; online payment collection is still not built)
 - Full reports and exports, charts, alerts, advanced dashboard filters
 - Keyboard shortcuts

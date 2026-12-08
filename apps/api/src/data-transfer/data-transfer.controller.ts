@@ -6,7 +6,7 @@
 import { BadRequestException, Controller, Get, HttpCode, Param, Post, Query, Req, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiBody, ApiConsumes, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { DATA_EXPORT_FORMATS, DATA_IMPORT_MAX_BYTES, DATA_TRANSFER_KINDS, hasPermission, SESSION_COOKIES, type DataExportFormat, type DataExportTable, type DataImportResult, type DataTransferKind } from '@hms/shared';
+import { DATA_EXPORT_FORMATS, DATA_IMPORT_MAX_BYTES, DATA_TRANSFER_KINDS, SESSION_COOKIES, type DataExportFormat, type DataExportTable, type DataImportResult, type DataTransferKind } from '@hms/shared';
 import type { BusinessAuthContext } from '../auth/auth-context.js';
 import { BusinessSessionGuard } from '../auth/business-session.guard.js';
 import { CurrentBusinessUser, RequireActiveLocation, RequirePermissions } from '../auth/decorators/auth.decorators.js';
@@ -23,7 +23,7 @@ const CsvUpload = singleFileUpload('file', DATA_IMPORT_MAX_BYTES);
 function transferAccess(auth: BusinessAuthContext): TransferAccess {
   return {
     ...locationScope(auth),
-    canSeeNotes: hasPermission(auth.role, 'guests.notes.view'),
+    canSeeNotes: auth.permissions.includes('guests.notes.view'),
   };
 }
 

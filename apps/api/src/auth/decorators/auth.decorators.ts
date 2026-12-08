@@ -24,6 +24,11 @@ export const AllowStaff = () => SetMetadata(ALLOW_STAFF, true);
 export const STAFF_ONLY = 'auth:staffOnly';
 export const StaffOnly = () => SetMetadata(STAFF_ONLY, true);
 
+// Lets a route run while the business's subscription does not allow access (owner request 2026-12-04): only the session
+// details, logout, and display preferences, so a blocked user can see why and sign out. Every other route is refused.
+export const ALLOW_INACTIVE_SUBSCRIPTION = 'auth:allowInactiveSubscription';
+export const AllowInactiveSubscription = () => SetMetadata(ALLOW_INACTIVE_SUBSCRIPTION, true);
+
 // Requires a selected location that the user is still assigned to (checked by the guard on every request).
 export const RequireActiveLocation = () => SetMetadata(REQUIRE_ACTIVE_LOCATION, true);
 

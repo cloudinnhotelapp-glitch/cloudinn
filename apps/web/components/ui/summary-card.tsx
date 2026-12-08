@@ -22,7 +22,8 @@ const TONES = {
 // Props for one card.
 export interface SummaryCardProps {
   label: string;
-  value: number;
+  /** A count, or a ready-made text such as an amount. */
+  value: number | string;
   icon: IconName;
   tone: keyof typeof TONES;
   detail?: string;

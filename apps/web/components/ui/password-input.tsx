@@ -13,7 +13,8 @@ export type PasswordInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'ty
 export function PasswordInput({ className = '', ...rest }: PasswordInputProps) {
   const [show, setShow] = useState(false);
   return (
-    <div className="relative">
+    // data-capitalize="off": shown as text, a password must still keep its first letter as typed (components/form-capitalize.tsx).
+    <div className="relative" data-capitalize="off">
       <input type={show ? 'text' : 'password'} className={`${inputClass} pr-11 ${className}`} {...rest} />
       <button
         type="button"

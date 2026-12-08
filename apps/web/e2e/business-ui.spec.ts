@@ -2,6 +2,7 @@
 // collapse, role-based visibility, "Soon" items), mobile drawer, user menu, and dashboard values matching the live API.
 // Screenshots are saved to the (git-ignored) test-results folder for visual review. Runs against the test database only.
 import { expect, test, type Page } from '@playwright/test';
+import { openAccountMenu } from './helpers';
 import { fixture, type FixtureUser } from './fixture';
 import { openPropertyTab } from './property-tabs';
 
@@ -195,66 +196,74 @@ test.describe('sidebar and dashboard', () => {
     await expect(nav.getByRole('link', { name: 'Calendar', exact: true })).toHaveCount(0);
     // Property Setup moved to the Settings page at the bottom of the sidebar (owner decision 2026-11-16).
     await expect(nav.getByRole('link', { name: 'Property Setup', exact: true })).toHaveCount(0);
-    for (const label of ['Dashboard', 'Favourites', 'Guests', 'Room Availability']) {
+    for (const label of ['Dashboard', 'Guests', 'Room Availability']) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
-    // Favourites comes right under Dashboard (owner decision 2026-11-11).
+    // Dashboard is first, alone with no heading; the Favourites section is hidden while nothing is starred and comes right
+    // under it once something is (see the star test); the Favourites page is not a sidebar entry (owner requests
+    // 2026-12-04, replacing 2026-11-11).
     const menuLinks = await nav.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-    expect(menuLinks.indexOf('/dashboard')).toBeGreaterThanOrEqual(0);
-    expect(menuLinks.indexOf('/favourites')).toBe(menuLinks.indexOf('/dashboard') + 1);
+    expect(menuLinks[0]).toBe('/dashboard');
+    await expect(nav.getByRole('link', { name: 'Favourites', exact: true })).toHaveCount(0);
+    await expect(nav.getByRole('button', { name: 'Dashboard', exact: true })).toHaveCount(0);
+    await expect(nav.getByRole('group', { name: 'Favourites', exact: true })).toHaveCount(0);
     // Reservations, Room Reservation, Group Reservation, and Walk-in Check-ins are plain menu items, with no "Reservation"
     // sub-menu (owner decisions 2026-11-11 and 2026-11-12).
     await expect(nav.getByRole('button', { name: 'Reservation', exact: true })).toHaveCount(0);
     for (const label of ['All Reservations', 'Book a Room', 'Group Booking']) await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
     for (const label of ['Reservations', 'Room Reservation', 'Group Reservation', 'Check-in']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     expect(menuLinks.slice(menuLinks.indexOf('/reservations'), menuLinks.indexOf('/reservations') + 3)).toEqual(['/reservations', '/room-reservation', '/group-reservation']);
-    // Walk-in Check-ins comes right below Favourites (owner decision 2026-11-12).
-    expect(menuLinks.indexOf('/walk-ins')).toBe(menuLinks.indexOf('/favourites') + 1);
+    // Walk-in Check-ins is the next page after the Dashboard while nothing is starred (owner decision 2026-11-12).
+    expect(menuLinks.indexOf('/walk-ins')).toBe(menuLinks.indexOf('/dashboard') + 1);
     await expect(nav.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('aria-current', 'page');
     // Housekeeping is a working menu item now (Phase 8, owner decision 2026-11-16); no module is shown as "Soon" any more.
     await expect(nav.getByRole('link', { name: 'Housekeeping', exact: true })).toHaveAttribute('href', '/housekeeping');
     await expect(nav.locator('[aria-disabled="true"]')).toHaveCount(0);
     await expect(nav.getByText('Users', { exact: true })).toHaveCount(0);
     await expect(nav.getByText('Settings', { exact: true })).toHaveCount(0);
-    const settings = page.locator('#business-sidebar').getByRole('link', { name: 'Settings', exact: true });
-    await expect(settings).toBeVisible();
+    // The sidebar has no footer: the theme switch, Settings, and Log out are in the account menu (owner request 2026-12-04).
+    const sidebarBox = page.locator('#business-sidebar');
+    await expect(sidebarBox.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0);
+    await expect(sidebarBox.getByRole('button', { name: /^(Dark|Light) theme$|^Log out$/ })).toHaveCount(0);
+    await expect(sidebarBox.locator('.sidebar-footer')).toHaveCount(0);
     await expect(page.locator('#business-sidebar').getByRole('link', { name: 'Change Password', exact: true })).toHaveCount(0);
+    const accountMenu = await openAccountMenu(page);
+    // Light | Dark and Modern | Classic switches (owner request 2026-12-04), then the entries.
+    await expect(accountMenu.getByRole('menuitemradio')).toHaveText(['light_mode', 'dark_mode', /Modern$/, /Classic$/]);
+    await expect(accountMenu.getByRole('menuitem')).toHaveText([/Settings$/, /Change password$/, /Log out$/]);
+    await page.keyboard.press('Escape');
+    const openSettings = async () => (await openAccountMenu(page)).getByRole('menuitem', { name: 'Settings' }).click();
     await page.screenshot({ path: testInfo.outputPath('admin-dashboard.png'), fullPage: true });
 
-    // The Favourites menu item opens the user's favourites page.
-    await nav.getByRole('link', { name: 'Favourites', exact: true }).click();
-    await expect(page).toHaveURL(/\/favourites$/);
+    // The user's favourites page still opens (from the phone bar, or its address).
+    await page.goto('/favourites');
     await expect(page.getByRole('heading', { name: 'Favourites', level: 1 })).toBeVisible();
     await expect(page.getByTestId('page-title')).toHaveText('Favourites');
-    await expect(nav.getByRole('link', { name: 'Favourites', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(nav.locator('[aria-current="page"]')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Favourite Items' }).filter({ visible: true }).getByRole('button', { name: 'Manage' })).toBeVisible();
 
     // Settings holds Property Setup and Change Password.
-    await settings.click();
+    await openSettings();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId('page-title')).toHaveText('Settings');
-    await expect(settings).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('region', { name: 'Change Password' }).filter({ visible: true }).getByLabel('Current Password')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('admin-settings.png'), fullPage: true });
     await openPropertyTab(page, 'Floors');
-    await expect(settings).toHaveAttribute('aria-current', 'page');
     // The three sections are tabs of the one page.
     const tabs = page.getByRole('navigation', { name: 'Property sections' }).filter({ visible: true });
     await expect(tabs.getByRole('link', { name: 'Floors', exact: true })).toHaveAttribute('aria-current', 'page');
     await tabs.getByRole('link', { name: 'Room Types', exact: true }).click();
     await expect(page).toHaveURL(/\/property\/room-types$/);
-    await expect(settings).toHaveAttribute('aria-current', 'page');
     await expect(nav.getByRole('link', { name: 'Dashboard', exact: true })).not.toHaveAttribute('aria-current', 'page');
 
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
     const wide = (await sidebar.boundingBox())!.width;
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
     await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeLessThanOrEqual(80);
-    await expect(settings).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('admin-collapsed.png') });
     await nav.getByRole('link', { name: 'Dashboard', exact: true }).click();
     await expect(page.getByTestId('page-title')).toHaveText('Dashboard');
-    await settings.click();
+    await openSettings();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId('page-title')).toHaveText('Settings');
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
@@ -305,22 +314,133 @@ test.describe('sidebar and dashboard', () => {
     await page.screenshot({ path: testInfo.outputPath('dashboard-full-width.png') });
   });
 
-  // Proves the sidebar has no section headings such as "Overview" (owner request 2026-11-19), and its links remain.
-  test('sidebar lists the pages without section headings', async ({ page }, testInfo) => {
+  // Proves the Modern sidebar's section headings open and close their group (owner request 2026-12-04, replacing the
+  // 2026-11-19 "no section headings"), the choice is remembered after a reload, and the collapsed rail shows every entry.
+  test('sidebar section headings open and close their group', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInWithLocation(page, fixture().hotel.users.MANAGER);
+    await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('hms.sidebar.closedGroups')).forEach((key) => localStorage.removeItem(key)));
+    await page.reload();
+    // The account chip at the top right turns into a light mint pill on hover (owner request 2026-12-04).
+    const chip = page.locator('button.profile-chip');
+    expect(await chip.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
+    await chip.hover();
+    await expect.poll(() => chip.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(226, 242, 233)');
+    await page.mouse.move(700, 500);
     const nav = page.getByRole('navigation', { name: 'Main' });
-    for (const heading of ['Overview', 'Guest Management', 'Operations', 'Marketing']) await expect(nav.getByText(heading, { exact: true })).toHaveCount(0);
+    for (const heading of ['Overview', 'Guest Management', 'Operations', 'Marketing']) await expect(nav.getByRole('button', { name: heading, exact: true })).toHaveAttribute('aria-expanded', 'true');
     for (const link of ['Dashboard', 'Guests', 'Reservations', 'Housekeeping', 'Reports']) await expect(nav.getByRole('link', { name: link, exact: true })).toBeVisible();
-    // Every menu item is the same distance from the next, also across groups (owner request 2026-11-19 "fix equal spacing").
-    const boxes = await nav.locator(':scope > div > *').evaluateAll((items) => items.map((item) => item.getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom })));
-    expect(boxes.length).toBeGreaterThan(10);
-    const gaps = boxes.slice(1).map((box, i) => box.top - boxes[i]!.bottom);
-    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
-    await page.screenshot({ path: testInfo.outputPath('sidebar-no-headings.png') });
+    // Headings are plain grey text, not menu rows.
+    const guestHeading = nav.getByRole('button', { name: 'Guest Management', exact: true });
+    expect(await guestHeading.evaluate((el) => getComputedStyle(el).textTransform)).toBe('none');
+    expect(await guestHeading.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+    // Closing a group hides its pages and turns the chevron; the choice survives a reload; opening shows them again.
+    await guestHeading.click();
+    await expect(guestHeading).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav.getByRole('link', { name: 'Guests', exact: true })).toHaveCount(0);
+    expect(await guestHeading.locator('.sidebar-group-chevron').evaluate((el) => getComputedStyle(el).transform)).not.toBe('none');
+    // It slides closed smoothly (owner request 2026-12-04 "make smooth toggle") and ends with no height.
+    const guestItems = page.locator(`#${await guestHeading.getAttribute('aria-controls')}`);
+    expect(await guestItems.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0.25s, 0.2s, 0s');
+    await expect.poll(() => guestItems.evaluate((el) => el.getBoundingClientRect().height)).toBe(0);
+    await expect(nav.getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('sidebar-group-closed.png') });
+    await page.reload();
+    await expect(nav.getByRole('button', { name: 'Guest Management', exact: true })).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav.getByRole('link', { name: 'Guests', exact: true })).toHaveCount(0);
+    // The collapsed icon rail has no headings and shows every entry, closed groups included.
+    await page.getByRole('button', { name: 'Toggle sidebar' }).click();
+    await expect(nav.getByRole('button', { name: 'Guest Management', exact: true })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Guests', exact: true })).toHaveCount(1);
+    await page.getByRole('button', { name: 'Toggle sidebar' }).click();
+    await nav.getByRole('button', { name: 'Guest Management', exact: true }).click();
+    await expect(nav.getByRole('link', { name: 'Guests', exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('sidebar-group-headings.png') });
+    // A closed group opens again after log out and the next login (owner request 2026-12-04).
+    await nav.getByRole('button', { name: 'Operations', exact: true }).click();
+    await expect(nav.getByRole('button', { name: 'Operations', exact: true })).toHaveAttribute('aria-expanded', 'false');
+    await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Log out' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('hms.sidebar.closedGroups')))).toEqual([]);
+    await signInWithLocation(page, fixture().hotel.users.MANAGER);
+    await expect(nav.getByRole('button', { name: 'Operations', exact: true })).toHaveAttribute('aria-expanded', 'true');
+    await expect(nav.getByRole('link', { name: 'Housekeeping', exact: true })).toBeVisible();
+    // Also when the session ended without a log out: signing in again opens every group.
+    await nav.getByRole('button', { name: 'Operations', exact: true }).click();
+    await page.context().clearCookies();
+    await signInWithLocation(page, fixture().hotel.users.MANAGER);
+    await expect(nav.getByRole('button', { name: 'Operations', exact: true })).toHaveAttribute('aria-expanded', 'true');
   });
 
   // Proves page titles have no explanatory line under them (owner request 2026-11-19 "remove subheading like this").
+  test('stars a sidebar page into Favourites and back', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signInWithLocation(page, fixture().hotel.users.MANAGER);
+    // Saves this user's favourites through the API (the list the stars and the Favourites page share).
+    const saveFavourites = async (keys: string[]) => {
+      const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'hms_csrf')?.value ?? '';
+      const response = await page.request.put('/api/v1/favourites', { data: { keys }, headers: { 'x-csrf-token': csrf, Origin: new URL(page.url()).origin } });
+      expect(response.ok(), await response.text()).toBe(true);
+    };
+    await saveFavourites([]);
+    await page.reload();
+    try {
+      const nav = page.getByRole('navigation', { name: 'Main' });
+      const favourites = nav.getByRole('group', { name: 'Favourites', exact: true });
+      await expect(favourites).toHaveCount(0);
+      // The star shows on hover only (owner request 2026-12-04), and pages without a favourite (Dashboard) have none.
+      const star = nav.getByRole('button', { name: 'Star Guests', exact: true });
+      expect(await star.evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
+      await nav.getByRole('link', { name: 'Guests', exact: true }).hover();
+      await expect.poll(() => star.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+      await expect(nav.getByRole('button', { name: 'Star Dashboard' })).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath('sidebar-star-hover.png') });
+
+      // Starring moves the page to the Favourites section at the top and out of its own section.
+      await star.click();
+      await expect(favourites.getByRole('link', { name: 'Guests', exact: true })).toBeVisible();
+      await expect(nav.getByRole('group', { name: 'Guest Management', exact: true }).getByRole('link', { name: 'Guests', exact: true })).toHaveCount(0);
+      await expect(nav.getByRole('link', { name: 'Guests', exact: true })).toHaveCount(1);
+      await expect(nav.getByRole('button', { name: 'Unstar Guests', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await nav.getByRole('link', { name: 'Housekeeping', exact: true }).hover();
+      await nav.getByRole('button', { name: 'Star Housekeeping', exact: true }).click();
+      await expect(favourites.getByRole('link')).toHaveText([/Guests$/, /Housekeeping$/]);
+      // Right below the Dashboard, above every other section.
+      expect(await nav.getByRole('group').first().getAttribute('aria-label')).toBe('Favourites');
+      expect(await page.evaluate(() => {
+        const dashboard = document.querySelector('#business-sidebar nav a[href="/dashboard"]')!;
+        const section = document.querySelector('#business-sidebar nav [role="group"][aria-label="Favourites"]')!;
+        return Boolean(dashboard.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING);
+      })).toBe(true);
+      // The Favourites section opens and closes like the others.
+      const heading = nav.getByRole('button', { name: 'Favourites', exact: true });
+      await heading.click();
+      await expect(favourites.getByRole('link')).toHaveCount(0);
+      await heading.click();
+      await expect(favourites.getByRole('link')).toHaveCount(2);
+      await page.screenshot({ path: testInfo.outputPath('sidebar-favourites.png') });
+
+      // Kept on the server: after a reload, and as tiles on the Favourites page.
+      await page.reload();
+      await expect(favourites.getByRole('link')).toHaveText([/Guests$/, /Housekeeping$/]);
+      await page.goto('/favourites');
+      const tiles = page.getByRole('region', { name: 'Favourite Items' }).filter({ visible: true }).getByRole('list', { name: 'Favourites' });
+      await expect(tiles.getByRole('link')).toHaveText([/Guests$/, /Housekeeping$/]);
+
+      // Unstarring puts the page back in its own section, and the tiles follow at once.
+      await favourites.getByRole('link', { name: 'Guests', exact: true }).hover();
+      await nav.getByRole('button', { name: 'Unstar Guests', exact: true }).click();
+      await expect(nav.getByRole('group', { name: 'Guest Management', exact: true }).getByRole('link', { name: 'Guests', exact: true })).toBeVisible();
+      await expect(tiles.getByRole('link')).toHaveText([/Housekeeping$/]);
+      await favourites.getByRole('link', { name: 'Housekeeping', exact: true }).hover();
+      await nav.getByRole('button', { name: 'Unstar Housekeeping', exact: true }).click();
+      await expect(favourites).toHaveCount(0);
+      await expect(nav.getByRole('group', { name: 'Operations', exact: true }).getByRole('link', { name: 'Housekeeping', exact: true })).toBeVisible();
+    } finally {
+      await saveFavourites([]);
+    }
+  });
+
   test('pages show the title without a help line under it', async ({ page }) => {
     await signInWithLocation(page, fixture().hotel.users.MANAGER);
     const pages: [string, string, string][] = [
@@ -438,8 +558,8 @@ test.describe('sidebar and dashboard', () => {
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
     await expect(sidebar).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath('mobile-drawer.png') });
-    await sidebar.getByRole('link', { name: 'Settings', exact: true }).click();
-    await expect(page.getByTestId('page-title')).toHaveText('Settings');
+    await sidebar.getByRole('link', { name: 'Guests', exact: true }).click();
+    await expect(page.getByTestId('page-title')).toHaveText('Guests');
     await expect(sidebar).not.toBeInViewport();
 
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();

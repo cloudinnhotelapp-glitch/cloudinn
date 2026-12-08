@@ -14,7 +14,9 @@ import { captureSession, sessionHeaders, type SessionCookies } from './support/h
 import { createTestApp } from './support/test-app.js';
 
 // A small valid PNG header, enough for the upload's content check.
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 7)]);
+// Website pictures are stored as compressed WebP (owner request 2026-12-08).
+const isWebp = (body: Buffer) => body.subarray(0, 4).toString('ascii') === 'RIFF' && body.subarray(8, 12).toString('ascii') === 'WEBP';
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 describe('Hotel website builder (e2e)', () => {
   let app: INestApplication;
@@ -142,8 +144,8 @@ describe('Hotel website builder (e2e)', () => {
     expect(site.rooms[0]!.imageUrl).toBe(`/api/v1/public/websites/${slug}/files/${roomPhoto.id}`);
     await publicGet(`/${slug}/files/${roomPhoto.id}`).expect(200);
     const image = await publicGet(`/${slug}/files/${logo.id}`).expect(200);
-    expect(image.headers['content-type']).toBe('image/png');
-    expect(Buffer.compare(image.body as Buffer, PNG)).toBe(0);
+    expect(image.headers['content-type']).toBe('image/webp');
+    expect(isWebp(image.body as Buffer)).toBe(true);
     // An image the published website does not use stays private.
     await publicGet(`/${slug}/files/${unused.id}`).expect(404);
   });
@@ -156,10 +158,10 @@ describe('Hotel website builder (e2e)', () => {
     const named = (name: string) => server().post('/api/v1/website/files').set(sessionHeaders(admin, true)).field('kind', 'GALLERY').attach('image', PNG, { filename: name, contentType: 'image/png' });
     const pool = (await named('Pool <view>.png').expect(201)).body as WebsiteFileView;
     const lobby = (await named('lobby.png').expect(201)).body as WebsiteFileView;
-    expect(pool.name).toBe('Pool view.png');
-    expect(lobby.name).toBe('lobby.png');
+    expect(pool.name).toBe('Pool view.webp');
+    expect(lobby.name).toBe('lobby.webp');
     const files = ((await get(admin, '/website').expect(200)).body as WebsiteView).files;
-    expect(files.map((file) => [file.id, file.name])).toEqual(expect.arrayContaining([[pool.id, 'Pool view.png'], [lobby.id, 'lobby.png']]));
+    expect(files.map((file) => [file.id, file.name])).toEqual(expect.arrayContaining([[pool.id, 'Pool view.webp'], [lobby.id, 'lobby.webp']]));
 
     // Lobby hidden; an id that is not in the gallery is dropped.
     await put(admin, '/website', { content: { ...view.content, galleryFileIds: [pool.id, lobby.id], hiddenGalleryFileIds: [lobby.id, randomUUID()] } }).expect(200);

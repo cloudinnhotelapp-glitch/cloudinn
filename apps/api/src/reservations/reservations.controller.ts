@@ -29,7 +29,7 @@ import { ReservationsService, type ReservationAccess } from './reservations.serv
 
 // Business, active location, and role from the session.
 function access(auth: BusinessAuthContext): ReservationAccess {
-  return { ...locationScope(auth), role: auth.role };
+  return { ...locationScope(auth), role: auth.role, permissions: auth.permissions };
 }
 
 // Reservations of the business user's active location.

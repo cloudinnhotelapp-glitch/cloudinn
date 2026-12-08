@@ -3,6 +3,7 @@
 // (no business writes), logout, and session expiry. Runs against the test database only.
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { openAccountMenu } from './helpers';
 import { fixture, type FixtureUser } from './fixture';
 import { openPropertyTab } from './property-tabs';
 
@@ -67,9 +68,10 @@ test.describe('Receptionist', () => {
     const nav = page.getByRole('navigation', { name: 'Main' });
     // Room Status is not in the menu (owner request 2026-11-27); the board is on the dashboard.
     await expect(nav.getByRole('link', { name: 'Room Status', exact: true })).toHaveCount(0);
-    // Property Setup is opened from Settings at the bottom of the sidebar (owner decision 2026-11-16).
-    await expect(page.locator('#business-sidebar').getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
-    await expect(page.getByLabel('Location')).toHaveCount(0);
+    // Property Setup is opened from Settings, in the account menu at the top right (owner request 2026-12-04).
+    await expect((await openAccountMenu(page)).getByRole('menuitem', { name: 'Settings' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByLabel('Location', { exact: true })).toHaveCount(0);
 
     // The room board is on the dashboard itself.
     await expect(page.getByTestId('room-tile-101')).toContainText('Available');
@@ -103,9 +105,10 @@ test.describe('Manager', () => {
     await page.getByRole('button', { name: first!.name }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByText(`${first!.name} ·`)).toBeVisible();
-    await expect(page.locator('#business-sidebar').getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
+    await expect((await openAccountMenu(page)).getByRole('menuitem', { name: 'Settings' })).toBeVisible();
+    await page.keyboard.press('Escape');
 
-    await page.getByLabel('Location').selectOption({ label: second!.name });
+    await page.getByLabel('Location', { exact: true }).selectOption({ label: second!.name });
     await expect(page.getByText(`${second!.name} ·`)).toBeVisible();
     await expect(page.getByTestId('signed-in-as')).toContainText('Manager');
   });
@@ -192,7 +195,7 @@ test.describe.serial('Admin edits property setup', () => {
 
   // Proves logout ends the business session: pages redirect to /login and the API refuses the old cookie.
   test('logs out', async () => {
-    await page.getByRole('button', { name: 'Log out' }).click();
+    await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Log out' }).click();
     await expect(page).toHaveURL(/\/login$/);
     await page.goto('/dashboard');
     await expect(page).toHaveURL(/\/login/);

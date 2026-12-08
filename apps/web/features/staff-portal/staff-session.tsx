@@ -12,7 +12,8 @@ import { useRouter } from 'next/navigation';
 import { startFresh } from '@/lib/start-fresh';
 import type { StaffSessionInfo } from '@hms/shared';
 import { ErrorState, LoadingState } from '@/components/ui/states';
-import { ApiError, apiGet, apiRequest, setAccountKind, setUnauthorizedHandler } from '@/lib/api-client';
+import { ApiError, apiGet, apiRequest, setAccountKind, setSubscriptionBlockedHandler, setUnauthorizedHandler } from '@/lib/api-client';
+import { SubscriptionBlocked } from '@/features/subscription/subscription-blocked';
 
 // Staff app paths with special rules.
 export const STAFF_PATHS = { login: '/login/staff', changePassword: '/staff/change-password', attendance: '/staff/attendance', tasks: '/staff/tasks' } as const;
@@ -44,8 +45,11 @@ export function StaffSessionProvider({ children, initialInfo = null }: { childre
   useLayoutEffect(() => {
     setAccountKind('staff');
     const removeHandler = setUnauthorizedHandler(() => router.replace(STAFF_PATHS.login));
+    // A refusal because the subscription ended or was suspended meanwhile reloads the page, which then shows the reason.
+    const removeBlocked = setSubscriptionBlockedHandler(() => startFresh(window.location.pathname));
     return () => {
       removeHandler();
+      removeBlocked();
       setAccountKind('business');
     };
   }, [router]);
@@ -108,8 +112,10 @@ export function useReadyStaffSession(): StaffSession & { info: StaffSessionInfo 
 
 // Page-area guard: shows the page once the session is loaded, a loading state before, and the error with Retry if it failed.
 export function StaffSessionGate({ children }: { children: ReactNode }) {
-  const { info, loadError, retry } = useStaffSession();
+  const { info, loadError, retry, logout } = useStaffSession();
   if (loadError) return <ErrorState error={loadError} onRetry={retry} />;
   if (!info) return <LoadingState label="Checking your session…" />;
+  // The business's subscription does not allow access (owner request 2026-12-04): the reason instead of the page.
+  if (!info.subscription.access) return <SubscriptionBlocked businessName={info.business.name} subscription={info.subscription} onLogout={() => void logout()} />;
   return <>{children}</>;
 }

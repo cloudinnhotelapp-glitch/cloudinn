@@ -145,7 +145,8 @@ export interface AssetDocumentView {
   id: string;
   kind: AssetDocumentKind;
   fileName: string;
-  contentType: 'image/jpeg' | 'image/png' | 'application/pdf';
+  /** Pictures are stored as WebP since 2026-12-08 (older ones stay JPG or PNG). */
+  contentType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
   sizeBytes: number;
   uploadedBy: string;
   uploadedAt: string;

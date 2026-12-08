@@ -2,7 +2,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, Put, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { ArrayMaxSize, IsArray, IsString, MaxLength } from 'class-validator';
-import { FAVOURITE_ITEMS, SESSION_COOKIES, hasPermission, type FavouriteItem, type FavouritesResponse } from '@hms/shared';
+import { FAVOURITE_ITEMS, SESSION_COOKIES, type FavouriteItem, type FavouritesResponse } from '@hms/shared';
 import type { BusinessAuthContext } from '../../auth/auth-context.js';
 import { BusinessSessionGuard } from '../../auth/business-session.guard.js';
 import { CurrentBusinessUser, RequirePermissions } from '../../auth/decorators/auth.decorators.js';
@@ -25,7 +25,7 @@ export class FavouritesService {
 
   // Returns the user's favourites in order, leaving out anything their role can no longer open.
   async get(auth: BusinessAuthContext): Promise<FavouritesResponse> {
-    const available = FAVOURITE_ITEMS.filter((item) => hasPermission(auth.role, item.permission));
+    const available = FAVOURITE_ITEMS.filter((item) => auth.permissions.includes(item.permission));
     const rows = await this.prisma.userFavourite.findMany({ where: { userId: auth.userId, businessId: auth.businessId }, orderBy: { sortOrder: 'asc' } });
     const favourites = rows.map((row) => available.find((item) => item.key === row.itemKey)).filter((item): item is FavouriteItem => item !== undefined);
     return { favourites, available };
@@ -37,7 +37,7 @@ export class FavouritesService {
     for (const key of keys) {
       const item = FAVOURITE_ITEMS.find((candidate) => candidate.key === key);
       if (!item) throw new BadRequestException([`Unknown page: ${key.slice(0, 60)}.`]);
-      if (!hasPermission(auth.role, item.permission)) throw new ForbiddenException('Your role does not allow this page.');
+      if (!auth.permissions.includes(item.permission)) throw new ForbiddenException('Your role does not allow this page.');
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.userFavourite.deleteMany({ where: { userId: auth.userId, businessId: auth.businessId } });

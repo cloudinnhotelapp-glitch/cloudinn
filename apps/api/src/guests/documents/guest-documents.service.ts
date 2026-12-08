@@ -12,11 +12,12 @@
 // Audit entries hold the document type, content type, and size only: never file names, ID numbers, or contents.
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID, createHash } from 'node:crypto';
-import { GUEST_DOCUMENT_MAX_PER_GUEST, type GuestDocumentContentType, type GuestDocumentSummary, type GuestDocumentType } from '@hms/shared';
+import { GUEST_DOCUMENT_MAX_PER_GUEST, type GuestDocumentStoredType, type GuestDocumentSummary, type GuestDocumentType } from '@hms/shared';
 import { AuditLogService } from '../../audit-logs/audit-log.service.js';
 import type { AuditActor } from '../../common/tenancy/property-scope.js';
 import { FILE_STORAGE, type FileStorage } from '../../file-storage/file-storage.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { compressUpload, DOCUMENT_WEBP } from '../../common/files/webp.js';
 import { displayFileName, verifyUploadedFile, type UploadedFileInput } from './file-checks.js';
 
 // The business and active location of the caller (from the session).
@@ -28,7 +29,7 @@ export interface DocumentAccess {
 // A stored file ready to send to the browser.
 export interface DocumentContent {
   fileName: string;
-  contentType: GuestDocumentContentType;
+  contentType: GuestDocumentStoredType;
   content: Buffer;
 }
 
@@ -66,9 +67,10 @@ export class GuestDocumentsService {
     actor: AuditActor & { businessUserId?: string | null },
   ): Promise<GuestDocumentSummary> {
     await this.assertGuest(access, guestId);
-    const contentType = verifyUploadedFile(file);
-    const content = file!.buffer;
+    const checkedType = verifyUploadedFile(file);
     await this.assertRoom(access, guestId);
+    // Pictures are kept as compressed WebP (owner request 2026-12-08); PDFs as they are.
+    const { content, contentType, fileName } = await compressUpload(file!.buffer, checkedType, displayFileName(file!.originalname), DOCUMENT_WEBP);
 
     const storageKey = `guest-documents/${access.businessId}/${randomUUID()}`;
     await this.storage.put(storageKey, content);
@@ -84,7 +86,7 @@ export class GuestDocumentsService {
             locationId: access.locationId,
             documentType,
             storageKey,
-            originalFileName: displayFileName(file!.originalname),
+            originalFileName: fileName,
             contentType,
             sizeBytes: content.length,
             sha256: createHash('sha256').update(content).digest('hex'),
@@ -128,7 +130,7 @@ export class GuestDocumentsService {
       entityId: document.id,
       metadata: { guestId, documentType: document.documentType },
     });
-    return { fileName: document.originalFileName, contentType: document.contentType as GuestDocumentContentType, content };
+    return { fileName: document.originalFileName, contentType: document.contentType as GuestDocumentStoredType, content };
   }
 
   // Marks a document deleted (kept for the audit trail) and removes its file.
@@ -198,7 +200,7 @@ function toSummary(document: {
     id: document.id,
     documentType: document.documentType,
     fileName: document.originalFileName,
-    contentType: document.contentType as GuestDocumentContentType,
+    contentType: document.contentType as GuestDocumentStoredType,
     sizeBytes: document.sizeBytes,
     uploadedBy: document.uploadedBy,
     location: document.location,

@@ -130,7 +130,7 @@ export function ChangeRoomDialog({ reservation, room, onClose, onDone }: ChangeR
           </Field>
           {reservation.allowed.overrideRate && (
             <Field id={`${uid}-rate`} label={`Rate / night (${currency})`}>
-              <input id={`${uid}-rate`} inputMode="decimal" className={inputClass} value={rate} onChange={(e) => setRate(cleanMoney(cleanMoney(e.target.value)))} />
+              <input id={`${uid}-rate`} inputMode="decimal" className={inputClass} value={rate} onChange={(e) => setRate(cleanMoney(e.target.value))} />
             </Field>
           )}
           {rateChanged && (

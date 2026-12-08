@@ -1,11 +1,12 @@
 // Business-user login (with role verification), session validation, logout, and password change.
 // Protects tenant data: business, role, and active location always come from the database, never from the client.
 import { BadRequestException, ForbiddenException, Injectable, OnModuleInit, UnauthorizedException } from '@nestjs/common';
-import type { AccountRole, AssignedLocation, BusinessRole, BusinessSessionInfo, StaffSessionInfo, ThemePreference, UiStyle } from '@hms/shared';
+import { effectivePermissions, type AccountRole, type AssignedLocation, type BusinessRole, type BusinessSessionInfo, type StaffSessionInfo, type SubscriptionAccess, type ThemePreference, type UiStyle, type AppLanguage } from '@hms/shared';
 import type { Business, BusinessUser } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import type { ClientMeta } from '../common/http/client-meta.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SubscriptionAccessService } from '../subscriptions/subscription-access.service.js';
 import type { BusinessAuthContext } from './auth-context.js';
 import { GENERIC_LOGIN_ERROR, LOCKOUT_MINUTES, MAX_FAILED_LOGINS, normalizeEmail } from './auth.constants.js';
 import { createDummyHash, hashPassword, verifyPassword } from './password/argon2id.js';
@@ -28,6 +29,7 @@ export class BusinessAuthService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly sessions: SessionSettingsService,
     private readonly audit: AuditLogService,
+    private readonly subscriptions: SubscriptionAccessService,
   ) {}
 
   // Prepares a random hash used to keep unknown-email logins as slow as real ones (stops account probing by timing).
@@ -41,7 +43,8 @@ export class BusinessAuthService implements OnModuleInit {
     const normalized = normalizeEmail(email);
     const user = await this.prisma.businessUser.findUnique({ where: { email: normalized }, include: { business: true } });
     const opened = await this.openSession(user, selectedRole, normalized, password, meta);
-    return { info: toSessionInfo(opened.user, opened.user.business, opened.locations, opened.activeLocationId), sessionToken: opened.sessionToken };
+    const subscription = await this.subscriptions.accessFor(opened.user.businessId);
+    return { info: toSessionInfo(opened.user, opened.user.business, opened.locations, opened.activeLocationId, subscription), sessionToken: opened.sessionToken };
   }
 
   // Staff login by username or email: the same checks and lockout as the business login, and only STAFF accounts pass.
@@ -49,7 +52,8 @@ export class BusinessAuthService implements OnModuleInit {
     const normalized = normalizeEmail(identifier);
     const user = await this.prisma.businessUser.findFirst({ where: normalized.includes('@') ? { email: normalized } : { username: normalized }, include: { business: true } });
     const opened = await this.openSession(user, 'STAFF', normalized, password, meta);
-    return { info: toStaffSessionInfo(opened.user, opened.user.business, opened.locations, opened.activeLocationId), sessionToken: opened.sessionToken };
+    const subscription = await this.subscriptions.accessFor(opened.user.businessId);
+    return { info: toStaffSessionInfo(opened.user, opened.user.business, opened.locations, opened.activeLocationId, subscription), sessionToken: opened.sessionToken };
   }
 
   // Checks the password, the account kind, and the user and business status, then opens a session. Unknown accounts, wrong
@@ -185,6 +189,7 @@ export class BusinessAuthService implements OnModuleInit {
       userId: user.id,
       businessId: user.businessId,
       role: user.role,
+      permissions: effectivePermissions(user.role, user),
       email: user.email,
       name: user.name,
       mustChangePassword: user.role === 'STAFF' && user.mustChangePassword,
@@ -197,12 +202,13 @@ export class BusinessAuthService implements OnModuleInit {
   async getSessionInfo(auth: BusinessAuthContext): Promise<BusinessSessionInfo> {
     const user = await this.prisma.businessUser.findUniqueOrThrow({ where: { id: auth.userId }, include: { business: true } });
     const locations = await this.loadAssignedLocations(user.id, user.businessId);
+    const subscription = await this.subscriptions.accessFor(user.businessId);
     if (!auth.activeLocationId && locations.length === 1) {
       const only = locations[0]!.id;
       await this.prisma.businessUserSession.updateMany({ where: { id: auth.sessionId, activeLocationId: null }, data: { activeLocationId: only } });
-      return toSessionInfo(user, user.business, locations, only);
+      return toSessionInfo(user, user.business, locations, only, subscription);
     }
-    return toSessionInfo(user, user.business, locations, auth.activeLocationId);
+    return toSessionInfo(user, user.business, locations, auth.activeLocationId, subscription);
   }
 
   // Builds the Staff "me" details; a Staff member with one location has it opened automatically.
@@ -214,7 +220,7 @@ export class BusinessAuthService implements OnModuleInit {
       active = locations[0]!.id;
       await this.prisma.businessUserSession.updateMany({ where: { id: auth.sessionId, activeLocationId: null }, data: { activeLocationId: active } });
     }
-    return toStaffSessionInfo(user, user.business, locations, active);
+    return toStaffSessionInfo(user, user.business, locations, active, await this.subscriptions.accessFor(user.businessId));
   }
 
   // Switches the session's active location; only locations the user is assigned to, that are active and belong to the
@@ -263,6 +269,11 @@ export class BusinessAuthService implements OnModuleInit {
   // Saves the user's interface style (Modern or Classic Theme); a display preference that grants nothing.
   async setUiStyle(auth: BusinessAuthContext, uiStyle: UiStyle): Promise<void> {
     await this.prisma.businessUser.update({ where: { id: auth.userId }, data: { uiStyle } });
+  }
+
+  // Saves the user's language (English, Malayalam, or Arabic); a display preference that grants nothing.
+  async setLanguage(auth: BusinessAuthContext, language: AppLanguage): Promise<void> {
+    await this.prisma.businessUser.update({ where: { id: auth.userId }, data: { language } });
   }
 
   // Ends the current session so its cookie can no longer be used.
@@ -343,7 +354,7 @@ export class BusinessAuthService implements OnModuleInit {
       return result;
     });
     const locations = await this.loadAssignedLocations(user.id, user.businessId);
-    return { info: toSessionInfo(updated, user.business, locations, auth.activeLocationId), sessionToken };
+    return { info: toSessionInfo(updated, user.business, locations, auth.activeLocationId, await this.subscriptions.accessFor(user.businessId)), sessionToken };
   }
 
   // Lists the active locations the user is assigned to, within the user's own business only.
@@ -425,22 +436,25 @@ function toSessionInfo(
   business: Business,
   locations: AssignedLocation[],
   activeLocationId: string | null,
+  subscription: SubscriptionAccess,
 ): BusinessSessionInfo {
   return {
     // Only management roles ever reach a business session, and they always have an email.
-    user: { id: user.id, email: user.email ?? '', name: user.name, role: user.role as BusinessRole, theme: user.themePreference, uiStyle: user.uiStyle },
+    user: { id: user.id, email: user.email ?? '', name: user.name, role: user.role as BusinessRole, theme: user.themePreference, uiStyle: user.uiStyle, language: user.language, permissions: effectivePermissions(user.role, user) },
     business: { id: business.id, name: business.name },
     locations,
     activeLocationId,
+    subscription,
   };
 }
 
 // Builds the public Staff session details (never includes hashes or tokens).
-function toStaffSessionInfo(user: BusinessUser, business: Business, locations: AssignedLocation[], activeLocationId: string | null): StaffSessionInfo {
+function toStaffSessionInfo(user: BusinessUser, business: Business, locations: AssignedLocation[], activeLocationId: string | null, subscription: SubscriptionAccess): StaffSessionInfo {
   return {
     user: { id: user.id, name: user.name, employeeCode: user.employeeCode, username: user.username, email: user.email, role: user.role, mustChangePassword: user.mustChangePassword },
     business: { id: business.id, name: business.name },
     locations,
     activeLocationId,
+    subscription,
   };
 }

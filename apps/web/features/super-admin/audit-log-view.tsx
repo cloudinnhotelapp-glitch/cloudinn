@@ -53,6 +53,7 @@ export function AuditLogView() {
             <option value="SUPER_ADMIN">Super Admin</option>
             <option value="BUSINESS_USER">Business user</option>
             <option value="SYSTEM">System</option>
+            <option value="RESELLER">Reseller</option>
           </select>
           <label htmlFor="audit-action" className="sr-only">
             Action starts with

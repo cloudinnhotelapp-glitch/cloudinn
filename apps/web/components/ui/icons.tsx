@@ -80,6 +80,9 @@ const SYMBOLS = {
   roomSearch: 'manage_search',
   badge: 'badge',
   campaign: 'campaign',
+  offer: 'local_offer',
+  send: 'send',
+  pending: 'schedule_send',
   globe: 'language',
   build: 'build',
   payments: 'payments',
@@ -90,6 +93,21 @@ const SYMBOLS = {
   arrowDown: 'arrow_downward',
   star: 'star',
   reports: 'bar_chart',
+  // Video Tutorials (owner request 2026-12-05).
+  play: 'play_circle',
+  subtitles: 'subtitles',
+  replay10: 'replay_10',
+  forward10: 'forward_10',
+  speed: 'speed',
+  translate: 'translate',
+  // Help Center (owner request 2026-12-05).
+  help: 'help',
+  article: 'article',
+  menuBook: 'menu_book',
+  // Guest Engagement (owner request 2026-12-06).
+  reviews: 'reviews',
+  gift: 'redeem',
+  copy: 'content_copy',
 } as const;
 
 // Every available icon name.

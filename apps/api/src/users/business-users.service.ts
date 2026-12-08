@@ -1,7 +1,16 @@
 // Super Admin management of business users: create (with an initial password chosen by the Super Admin), edit, assign locations,
 // activate/deactivate, reset passwords, and delete (archive: deactivated and hidden, history kept; never a physical delete). Protects accounts: hashes are never returned, and every change is audited.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { BusinessUserDetail, DeletionCheck, DeletionResult, Paginated, TemporaryPasswordResult } from '@hms/shared';
+import {
+  STAFF_PERMISSION_TARGET_ROLES,
+  delegablePermissions,
+  effectivePermissions,
+  isConfigurablePermission,
+  mergeDelegated,
+  overridesFor,
+  type StaffPermissionsList,
+  type StaffPermissionsUser,
+  type BusinessUserDetail, type DeletionCheck, type DeletionResult, type Paginated, type Permission, type TemporaryPasswordResult } from '@hms/shared';
 import type { BusinessUser, Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { ARCHIVED_NOTE, LIVE_BUSINESS, LIVE_BUSINESS_USER, nonZero } from '../common/database/archive.js';
@@ -12,7 +21,12 @@ import { isUniqueViolation } from '../common/database/prisma-errors.js';
 import { pageArgs, toPage } from '../common/http/pagination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SuperAdminActor } from '../super-admin/super-admin-audit.js';
-import type { CreateBusinessUserDto, ListBusinessUsersQueryDto, SetUserLocationsDto, UpdateBusinessUserDto } from './dto/business-user.dto.js';
+import type { AuditEntry } from '../audit-logs/audit-log.service.js';
+import type { BusinessAuthContext } from '../auth/auth-context.js';
+import { businessUserActor } from '../common/tenancy/property-scope.js';
+import { locationScope } from '../common/tenancy/tenant-scope.js';
+import type { ClientMeta } from '../common/http/client-meta.js';
+import type { CreateBusinessUserDto, ListBusinessUsersQueryDto, SetUserLocationsDto, SetUserPermissionsDto, UpdateBusinessUserDto } from './dto/business-user.dto.js';
 
 // Fields loaded with every user: the business name and assigned locations (never the password hash in API output).
 const WITH_LOCATIONS = {
@@ -173,6 +187,81 @@ export class BusinessUsersService {
     return toDetail(user);
   }
 
+  // Sets exactly which permissions one Admin, Manager, or Receptionist holds (owner request 2026-12-05). Only the
+  // differences from the role's defaults are stored; the user's next request already uses them (the session guard reads
+  // them from the database every time). Staff keep their fixed permissions (they are not found here). Audited.
+  async setPermissions(id: string, dto: SetUserPermissionsDto, actor: SuperAdminActor): Promise<BusinessUserDetail> {
+    const existing = await this.findOrThrow(id);
+    return toDetail(await this.applyPermissions(existing, dto.permissions, actor));
+  }
+
+  // Business Admin (owner request 2026-12-05: "Business admin also set permissions for their each staffs"): the active
+  // location's Managers and Receptionists (never the Admin's own account), and the permissions this Admin may change.
+  async listStaffPermissions(auth: BusinessAuthContext): Promise<StaffPermissionsList> {
+    const scope = locationScope(auth);
+    const rows = await this.prisma.businessUser.findMany({
+      where: { ...this.staffPermissionTarget(auth, scope.locationId) },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+    return { users: rows.map(toStaffPermissionsUser), editable: delegablePermissions(auth.permissions) };
+  }
+
+  // Business Admin: sets one Manager's or Receptionist's permissions. Only permissions the Admin holds can be given or taken
+  // away; every other permission stays as it is (so the Admin never hands out more than they have, and never undoes what
+  // the Super Admin set beyond that).
+  async setStaffPermissions(auth: BusinessAuthContext, id: string, dto: SetUserPermissionsDto, meta: ClientMeta): Promise<StaffPermissionsUser> {
+    const scope = locationScope(auth);
+    const existing = await this.prisma.businessUser.findFirst({ where: { AND: [{ id }, this.staffPermissionTarget(auth, scope.locationId)] }, include: WITH_LOCATIONS });
+    if (!existing) throw new NotFoundException('User not found.');
+    const current = effectivePermissions(existing.role, existing);
+    const chosen = mergeDelegated(current, dto.permissions, delegablePermissions(auth.permissions));
+    return toStaffPermissionsUser(await this.applyPermissions(existing, chosen, { ...businessUserActor(auth, meta), locationId: scope.locationId }));
+  }
+
+  // The users whose permissions a business Admin may set: live Managers and Receptionists of the Admin's business at the
+  // active location, other than the Admin.
+  private staffPermissionTarget(auth: BusinessAuthContext, locationId: string): Prisma.BusinessUserWhereInput {
+    return {
+      ...LIVE_BUSINESS_USER,
+      businessId: auth.businessId,
+      id: { not: auth.userId },
+      role: { in: [...STAFF_PERMISSION_TARGET_ROLES] },
+      locationAssignments: { some: { locationId } },
+    };
+  }
+
+  // Stores the differences from the role that give the user exactly the chosen permissions, and audits what changed.
+  private async applyPermissions(
+    existing: UserWithLocations,
+    chosen: Permission[],
+    actor: Pick<AuditEntry, 'actorType' | 'superAdminId' | 'businessUserId' | 'ipAddress' | 'userAgent' | 'locationId'>,
+  ): Promise<UserWithLocations> {
+    const id = existing.id;
+    const before = effectivePermissions(existing.role, existing);
+    const next = overridesFor(existing.role, chosen);
+    const after = effectivePermissions(existing.role, next);
+    const granted = after.filter((permission) => !before.includes(permission));
+    const revoked = before.filter((permission) => !after.includes(permission));
+    const stale = [...existing.extraPermissions, ...existing.removedPermissions].some((name) => !isConfigurablePermission(name));
+    if (granted.length === 0 && revoked.length === 0 && !stale) return existing;
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.businessUser.update({ where: { id }, data: next, include: WITH_LOCATIONS });
+      await this.audit.record(
+        {
+          ...actor,
+          action: 'business_user.permissions_changed',
+          businessId: existing.businessId,
+          entityType: 'BusinessUser',
+          entityId: id,
+          metadata: { granted, revoked, extraPermissions: next.extraPermissions, removedPermissions: next.removedPermissions },
+        },
+        tx,
+      );
+      return updated;
+    });
+  }
+
   // Activates or deactivates a user; deactivation also ends all of the user's sessions immediately.
   async setStatus(id: string, status: 'ACTIVE' | 'INACTIVE', actor: SuperAdminActor): Promise<BusinessUserDetail> {
     const existing = await this.findOrThrow(id, { staff: true });
@@ -317,6 +406,19 @@ export class BusinessUsersService {
   }
 }
 
+// Converts a row into the Admin's Staff Permissions shape.
+function toStaffPermissionsUser(row: BusinessUser): StaffPermissionsUser {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role as StaffPermissionsUser['role'],
+    status: row.status,
+    extraPermissions: row.extraPermissions.filter(isConfigurablePermission) as Permission[],
+    removedPermissions: row.removedPermissions.filter(isConfigurablePermission) as Permission[],
+  };
+}
+
 // Converts a row into the API shape; the password hash and lockout counter are deliberately left out.
 function toDetail(row: UserWithLocations): BusinessUserDetail {
   return {
@@ -331,5 +433,7 @@ function toDetail(row: UserWithLocations): BusinessUserDetail {
     lastLoginAt: row.lastLoginAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     locations: row.locationAssignments.map((assignment) => assignment.location),
+    extraPermissions: row.extraPermissions.filter(isConfigurablePermission) as Permission[],
+    removedPermissions: row.removedPermissions.filter(isConfigurablePermission) as Permission[],
   };
 }

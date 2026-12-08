@@ -186,7 +186,7 @@ export function ReportsView() {
             <Stat icon="payments" tone="bg-[#cdeccd] text-[#1d7a2b]" label="Room revenue" value={money(data.occupancy.roomRevenue)} hint="Booked nights, before tax" />
             <Stat icon="tag" tone="bg-[#e3ddfb] text-[#5a3fc0]" label="Average rate" value={money(data.occupancy.averageDailyRate)} hint="Per booked night (ADR)" />
             <Stat icon="roomGrid" tone="bg-[#f7dccb] text-[#a3411c]" label="RevPAR" value={money(data.occupancy.revPar)} hint={`Revenue per room per night · ${data.occupancy.rooms} rooms`} />
-            <Stat icon="checkCircle" tone="bg-[#cdeccd] text-[#1d7a2b]" label="Payments received" value={money(data.payments.total)} hint={`${data.payments.count} ${data.payments.count === 1 ? 'payment' : 'payments'}, less reversals`} />
+            <Stat icon="checkCircle" tone="bg-[#cdeccd] text-[#1d7a2b]" label="Payments received" value={money(data.payments.total)} hint={`${data.payments.count} ${data.payments.count === 1 ? 'payment' : 'payments'}, less reversals and refunds`} />
             <Stat icon="alertTriangle" tone="bg-[#f9d5d3] text-[#b4232c]" label="Unpaid on bills" value={money(data.bills.outstanding)} hint={`${data.bills.outstandingCount} finalized ${data.bills.outstandingCount === 1 ? 'bill' : 'bills'}, today`} />
           </section>
 
@@ -212,6 +212,10 @@ export function ReportsView() {
                 ))}
               </dl>
               <p className="text-xs text-slate-500">Billed on finalized bills: {money(data.bills.billed)}.</p>
+              {/* Reversals, refunds, and credit notes of the period (owner request 2026-12-02). */}
+              <p className="text-xs text-slate-500" data-testid="report-refunds">
+                Reversals: {money(data.payments.reversals)} · Refunds: {money(data.payments.refunds)} · Credit notes: {data.bills.creditNotes} ({money(data.bills.credited)})
+              </p>
             </Panel>
 
             <Panel title="Payments by method">

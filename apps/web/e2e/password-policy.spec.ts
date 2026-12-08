@@ -4,6 +4,7 @@
 // is refused and the new one works. Super Admin login is unchanged. Test database only.
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { openAccountMenu } from './helpers';
 import { fixture } from './fixture';
 import { openPropertyTab } from './property-tabs';
 
@@ -87,7 +88,7 @@ test.describe.serial('Business user password policy', () => {
       await expect(page).toHaveURL(/\/dashboard$/);
       if (account.role === 'ADMIN') await page.screenshot({ path: testInfo.outputPath('password-changed-dashboard.png') });
 
-      await page.getByRole('button', { name: 'Log out' }).click();
+      await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Log out' }).click();
       await expect(page).toHaveURL(/\/login$/);
 
       // The old password no longer works; the new one does.

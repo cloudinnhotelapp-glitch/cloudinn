@@ -15,6 +15,7 @@
     "dev": "pnpm --parallel --filter @hms/api --filter @hms/web dev",
     "dev:api": "pnpm --filter @hms/api dev",
     "dev:web": "pnpm --filter @hms/web dev",
+    "dev:testdb": "node scripts/dev-test-db.mjs",
     "build": "pnpm build:shared && pnpm --filter @hms/api build && pnpm --filter @hms/web build",
     "typecheck": "pnpm build:shared && pnpm -r typecheck",
     "lint": "pnpm -r lint",

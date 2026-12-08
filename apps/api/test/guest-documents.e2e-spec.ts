@@ -13,8 +13,10 @@ import { captureSession, sessionHeaders, type SessionCookies } from './support/h
 import { createTestApp } from './support/test-app.js';
 
 // Small but valid file starts for each accepted type, plus a Windows program header for a disguised file.
-const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('fake-jpeg-body')]);
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('fake-png-body')]);
+const JPG = Buffer.from('/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABv/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKkAZIX/2Q==', 'base64');
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+// JPG and PNG files are stored as compressed WebP (owner request 2026-12-08); PDFs are kept as they are.
+const isWebp = (body: Buffer) => body.subarray(0, 4).toString('ascii') === 'RIFF' && body.subarray(8, 12).toString('ascii') === 'WEBP';
 const PDF = Buffer.from('%PDF-1.7\n1 0 obj << >> endobj\n%%EOF\n');
 const EXE = Buffer.from('MZ\x90\x00this program cannot be run');
 
@@ -70,23 +72,27 @@ describe('Guest documents (e2e)', () => {
     await app.close();
   });
 
-  // Proves every role uploads JPG, PNG, and PDF files, sees them listed, and can preview and download the exact bytes.
+  // Proves every role uploads JPG, PNG, and PDF files, sees them listed, and can preview and download them (pictures as WebP, PDFs byte for byte).
   it('uploads, lists, previews, and downloads JPG, PNG, and PDF files', async () => {
     const guestId = await newGuest(tenant);
     const jpg = await upload(sessions.RECEPTIONIST, guestId, JPG, 'C:\\Users\\me\\Passport scan.JPEG', 'image/jpeg').expect(201);
-    expect(jpg.body).toMatchObject({ documentType: 'PASSPORT', fileName: 'Passport scan.JPEG', contentType: 'image/jpeg', sizeBytes: JPG.length });
+    expect(jpg.body).toMatchObject({ documentType: 'PASSPORT', fileName: 'Passport scan.webp', contentType: 'image/webp' });
+    expect(jpg.body.sizeBytes).toBeGreaterThan(0);
     expect(jpg.body.uploadedBy.id).toBe(tenant.users.RECEPTIONIST.id);
     expect(jpg.body).not.toHaveProperty('storageKey');
-    await upload(sessions.MANAGER, guestId, PNG, 'visa.png', 'image/png', 'VISA').expect(201);
+    const png = await upload(sessions.MANAGER, guestId, PNG, 'visa.png', 'image/png', 'VISA').expect(201);
+    expect(png.body).toMatchObject({ fileName: 'visa.webp', contentType: 'image/webp' });
     const pdf = await upload(sessions.ADMIN, guestId, PDF, 'licence.pdf', 'application/pdf', 'DRIVING_LICENSE').expect(201);
+    expect(pdf.body).toMatchObject({ fileName: 'licence.pdf', contentType: 'application/pdf', sizeBytes: PDF.length });
 
     const list = await get(sessions.RECEPTIONIST, `/guests/${guestId}/documents`).expect(200);
     expect(list.body.map((d: { documentType: string }) => d.documentType)).toEqual(['DRIVING_LICENSE', 'VISA', 'PASSPORT']);
     expect(JSON.stringify(list.body)).not.toMatch(/storageKey|sha256|guest-documents\//);
 
     const preview = await get(sessions.RECEPTIONIST, `/guests/${guestId}/documents/${jpg.body.id}/content`).buffer(true).expect(200);
-    expect(Buffer.compare(preview.body as Buffer, JPG)).toBe(0);
-    expect(preview.headers['content-type']).toBe('image/jpeg');
+    expect(isWebp(preview.body as Buffer)).toBe(true);
+    expect((preview.body as Buffer).length).toBe(jpg.body.sizeBytes);
+    expect(preview.headers['content-type']).toBe('image/webp');
     expect(preview.headers['content-disposition']).toMatch(/^inline;/);
     expect(preview.headers['cache-control']).toContain('no-store');
     expect(preview.headers['x-content-type-options']).toBe('nosniff');
@@ -103,7 +109,7 @@ describe('Guest documents (e2e)', () => {
   it('stores files privately under random keys', async () => {
     const guestId = await newGuest(tenant);
     const created = await upload(sessions.ADMIN, guestId, PNG, '../../etc/passwd.png', 'image/png').expect(201);
-    expect(created.body.fileName).toBe('passwd.png');
+    expect(created.body.fileName).toBe('passwd.webp');
     const row = await prisma.guestDocument.findUniqueOrThrow({ where: { id: created.body.id } });
     expect(row.storageKey).toMatch(new RegExp(`^guest-documents/${tenant.businessId}/[0-9a-f-]{36}$`));
     expect(row.storageKey).not.toContain('passwd');

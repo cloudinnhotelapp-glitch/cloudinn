@@ -311,7 +311,8 @@ export function slugifyHotelName(name: string): string {
 export const RESERVED_WEBSITE_SLUGS = new Set([
   // CloudInn pages and redirects
   'ads', 'api', 'archived', 'attendance', 'availability', 'bills', 'calendar', 'change-password', 'check-in', 'check-out',
-  'conference-hall', 'dashboard', 'favourites', 'floors', 'group-reservation', 'guests', 'housekeeping', 'inventory', 'login', 'maintenance', 'enquiries',
+  'conference-hall', 'dashboard', 'favourites', 'floors', 'group-reservation', 'guests', 'housekeeping', 'inventory', 'login', 'maintenance', 'enquiries', 'my-subscription', 'subscription', 'video-tutorials', 'help-center',
+  'feedback', 'guest-feedback', 'spin', 'spin-wheel', 'offer', 'offers', 'reseller', 'resellers',
   'payouts', 'property', 'registration-cards', 'reports', 'reservations', 'room-reservation', 'room-status', 'room-types',
   'rooms', 'salary', 'select-location', 'settings', 'site', 'staff', 'staff-management', 'super-admin', 'walk-ins', 'website',
   // Kept for the platform

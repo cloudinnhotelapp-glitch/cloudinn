@@ -40,6 +40,11 @@ export const UI_STYLES = ['MODERN', 'CLASSIC'] as const;
 export type UiStyle = (typeof UI_STYLES)[number];
 export const UI_STYLE_LABELS: Record<UiStyle, string> = { MODERN: 'Modern', CLASSIC: 'Classic' };
 
+// Language a business user can choose (owner request 2026-12-08: "add language switch english malayalam arabic").
+// Presentation only; no value means English. Arabic is written right to left.
+export const APP_LANGUAGES = ['EN', 'ML', 'AR'] as const;
+export type AppLanguage = (typeof APP_LANGUAGES)[number];
+
 // Largest attendance selfie and advertisement image accepted (5 MB).
 export const ATTENDANCE_SELFIE_MAX_BYTES = 5 * 1024 * 1024;
 export const AD_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -194,6 +199,23 @@ export const FAVOURITE_ITEMS: readonly FavouriteItem[] = [
   { key: 'attendance-management', label: 'Attendance Management', href: '/attendance/manage', icon: 'clipboard', permission: 'attendance.viewStaff' },
   { key: 'ads', label: 'Ads', href: '/ads', icon: 'campaign', permission: 'ads.view' },
   { key: 'salary', label: 'Salary', href: '/salary', icon: 'payments', permission: 'salary.manage' },
+  // Every other sidebar page can be starred too (owner request 2026-12-04: a star on each sidebar entry moves it to a
+  // Favourites section). Each has the same address and permission as its sidebar entry.
+  { key: 'walk-ins', label: 'Walk-in Check-ins', href: '/walk-ins', icon: 'key', permission: 'reservations.manage' },
+  { key: 'enquiries', label: 'Enquiries', href: '/enquiries', icon: 'enquiry', permission: 'enquiries.manage' },
+  { key: 'conference-hall', label: 'Conference Hall', href: '/conference-hall', icon: 'hall', permission: 'reservations.manage' },
+  { key: 'housekeeping', label: 'Housekeeping', href: '/housekeeping', icon: 'sparkles', permission: 'housekeeping.manage' },
+  { key: 'inventory', label: 'Inventory', href: '/inventory', icon: 'clipboard', permission: 'inventory.view' },
+  { key: 'maintenance', label: 'Maintenance', href: '/maintenance', icon: 'build', permission: 'maintenance.manage' },
+  { key: 'assets', label: 'Assets', href: '/assets', icon: 'briefcase', permission: 'assets.manage' },
+  { key: 'payouts', label: 'Payouts', href: '/payouts', icon: 'payments', permission: 'payouts.manage' },
+  { key: 'reports', label: 'Reports', href: '/reports', icon: 'reports', permission: 'reports.view' },
+  { key: 'my-subscription', label: 'Subscription', href: '/my-subscription', icon: 'payments', permission: 'subscription.view' },
+  { key: 'staff-registration', label: 'Staff Registration', href: '/staff-management', icon: 'idCard', permission: 'staff.manage' },
+  { key: 'staff-settings', label: 'Staff Settings', href: '/staff-management/settings', icon: 'tag', permission: 'staff.manage' },
+  { key: 'attendance-report', label: 'Attendance Report', href: '/attendance/report', icon: 'list', permission: 'attendance.viewStaff' },
+  { key: 'salary-report', label: 'Salary Report', href: '/salary/report', icon: 'list', permission: 'salary.manage' },
+  { key: 'website', label: 'Create Website', href: '/website', icon: 'globe', permission: 'website.manage' },
 ];
 
 // The user's pinned pages in order, and every page they may pin.

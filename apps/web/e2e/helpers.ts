@@ -1,6 +1,35 @@
 // Shared browser-test helpers.
 import { expect, type Page } from '@playwright/test';
 
+// Opens the account menu at the top right (or the phone bar's Account tab), which holds the Light/Dark switch, Settings,
+// Change password, and Log out (owner request 2026-12-04, moved from the sidebar footer), and returns it.
+export async function openAccountMenu(page: Page) {
+  const menu = page.getByRole('menu', { name: 'Account' });
+  if (await menu.isVisible()) return menu;
+  const chip = page.locator('button[aria-haspopup="menu"]:has([data-testid="signed-in-as"])');
+  await chip.or(page.getByRole('button', { name: /^Account: / })).filter({ visible: true }).first().click();
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+// Chooses Modern or Classic in the account menu (the only place for it since the owner request 2026-12-04 "remove theme
+// from header") and closes the menu.
+export async function chooseUiStyle(page: Page, style: 'Modern' | 'Classic') {
+  const option = (await openAccountMenu(page)).getByRole('menuitemradio', { name: `${style} theme` });
+  await option.click();
+  await expect(option).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+}
+
+// The Modern/Classic choice the account menu shows as chosen ('MODERN' or 'CLASSIC'); the menu is closed again.
+export async function shownUiStyle(page: Page): Promise<string> {
+  const menu = await openAccountMenu(page);
+  const classic = await menu.getByRole('menuitemradio', { name: 'Classic theme' }).getAttribute('aria-checked');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  return classic === 'true' ? 'CLASSIC' : 'MODERN';
+}
+
 // Opens a table row's action menu (the "more" button named "Actions for …") and chooses one item.
 export async function rowAction(page: Page, rowLabel: string, item: string) {
   await page.getByRole('button', { name: rowLabel, exact: true }).click();

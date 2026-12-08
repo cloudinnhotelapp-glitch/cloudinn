@@ -178,8 +178,11 @@ describe('Reports (e2e)', () => {
         { method: 'CARD', amount: '0.00', count: 1 },
         { method: 'UPI', amount: '4500.00', count: 1 },
       ],
+      // Reversals and refunds on their own (owner request 2026-12-02).
+      reversals: '1000.00',
+      refunds: '0.00',
     });
-    expect(summary.bills).toEqual({ finalized: 1, billed: '11760.00', outstandingCount: 1, outstanding: '1260.00' });
+    expect(summary.bills).toEqual({ finalized: 1, billed: '11760.00', outstandingCount: 1, outstanding: '1260.00', creditNotes: 0, credited: '0.00' });
     expect(summary.roomTypes).toEqual([{ name: 'Deluxe', roomNights: 7, revenue: '16500.00' }]);
 
     expect(summary.daily).toHaveLength(10);
@@ -223,7 +226,7 @@ describe('Reports (e2e)', () => {
     expect(otherBusiness.location.id).toBe(other.locations[0]!.id);
     expect(otherBusiness.occupancy.soldRoomNights).toBe(0);
     expect(otherBusiness.reservations.arrivals).toBe(0);
-    expect(otherBusiness.payments).toEqual({ total: '0.00', count: 0, byMethod: [] });
-    expect(otherBusiness.bills).toEqual({ finalized: 0, billed: '0.00', outstandingCount: 0, outstanding: '0.00' });
+    expect(otherBusiness.payments).toEqual({ total: '0.00', count: 0, byMethod: [], reversals: '0.00', refunds: '0.00' });
+    expect(otherBusiness.bills).toEqual({ finalized: 0, billed: '0.00', outstandingCount: 0, outstanding: '0.00', creditNotes: 0, credited: '0.00' });
   });
 });

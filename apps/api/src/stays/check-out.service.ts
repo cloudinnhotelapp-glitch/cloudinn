@@ -12,12 +12,12 @@
 // any step fails, nothing is kept. All money is Prisma.Decimal; nothing about money comes from the browser except the
 // amounts actually received and additional charges, which are validated.
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { hasPermission, type CheckedOutStay, type CheckOutPreview, type CheckOutResult, type InHouseStay, type Paginated } from '@hms/shared';
+import { feedbackPath, rewardDescription, type BillFeedbackInvite, type CheckedOutStay, type Permission, type CheckOutPreview, type CheckOutResult, type InHouseStay, type Paginated, type RewardCheck } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { RoomAvailabilityService } from '../availability/room-availability.service.js';
 import { withoutGstChoice } from './without-gst.js';
-import { addedBedNights, allocate, chargeNights, draftBill, formatBillNumber, lateCheckoutHours, lineView, shiftSegments, type ServiceChargeInput } from '../billing/billing-rules.js';
+import { addedBedNights, allocate, chargeNights, draftBill, formatBillNumber, lateCheckoutHours, lineView, shiftSegments, type BillRewardInput, type ServiceChargeInput } from '../billing/billing-rules.js';
 import { BillingService } from '../billing/billing.service.js';
 import { lockReservation } from '../billing/payment-guards.js';
 import { nextSequenceValue } from '../common/database/number-sequence.js';
@@ -28,6 +28,8 @@ import { formatTime } from '../reservations/reservation-rules.js';
 import { asConflict, closeReservationIfDone, requirePermission, scopeOf, type ReservationAccess } from '../reservations/reservations.service.js';
 import { sumPayments } from './check-in-rules.js';
 import type { CheckOutDto, InHouseQueryDto } from './dto/check-out.dto.js';
+import { createFeedbackInvite } from '../guest-engagement/guest-feedback.service.js';
+import { assertRewardFitsBill, assertUsableAtCheckout, findRewardByCode, rewardLineAmount, rewardTerms, type RewardRow } from '../guest-engagement/rewards.js';
 
 // What a stay is loaded with for the list, the preview, and the checkout.
 const STAY_INCLUDE = {
@@ -41,7 +43,7 @@ const STAY_INCLUDE = {
   },
   reservationRoom: {
     include: {
-      room: { select: { id: true, roomNumber: true, roomType: { select: { name: true } } } },
+      room: { select: { id: true, roomNumber: true, roomTypeId: true, roomType: { select: { name: true } } } },
       reservation: {
         select: {
           id: true,
@@ -187,12 +189,16 @@ export class CheckOutService {
     const open = await this.billing.openPayments(this.prisma, allocation.reservation.id);
     const creditTotal = open.reduce((sum, p) => sum.add(p.unallocated), new Prisma.Decimal(0));
     const creditToApply = Prisma.Decimal.min(creditTotal, bill.total);
-    const can = (permission: Parameters<typeof hasPermission>[1]) => hasPermission(access.role, permission);
+    const can = (permission: Permission) => access.permissions.includes(permission);
     const inHouse = toInHouse(stay, location, today);
     const timeNow = timeInTimeZone(location.timezone);
+    const invite = await this.prisma.guestFeedback.findFirst({ where: { stayId, ...scopeOf(access) }, select: { id: true, token: true, status: true, whatsappOpenedAt: true } });
+    const consent = await this.prisma.guest.findUniqueOrThrow({ where: { id: allocation.reservation.guest.id }, select: { whatsappOffersConsent: true } });
     return {
       stay: { ...inHouse, extraBeds: totalExtraBeds(stay) },
       location: { name: location.name, timezone: location.timezone, googleReviewUrl: location.googleReviewUrl },
+      feedbackInvite: invite ? inviteView(invite) : null,
+      offersConsent: consent.whatsappOffersConsent,
       today,
       timeNow,
       currencyCode: location.currencyCode,
@@ -228,6 +234,53 @@ export class CheckOutService {
     };
   }
 
+  // Creates the guest's feedback and spin wheel link from the checkout page, before checkout (owner request 2026-12-06:
+  // "add button to send on whatsapp review link and spin wheel link"), so staff can send it on WhatsApp straight away.
+  // One link per stay: checkout later uses the same link and attaches its bill.
+  async createInvite(access: ReservationAccess, stayId: string, actor: AuditActor): Promise<BillFeedbackInvite> {
+    const stay = await this.findStay(access, stayId);
+    if (stay.status !== 'IN_HOUSE') throw new ConflictException('This room has already been checked out. Send the link from the bill page.');
+    const invite = await this.prisma.$transaction(async (tx) => {
+      const made = await createFeedbackInvite(tx, scopeOf(access), { stayId, guestId: stay.reservationRoom.reservation.guest.id, userId: actor.businessUserId! });
+      if (made.created) {
+        await this.audit.record({ ...actor, ...scopeOf(access), action: 'guest_feedback.invited', entityType: 'GuestFeedback', entityId: made.id, metadata: { stayId, before: 'checkout' } }, tx);
+      }
+      return tx.guestFeedback.findUniqueOrThrow({ where: { id: made.id }, select: { id: true, token: true, status: true, whatsappOpenedAt: true } });
+    });
+    return inviteView(invite);
+  }
+
+  // Checks a spin wheel reward code for this stay (owner request 2026-12-06): whether it can be used, and the discount on
+  // the bill as it stands now. Nothing is saved; checkout checks it again and works the discount out itself.
+  async checkReward(access: ReservationAccess, stayId: string, code: string): Promise<RewardCheck> {
+    const location = await this.location(access);
+    const today = todayInTimeZone(location.timezone);
+    const stay = await this.findStay(access, stayId);
+    const reward = await findRewardByCode(this.prisma, scopeOf(access), code);
+    assertUsableAtCheckout(reward, today, location.currencyCode);
+    const nights = chargeNights(formatDateOnly(stay.reservationRoom.startDate), today);
+    const services = await unpaidServiceCharges(this.prisma, access, stayId);
+    const taxRate = stay.reservationRoom.taxExempt ? new Prisma.Decimal(0) : location.taxRatePercent;
+    const plain = draftBill(roomInput(stay, nights, today), [], taxRate, services);
+    assertRewardFitsBill(reward, plain, stay.reservationRoom.room.roomTypeId, location.currencyCode);
+    const withReward = draftBill(roomInput(stay, nights, today), [], taxRate, services, undefined, billReward(reward));
+    const terms = rewardTerms(reward);
+    return {
+      code: reward.code,
+      title: reward.title,
+      kind: reward.kind,
+      value: terms.value,
+      maxDiscountAmount: terms.maxDiscountAmount,
+      minBillAmount: terms.minBillAmount,
+      appliesTo: reward.appliesTo,
+      combinable: reward.combinable,
+      expiresOn: formatDateOnly(reward.expiresOn),
+      terms: reward.terms,
+      discount: rewardLineAmount(withReward, reward.code).toFixed(2),
+      description: rewardDescription(terms, reward.currencyCode),
+    };
+  }
+
   // Checks one stay out (see the file comment for every step).
   async checkOut(access: ReservationAccess, stayId: string, dto: CheckOutDto, actor: AuditActor): Promise<CheckOutResult> {
     if (dto.additionalCharges?.length || dto.extraHours) requirePermission(access, 'billing.manage', 'You do not have permission to add charges.');
@@ -240,6 +293,12 @@ export class CheckOutService {
     const found = await this.findStay(access, stayId);
     if (found.status !== 'IN_HOUSE') throw new ConflictException('This room has already been checked out.');
     const reservationId = found.reservationRoom.reservation.id;
+    // The guest's agreement to WhatsApp offers, ticked or unticked at checkout (owner request 2026-12-07); changing it needs
+    // the permission to edit guests.
+    const guestId = found.reservationRoom.reservation.guest.id;
+    const consentNow = (await this.prisma.guest.findUniqueOrThrow({ where: { id: guestId }, select: { whatsappOffersConsent: true } })).whatsappOffersConsent;
+    const consentChange = dto.offersConsent !== undefined && dto.offersConsent !== consentNow ? dto.offersConsent : null;
+    if (consentChange !== null) requirePermission(access, 'guests.manage', 'You do not have permission to change whether the guest receives offers.');
     // With or without GST (owner request 2026-11-29): as chosen at check-in unless changed now. Choosing Without GST needs
     // "billing.taxExempt" and a reason (unless it was already chosen at check-in); going back to With GST needs nothing.
     const keepExempt = dto.withoutGst === undefined ? found.reservationRoom.taxExempt : dto.withoutGst;
@@ -275,7 +334,17 @@ export class CheckOutService {
           }
           // Extra hours past the check-out time (owner request 2026-11-30), counted from the expected check-out time.
           const extraHours = dto.extraHours ? { input: dto.extraHours, checkOutTime: toInHouse(found, location, today).expectedCheckOutTime } : undefined;
-          const draft = draftBill(roomInput(found, nights, today), dto.additionalCharges ?? [], taxRate, services, extraHours);
+          // A spin wheel reward (owner request 2026-12-06), locked so it cannot be used on two bills at once, checked against
+          // the bill without it, then applied as a discount line before tax. Its amount comes from the stored reward only.
+          let reward: RewardRow | null = null;
+          if (dto.rewardCode) {
+            reward = await findRewardByCode(tx, scopeOf(access), dto.rewardCode);
+            await tx.$queryRaw`SELECT "id" FROM "guest_rewards" WHERE "id" = ${reward.id}::uuid FOR UPDATE`;
+            reward = await findRewardByCode(tx, scopeOf(access), dto.rewardCode);
+            assertUsableAtCheckout(reward, today, location.currencyCode);
+            assertRewardFitsBill(reward, draftBill(roomInput(found, nights, today), dto.additionalCharges ?? [], taxRate, services, extraHours), found.reservationRoom.room.roomTypeId, location.currencyCode);
+          }
+          const draft = draftBill(roomInput(found, nights, today), dto.additionalCharges ?? [], taxRate, services, extraHours, reward ? billReward(reward) : undefined);
           const billNumber = formatBillNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'BILL'));
           const bill = await tx.bill.create({
             data: {
@@ -313,6 +382,29 @@ export class CheckOutService {
               createdByUserId: actor.businessUserId!,
             })),
           });
+
+          if (reward) {
+            const amount = rewardLineAmount(draft, reward.code);
+            const used = await tx.guestReward.updateMany({
+              where: { id: reward.id, ...scopeOf(access), status: 'ISSUED' },
+              data: { status: 'REDEEMED', redeemedAt: now, redeemedByUserId: actor.businessUserId!, redeemedBillId: bill.id, redeemedAmount: amount },
+            });
+            if (used.count !== 1) throw new ConflictException(`Reward ${reward.code} has already been redeemed.`);
+            await this.audit.record(
+              { ...actor, ...scopeOf(access), action: 'guest_reward.redeemed', entityType: 'GuestReward', entityId: reward.id, metadata: { code: reward.code, billNumber, amount: amount.toFixed(2), currencyCode: location.currencyCode } },
+              tx,
+            );
+          }
+          // The guest agreed to the WhatsApp message with the review link and feedback offer (owner request 2026-12-06).
+          const feedback = dto.feedbackInvite
+            ? await createFeedbackInvite(tx, scopeOf(access), { stayId, billId: bill.id, guestId: found.reservationRoom.reservation.guest.id, userId: actor.businessUserId! })
+            : null;
+          if (consentChange !== null) {
+            await tx.guest.update({ where: { id: guestId }, data: { whatsappOffersConsent: consentChange, whatsappOffersConsentAt: consentChange ? new Date() : null } });
+            await this.audit.record({ ...actor, ...scopeOf(access), action: 'guest.updated', entityType: 'Guest', entityId: guestId, metadata: { changedFields: ['whatsappOffersConsent'], source: 'CHECKOUT', stayId } }, tx);
+          }
+          // A link sent from the checkout page before checkout (without the tick now) still gets this bill.
+          if (!feedback) await tx.guestFeedback.updateMany({ where: { stayId, ...scopeOf(access), billId: null }, data: { billId: bill.id } });
 
           // The Food & Services charges are now on the bill: billed, no longer changeable.
           if (services.length > 0) {
@@ -377,7 +469,7 @@ export class CheckOutService {
           // Owner decision (Phase 6.6): a guest may leave with an unpaid balance only with an Admin's or Manager's approval
           // and a reason; otherwise the balance must be collected first.
           if (balance.gt(0)) {
-            if (!hasPermission(access.role, 'checkout.allowOutstanding')) {
+            if (!access.permissions.includes('checkout.allowOutstanding')) {
               throw new ForbiddenException(`Collect the balance of ${location.currencyCode} ${balance.toFixed(2)} before checkout, or ask an Admin or Manager to check the guest out.`);
             }
             if (!dto.outstandingReason) throw new BadRequestException([`Enter a reason for leaving ${location.currencyCode} ${balance.toFixed(2)} unpaid.`]);
@@ -428,6 +520,8 @@ export class CheckOutService {
                 reservationStatus,
                 ...(balance.gt(0) ? { outstandingReason: dto.outstandingReason } : {}),
                 ...(gst.taxExempt ? { withoutGst: true, withoutGstReason: gst.taxExemptReason } : {}),
+                ...(reward ? { rewardCode: reward.code } : {}),
+                ...(feedback ? { feedbackInvite: feedback.id } : {}),
               },
             },
             tx,
@@ -452,6 +546,7 @@ export class CheckOutService {
             balance: balance.toFixed(2),
             reservationStatus,
             housekeepingTaskId: task.id,
+            feedbackId: feedback?.id ?? null,
           };
         },
         { maxWait: 10_000, timeout: 20_000 },
@@ -478,6 +573,17 @@ export class CheckOutService {
     if (!location) throw new NotFoundException('Location not found.');
     return location;
   }
+}
+
+// A feedback invitation as the checkout page and bill show it.
+function inviteView(invite: { id: string; token: string; status: BillFeedbackInvite['status']; whatsappOpenedAt: Date | null }): BillFeedbackInvite {
+  return { id: invite.id, link: feedbackPath(invite.token), status: invite.status, whatsappOpenedAt: invite.whatsappOpenedAt?.toISOString() ?? null };
+}
+
+// A stored reward as the bill rules read it.
+function billReward(reward: RewardRow): BillRewardInput {
+  const terms = rewardTerms(reward);
+  return { code: reward.code, title: reward.title, kind: reward.kind, value: terms.value, maxDiscountAmount: terms.maxDiscountAmount, appliesTo: reward.appliesTo };
 }
 
 // Extra beds in the room now: those given at check-in and those added later.

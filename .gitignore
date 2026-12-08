@@ -27,6 +27,9 @@ sample-logins.local*.md
 storage/
 apps/api/storage/
 
+# Tutorial videos, subtitles, thumbnails, and narration cache made by apps/web/tutorials (large files, kept outside Git).
+apps/web/tutorials/output/
+
 # Test coverage, browser-test output, and logs.
 coverage/
 test-results/

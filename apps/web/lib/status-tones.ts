@@ -51,6 +51,16 @@ const STATUS_TONES: Record<string, Tone> = {
   IN_STOCK: 'emerald',
   LOW_STOCK: 'amber',
   OUT_OF_STOCK: 'red',
+  // Business subscriptions (owner request 2026-12-04).
+  EXPIRED: 'red',
+  NOT_STARTED: 'blue',
+  NO_SUBSCRIPTION: 'slate',
+  // Reseller Management (owner request 2026-12-07).
+  PENDING_REVIEW: 'amber',
+  REQUESTED: 'amber',
+  REVERSED: 'red',
+  DISABLED: 'rose',
+  REFUNDED: 'rose',
 };
 
 // Returns the tone for a status (case-insensitive; spaces and dashes count as underscores); unknown statuses are slate.

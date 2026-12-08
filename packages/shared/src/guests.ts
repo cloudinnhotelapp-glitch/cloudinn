@@ -61,6 +61,8 @@ export const GUEST_DOCUMENT_MAX_PER_GUEST = 20;
 // and the file's actual content).
 export const GUEST_DOCUMENT_CONTENT_TYPES = ['image/jpeg', 'image/png', 'application/pdf'] as const;
 export type GuestDocumentContentType = (typeof GUEST_DOCUMENT_CONTENT_TYPES)[number];
+/** How a document is stored: pictures as compressed WebP since 2026-12-08 (older ones stay JPG or PNG), PDFs unchanged. */
+export type GuestDocumentStoredType = GuestDocumentContentType | 'image/webp';
 
 // Value for a file input's "accept" attribute.
 export const GUEST_DOCUMENT_ACCEPT = '.jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf';
@@ -72,7 +74,7 @@ export interface GuestDocumentSummary {
   documentType: GuestDocumentType;
   /** The name the file had on the uploader's computer (cleaned up; shown for recognition only, never used for storage). */
   fileName: string;
-  contentType: GuestDocumentContentType;
+  contentType: GuestDocumentStoredType;
   sizeBytes: number;
   uploadedBy: { id: string; name: string };
   location: { id: string; name: string };

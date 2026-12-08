@@ -17,7 +17,7 @@ import { StayServicesService } from './stay-services.service.js';
 
 // Business, active location, and role from the session.
 function access(auth: BusinessAuthContext): ReservationAccess {
-  return { ...locationScope(auth), role: auth.role };
+  return { ...locationScope(auth), role: auth.role, permissions: auth.permissions };
 }
 
 // Restaurant bills, food orders, and services of a stay.

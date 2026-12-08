@@ -16,6 +16,8 @@ export interface ApiErrorBody {
   message: string | string[];
   path: string;
   timestamp: string;
+  /** A machine-readable reason, when the error carries one (such as SUBSCRIPTION_INACTIVE). */
+  code?: string;
 }
 
 // Global exception filter: known HTTP errors keep their message, unexpected errors become a generic 500.
@@ -31,6 +33,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     let statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
+    let code: string | undefined;
 
     if (exception instanceof HttpException) {
       statusCode = exception.getStatus();
@@ -39,6 +42,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         typeof body === 'string'
           ? body
           : ((body as { message?: string | string[] }).message ?? exception.message);
+      if (typeof body === 'object' && typeof (body as { code?: unknown }).code === 'string') code = (body as { code: string }).code;
     } else {
       this.logger.error(
         `Unhandled error on ${request.method} ${request.originalUrl}`,
@@ -53,6 +57,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       // originalUrl keeps the full /api/v1/... path; request.url has the global prefix stripped.
       path: request.originalUrl,
       timestamp: new Date().toISOString(),
+      ...(code ? { code } : {}),
     };
     response.status(statusCode).json(errorBody);
   }

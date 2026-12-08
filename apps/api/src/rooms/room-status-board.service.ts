@@ -97,7 +97,8 @@ export class RoomStatusBoardService {
       if (reservation) {
         const checkIn = formatDateOnly(reservation.checkInDate);
         const checkOut = formatDateOnly(reservation.checkOutDate);
-        const paid = reservation.payments.reduce((sum, p) => (p.entryType === 'REVERSAL' ? sum.sub(p.amount) : sum.add(p.amount)), new Prisma.Decimal(0));
+        // Reversals and refunds take money off (owner request 2026-12-02).
+        const paid = reservation.payments.reduce((sum, p) => (p.entryType === 'PAYMENT' ? sum.add(p.amount) : sum.sub(p.amount)), new Prisma.Decimal(0));
         const e = estimate(billableRooms(reservation.rooms), nightsBetween(checkIn, checkOut), location.taxRatePercent, paid, location.currencyCode);
         money = { currencyCode: e.currencyCode, total: e.total, paid: e.paid, outstanding: e.outstanding };
       }

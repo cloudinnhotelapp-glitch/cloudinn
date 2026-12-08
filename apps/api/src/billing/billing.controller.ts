@@ -17,7 +17,7 @@ import { BillPaymentDto, ListBillsQueryDto } from './dto/billing.dto.js';
 
 // Business, active location, and role from the session.
 function access(auth: BusinessAuthContext): ReservationAccess {
-  return { ...locationScope(auth), role: auth.role };
+  return { ...locationScope(auth), role: auth.role, permissions: auth.permissions };
 }
 
 // Bills of the active location.

@@ -8,14 +8,17 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { hasPermission, type BusinessSessionInfo, type Permission, type UiStyle } from '@hms/shared';
+import { SUBSCRIPTION_PAGE_PATH, type AppLanguage, type BusinessSessionInfo, type Permission, type UiStyle } from '@hms/shared';
 import { useNotify } from '@/components/ui/notifications';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { ErrorState, LoadingState } from '@/components/ui/states';
-import { ApiError, apiGet, apiRequest, setExpectedLocation, setLocationChangedHandler, setUnauthorizedHandler } from '@/lib/api-client';
+import { ApiError, apiGet, apiRequest, setExpectedLocation, setLocationChangedHandler, setSubscriptionBlockedHandler, setUnauthorizedHandler } from '@/lib/api-client';
 import { startFresh } from '@/lib/start-fresh';
 import { locationSafeUrl } from './location-safe-url';
 import { applyTheme, applyUiStyle, clearTheme } from './theme';
+import { forgetClosedSidebarGroups } from '@/lib/sidebar-groups';
+import { saveBrowserLanguage } from '@/lib/i18n/language';
+import { LanguageScope } from '@/lib/i18n/language-scope';
 
 // Business-app paths with special rules.
 export const BUSINESS_PATHS = {
@@ -45,6 +48,8 @@ interface BusinessSession {
   /** The interface style (Classic Theme, owner request 2026-11-20): whether Classic is showing, and the action that sets it. */
   uiStyle: UiStyle;
   setUiStyle: (style: UiStyle) => void;
+  /** The language (owner request 2026-12-08): English, Malayalam, or Arabic, saved on the user's account. */
+  setLanguage: (language: AppLanguage) => void;
   logout: () => Promise<void>;
 }
 
@@ -56,8 +61,10 @@ export function businessLoginUrl(next?: string): string {
   return next && next.startsWith('/') && next !== BUSINESS_PATHS.login ? `${BUSINESS_PATHS.login}?next=${encodeURIComponent(next)}` : BUSINESS_PATHS.login;
 }
 
-// Decides where the user must go first, or null when the current page is allowed.
+// Decides where the user must go first, or null when the current page is allowed. A business whose subscription does not
+// allow access sees only the subscription page (owner request 2026-12-04; the API refuses everything else anyway).
 function requiredRedirect(info: BusinessSessionInfo, pathname: string): string | null {
+  if (!info.subscription.access) return SUBSCRIPTION_PAGE_PATH;
   const choosing = pathname === BUSINESS_PATHS.selectLocation || pathname === BUSINESS_PATHS.changePassword;
   if (!info.activeLocationId && info.locations.length > 0 && !choosing) return BUSINESS_PATHS.selectLocation;
   return null;
@@ -84,6 +91,9 @@ export function BusinessSessionProvider({ children, initialInfo = null }: { chil
   // Any API answer of 401 (expired, revoked, or missing session) returns the user to the login page.
   useEffect(() => setUnauthorizedHandler(() => router.replace(businessLoginUrl(pathname))), [router, pathname]);
 
+  // A refusal because the subscription ended or was suspended while the app was open opens the subscription page.
+  useEffect(() => setSubscriptionBlockedHandler(() => startFresh(SUBSCRIPTION_PAGE_PATH)), []);
+
   // Stores the session; when its location changed, drops everything shown for the old location.
   const setInfo = useCallback((next: BusinessSessionInfo) => {
     const previous = latest.current;
@@ -92,6 +102,8 @@ export function BusinessSessionProvider({ children, initialInfo = null }: { chil
     setExpectedLocation(next.activeLocationId ?? undefined);
     applyTheme(next.user.theme);
     applyUiStyle(next.user.uiStyle);
+    // The account's language also opens the login pages in it next time.
+    if (next.user.language) saveBrowserLanguage(next.user.language);
     setInfoState(next);
     if (!previous || previous.activeLocationId === next.activeLocationId) return;
     const safeUrl = next.activeLocationId ? locationSafeUrl(window.location.pathname, window.location.search) : null;
@@ -168,7 +180,8 @@ export function BusinessSessionProvider({ children, initialInfo = null }: { chil
   // Sends the user to the password change or location selection when needed.
   const redirect = info ? requiredRedirect(info, pathname) : null;
   useEffect(() => {
-    if (redirect) router.replace(redirect);
+    if (redirect === SUBSCRIPTION_PAGE_PATH) startFresh(redirect);
+    else if (redirect) router.replace(redirect);
   }, [redirect, router]);
 
   // Asks the server to switch location; the server checks the assignment and returns the updated session.
@@ -222,6 +235,20 @@ export function BusinessSessionProvider({ children, initialInfo = null }: { chil
     [notify, setInfo],
   );
 
+  // Saves the language on the account; the page shows it at once (LanguageSwitch), and goes back if saving fails.
+  const setLanguage = useCallback(
+    (language: AppLanguage) => {
+      const current = latest.current;
+      if (!current || (current.user.language ?? 'EN') === language) return;
+      setInfo({ ...current, user: { ...current.user, language } });
+      apiRequest('PUT', '/auth/language', { body: { language } }).catch(() => {
+        setInfo(current);
+        notify('Your language could not be saved. Please try again.', 'error');
+      });
+    },
+    [notify, setInfo],
+  );
+
   // Ends the session on the server, then loads the login page afresh, so the next person sees nothing of this session
   // (see lib/start-fresh.ts).
   const logout = useCallback(async () => {
@@ -229,6 +256,7 @@ export function BusinessSessionProvider({ children, initialInfo = null }: { chil
       await apiRequest('POST', '/auth/logout');
     } finally {
       clearTheme();
+      forgetClosedSidebarGroups();
       startFresh(BUSINESS_PATHS.login);
     }
   }, []);
@@ -240,9 +268,14 @@ export function BusinessSessionProvider({ children, initialInfo = null }: { chil
   }, []);
 
   const status: BusinessSessionStatus = loadError ? 'error' : !info ? 'loading' : redirect || leaving ? 'redirecting' : 'ready';
-  const can = (permission: Permission) => (info ? hasPermission(info.user.role, permission) : false);
+  // The user's own permissions from the server: the role's defaults with the Super Admin's changes (owner request 2026-12-05).
+  const can = (permission: Permission) => (info ? info.user.permissions.includes(permission) : false);
   return (
-    <SessionContext.Provider value={{ info, status, loadError, retry, locationEpoch, setInfo, can, switchLocation, darkTheme, toggleTheme, uiStyle, setUiStyle, logout }}>{children}</SessionContext.Provider>
+    <SessionContext.Provider value={{ info, status, loadError, retry, locationEpoch, setInfo, can, switchLocation, darkTheme, toggleTheme, uiStyle, setUiStyle, setLanguage, logout }}>
+      {/* The user's language while the business app is open (the browser's last choice until the session loads). */}
+      <LanguageScope language={info?.user.language} />
+      {children}
+    </SessionContext.Provider>
   );
 }
 // Returns the business session; only usable inside the business layout.

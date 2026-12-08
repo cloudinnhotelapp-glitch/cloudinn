@@ -20,6 +20,21 @@ export function normalizeWhatsAppPhone(raw: string | null | undefined): WhatsApp
   return { ok: true, digits };
 }
 
+// The default country code for click-to-chat numbers saved without one (India, as the phone picker's default).
+export const DEFAULT_WHATSAPP_DIAL_CODE = '91';
+
+// Reads a stored phone number for click to chat, where staff check the number before sending (Offers, owner report
+// 2026-12-07: a guest who agreed was not listed because the number had no country code). A number without a country
+// code gets the default one (+91), leading zeros dropped, as the WhatsApp buttons elsewhere do; it still needs 6–13
+// digits of its own.
+export function clickToChatPhone(raw: string | null | undefined, dialCode: string = DEFAULT_WHATSAPP_DIAL_CODE): WhatsAppPhone {
+  const value = (raw ?? '').trim();
+  if (!value || value.startsWith('+') || value.startsWith('00') || !/^[\d\s().-]+$/.test(value)) return normalizeWhatsAppPhone(value);
+  const local = value.replace(/\D/g, '').replace(/^0+/, '');
+  if (local.length < 6 || local.length > 13) return { ok: false, reason: 'The guest’s phone number is not a valid number.' };
+  return normalizeWhatsAppPhone(`+${dialCode}${local}`);
+}
+
 // The WhatsApp "click to chat" link with the message safely encoded.
 export function whatsAppLink(digits: string, message: string): string {
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;

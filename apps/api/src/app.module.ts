@@ -7,6 +7,10 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AuditLogsModule } from './audit-logs/audit-logs.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { BusinessesModule } from './businesses/businesses.module.js';
+import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
+import { ResellersModule } from './resellers/resellers.module.js';
+import { VideoTutorialsModule } from './video-tutorials/video-tutorials.module.js';
+import { HelpArticlesModule } from './help-articles/help-articles.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { FloorsModule } from './floors/floors.module.js';
 import { RoomTypesModule } from './room-types/room-types.module.js';
@@ -22,6 +26,8 @@ import { StayServicesModule } from './stay-services/stay-services.module.js';
 import { ConferenceHallsModule } from './conference-halls/conference-halls.module.js';
 import { ArchiveModule } from './archive/archive.module.js';
 import { PayoutsModule } from './payouts/payouts.module.js';
+import { GuestEngagementModule } from './guest-engagement/guest-engagement.module.js';
+import { OffersModule } from './offers/offers.module.js';
 import { WebsiteModule } from './website/website.module.js';
 import { MaintenanceModule } from './maintenance/maintenance.module.js';
 import { AssetsModule } from './assets/assets.module.js';
@@ -65,6 +71,10 @@ const ROOT_ENV_FILE = fileURLToPath(new URL('../../../.env', import.meta.url));
     SuperAdminModule,
     DashboardModule,
     BusinessesModule,
+    SubscriptionsModule,
+    ResellersModule,
+    VideoTutorialsModule,
+    HelpArticlesModule,
     LocationsModule,
     UsersModule,
     FloorsModule,
@@ -81,6 +91,8 @@ const ROOT_ENV_FILE = fileURLToPath(new URL('../../../.env', import.meta.url));
     ConferenceHallsModule,
     ArchiveModule,
     PayoutsModule,
+    GuestEngagementModule,
+    OffersModule,
     WebsiteModule,
     MaintenanceModule,
     AssetsModule,

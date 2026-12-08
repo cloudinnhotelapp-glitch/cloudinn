@@ -41,7 +41,7 @@ export class ReportsService {
     const endMoment = zonedDateTime(addDays(to, 1), '00:00', location.timezone);
     const booked = { in: ['RESERVED' as const, 'CHECKED_IN' as const, 'CHECKED_OUT' as const] };
 
-    const [rooms, bookings, reservations, payments, finalized, outstanding] = await this.prisma.$transaction([
+    const [rooms, bookings, reservations, payments, finalized, outstanding, credited] = await this.prisma.$transaction([
       this.prisma.room.count({ where: { ...scope, operationalStatus: { not: 'INACTIVE' } } }),
       // Booked rooms with at least one night in the range.
       this.prisma.reservationRoom.findMany({
@@ -59,6 +59,8 @@ export class ReportsService {
       }),
       this.prisma.bill.aggregate({ where: { ...scope, status: 'FINALIZED', finalizedAt: { gte: startMoment, lt: endMoment }, stay: { reservationRoom: { reservation: { deletedAt: null } } } }, _count: { _all: true }, _sum: { grandTotal: true } }),
       this.prisma.bill.aggregate({ where: { ...scope, status: 'FINALIZED', balanceDue: { gt: 0 }, stay: { reservationRoom: { reservation: { deletedAt: null } } } }, _count: { _all: true }, _sum: { balanceDue: true } }),
+      // Credit notes issued in the range (owner request 2026-12-02).
+      this.prisma.creditNote.aggregate({ where: { ...scope, createdAt: { gte: startMoment, lt: endMoment }, bill: { stay: { reservationRoom: { reservation: { deletedAt: null } } } } }, _count: { _all: true }, _sum: { amount: true } }),
     ]);
 
     const daily = new Map<string, ReportDay & { paymentCents: number }>();
@@ -110,12 +112,17 @@ export class ReportsService {
       if (departure && kept) departure.departures += 1;
     }
 
-    // Payments less reversals, per method and per day.
+    // Payments less reversals and refunds, per method and per day; reversals and refunds also on their own (owner request
+    // 2026-12-02).
     const methods = new Map<PaymentMethod, { cents: number; count: number }>(PAYMENT_METHODS.map((method) => [method, { cents: 0, count: 0 }]));
     let paymentCents = 0;
     let paymentCount = 0;
+    let reversalCents = 0;
+    let refundCents = 0;
     for (const payment of payments) {
-      const signed = payment.entryType === 'REVERSAL' ? -cents(payment.amount) : cents(payment.amount);
+      const signed = payment.entryType === 'PAYMENT' ? cents(payment.amount) : -cents(payment.amount);
+      if (payment.entryType === 'REVERSAL') reversalCents += cents(payment.amount);
+      if (payment.entryType === 'REFUND') refundCents += cents(payment.amount);
       paymentCents += signed;
       const method = methods.get(payment.method)!;
       method.cents += signed;
@@ -147,12 +154,16 @@ export class ReportsService {
         total: amount(paymentCents),
         count: paymentCount,
         byMethod: [...methods].filter(([, value]) => value.count || value.cents).map(([method, value]) => ({ method, amount: amount(value.cents), count: value.count })),
+        reversals: amount(reversalCents),
+        refunds: amount(refundCents),
       },
       bills: {
         finalized: finalized._count._all,
         billed: amount(cents(finalized._sum.grandTotal ?? 0)),
         outstandingCount: outstanding._count._all,
         outstanding: amount(cents(outstanding._sum.balanceDue ?? 0)),
+        creditNotes: credited._count._all,
+        credited: amount(cents(credited._sum.amount ?? 0)),
       },
       roomTypes: [...byType]
         .map(([name, value]) => ({ name, roomNights: value.roomNights, revenue: amount(value.revenueCents) }))

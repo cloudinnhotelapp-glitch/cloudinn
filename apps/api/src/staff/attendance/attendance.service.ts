@@ -1,11 +1,12 @@
 // Staff attendance at the active location. Who and where always come from the session; the device's position is only compared with the area the Super Admin set for that location. Raw coordinates are never stored or audited, and photos stay in private storage. A photo is attendance evidence only: no face recognition or liveness check is performed.
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
-import { attendanceRoles, hasPermission, type AttendanceAction, type AttendanceReport, type AttendanceCorrectionSummary, type AttendanceDay, type AttendanceLocationCheck, type AttendanceManagement, type AttendanceMonth, type AttendanceNotice, type AttendanceRecordSummary, type AttendanceToday } from '@hms/shared';
+import { attendanceRoles, type AttendanceAction, type AttendanceReport, type AttendanceCorrectionSummary, type AttendanceDay, type AttendanceLocationCheck, type AttendanceManagement, type AttendanceMonth, type AttendanceNotice, type AttendanceRecordSummary, type AttendanceToday } from '@hms/shared';
 import type { BusinessAuthContext } from '../../auth/auth-context.js';
 import { BusinessAuthService } from '../../auth/business-auth.service.js';
 import { SessionSettingsService } from '../../auth/session/session-settings.service.js';
 import { AuditLogService } from '../../audit-logs/audit-log.service.js';
+import { PHOTO_WEBP, toWebp } from '../../common/files/webp.js';
 import { isUniqueViolation } from '../../common/database/prisma-errors.js';
 import type { ClientMeta } from '../../common/http/client-meta.js';
 import type { PrivateFile } from '../../common/http/private-file.js';
@@ -132,7 +133,7 @@ export class AttendanceService {
             checkInAccuracyMeters: measured.accuracyMeters,
             lateMinutes: lateMinutes(location, date, now, shift?.startTime),
             selfieStorageKey: photo.key,
-            selfieContentType: 'image/jpeg',
+            selfieContentType: 'image/webp',
             selfieSizeBytes: photo.size,
             selfieSha256: photo.sha256,
           },
@@ -163,7 +164,7 @@ export class AttendanceService {
       const record = await this.prisma.$transaction(async (tx) => {
         const { count } = await tx.attendanceRecord.updateMany({
           where: { id: open.id, checkOutAt: null },
-          data: { checkOutAt: new Date(), checkOutDistanceMeters: measured.distanceMeters, checkOutAccuracyMeters: measured.accuracyMeters, checkOutLocationVerified: measured.insideArea, checkOutSelfieStorageKey: photo.key, checkOutSelfieContentType: 'image/jpeg', checkOutSelfieSizeBytes: photo.size, checkOutSelfieSha256: photo.sha256 },
+          data: { checkOutAt: new Date(), checkOutDistanceMeters: measured.distanceMeters, checkOutAccuracyMeters: measured.accuracyMeters, checkOutLocationVerified: measured.insideArea, checkOutSelfieStorageKey: photo.key, checkOutSelfieContentType: 'image/webp', checkOutSelfieSizeBytes: photo.size, checkOutSelfieSha256: photo.sha256 },
         });
         if (count === 0) throw new ConflictException('You have no active check-in to check out of.');
         await this.audit.record({ ...businessUserActor(auth, meta), ...locationScope(auth), action: 'attendance.checked_out', entityType: 'AttendanceRecord', entityId: open.id, metadata: { distanceMeters: measured.distanceMeters, accuracyMeters: measured.accuracyMeters, insideArea: measured.insideArea } }, tx);
@@ -310,7 +311,7 @@ export class AttendanceService {
   async selfie(auth: BusinessAuthContext, recordId: string, kind: 'check-in' | 'check-out', meta: ClientMeta): Promise<PrivateFile> {
     const record = await this.prisma.attendanceRecord.findFirst({ where: { id: recordId, businessId: auth.businessId } });
     const own = record?.userId === auth.userId;
-    const asStaffViewer = record?.locationId === auth.activeLocationId && hasPermission(auth.role, 'attendance.viewStaff');
+    const asStaffViewer = record?.locationId === auth.activeLocationId && auth.permissions.includes('attendance.viewStaff');
     if (!record || (!own && !asStaffViewer)) throw new NotFoundException('Attendance record not found.');
     const key = kind === 'check-out' ? record.checkOutSelfieStorageKey : record.selfieStorageKey;
     if (!key || record.selfiePurgedAt) throw new NotFoundException('This photo is not available.');
@@ -320,7 +321,9 @@ export class AttendanceService {
       throw new NotFoundException('This photo is not available.');
     }
     await this.audit.record({ ...businessUserActor(auth, meta), businessId: record.businessId, locationId: record.locationId, action: 'attendance.selfie_viewed', entityType: 'AttendanceRecord', entityId: record.id, metadata: { staffUserId: record.userId, kind } });
-    return { fileName: 'attendance-photo.jpg', contentType: 'image/jpeg', content };
+    // WebP since 2026-12-08; older photos are JPG.
+    const contentType = (kind === 'check-out' ? record.checkOutSelfieContentType : record.selfieContentType) ?? 'image/jpeg';
+    return { fileName: contentType === 'image/webp' ? 'attendance-photo.webp' : 'attendance-photo.jpg', contentType, content };
   }
 
   // Lets an Admin close a check-in the staff member forgot, with a reason and the time they actually left; no time is ever assumed.
@@ -514,11 +517,12 @@ export class AttendanceService {
     throw new ForbiddenException(`Your device could only find your position to within ${accuracyMeters} m. Move near a window or turn on precise location, then try again.`);
   }
 
-  // Stores a verified photo under a new random private key.
+  // Stores a verified photo under a new random private key, as compressed WebP (owner request 2026-12-08).
   private async storePhoto(auth: BusinessAuthContext, file: UploadedFileInput): Promise<{ key: string; size: number; sha256: string }> {
+    const content = await toWebp(file.buffer, PHOTO_WEBP);
     const key = `attendance-selfies/${auth.businessId}/${randomUUID()}`;
-    await this.storage.put(key, file.buffer);
-    return { key, size: file.buffer.length, sha256: createHash('sha256').update(file.buffer).digest('hex') };
+    await this.storage.put(key, content);
+    return { key, size: content.length, sha256: createHash('sha256').update(content).digest('hex') };
   }
 
   // Removes a stored photo after its record could not be saved.

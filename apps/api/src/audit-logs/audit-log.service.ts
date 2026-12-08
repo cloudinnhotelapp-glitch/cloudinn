@@ -9,6 +9,8 @@ export interface AuditEntry {
   action: string;
   superAdminId?: string | null;
   businessUserId?: string | null;
+  /** The acting reseller (owner request 2026-12-07). */
+  resellerId?: string | null;
   businessId?: string | null;
   locationId?: string | null;
   entityType?: string | null;

@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { rowAction } from './helpers';
+import { rowAction, openAccountMenu } from './helpers';
 
 // Accounts created by the global setup (random passwords, test database only).
 interface UiFixture {
@@ -372,7 +372,7 @@ test.describe.serial('console workflow', () => {
 
   // Proves logout ends the session: the console is no longer reachable and the API refuses the old cookie.
   test('logs out and blocks the console afterwards', async () => {
-    await page.getByRole('button', { name: 'Log out' }).click();
+    await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Log out' }).click();
     await expect(page).toHaveURL(/\/super-admin\/login$/);
     await page.goto('/super-admin');
     await expect(page).toHaveURL(/\/super-admin\/login/);

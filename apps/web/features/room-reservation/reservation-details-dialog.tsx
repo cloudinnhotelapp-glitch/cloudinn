@@ -23,6 +23,7 @@ import {
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass } from '@/components/ui/fields';
 import { ErrorState, LoadingState } from '@/components/ui/states';
+import { LocationCheck, atLocationLabel, useActiveLocation } from '@/features/business/location-confirm';
 import { formatDay, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
@@ -166,6 +167,10 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
     </Field>
   );
 
+  // The popup confirms the location the rooms are booked at (owner request 2026-12-08); picking another one waits for the switch.
+  const here = useActiveLocation();
+  const [otherLocation, setOtherLocation] = useState(false);
+
   return (
     <ConfirmDialog
       open={stay !== null}
@@ -180,10 +185,15 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
           ''
         )
       }
-      confirmLabel={group ? 'Save group reservation' : 'Save reservation'}
-      onClose={onClose}
+      confirmLabel={atLocationLabel(group ? 'Save group reservation' : 'Save reservation', here.active, here.several)}
+      confirmDisabled={otherLocation}
+      onClose={() => {
+        setOtherLocation(false);
+        onClose();
+      }}
       onConfirm={save}
     >
+      {stay !== null && <LocationCheck action={group ? 'group booking' : 'booking'} onChoosingOther={setOtherLocation} />}
       <fieldset className="m-0 border-0 p-0">
         <legend className="mb-3 p-0 text-sm font-bold text-slate-800 dark:text-white">{group ? 'Group leader (main guest)' : 'Guest'}</legend>
         <div role="radiogroup" aria-label="Guest" className="mb-3 flex flex-wrap gap-2">

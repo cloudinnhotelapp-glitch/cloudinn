@@ -63,7 +63,7 @@ test.describe.serial('Guest ID documents', () => {
     guestUrl = new URL(page.url()).pathname;
     const panel = page.getByRole('region', { name: 'ID documents' });
     await expect(panel.getByRole('list', { name: 'Uploaded ID documents' }).getByRole('listitem')).toHaveCount(1);
-    await expect(panel).toContainText('Passport · passport-front.png');
+    await expect(panel).toContainText('Passport · passport-front.webp');
     await expect(page.getByRole('region', { name: 'Identification' })).toContainText('Uploaded ID files1');
   });
 
@@ -96,13 +96,13 @@ test.describe.serial('Guest ID documents', () => {
 
   // Proves images and PDFs open in the preview popup through the API, and Download saves the original file name.
   test('previews and downloads documents', async ({}, testInfo) => {
-    await rowAction(page, 'Actions for document passport-front.png', 'Preview');
+    await rowAction(page, 'Actions for document passport-front.webp', 'Preview');
     const preview = page.getByRole('dialog', { name: 'Passport' });
     await expect(preview.getByRole('img', { name: 'Passport of the guest' })).toBeVisible();
     expect(await preview.getByRole('img').evaluate((img) => (img as HTMLImageElement).src.startsWith('blob:'))).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('document-preview-image.png') });
     const [download] = await Promise.all([page.waitForEvent('download'), preview.getByRole('button', { name: 'Download' }).click()]);
-    expect(download.suggestedFilename()).toBe('passport-front.png');
+    expect(download.suggestedFilename()).toBe('passport-front.webp');
     await preview.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(preview).toBeHidden();
 
@@ -204,7 +204,7 @@ test.describe.serial('Guest ID documents', () => {
     await expect(upload).toContainText(/Selected: id-scan-\d{14}\.jpg/);
         await upload.getByRole('button', { name: 'Upload', exact: true }).click();
     await expect(upload).toBeHidden();
-    await expect(panel.getByRole('list', { name: 'Uploaded ID documents' })).toContainText(/id-scan-\d{14}\.jpg/);
+    await expect(panel.getByRole('list', { name: 'Uploaded ID documents' })).toContainText(/id-scan-\d{14}\.webp/);
     expect(await page.evaluate(() => document.querySelectorAll('video').length)).toBe(0);
     // The camera itself is turned off, not just hidden.
     expect(await page.evaluate(() => (window as unknown as { __liveTracks: () => number }).__liveTracks())).toBe(0);

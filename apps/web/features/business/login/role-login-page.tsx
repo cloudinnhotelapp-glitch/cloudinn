@@ -5,6 +5,7 @@
 import { Suspense } from 'react';
 import { AuthFootnote, AuthHeading, AuthLayout, AuthTopLink } from '@/components/auth/auth-layout';
 import { LoadingState } from '@/components/ui/states';
+import { LanguageSwitch } from '@/lib/i18n/language-scope';
 import { BusinessLoginForm } from '../business-login-form';
 import { roleOption, type RoleOption } from './business-roles';
 
@@ -13,6 +14,8 @@ export function RoleLoginPage({ slug }: { slug: RoleOption['slug'] }) {
   const option = roleOption(slug);
   return (
     <AuthLayout footnote={`Signing in as ${option.title.replace(' Login', '')}`}>
+      {/* The language switch (owner request 2026-12-08). */}
+      <LanguageSwitch className="mb-3 self-center" />
       <AuthTopLink href="/login" icon="arrowLeft">
         Back to role selection
       </AuthTopLink>

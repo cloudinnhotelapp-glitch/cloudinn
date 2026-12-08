@@ -20,6 +20,7 @@ import { useNotify } from '@/components/ui/notifications';
 import { Alert, EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
+import { LocationCheck, atLocationLabel, useActiveLocation } from '@/features/business/location-confirm';
 import { formatDay, formatGuests, formatMoney, hotelTime } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest } from '@/lib/api-client';
@@ -105,6 +106,9 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
   const [payment, setPayment] = useState<PaymentChoice>(NO_CHOICE);
   const [errors, setErrors] = useState<string[]>([]);
   const [reviewing, setReviewing] = useState(false);
+  // The review asks to confirm the location (owner request 2026-12-08); picking another one waits for the switch.
+  const [otherLocation, setOtherLocation] = useState(false);
+  const here = useActiveLocation();
   // With or without GST for the rooms checked in now (owner request 2026-11-29).
   const canWithoutGst = can('billing.taxExempt');
   const [gst, setGst] = useState<GstState>({ without: false, reason: '' });
@@ -380,8 +384,12 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
         open={reviewing}
         size="lg"
         title={`Confirm check-in of ${r.reservationNumber}`}
-        confirmLabel="Confirm check-in"
-        onClose={() => setReviewing(false)}
+        confirmLabel={atLocationLabel('Confirm check-in', here.active, here.several)}
+        confirmDisabled={otherLocation}
+        onClose={() => {
+          setReviewing(false);
+          setOtherLocation(false);
+        }}
         onConfirm={async () => {
           try {
             const result = await apiRequest<CheckInResult>('POST', `/check-in/reservations/${r.id}`, { body });
@@ -393,6 +401,7 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
           }
         }}
       >
+        {reviewing && <LocationCheck action="check-in" onChoosingOther={setOtherLocation} />}
         <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm dark:border-slate-800 dark:bg-slate-950">
           <dt className="text-slate-500">Guest</dt>
           <dd className="m-0 font-semibold">{r.guest.fullName}</dd>

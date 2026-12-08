@@ -38,12 +38,13 @@ test.describe.serial('Super Admin console UI', () => {
   // Proves the sidebar lists exactly the implemented console pages, highlights Dashboard, and the cards match the API.
   test('renders the sidebar and a dashboard with live values', async ({}, testInfo) => {
     const nav = page.getByRole('navigation', { name: 'Console' });
-    for (const label of ['Dashboard', 'Businesses', 'Rooms', 'Audit Logs']) {
+    for (const label of ['Dashboard', 'Businesses', 'Subscriptions', 'Rooms', 'Help Center', 'Audit Logs']) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
     // One plain list: no section headings and no separator lines between groups (owner requests 2026-11-27). Archived
     // was in it briefly and left at the owner's request (2026-11-28); archived records are found with the lists' Archived filter.
-    await expect(nav.getByRole('link')).toHaveCount(4);
+    // Subscriptions joined the list after Businesses (owner request 2026-12-04); Video Tutorials (renamed Help Center) before Audit Logs (2026-12-05).
+    await expect(nav.getByRole('link')).toHaveCount(6);
     await expect(nav.getByRole('link', { name: 'Archived' })).toHaveCount(0);
     for (const heading of ['Overview', 'Business Management', 'Property Setup', 'Platform']) await expect(nav.getByText(heading, { exact: true })).toHaveCount(0);
     await expect(nav.locator('.sidebar-group')).toHaveCount(1);

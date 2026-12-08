@@ -36,7 +36,7 @@ export function formatBytes(bytes: number): string {
 
 // Short label for a content type.
 function kindLabel(contentType: string): string {
-  return contentType === 'application/pdf' ? 'PDF' : contentType === 'image/png' ? 'PNG' : 'JPG';
+  return contentType === 'application/pdf' ? 'PDF' : contentType === 'image/webp' ? 'WEBP' : contentType === 'image/png' ? 'PNG' : 'JPG';
 }
 
 // Checks a chosen file in the browser (the server checks again, including the file's real content).

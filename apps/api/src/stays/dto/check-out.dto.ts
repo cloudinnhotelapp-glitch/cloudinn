@@ -90,6 +90,23 @@ export class CheckOutDto {
   @MinLength(3, { message: 'Enter a reason for billing without GST (at least 3 characters).' })
   @MaxLength(200)
   withoutGstReason?: string | null;
+
+  @ApiPropertyOptional({ description: 'The guest agreed to a WhatsApp message with the review link and feedback offer: creates the feedback invitation (owner request 2026-12-06)' })
+  @IsOptional()
+  @IsBoolean()
+  feedbackInvite?: boolean;
+
+  @ApiPropertyOptional({ example: 'CI-7KQ4M9XP', description: 'A spin wheel reward to use on this bill; the server checks it and works out the discount (owner request 2026-12-06)' })
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() || null : value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  rewardCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'Whether the guest agrees to receive offers on WhatsApp (owner request 2026-12-07); a change needs guests.manage and is audited' })
+  @IsOptional()
+  @IsBoolean()
+  offersConsent?: boolean;
 }
 
 // Search for stays to check out.

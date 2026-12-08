@@ -1,6 +1,6 @@
 // Unit tests for the local private storage adapter: store/read/delete, atomic writes, and refusal of unsafe keys.
 import { existsSync, readdirSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { InvalidStorageKeyError } from './file-storage.js';
@@ -30,6 +30,27 @@ describe('LocalFileStorage', () => {
     await storage.delete(key);
     expect(await storage.read(key)).toBeNull();
     await expect(storage.delete(key)).resolves.toBeUndefined();
+  });
+
+  // Proves a file on disk is stored without loading it whole, its size is known, and byte ranges stream (Video Tutorials,
+  // owner request 2026-12-05).
+  it('stores files from disk and streams byte ranges', async () => {
+    const source = path.join(root, 'upload-source');
+    await writeFile(source, '0123456789');
+    const key = 'video-tutorials/videos/0b1e7c9a-0000-4000-8000-000000000002';
+    await storage.putFile(key, source);
+    expect(await storage.size(key)).toBe(10);
+    const read = async (range?: { start: number; end: number }) => {
+      const stream = (await storage.openRead(key, range))!;
+      const parts: Buffer[] = [];
+      for await (const part of stream) parts.push(part as Buffer);
+      return Buffer.concat(parts).toString();
+    };
+    expect(await read()).toBe('0123456789');
+    expect(await read({ start: 2, end: 5 })).toBe('2345');
+    expect(await storage.size('video-tutorials/videos/missing')).toBeNull();
+    expect(await storage.openRead('video-tutorials/videos/missing')).toBeNull();
+    await expect(storage.putFile('../outside', source)).rejects.toBeInstanceOf(InvalidStorageKeyError);
   });
 
   // Proves keys that could escape the root folder or carry file names are refused before touching the disk.

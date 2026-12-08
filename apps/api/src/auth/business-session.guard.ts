@@ -3,10 +3,12 @@
 import { CanActivate, ConflictException, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
-import { ACCOUNT_KIND_HEADER, ACTIVE_LOCATION_HEADER, CSRF_HEADER_NAME, NO_ACTIVE_LOCATION, SESSION_COOKIES, hasPermission, type AccountRole, type Permission } from '@hms/shared';
+import { ACCOUNT_KIND_HEADER, ACTIVE_LOCATION_HEADER, CSRF_HEADER_NAME, NO_ACTIVE_LOCATION, SESSION_COOKIES, type AccountRole, type Permission } from '@hms/shared';
+import { SubscriptionAccessService } from '../subscriptions/subscription-access.service.js';
 import { BusinessAuthService } from './business-auth.service.js';
 // Business users have no forced password change (owner decision 2026-11-05): changing the password is optional.
 import {
+  ALLOW_INACTIVE_SUBSCRIPTION,
   ALLOW_STAFF,
   REQUIRE_ACTIVE_LOCATION,
   STAFF_ONLY,
@@ -26,6 +28,7 @@ export class BusinessSessionGuard implements CanActivate {
     private readonly authService: BusinessAuthService,
     private readonly sessions: SessionSettingsService,
     private readonly reflector: Reflector,
+    private readonly subscriptions: SubscriptionAccessService,
   ) {}
 
   // Runs the session, CSRF, role, permission, and location checks in that order. Staff sessions are a separate kind: they
@@ -50,6 +53,12 @@ export class BusinessSessionGuard implements CanActivate {
       throw new ForbiddenException('Missing or invalid CSRF token.');
     }
 
+    // The business's subscription must allow access today (owner request 2026-12-04), for every role, Staff included,
+    // on every request; only the session details, logout, and display preferences stay open so the user sees why.
+    if (this.reflector.getAllAndOverride<boolean>(ALLOW_INACTIVE_SUBSCRIPTION, targets) !== true) {
+      await this.subscriptions.assertAccess(auth.businessId);
+    }
+
     // Owner decision (2026-11-11): Staff are not made to change a temporary password at first sign-in (like business
     // users); they may change it at any time. The stored flag only shows whether the temporary password is still in use.
 
@@ -58,9 +67,10 @@ export class BusinessSessionGuard implements CanActivate {
       throw new ForbiddenException('Your role does not allow this action.');
     }
 
-    // Method-level permissions are added to class-level ones; the user must hold all of them.
+    // Method-level permissions are added to class-level ones; the user must hold all of them (the user's own permissions,
+    // which the Super Admin may have changed from the role's defaults, owner request 2026-12-05).
     const permissions = this.reflector.getAllAndMerge<Permission[]>(REQUIRED_PERMISSIONS, targets) ?? [];
-    if (permissions.some((permission) => !hasPermission(auth.role, permission))) {
+    if (permissions.some((permission) => !auth.permissions.includes(permission))) {
       throw new ForbiddenException('Your role does not allow this action.');
     }
 

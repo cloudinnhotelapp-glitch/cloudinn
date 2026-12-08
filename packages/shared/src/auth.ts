@@ -1,6 +1,8 @@
 // Authentication constants and response shapes shared by the API and the web app (no secrets, no authorization logic).
+import type { Permission } from './permissions.js';
 import type { AccountRole, BusinessRole } from './roles.js';
-import type { ThemePreference, UiStyle } from './staff.js';
+import type { AppLanguage, ThemePreference, UiStyle } from './staff.js';
+import type { SubscriptionAccess } from './subscriptions.js';
 
 // Header the browser must send on every state-changing request, carrying the CSRF token cookie's value.
 export const CSRF_HEADER_NAME = 'x-csrf-token';
@@ -17,6 +19,8 @@ export const SESSION_COOKIES = {
   superAdmin: { session: 'hms_sa_session', csrf: 'hms_sa_csrf' },
   businessUser: { session: 'hms_session', csrf: 'hms_csrf' },
   staff: { session: 'hms_staff_session', csrf: 'hms_staff_csrf' },
+  // Resellers (owner request 2026-12-07): a separate session; never accepted by the console or the business app.
+  reseller: { session: 'hms_reseller_session', csrf: 'hms_reseller_csrf' },
 } as const;
 
 // Header the Staff app sends so shared routes (attendance) read the Staff session cookie; it only selects which cookie is
@@ -57,13 +61,19 @@ export interface StaffSessionInfo {
   business: { id: string; name: string };
   locations: AssignedLocation[];
   activeLocationId: string | null;
+  /** Whether the business's subscription allows using CloudInn today (owner request 2026-12-04). */
+  subscription: SubscriptionAccess;
 }
 
 // Business-user session details returned after login and by the "me" endpoint (all decided by the server).
 export interface BusinessSessionInfo {
-  /** "theme" is the user's chosen colour theme, or null for the default; "uiStyle" is the chosen interface style, or null for Modern. */
-  user: { id: string; email: string; name: string; role: BusinessRole; theme: ThemePreference | null; uiStyle: UiStyle | null };
+  /** "theme" is the user's chosen colour theme, or null for the default; "uiStyle" is the chosen interface style, or null for Modern.
+   *  "permissions" are the user's own: the role's defaults with the Super Admin's changes for this user (2026-12-05). */
+  /** "language" is the user's chosen language (owner request 2026-12-08), or null for English. */
+  user: { id: string; email: string; name: string; role: BusinessRole; theme: ThemePreference | null; uiStyle: UiStyle | null; language: AppLanguage | null; permissions: Permission[] };
   business: { id: string; name: string };
   locations: AssignedLocation[];
   activeLocationId: string | null;
+  /** Whether the business's subscription allows using CloudInn today (owner request 2026-12-04). */
+  subscription: SubscriptionAccess;
 }

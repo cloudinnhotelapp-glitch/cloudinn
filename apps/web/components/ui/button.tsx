@@ -6,8 +6,9 @@ import { Icon } from './icons';
 // Visual style of a button.
 // primary: solid emerald (Add/Create/Save); secondary: dark navy #0f172a with white text (Cancel, Import, Exchange);
 // soft: emerald-tinted (the reference's Excel button); danger: solid red (confirming a delete);
-// softDanger: red-tinted (the reference's PDF button; row-level Delete); ghost: text-only (red "Delete" link style).
-export type ButtonVariant = 'primary' | 'secondary' | 'soft' | 'danger' | 'softDanger' | 'ghost';
+// softDanger: red-tinted (the reference's PDF button; row-level Delete); ghost: text-only (red "Delete" link style);
+// whatsapp: WhatsApp's green with white text, for every button that opens WhatsApp (owner request 2026-12-07).
+export type ButtonVariant = 'primary' | 'secondary' | 'soft' | 'danger' | 'softDanger' | 'ghost' | 'whatsapp';
 
 // Tailwind classes for each variant; all colours come from the theme tokens.
 const VARIANTS: Record<ButtonVariant, string> = {
@@ -17,6 +18,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
   danger: 'border border-transparent bg-red-500 text-white hover:bg-red-600 focus-visible:ring-red-500/40',
   softDanger: 'border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 focus-visible:ring-red-500/40',
   ghost: 'border border-transparent bg-transparent text-red-500 hover:bg-red-50 focus-visible:ring-red-500/40',
+  whatsapp: 'border border-transparent bg-[#25D366] text-white hover:bg-[#1DA851] focus-visible:ring-[#25D366]/40',
 };
 
 // Props: normal button attributes plus a variant and a busy flag.

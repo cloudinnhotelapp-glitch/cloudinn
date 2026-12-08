@@ -44,6 +44,15 @@ async function signInManagerAtSecondLocation(page: Page) {
   await expect(page.locator('#location-switcher')).toHaveValue(hotel.locations[1]!.id);
 }
 
+// The Manager works at two locations, so a check-in from the dashboard first confirms the active location (owner request
+// 2026-12-08 "when click checkin show that popup").
+async function confirmLocation(page: Page) {
+  const where = page.getByRole('dialog', { name: 'Confirm the location' });
+  const here = (await page.locator('#location-switcher option:checked').textContent())!.trim();
+  await expect(where.getByTestId('location-check-name')).toHaveText(here);
+  await where.getByRole('button', { name: `Yes, check in at ${here}` }).click();
+}
+
 test.describe.serial('Room Dashboard', () => {
   let page: Page;
   let room = '';
@@ -73,6 +82,7 @@ test.describe.serial('Room Dashboard', () => {
     const tile = page.getByTestId(`room-tile-${room}`).filter({ visible: true });
     await expect(tile).toContainText('Available');
     await tile.getByRole('link', { name: `Room ${room}, Available: check in a guest` }).click();
+    await confirmLocation(page);
 
     await expect(page).toHaveURL(new RegExp(`/check-in/walk-in\\?roomId=${free[0]!.id}$`));
     // Only the chosen room is shown: no filters and no room list (owner decision 2026-11-10).
@@ -249,6 +259,7 @@ test.describe.serial('Room Dashboard', () => {
     // The popup has no View reservation button (owner request 2026-11-30); Check in takes the guest in.
     await expect(details.getByRole('link', { name: 'View reservation' })).toHaveCount(0);
     await details.getByRole('link', { name: 'Check in', exact: true }).click();
+    await confirmLocation(page);
     await expect(page).toHaveURL(new RegExp(`/check-in/reservations/${made.id}$`));
   });
 

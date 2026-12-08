@@ -23,6 +23,7 @@ import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
+import { useLocationConfirm } from '@/features/business/location-confirm';
 import { formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
@@ -116,6 +117,8 @@ function BookingFormBody({ halls, pricing, existing }: { halls: ConferenceHallVi
   const [amountTyped, setAmountTyped] = useState(existing !== null);
   const [problems, setProblems] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  // A new booking first confirms the location it is saved at (owner request 2026-12-08); editing keeps its own location.
+  const location = useLocationConfirm({ action: 'hall booking', confirmLabel: 'Yes, book the hall' });
   const hall = choices.find((h) => h.id === form.hallId);
   const taxRate = existing?.taxRatePercent ?? pricing.taxRatePercent;
   const currency = existing?.currencyCode ?? pricing.currencyCode;
@@ -168,6 +171,7 @@ function BookingFormBody({ halls, pricing, existing }: { halls: ConferenceHallVi
     else if (amountValid && paid > total) found.push(`The advance paid cannot be more than the total of ${total.toFixed(2)}.`);
     setProblems(found);
     if (found.length > 0) return;
+    if (!existing && !(await location.confirm())) return;
     const body = {
       hallId: form.hallId,
       date: form.date,
@@ -313,6 +317,7 @@ function BookingFormBody({ halls, pricing, existing }: { halls: ConferenceHallVi
           </Link>
         </div>
       </form>
+      {location.dialog}
     </section>
   );
 }

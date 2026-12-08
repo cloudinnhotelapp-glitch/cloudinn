@@ -28,6 +28,14 @@ async function signIn(page: Page, user: FixtureUser) {
   }
 }
 
+// The Manager works at two locations, so a new reservation first confirms its location (owner request 2026-12-08).
+async function confirmLocation(page: Page) {
+  const location = fixture().hotel.locations[0]!.name;
+  const popup = page.getByRole('dialog', { name: 'Confirm the location' });
+  await expect(popup.getByTestId('location-check-name')).toHaveText(location);
+  await popup.getByRole('button', { name: `Yes, create reservation at ${location}` }).click();
+}
+
 test.describe.serial('Reservation management', () => {
   let page: Page;
   let reservationUrl = '';
@@ -85,6 +93,7 @@ test.describe.serial('Reservation management', () => {
     await expect(estimate).toContainText('Reservation no.Automatic');
     await page.screenshot({ path: testInfo.outputPath('reservation-new.png'), fullPage: true });
     await page.getByRole('button', { name: 'Create reservation' }).click();
+    await confirmLocation(page);
 
     await expect(page).toHaveURL(/\/reservations\/[0-9a-f-]{36}$/);
     reservationUrl = new URL(page.url()).pathname;
@@ -169,12 +178,14 @@ test.describe.serial('Reservation management', () => {
     await expect(page.getByRole('complementary', { name: 'Estimate' })).toContainText(`Reservation no.${own.toUpperCase()}`);
     await page.screenshot({ path: testInfo.outputPath('reservation-number.png'), fullPage: true });
     await page.getByRole('button', { name: 'Create reservation' }).click();
+    await confirmLocation(page);
     await expect(page).toHaveURL(/\/reservations\/[0-9a-f-]{36}$/);
     await expect(page.getByText(`Reservation ${own.toUpperCase()} created.`)).toBeVisible();
 
     // The same number again: refused, and the form stays open.
     await fill(34);
     await page.getByRole('button', { name: 'Create reservation' }).click();
+    await confirmLocation(page);
     await expect(page.getByText(`Reservation number ${own.toUpperCase()} is already used at this location. Enter another number or leave it blank.`)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'New reservation', level: 1 })).toBeVisible();
   });

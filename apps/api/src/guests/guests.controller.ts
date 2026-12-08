@@ -4,7 +4,7 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { hasPermission, SESSION_COOKIES, type GuestDetail, type GuestSummary, type Paginated } from '@hms/shared';
+import { SESSION_COOKIES, type GuestDetail, type GuestSummary, type Paginated } from '@hms/shared';
 import type { BusinessAuthContext } from '../auth/auth-context.js';
 import { BusinessSessionGuard } from '../auth/business-session.guard.js';
 import { CurrentBusinessUser, RequireActiveLocation, RequirePermissions } from '../auth/decorators/auth.decorators.js';
@@ -16,7 +16,7 @@ import { GuestsService, type GuestAccess } from './guests.service.js';
 
 // Business, active location, and notes permission of the caller, all taken from the session.
 function guestAccess(auth: BusinessAuthContext): GuestAccess {
-  return { ...locationScope(auth), canSeeNotes: hasPermission(auth.role, 'guests.notes.view') };
+  return { ...locationScope(auth), canSeeNotes: auth.permissions.includes('guests.notes.view') };
 }
 
 // Guest profiles of the business user's business.

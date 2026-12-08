@@ -40,12 +40,10 @@ async function cameraDevice(browser: Browser): Promise<BrowserContext> {
   return own.newContext({ baseURL: 'http://localhost:3000', viewport: { width: 390, height: 844 }, geolocation: { ...AT_OFFICE, accuracy: 10 }, permissions: ['geolocation', 'camera'] });
 }
 
-// Opens a sub-menu page of the Staff Management main menu.
+// Opens a page of the Staff Management section (its own sidebar section since 2026-12-04).
 async function openStaffMenu(page: Page, label: string) {
-  const nav = page.getByRole('navigation', { name: 'Main' });
-  const menu = nav.getByRole('button', { name: 'Staff Management', exact: true });
-  if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click();
-  await nav.getByRole('link', { name: label, exact: true }).click();
+  const section = page.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Staff Management' });
+  await section.getByRole('link', { name: label, exact: true }).click();
 }
 
 // True when the page has no sideways scrolling.
@@ -72,22 +70,29 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(page.getByText('Admin, Manager, or Receptionist?')).toHaveCount(0);
   });
 
-  // Proves the Staff Management menu lists the owner's sub-menus, and an Admin adds a department and designation in Staff Settings.
+  // Proves the Staff Management section lists the owner's pages directly under its heading (owner request 2026-12-04), and an Admin adds a department and designation in Staff Settings.
   test('Admin sets up departments and designations', async ({ page }) => {
     const { staffPortal } = fixture();
     await signIn(page, staffPortal.users.ADMIN);
     const nav = page.getByRole('navigation', { name: 'Main' });
-    await nav.getByRole('button', { name: 'Staff Management', exact: true }).click();
-    for (const label of ['Staff Registration', 'Staff Settings', 'Staff Attendance', 'Attendance Report', 'Salary Details', 'Salary Report']) {
-      await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
-    }
-    // Every label fits on one line in full, with no ellipsis (owner requests 2026-11-27: full text, single line).
-    for (const label of ['Attendance Report', 'Salary Details', 'Salary Report', 'Staff Registration', 'Staff Attendance']) {
+    // A section heading, open by default, with the pages right under it: no nested Staff Management menu. An Admin also has
+    // Staff Permissions (owner request 2026-12-05).
+    const section = nav.getByRole('group', { name: 'Staff Management' });
+    await expect(section.getByRole('button', { name: 'Staff Management', exact: true })).toHaveAttribute('aria-expanded', 'true');
+    await expect(section.getByRole('link')).toHaveText([/Staff Registration$/, /Staff Settings$/, /Staff Permissions$/, /Staff Attendance$/, /Attendance Report$/, /Salary Details$/, /Salary Report$/]);
+    await expect(nav.getByRole('button', { name: 'Staff Management', exact: true })).toHaveCount(1);
+    // The Staff section keeps only the user's own attendance pages (an Admin has none, so it is not shown).
+    await expect(nav.getByRole('group', { name: 'Staff', exact: true })).toHaveCount(0);
+    // Every label fits on one line in full, with no ellipsis (owner requests 2026-11-27: full text, single line). Measured
+    // once the favourite stars are in (the rows are rebuilt when they load), and polled while the sidebar settles.
+    await expect(section.getByRole('button', { name: 'Star Attendance Report' })).toHaveCount(1);
+    for (const label of ['Attendance Report', 'Salary Details', 'Salary Report', 'Staff Registration', 'Staff Attendance', 'Staff Permissions']) {
       const text = nav.getByRole('link', { name: label, exact: true }).locator('span').last();
-      const fit = await text.evaluate((el) => ({ full: el.scrollWidth <= el.clientWidth + 1, oneLine: el.getBoundingClientRect().height < parseFloat(getComputedStyle(el).fontSize) * 1.8 }));
-      expect(fit, label).toEqual({ full: true, oneLine: true });
+      await expect
+        .poll(() => text.evaluate((el) => ({ full: el.scrollWidth <= el.clientWidth + 1, oneLine: el.getBoundingClientRect().height < parseFloat(getComputedStyle(el).fontSize) * 1.8 })), { message: label })
+        .toEqual({ full: true, oneLine: true });
     }
-    const menuText = nav.getByRole('button', { name: 'Staff Management', exact: true }).locator('span').nth(1);
+    const menuText = section.getByRole('button', { name: 'Staff Management', exact: true }).locator('span').first();
     expect(await menuText.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     // Logins are set in Staff Registration; there is no separate Add Staff Login page (owner request 2026-11-27).
     await expect(nav.getByRole('link', { name: 'Add Staff Login', exact: true })).toHaveCount(0);
@@ -390,6 +395,10 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(receptionist.getByText('You do not have access to the attendance report.')).toBeVisible();
     await receptionist.goto('/salary/report');
     await expect(receptionist.getByText('You do not have access to salary information.')).toBeVisible();
+    // Staff Permissions is the Admin's alone (owner request 2026-12-05).
+    await receptionist.goto('/staff-management/permissions');
+    await expect(receptionist.getByText('You do not have access to Staff Permissions.')).toBeVisible();
+    expect((await receptionist.request.get('/api/v1/staff-permissions')).status()).toBe(403);
     expect((await receptionist.request.get('/api/v1/staff-settings/departments')).status()).toBe(403);
     expect((await receptionist.request.get('/api/v1/attendance/report')).status()).toBe(403);
     await receptionist.close();
@@ -397,6 +406,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
     const manager = await browser.newPage();
     await signIn(manager, staffPortal.users.MANAGER);
     await openStaffMenu(manager, 'Staff Registration');
+    await expect(manager.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Staff Permissions', exact: true })).toHaveCount(0);
     await expect(manager.getByRole('table', { name: 'Registered staff' }).getByRole('row').filter({ hasText: staff.name })).toBeVisible();
     // Today's punch-in without a punch-out is still in progress: neither present nor incomplete until the day is over.
     await openStaffMenu(manager, 'Attendance Report');

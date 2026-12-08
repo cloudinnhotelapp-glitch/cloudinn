@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { Permission } from '@hms/shared';
 import { Icon, type IconName } from '@/components/ui/icons';
+import { useT } from '@/lib/i18n/language';
 import { useBusinessSession } from '../business-session';
 import { UserMenu } from './user-menu';
 
@@ -43,12 +44,13 @@ const isUnder = (pathname: string, prefix: string) => pathname === prefix || pat
 // Renders the bar once the session and an active location are known.
 export function MobileTabBar({ onLogout }: { onLogout: () => void }) {
   const { info, can } = useBusinessSession();
+  const t = useT();
   const pathname = usePathname();
   if (!info) return null;
   const tabs = info.activeLocationId ? (info.user.role === 'ADMIN' ? ADMIN_TABS : DESK_TABS).filter((tab) => can(tab.permission)) : [];
   return (
     <nav
-      aria-label="Quick menu"
+      aria-label={t('Quick menu')}
       className="fixed inset-x-0 bottom-0 z-30 border-t border-shell-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur sm:hidden dark:border-slate-800 dark:bg-slate-950/95"
     >
       <div className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }}>
@@ -66,7 +68,7 @@ export function MobileTabBar({ onLogout }: { onLogout: () => void }) {
               <span className={`grid h-8 w-14 place-items-center rounded-full transition-colors ${active ? 'bg-brand-100 dark:bg-brand-950' : ''}`}>
                 <Icon name={tab.icon} filled={active} className="h-6 w-6" />
               </span>
-              <span className="max-w-full truncate">{tab.label}</span>
+              <span className="max-w-full truncate">{t(tab.label)}</span>
             </Link>
           );
         })}

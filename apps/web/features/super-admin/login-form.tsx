@@ -5,6 +5,7 @@
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { startFresh } from '@/lib/start-fresh';
+import { forgetClosedSidebarGroups } from '@/lib/sidebar-groups';
 import type { SuperAdminProfile } from '@hms/shared';
 import { AuthError, AuthField, AuthSubmit } from '@/components/auth/auth-fields';
 import { RememberMe, useRememberedLogin } from '@/components/auth/remember-me';
@@ -38,6 +39,8 @@ export function SuperAdminLoginForm() {
       const profile = await apiRequest<SuperAdminProfile>('POST', '/super-admin/auth/login', { body: { email: email.trim(), password } });
       setPassword('');
       commit(email.trim());
+      // Every login starts with all sidebar groups open, also after a session that ended without a log out.
+      forgetClosedSidebarGroups();
       // A full page load, so nothing kept in memory from an earlier session shows (see lib/start-fresh.ts).
       startFresh(profile.mustChangePassword ? CHANGE_PASSWORD_PATH : safeNext(searchParams.get('next')));
     } catch (error) {

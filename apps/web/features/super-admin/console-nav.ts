@@ -9,6 +9,8 @@ export interface ConsoleNavItem {
   href: string;
   icon: IconName;
   matches: (pathname: string) => boolean;
+  /** Sub-menu entries (the item then opens and closes them). */
+  children?: ConsoleNavItem[];
 }
 
 // A titled group of console entries.
@@ -36,8 +38,30 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
         icon: 'building',
         matches: (p) => under('/super-admin/businesses')(p) || under('/super-admin/users')(p) || under('/super-admin/locations')(p),
       },
+      // Business subscriptions and payments (owner request 2026-12-04).
+      { label: 'Subscriptions', href: '/super-admin/subscriptions', icon: 'payments', matches: under('/super-admin/subscriptions') },
       // Only the Super Admin can create, edit, activate, or deactivate rooms; business users see them read-only.
       { label: 'Rooms', href: '/super-admin/property-setup/rooms', icon: 'bed', matches: under('/super-admin/property-setup/rooms') },
+      // The tutorial library business users watch (owner request 2026-12-05).
+      // The Help Center: video tutorials and help articles (owner request 2026-12-05).
+      { label: 'Help Center', href: '/super-admin/video-tutorials', icon: 'help', matches: (p) => under('/super-admin/video-tutorials')(p) || under('/super-admin/help-articles')(p) },
+      // Reseller Management (owner request 2026-12-07): coupons, referrals, reseller accounts, commissions, and payouts.
+      {
+        label: 'Reseller Management',
+        href: '/super-admin/resellers',
+        icon: 'groups',
+        matches: under('/super-admin/resellers'),
+        children: [
+          { label: 'Reseller Dashboard', href: '/super-admin/resellers', icon: 'dashboard', matches: (p) => p === '/super-admin/resellers' },
+          { label: 'Coupon Management', href: '/super-admin/resellers/coupons', icon: 'tag', matches: under('/super-admin/resellers/coupons') },
+          { label: 'Reseller Applications', href: '/super-admin/resellers/applications', icon: 'clipboard', matches: under('/super-admin/resellers/applications') },
+          { label: 'Reseller Accounts', href: '/super-admin/resellers/accounts', icon: 'users', matches: under('/super-admin/resellers/accounts') },
+          { label: 'Commission Management', href: '/super-admin/resellers/commissions', icon: 'gift', matches: under('/super-admin/resellers/commissions') },
+          { label: 'Wallet & Payouts', href: '/super-admin/resellers/payouts', icon: 'payments', matches: under('/super-admin/resellers/payouts') },
+          { label: 'Transaction History', href: '/super-admin/resellers/transactions', icon: 'list', matches: under('/super-admin/resellers/transactions') },
+          { label: 'Pricing', href: '/super-admin/resellers/pricing', icon: 'tag', matches: under('/super-admin/resellers/pricing') },
+        ],
+      },
       { label: 'Audit Logs', href: '/super-admin/audit-logs', icon: 'clipboard', matches: under('/super-admin/audit-logs') },
     ],
   },
@@ -62,6 +86,22 @@ export function consoleBreadcrumbs(pathname: string): Crumb[] {
       if (sub === 'users' && action === 'new') return [list, detail, { label: 'New User' }];
       return [list, { label: 'Business Details' }];
     }
+    case 'subscriptions': {
+      const list = { label: 'Subscriptions', href: '/super-admin/subscriptions' };
+      if (!id) return [{ label: 'Subscriptions' }];
+      if (sub === 'new') return [list, { label: 'Subscription History', href: `/super-admin/subscriptions/${id}` }, { label: 'Add Subscription' }];
+      return [list, { label: 'Subscription History' }];
+    }
+    case 'video-tutorials': {
+      const list = { label: 'Video Tutorials', href: '/super-admin/video-tutorials' };
+      if (!id) return [{ label: 'Help Center' }, { label: 'Video Tutorials' }];
+      return [{ label: 'Help Center' }, list, { label: id === 'new' ? 'Add Tutorial' : 'Edit Tutorial' }];
+    }
+    case 'help-articles': {
+      const list = { label: 'Articles', href: '/super-admin/help-articles' };
+      if (!id) return [{ label: 'Help Center' }, { label: 'Articles' }];
+      return [{ label: 'Help Center' }, list, { label: id === 'new' ? 'Add Article' : 'Edit Article' }];
+    }
     case 'users':
       return [{ label: 'Businesses', href: '/super-admin/businesses' }, { label: 'User Details' }];
     case 'locations':
@@ -73,6 +113,14 @@ export function consoleBreadcrumbs(pathname: string): Crumb[] {
       return [{ label: 'Archived' }];
     case 'audit-logs':
       return [{ label: 'Audit Logs' }];
+    case 'resellers': {
+      const root = { label: 'Reseller Management', href: '/super-admin/resellers' };
+      const pages: Record<string, string> = { coupons: 'Coupon Management', applications: 'Reseller Applications', accounts: 'Reseller Accounts', commissions: 'Commission Management', payouts: 'Wallet & Payouts', transactions: 'Transaction History', pricing: 'Pricing' };
+      if (!id) return [{ label: 'Reseller Management' }, { label: 'Reseller Dashboard' }];
+      const page = pages[id] ?? 'Reseller Management';
+      if (!sub) return [root, { label: page }];
+      return [root, { label: page, href: `/super-admin/resellers/${id}` }, { label: id === 'applications' ? 'Referral Details' : 'Reseller Details' }];
+    }
     case 'change-password':
       return [{ label: 'Change Password' }];
     default:

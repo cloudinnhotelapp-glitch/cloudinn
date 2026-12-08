@@ -9,7 +9,7 @@ import { getClientMeta } from '../common/http/client-meta.js';
 import type { BusinessAuthContext } from './auth-context.js';
 import { BusinessAuthService } from './business-auth.service.js';
 import { BusinessSessionGuard } from './business-session.guard.js';
-import { AllowPendingPasswordChange, CurrentBusinessUser, StaffOnly } from './decorators/auth.decorators.js';
+import { AllowInactiveSubscription, AllowPendingPasswordChange, CurrentBusinessUser, StaffOnly } from './decorators/auth.decorators.js';
 import { ChangePasswordDto, SelectLocationDto } from './dto/auth.dto.js';
 import { PASSWORD_MAX_LENGTH } from './password/password-policy.js';
 import { clearSessionCookies, setSessionCookies } from './session/session-cookies.js';
@@ -55,6 +55,7 @@ export class StaffAuthController {
   @Get('me')
   @UseGuards(BusinessSessionGuard)
   @StaffOnly()
+  @AllowInactiveSubscription()
   @AllowPendingPasswordChange()
   @ApiCookieAuth(SESSION_COOKIES.staff.session)
   @ApiOperation({ summary: 'Current Staff session' })
@@ -79,6 +80,7 @@ export class StaffAuthController {
   @HttpCode(204)
   @UseGuards(BusinessSessionGuard)
   @StaffOnly()
+  @AllowInactiveSubscription()
   @AllowPendingPasswordChange()
   @ApiCookieAuth(SESSION_COOKIES.staff.session)
   @ApiOperation({ summary: 'Staff logout' })

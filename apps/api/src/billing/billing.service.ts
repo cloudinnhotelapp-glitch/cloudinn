@@ -5,7 +5,7 @@
 // and allocations are append-only (database triggers). Repeated identical payment submissions within a minute are
 // refused, and payments on one reservation are serialised with a transaction lock.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { hasPermission, type BillDetail, type BillSummary } from '@hms/shared';
+import { feedbackPath, type BillDetail, type BillSummary } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import type { AuditActor } from '../common/tenancy/property-scope.js';
@@ -13,6 +13,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { scopeOf, type ReservationAccess } from '../reservations/reservations.service.js';
 import { lineView, type OpenPayment } from './billing-rules.js';
 import { assertNotRepeatedPayment, lockReservation } from './payment-guards.js';
+import { recomputeBill } from './refunds.service.js';
 import type { BillPaymentDto, ListBillsQueryDto } from './dto/billing.dto.js';
 
 // Database access the payment helpers need (the normal client or a transaction).
@@ -30,7 +31,7 @@ export class BillingService {
   async openPayments(db: Db, reservationId: string): Promise<(OpenPayment & { method: string; amount: Prisma.Decimal; reference: string | null; receivedAt: Date })[]> {
     const payments = await db.payment.findMany({
       where: { reservationId, entryType: 'PAYMENT', reversedBy: null },
-      select: { id: true, method: true, amount: true, reference: true, receivedAt: true, allocations: { select: { amount: true } } },
+      select: { id: true, method: true, amount: true, reference: true, receivedAt: true, allocations: { select: { amount: true } }, refunds: { select: { amount: true } } },
       orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }],
     });
     return payments
@@ -40,7 +41,8 @@ export class BillingService {
         amount: p.amount,
         reference: p.reference,
         receivedAt: p.receivedAt,
-        unallocated: p.amount.sub(p.allocations.reduce((sum, a) => sum.add(a.amount), new Prisma.Decimal(0))),
+        // Refunded parts of an advance (owner request 2026-12-02) are no longer available either.
+        unallocated: p.amount.sub(p.allocations.reduce((sum, a) => sum.add(a.amount), new Prisma.Decimal(0))).sub(p.refunds.reduce((sum, r) => sum.add(r.amount), new Prisma.Decimal(0))),
       }))
       .filter((p) => p.unallocated.gt(0));
   }
@@ -79,11 +81,14 @@ export class BillingService {
         location: { select: { name: true, code: true, address: true, phone: true, taxNumber: true, timezone: true, googleReviewUrl: true, business: { select: { name: true } } } },
         finalizedBy: { select: { name: true } },
         charges: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
-        allocations: { include: { payment: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        allocations: { include: { payment: { include: { reversedBy: { select: { id: true } } } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        creditNotes: { include: { createdBy: { select: { name: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        payments: { where: { entryType: 'REFUND' }, include: { recordedBy: { select: { name: true } } }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] },
         stay: {
           include: {
             registrationCard: true,
             addedExtraBeds: { select: { count: true } },
+            guestFeedback: { select: { id: true, token: true, status: true, whatsappOpenedAt: true } },
             reservationRoom: {
               include: {
                 room: { select: { roomNumber: true, floor: { select: { name: true } }, roomType: { select: { name: true } } } },
@@ -99,6 +104,9 @@ export class BillingService {
     const card = bill.stay.registrationCard;
     const guest = reservation.guest;
     const open = await this.openPayments(this.prisma, reservation.id);
+    // Paid above the total after credit notes: a refund due (owner request 2026-12-02).
+    const over = bill.paidTotal.sub(bill.grandTotal.sub(bill.creditTotal));
+    const refundDue = over.gt(0) ? over : new Prisma.Decimal(0);
     // Room nights, extra beds, Food & Services (owner request 2026-11-20), additional charges, then tax.
     // The group discount (owner request 2026-11-29) comes right after the room nights and extra beds it applies to.
     const order: Record<string, number> = { ROOM: 0, EXTRA_BED: 1, DISCOUNT: 1.5, RESTAURANT: 2, FOOD: 2, SERVICE: 2, ADDITIONAL: 3, TAX: 4 };
@@ -156,6 +164,29 @@ export class BillingService {
       total: bill.grandTotal.toFixed(2),
       paid: bill.paidTotal.toFixed(2),
       balance: bill.balanceDue.toFixed(2),
+      // Credit notes and refunds (owner request 2026-12-02).
+      credited: bill.creditTotal.toFixed(2),
+      netTotal: bill.grandTotal.sub(bill.creditTotal).toFixed(2),
+      refundDue: refundDue.toFixed(2),
+      creditNotes: bill.creditNotes.map((note) => ({
+        id: note.id,
+        creditNoteNumber: note.creditNoteNumber,
+        amount: note.amount.toFixed(2),
+        taxableAmount: note.taxableAmount.toFixed(2),
+        taxAmount: note.taxAmount.toFixed(2),
+        reason: note.reason,
+        createdAt: note.createdAt.toISOString(),
+        createdBy: note.createdBy.name,
+      })),
+      refunds: bill.payments.map((refund) => ({
+        id: refund.id,
+        method: refund.method,
+        amount: refund.amount.toFixed(2),
+        reference: refund.reference,
+        reason: refund.notes,
+        refundedAt: refund.receivedAt.toISOString(),
+        refundedBy: refund.recordedBy.name,
+      })),
       payments: bill.allocations.map((a) => ({
         paymentId: a.paymentId,
         method: a.payment.method,
@@ -164,9 +195,18 @@ export class BillingService {
         amount: a.payment.amount.toFixed(2),
         applied: a.amount.toFixed(2),
         source: a.payment.billId !== bill.id ? 'RESERVATION' : bill.finalizedAt && a.payment.receivedAt.getTime() === bill.finalizedAt.getTime() ? 'CHECKOUT' : 'LATER',
+        reversed: Boolean(a.payment.reversedBy),
       })),
       reservationUnallocated: open.reduce((sum, p) => sum.add(p.unallocated), new Prisma.Decimal(0)).toFixed(2),
-      allowed: { recordPayment: hasPermission(access.role, 'payments.record') && bill.status === 'FINALIZED' && bill.balanceDue.gt(0) },
+      allowed: {
+        recordPayment: access.permissions.includes('payments.record') && bill.status === 'FINALIZED' && bill.balanceDue.gt(0),
+        reversePayment: access.permissions.includes('payments.reverse') && bill.status === 'FINALIZED',
+        creditNote: access.permissions.includes('billing.creditNote') && bill.status === 'FINALIZED' && bill.grandTotal.sub(bill.creditTotal).gt(0),
+        refund: access.permissions.includes('payments.reverse') && bill.status === 'FINALIZED' && refundDue.gt(0),
+      },
+      feedbackInvite: bill.stay.guestFeedback
+        ? { id: bill.stay.guestFeedback.id, link: feedbackPath(bill.stay.guestFeedback.token), status: bill.stay.guestFeedback.status, whatsappOpenedAt: bill.stay.guestFeedback.whatsappOpenedAt?.toISOString() ?? null }
+        : null,
     };
   }
 
@@ -201,7 +241,7 @@ export class BillingService {
         },
       });
       await tx.paymentAllocation.create({ data: { ...scopeOf(access), paymentId: payment.id, billId, amount, createdByUserId: actor.businessUserId! } });
-      await tx.bill.update({ where: { id: billId }, data: { paidTotal: current.paidTotal.add(amount), balanceDue: current.balanceDue.sub(amount) } });
+      await recomputeBill(tx, billId);
       await this.audit.record(
         {
           ...actor,

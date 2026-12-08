@@ -27,7 +27,8 @@ export const PERMISSIONS = [
   'billing.discount', // Give a group check-in a percentage or fixed-amount discount (owner request 2026-11-29)
   'billing.taxExempt', // Bill a stay without GST, with a reason, at check-in or checkout (owner request 2026-11-29)
   'payments.record', // Phase 6.3 (advance payments), Phase 6.5 (at check-in), Phase 6.6 (at checkout and on bills)
-  'payments.reverse', // (Phase 7)
+  'payments.reverse', // Reverse a payment recorded by mistake, and refund money to a guest (owner request 2026-12-02)
+  'billing.creditNote', // Issue a credit note on a finalized bill (owner request 2026-12-02)
   'housekeeping.manage', // Phase 6.6 (mark a room cleaned) and Phase 8 (task list, add, assign to staff, start, complete)
   'housekeeping.self', // Phase 8: a staff member's own tasks in the Staff app (My Tasks: start and complete)
   'maintenance.manage', // Register room maintenance issues, take a room out of service, start, and resolve them (owner request 2026-11-29)
@@ -43,6 +44,9 @@ export const PERMISSIONS = [
   'ads.manage', // Add advertisements
   'ads.delete', // Delete advertisements
   'ads.send', // Send an advertisement on WhatsApp to the guests who agreed to receive offers
+  'offers.view', // See the guest offers and their tracking (owner request 2026-12-07)
+  'offers.manage', // Add and delete guest offers (owner request 2026-12-07)
+  'offers.send', // Send a guest offer on WhatsApp one by one (click to chat) and record it (owner request 2026-12-07)
   'salary.manage', // Salary settings and calculations; private
   'staff.manage', // Create and manage Staff and Receptionist accounts of one's own locations
   'reports.view', // Reports of the active location: occupancy, revenue, payments, bills (owner request 2026-11-16)
@@ -52,6 +56,10 @@ export const PERMISSIONS = [
   'conferenceHalls.manage', // Add, edit, activate, and deactivate the location's conference halls (owner request 2026-11-27)
   'payouts.manage', // Record, edit, and delete the location's payouts (expenses) (owner request 2026-11-27)
   'website.manage', // Build, publish, and unpublish the business's public hotel website (owner request 2026-11-29)
+  'spinWheel.manage', // Guest Engagement: spin wheel offers, wheel segments and chances, publishing, and the spin wheel report (owner request 2026-12-06)
+  'subscription.view', // See the business's own subscriptions and payments to CloudInn (owner request 2026-12-04)
+  'tutorials.view', // Open the Help Center: published Video Tutorials and Knowledge Base articles (owner request 2026-12-05)
+  'staffPermissions.manage', // Set the permissions of the business's Managers and Receptionists (owner request 2026-12-05)
   'archive.purge', // Delete archived employees, advertisements, and reservations permanently (owner request 2026-11-27)
 ] as const;
 
@@ -96,7 +104,10 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   // and voiding them is for Admins and Managers, like other corrections.
   'billing.editCharges': ['ADMIN', 'MANAGER'],
   'payments.record': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
+  // Refunds, reversals and credit notes change what was collected or billed: Admins and Managers, with a reason, audited
+  // (owner request 2026-12-02).
   'payments.reverse': ['ADMIN', 'MANAGER'],
+  'billing.creditNote': ['ADMIN', 'MANAGER'],
   'housekeeping.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'maintenance.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   // Purchase prices and vendor details: Admins and Managers (owner request 2026-11-30).
@@ -121,6 +132,11 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   // Owner decision (2026-11-11): Admins, Managers, and Receptionists may send an advertisement on WhatsApp; it only ever
   // goes to the business's guests who agreed to receive offers.
   'ads.send': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
+  // Guest offers sent one by one with WhatsApp's click to chat (owner request 2026-12-07): every front-desk role sees and
+  // sends them; Admins and Managers add and delete them. Only guests who agreed to receive offers are listed.
+  'offers.view': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
+  'offers.manage': ['ADMIN', 'MANAGER'],
+  'offers.send': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'salary.manage': ['ADMIN', 'MANAGER'],
   'staff.manage': ['ADMIN', 'MANAGER'],
   // Basic reports of the active location for Admins and Managers (owner request 2026-11-16).
@@ -141,6 +157,16 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   // Payouts (owner request 2026-11-27, "payout menu for business admin only").
   'payouts.manage': ['ADMIN'],
   'website.manage': ['ADMIN'],
+  'spinWheel.manage': ['ADMIN'],
+  // The business's own subscription transactions, read-only (owner request 2026-12-04: "Business admin & manager can view
+  // transaction details").
+  'subscription.view': ['ADMIN', 'MANAGER'],
+  // The business Admin sets the permissions of the business's Managers and Receptionists, within what the Admin holds
+  // (owner request 2026-12-05: "Business admin also set permissions for their each staffs").
+  'staffPermissions.manage': ['ADMIN'],
+  // Video Tutorials (owner request 2026-12-05): every business role except Staff watches the published tutorials; only the
+  // Super Admin manages them (in the console, not through this matrix).
+  'tutorials.view': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
 };
 
 // The roles whose attendance is kept: they punch in and out, and appear in attendance, shift, and salary lists.

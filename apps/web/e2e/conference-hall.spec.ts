@@ -5,6 +5,7 @@
 // bookings, and Receptionists cannot cancel or change halls. Also checked at phone width.
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { openAccountMenu } from './helpers';
 import { fixture, type FixtureUser } from './fixture';
 
 // Short unique text for records created in this run.
@@ -64,7 +65,7 @@ test.describe.serial('Conference halls', () => {
     await expect(manager.getByTestId('page-title')).toHaveText('Conference Hall');
     await expect(manager.getByText(/No conference halls yet/)).toBeVisible();
 
-    await manager.locator('#business-sidebar').getByRole('link', { name: 'Settings', exact: true }).click();
+    await (await openAccountMenu(manager)).getByRole('menuitem', { name: 'Settings' }).click();
     await manager.getByRole('region', { name: 'Property Setup' }).filter({ visible: true }).getByRole('link', { name: 'Conference Halls', exact: true }).click();
     await expect(manager).toHaveURL(/\/property\/conference-halls$/);
     await manager.getByRole('button', { name: 'Add hall' }).click();

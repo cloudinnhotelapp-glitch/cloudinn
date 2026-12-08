@@ -18,7 +18,7 @@ import { ArrivalsQueryDto, RegistrationCardsQueryDto, ReservationCheckInDto, Wal
 
 // Business, active location, and role from the session.
 function access(auth: BusinessAuthContext): ReservationAccess {
-  return { ...locationScope(auth), role: auth.role };
+  return { ...locationScope(auth), role: auth.role, permissions: auth.permissions };
 }
 
 // Check-in of reservations and walk-in guests, and the printable registration cards.

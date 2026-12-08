@@ -5,7 +5,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 import { todayInTimeZone } from '../../src/common/time/location-date.js';
 import { hashPassword } from '../../src/auth/password/argon2id.js';
-import { createSuperAdmin, createTenant, randomPassword, uniqueSuffix, type TestTenant } from './fixtures.js';
+import { createSuperAdmin, createTenant, randomPassword, subscribeBusiness, uniqueSuffix, type TestTenant } from './fixtures.js';
 import { requireTestDatabaseUrl } from './test-database.js';
 
 // Output file path given by the Playwright global setup.
@@ -57,6 +57,10 @@ async function main(): Promise<void> {
   // For the location-switcher and calendar tests, kept apart so their bookings and deactivations cannot disturb other tests.
   const branches = await createTenant(prisma, { locationCount: 2, roomsPerLocation: 3 });
   const closing = await createTenant(prisma, { locationCount: 2 });
+  // For the location confirmation before booking and check-in (owner request 2026-12-08).
+  const confirmPlace = await createTenant(prisma, { locationCount: 2, roomsPerLocation: 3 });
+  // For the language switch (owner request 2026-12-08); its users' saved languages cannot change other tests.
+  const languages = await createTenant(prisma, { roomsPerLocation: 2 });
   const solo = await createTenant(prisma);
   const calendar = await createTenant(prisma, { locationCount: 2, roomsPerLocation: 3, assignments: { RECEPTIONIST: [0] } });
   // For the attendance, theme, favourites, ads, and salary tests; the attendance businesses have an area at each location.
@@ -109,6 +113,8 @@ async function main(): Promise<void> {
   const assets = await createTenant(prisma, { roomsPerLocation: 2 });
   // Customer enquiries (owner request 2026-11-30): its Receptionist records enquiries and follows one up on WhatsApp.
   const enquiries = await createTenant(prisma, { roomsPerLocation: 2 });
+  // Refunds, credit notes and payment reversals (owner request 2026-12-02): its Manager works a bill and a reservation.
+  const refunds = await createTenant(prisma, { roomsPerLocation: 3 });
   // A second room type, so an enquiry can list several (owner request 2026-12-01).
   await prisma.roomType.create({ data: { businessId: enquiries.businessId, locationId: enquiries.locations[0]!.id, name: 'Suite', defaultStandardRate: '5500.00' } });
   // Staff Performance: its Receptionist is on duty (punched in an hour ago) and checks a guest in (owner request 2026-11-29).
@@ -144,7 +150,81 @@ async function main(): Promise<void> {
   await prisma.room.update({ where: { id: housekeeping.locations[0]!.roomIds[0]! }, data: { housekeepingStatus: 'DIRTY' } });
   await prisma.housekeepingTask.create({ data: { businessId: housekeeping.businessId, locationId: housekeeping.locations[0]!.id, roomId: housekeeping.locations[0]!.roomIds[0]!, source: 'CHECKOUT' } });
   const extra = (tenant: typeof branches) => ({ businessId: tenant.businessId, guestId: tenant.guestId, users: tenant.users, locations: tenant.locations });
-  const businessNames = await prisma.business.findMany({ where: { id: { in: [hotel.businessId, pending.businessId] } }, select: { id: true, name: true } });
+  // For the subscription tests (owner request 2026-12-04): a business with none, one whose subscription has ended, one the
+  // Super Admin activates in the test, and one the test suspends.
+  const subscriptionNone = await createTenant(prisma, { subscribed: false });
+  const subscriptionExpired = await createTenant(prisma, { subscribed: false });
+  const expiredEnd = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+  await subscribeBusiness(prisma, subscriptionExpired.businessId, { startDate: new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10), endDate: expiredEnd });
+  const subscriptionAdd = await createTenant(prisma, { subscribed: false });
+  await prisma.business.update({ where: { id: subscriptionAdd.businessId }, data: { contactEmail: 'owner@subscription.test' } });
+  const subscriptionSuspend = await createTenant(prisma);
+  // The Super Admin edits its subscription's dates (owner request 2026-12-06).
+  const subscriptionEdit = await createTenant(prisma);
+  // Ends in 5 days with no renewal: the header shows the red renewal notice.
+  const subscriptionRenewal = await createTenant(prisma, { subscribed: false });
+  const renewalEnd = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  await subscribeBusiness(prisma, subscriptionRenewal.businessId, { startDate: new Date(Date.now() - 25 * 86_400_000).toISOString().slice(0, 10), endDate: renewalEnd });
+  // Its Receptionist gets and loses permissions from the Super Admin (owner request 2026-12-05).
+  const userPermissions = await createTenant(prisma);
+  // Its Admin sets the Receptionist's permissions in Staff Permissions (owner request 2026-12-05).
+  const staffPermissions = await createTenant(prisma);
+  // Its Admin, Manager, and Receptionist watch Video Tutorials (owner request 2026-12-05).
+  const videoTutorials = await createTenant(prisma);
+  // Guest Review & Spin Wheel (owner request 2026-12-06): its Admin sets up the wheel, its Receptionist checks guests out
+  // with the invitation, confirms feedback, and redeems a reward; the location has a Google review link.
+  const spinWheel = await createTenant(prisma, { roomsPerLocation: 4 });
+  await prisma.location.update({ where: { id: spinWheel.locations[0]!.id }, data: { googleReviewUrl: 'https://g.page/r/cloudinn-spin/review' } });
+  // Offers (owner request 2026-12-07): its Admin adds an offer and its Receptionist sends it to two guests who agreed
+  // to receive offers, one by one with WhatsApp's click to chat.
+  const offers = await createTenant(prisma);
+  for (const [fullName, phone] of [['Meera Iyer', '+91 98470 22001'], ['Rahul Varma', '+91 98470 22002']] as const) {
+    await prisma.guest.create({ data: { businessId: offers.businessId, fullName, phone, whatsappOffersConsent: true, whatsappOffersConsentAt: new Date() } });
+  }
+  // Offers sent straight through WhatsApp Business (owner request 2026-12-07 "send image directly to whatsapp"): the Super
+  // Admin sets up its WhatsApp in the test, then its Admin sends an offer, picture included, to two guests.
+  const offersDirect = await createTenant(prisma);
+  for (const [fullName, phone] of [['Nila Thomas', '+91 98470 23001'], ['Arjun Menon', '+91 98470 23002']] as const) {
+    await prisma.guest.create({ data: { businessId: offersDirect.businessId, fullName, phone, whatsappOffersConsent: true, whatsappOffersConsentAt: new Date() } });
+  }
+  // Reseller Management (owner request 2026-12-07): a coupon (10% of every payment), and a reseller who can sign in whose
+  // approved referral is linked to a business (its subscription payments earn commission).
+  const resellerSuffix = uniqueSuffix();
+  // Package price for quoting referrals (owner request 2026-12-07): up to 12 rooms INR 12,000 a year, INR 900 per extra room.
+  const resellerPricing = { currency: 'INR', billingPeriod: 'YEARLY', packageRooms: 12, packagePrice: '12000.00', extraRoomPrice: '900.00' };
+  await prisma.platformSetting.upsert({ where: { key: 'reseller_pricing' }, create: { key: 'reseller_pricing', value: resellerPricing }, update: { value: resellerPricing } });
+  const resellerCoupon = await prisma.resellerCoupon.create({
+    data: { name: 'UI partner coupon', code: `UIRES${resellerSuffix}`.toUpperCase(), commissionType: 'PERCENTAGE', commissionValue: '10', commissionBasis: 'EVERY_PAYMENT', startDate: hotelDay(-1), status: 'ACTIVE' },
+  });
+  const resellerPassword = randomPassword();
+  const resellerUser = await prisma.reseller.create({
+    data: { name: 'Anita Menon', email: `anita.${resellerSuffix}@reseller.test`, username: `anita.${resellerSuffix}`, passwordHash: await hashPassword(resellerPassword), mustChangePassword: false },
+  });
+  const resellerHotel = await createTenant(prisma, { roomsPerLocation: 1 });
+  const resellerApplication = await prisma.resellerApplication.create({
+    data: {
+      couponId: resellerCoupon.id,
+      couponCode: resellerCoupon.code,
+      resellerId: resellerUser.id,
+      source: 'RESELLER_APP',
+      businessName: 'Backwater Retreat',
+      contactName: 'Joseph Mathew',
+      email: `backwater.${resellerSuffix}@hotel.test`,
+      phone: '+91 98470 55555',
+      country: 'India',
+      city: 'Alappuzha',
+      address: 'Punnamada, Alappuzha',
+      status: 'APPROVED',
+      reviewedAt: new Date(),
+    },
+  });
+  await prisma.resellerReferral.create({
+    data: { applicationId: resellerApplication.id, resellerId: resellerUser.id, couponId: resellerCoupon.id, businessId: resellerHotel.businessId, commissionType: 'PERCENTAGE', commissionValue: '10', commissionBasis: 'EVERY_PAYMENT' },
+  });
+  const businessNames = await prisma.business.findMany({
+    where: { id: { in: [hotel.businessId, pending.businessId, subscriptionNone.businessId, subscriptionExpired.businessId, subscriptionAdd.businessId, subscriptionSuspend.businessId, subscriptionEdit.businessId] } },
+    select: { id: true, name: true },
+  });
   const nameOf = (id: string) => businessNames.find((business) => business.id === id)!.name;
 
   writeFileSync(
@@ -163,6 +243,8 @@ async function main(): Promise<void> {
       pendingUser: pending.users.RECEPTIONIST,
       branches: extra(branches),
       closing: extra(closing),
+      confirmPlace: extra(confirmPlace),
+      languages: extra(languages),
       solo: extra(solo),
       calendar: extra(calendar),
       attendance: extra(attendance),
@@ -189,10 +271,24 @@ async function main(): Promise<void> {
       maintenance: extra(maintenance),
       assets: extra(assets),
       enquiries: extra(enquiries),
+      refunds: extra(refunds),
       performance: extra(performance),
       classicTheme: { ...extra(classicTheme), guest: classicGuest },
       locationSettings: extra(locationSettings),
       housekeeping: { ...extra(housekeeping), staff: housekeepingStaff },
+      subscriptionNone: { ...extra(subscriptionNone), businessName: nameOf(subscriptionNone.businessId) },
+      subscriptionExpired: { ...extra(subscriptionExpired), businessName: nameOf(subscriptionExpired.businessId), endDate: expiredEnd },
+      subscriptionAdd: { ...extra(subscriptionAdd), businessName: nameOf(subscriptionAdd.businessId) },
+      subscriptionSuspend: { ...extra(subscriptionSuspend), businessName: nameOf(subscriptionSuspend.businessId) },
+      subscriptionEdit: { ...extra(subscriptionEdit), businessName: nameOf(subscriptionEdit.businessId) },
+      subscriptionRenewal: { ...extra(subscriptionRenewal), endDate: renewalEnd },
+      userPermissions: extra(userPermissions),
+      staffPermissions: extra(staffPermissions),
+      videoTutorials: extra(videoTutorials),
+      spinWheel: extra(spinWheel),
+      offers: extra(offers),
+      offersDirect: extra(offersDirect),
+      resellers: { couponCode: resellerCoupon.code, reseller: { id: resellerUser.id, name: resellerUser.name, username: resellerUser.username, password: resellerPassword }, linkedBusinessId: resellerHotel.businessId },
     }),
     { encoding: 'utf8', mode: 0o600 },
   );

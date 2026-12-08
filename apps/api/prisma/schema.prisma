@@ -155,6 +155,8 @@ enum PaymentMethod {
 enum PaymentEntryType {
   PAYMENT
   REVERSAL
+  /// Money given back to the guest (owner request 2026-12-02): an unused advance, or a credit on a bill.
+  REFUND
 }
 
 /// Kind of inventory item (owner request 2026-11-20): consumables are used up by guests and taken out of stock when their
@@ -192,6 +194,7 @@ enum AuditActorType {
   SUPER_ADMIN
   BUSINESS_USER
   SYSTEM
+  RESELLER // owner request 2026-12-07
 }
 
 /// Which human-readable number a sequence produces.
@@ -199,6 +202,7 @@ enum NumberSequenceKind {
   RESERVATION
   GRC
   BILL
+  CREDIT_NOTE
 }
 
 /// Type of identity document a guest provides.
@@ -223,6 +227,14 @@ enum ThemePreference {
 enum UiStyle {
   MODERN
   CLASSIC
+}
+
+/// Language a business user chose (owner request 2026-12-08): English, Malayalam, or Arabic (right to left). No value
+/// means English. A display preference only.
+enum AppLanguage {
+  EN
+  ML
+  AR
 }
 
 /// How a salary is reduced for unpaid absent days.
@@ -302,8 +314,18 @@ model SuperAdmin {
   createdAt          DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime         @updatedAt @db.Timestamptz(3)
 
-  sessions  SuperAdminSession[]
-  auditLogs AuditLog[]
+  sessions                     SuperAdminSession[]
+  auditLogs                    AuditLog[]
+  subscriptionsCreated         BusinessSubscription[]
+  subscriptionPayments         SubscriptionPayment[]
+  refundedSubscriptionPayments SubscriptionPayment[]       @relation("SubscriptionPaymentRefundedBy")
+  resellerCouponsCreated       ResellerCoupon[]            @relation("ResellerCouponCreatedBy")
+  resellersCreated             Reseller[]                  @relation("ResellerCreatedBy")
+  resellerApplicationsReviewed ResellerApplication[]       @relation("ResellerApplicationReviewedBy")
+  resellerReferralsLinked      ResellerReferral[]          @relation("ResellerReferralLinkedBy")
+  resellerCommissionsApproved  ResellerCommission[]        @relation("ResellerCommissionApprovedBy")
+  resellerWalletTransactions   ResellerWalletTransaction[] @relation("ResellerWalletTransactionBy")
+  resellerWithdrawalsReviewed  ResellerWithdrawal[]        @relation("ResellerWithdrawalReviewedBy")
 
   @@map("super_admins")
 }
@@ -359,18 +381,24 @@ model Business {
   createdAt        DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
 
-  locations         Location[]
-  users             BusinessUser[]
-  guests            Guest[]
-  auditLogs         AuditLog[]
-  advertisements    Advertisement[]
-  staffDepartments  StaffDepartment[]
-  staffDesignations StaffDesignation[]
-  staffShifts       StaffShift[]
-  whatsAppSettings  BusinessWhatsAppSettings?
-  grcSequences      GrcSequence[]
-  adWhatsAppSends   AdWhatsAppSend[]
-  website           Website?
+  locations            Location[]
+  users                BusinessUser[]
+  guests               Guest[]
+  auditLogs            AuditLog[]
+  advertisements       Advertisement[]
+  staffDepartments     StaffDepartment[]
+  staffDesignations    StaffDesignation[]
+  staffShifts          StaffShift[]
+  whatsAppSettings     BusinessWhatsAppSettings?
+  grcSequences         GrcSequence[]
+  adWhatsAppSends      AdWhatsAppSend[]
+  guestOffers          GuestOffer[]
+  guestOfferSends      GuestOfferSend[]
+  website              Website?
+  subscriptions        BusinessSubscription[]
+  subscriptionPayments SubscriptionPayment[]
+  resellerReferral     ResellerReferral?
+  resellerCommissions  ResellerCommission[]
 
   @@index([status])
   @@map("businesses")
@@ -444,6 +472,7 @@ model Location {
   bills                 Bill[]
   charges               Charge[]
   payments              Payment[]
+  creditNotes           CreditNote[]
   paymentAllocations    PaymentAllocation[]
   cleaners              Cleaner[]
   housekeepingTasks     HousekeepingTask[]
@@ -463,6 +492,10 @@ model Location {
   expenseTypes          ExpenseType[]
   payees                Payee[]
   payouts               Payout[]
+  spinWheelOffers       SpinWheelOffer[]
+  spinWheel             SpinWheel?
+  guestFeedback         GuestFeedback[]
+  guestRewards          GuestReward[]
 
   @@unique([id, businessId])
   @@unique([businessId, name])
@@ -513,6 +546,13 @@ model BusinessUser {
   themePreference    ThemePreference?
   /// The user's chosen interface style (Modern or Classic); a display preference only, never used for authorization.
   uiStyle            UiStyle?
+  /// The user's chosen language (English, Malayalam, Arabic; owner request 2026-12-08); display only. No value means English.
+  language           AppLanguage?
+  /// Set by the Super Admin for this user (owner request 2026-12-05): permission names added to the role's defaults.
+  /// Unknown names are ignored, and Staff and role-locked permissions always follow the role (packages/shared/src/user-permissions.ts).
+  extraPermissions   String[]           @default([])
+  /// Permission names taken away from the role's defaults for this user.
+  removedPermissions String[]           @default([])
   createdAt          DateTime           @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
 
@@ -557,6 +597,8 @@ model BusinessUser {
   updatedPayouts         Payout[]                 @relation("PayoutUpdatedBy")
   advertisements         Advertisement[]
   adWhatsAppSends        AdWhatsAppSend[]
+  createdGuestOffers     GuestOffer[]             @relation("GuestOfferCreatedBy")
+  sentGuestOffers        GuestOfferSend[]         @relation("GuestOfferSentBy")
   salary                 StaffSalary?             @relation("SalaryOfStaff")
   shiftAssignments       StaffShiftAssignment[]   @relation("ShiftOfStaff")
   attendanceCorrections  AttendanceCorrection[]   @relation("CorrectionOfStaff")
@@ -568,6 +610,10 @@ model BusinessUser {
   updatedSalaries        StaffSalary[]            @relation("SalaryUpdatedBy")
   staffDepartment        StaffDepartment?         @relation(fields: [departmentId], references: [id])
   staffDesignation       StaffDesignation?        @relation(fields: [designationId], references: [id])
+  creditNotes            CreditNote[]
+  verifiedFeedback       GuestFeedback[]          @relation("GuestFeedbackVerifiedBy")
+  rejectedFeedback       GuestFeedback[]          @relation("GuestFeedbackRejectedBy")
+  redeemedRewards        GuestReward[]            @relation("GuestRewardRedeemedBy")
 
   @@unique([id, businessId])
   @@unique([businessId, employeeCode])
@@ -739,6 +785,9 @@ model Guest {
   reservations         Reservation[]
   registrationCards    GuestRegistrationCard[]
   adWhatsAppRecipients AdWhatsAppRecipient[]
+  offerSends           GuestOfferSend[]
+  feedback             GuestFeedback[]
+  rewards              GuestReward[]
 
   @@unique([id, businessId])
   @@index([businessId, fullName])
@@ -900,6 +949,7 @@ model Stay {
   consumptions       StayConsumption[]
   serviceCharges     StayServiceCharge[]
   inventoryMovements InventoryMovement[]
+  guestFeedback      GuestFeedback?
 
   @@unique([id, locationId])
   @@unique([reservationRoomId, locationId])
@@ -1027,25 +1077,55 @@ model Bill {
   subtotal          Decimal    @default(0) @db.Decimal(12, 2)
   taxTotal          Decimal    @default(0) @db.Decimal(12, 2)
   grandTotal        Decimal    @default(0) @db.Decimal(12, 2)
+  /// Payments applied, less reversed payments and refunds.
   paidTotal         Decimal    @default(0) @db.Decimal(12, 2)
+  /// Credit notes issued on the bill (owner request 2026-12-02); the bill's net total is grandTotal - creditTotal.
+  creditTotal       Decimal    @default(0) @db.Decimal(12, 2)
+  /// What is still owed: net total - paid, never below 0 (paid above the net total is a refund due).
   balanceDue        Decimal    @default(0) @db.Decimal(12, 2)
   finalizedAt       DateTime?  @db.Timestamptz(3)
   finalizedByUserId String?    @db.Uuid
   createdAt         DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime   @updatedAt @db.Timestamptz(3)
 
-  location       Location            @relation(fields: [locationId, businessId], references: [id, businessId])
-  stay           Stay                @relation(fields: [stayId, locationId], references: [id, locationId])
-  finalizedBy    BusinessUser?       @relation(fields: [finalizedByUserId], references: [id])
-  charges        Charge[]
-  payments       Payment[]
-  allocations    PaymentAllocation[]
-  serviceCharges StayServiceCharge[]
+  location        Location            @relation(fields: [locationId, businessId], references: [id, businessId])
+  stay            Stay                @relation(fields: [stayId, locationId], references: [id, locationId])
+  finalizedBy     BusinessUser?       @relation(fields: [finalizedByUserId], references: [id])
+  charges         Charge[]
+  payments        Payment[]
+  allocations     PaymentAllocation[]
+  serviceCharges  StayServiceCharge[]
+  creditNotes     CreditNote[]
+  redeemedRewards GuestReward[]
 
   @@unique([id, locationId])
   @@unique([stayId, locationId])
   @@unique([businessId, billNumber])
   @@map("bills")
+}
+
+/// A credit note on a finalized bill (owner request 2026-12-02): lowers what the guest owes, with a reason and its own
+/// number. The amount includes tax; its taxable part and tax are split at the bill's tax rate. Append-only.
+model CreditNote {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  businessId       String   @db.Uuid
+  locationId       String   @db.Uuid
+  billId           String   @db.Uuid
+  creditNoteNumber String   @db.VarChar(30)
+  amount           Decimal  @db.Decimal(12, 2)
+  taxableAmount    Decimal  @db.Decimal(12, 2)
+  taxAmount        Decimal  @db.Decimal(12, 2)
+  reason           String   @db.VarChar(500)
+  createdByUserId  String   @db.Uuid
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+
+  location  Location     @relation(fields: [locationId, businessId], references: [id, businessId])
+  bill      Bill         @relation(fields: [billId, locationId], references: [id, locationId])
+  createdBy BusinessUser @relation(fields: [createdByUserId, businessId], references: [id, businessId])
+
+  @@unique([businessId, creditNoteNumber])
+  @@index([billId])
+  @@map("credit_notes")
 }
 
 /// Stores one line on a bill (room night, extra bed, tax, or additional charge); corrections are new reversing lines.
@@ -1099,6 +1179,9 @@ model Payment {
   recordedByUserId  String           @db.Uuid
   /// Set on a REVERSAL entry: the payment it cancels (each payment can be reversed once).
   reversesPaymentId String?          @unique @db.Uuid
+  /// Set on a REFUND of an advance: the payment whose unused part is given back (owner request 2026-12-02). A refund of a
+  /// credit on a bill has billId instead.
+  refundsPaymentId  String?          @db.Uuid
   createdAt         DateTime         @default(now()) @db.Timestamptz(3)
 
   location        Location            @relation(fields: [locationId, businessId], references: [id, businessId])
@@ -1107,9 +1190,12 @@ model Payment {
   recordedBy      BusinessUser        @relation(fields: [recordedByUserId, businessId], references: [id, businessId])
   reversesPayment Payment?            @relation("PaymentReversal", fields: [reversesPaymentId], references: [id])
   reversedBy      Payment?            @relation("PaymentReversal")
+  refundsPayment  Payment?            @relation("PaymentRefund", fields: [refundsPaymentId], references: [id], onDelete: Restrict)
+  refunds         Payment[]           @relation("PaymentRefund")
   allocations     PaymentAllocation[]
 
   @@index([reservationId])
+  @@index([refundsPaymentId])
   @@index([billId])
   @@map("payments")
 }
@@ -1434,6 +1520,59 @@ model UserFavourite {
   @@map("user_favourites")
 }
 
+/// An offer (image, title, description) that staff send to guests one by one with WhatsApp's click to chat (owner request
+/// 2026-12-07). The image lives in private storage; guests see it through the offer's public page (unguessable token).
+model GuestOffer {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  businessId       String    @db.Uuid
+  title            String    @db.VarChar(120)
+  description      String?   @db.VarChar(1000)
+  /// The unguessable address of the offer's public page (/offer/<token>), shown in the WhatsApp message.
+  publicToken      String    @unique @db.VarChar(32)
+  imageStorageKey  String    @unique @db.VarChar(255)
+  imageContentType String    @db.VarChar(100)
+  imageSizeBytes   Int
+  imageSha256      String    @db.Char(64)
+  originalFileName String    @db.VarChar(255)
+  createdByUserId  String    @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+  /// Set when the offer is deleted: it leaves the lists and its public page; the row and its tracking stay.
+  deletedAt        DateTime? @db.Timestamptz(3)
+
+  business  Business         @relation(fields: [businessId], references: [id])
+  createdBy BusinessUser     @relation("GuestOfferCreatedBy", fields: [createdByUserId, businessId], references: [id, businessId])
+  sends     GuestOfferSend[]
+
+  @@unique([id, businessId])
+  @@index([businessId, deletedAt])
+  @@map("guest_offers")
+}
+
+/// One guest an offer was sent to: staff opened WhatsApp with it (click to chat; CloudInn does not know if it was
+/// delivered). A guest with no row for the offer is "not sent". Sending again counts up.
+model GuestOfferSend {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  businessId       String   @db.Uuid
+  offerId          String   @db.Uuid
+  guestId          String   @db.Uuid
+  /// The number WhatsApp was opened for (digits with the country code).
+  phone            String   @db.VarChar(20)
+  firstSentAt      DateTime @default(now()) @db.Timestamptz(3)
+  lastSentAt       DateTime @default(now()) @db.Timestamptz(3)
+  sentCount        Int      @default(1)
+  lastSentByUserId String   @db.Uuid
+
+  business   Business     @relation(fields: [businessId], references: [id])
+  offer      GuestOffer   @relation(fields: [offerId, businessId], references: [id, businessId])
+  guest      Guest        @relation(fields: [guestId, businessId], references: [id, businessId])
+  lastSentBy BusinessUser @relation("GuestOfferSentBy", fields: [lastSentByUserId, businessId], references: [id, businessId])
+
+  @@unique([offerId, guestId])
+  @@index([businessId])
+  @@map("guest_offer_sends")
+}
+
 /// Stores one advertisement of a business; the image lives in private storage, never in PostgreSQL.
 model Advertisement {
   id               String    @id @default(uuid(7)) @db.Uuid
@@ -1605,6 +1744,8 @@ model AuditLog {
   actorType      AuditActorType
   superAdminId   String?        @db.Uuid
   businessUserId String?        @db.Uuid
+  /// The acting reseller (owner request 2026-12-07).
+  resellerId     String?        @db.Uuid
   businessId     String?        @db.Uuid
   locationId     String?        @db.Uuid
   /// Short action name, for example "auth.login.success" or "reservation.cancel".
@@ -1618,10 +1759,12 @@ model AuditLog {
 
   superAdmin   SuperAdmin?   @relation(fields: [superAdminId], references: [id])
   businessUser BusinessUser? @relation(fields: [businessUserId], references: [id])
+  reseller     Reseller?     @relation(fields: [resellerId], references: [id])
   business     Business?     @relation(fields: [businessId], references: [id])
   location     Location?     @relation(fields: [locationId], references: [id])
 
   @@index([businessId, createdAt])
+  @@index([resellerId, createdAt])
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
@@ -1957,18 +2100,18 @@ model Website {
 /// An image uploaded for a hotel website (logo, cover, about photo, or gallery). Stored privately; the public can read it
 /// only while the published website uses it.
 model WebsiteFile {
-  id          String          @id @default(uuid(7)) @db.Uuid
-  websiteId   String          @db.Uuid
-  businessId  String          @db.Uuid
-  kind        WebsiteFileKind
+  id               String          @id @default(uuid(7)) @db.Uuid
+  websiteId        String          @db.Uuid
+  businessId       String          @db.Uuid
+  kind             WebsiteFileKind
   /// Randomized private object key; never derived from the original file name.
-  storageKey  String          @unique @db.VarChar(255)
-  contentType String          @db.VarChar(100)
-  sizeBytes   Int
-  sha256      String          @db.Char(64)
+  storageKey       String          @unique @db.VarChar(255)
+  contentType      String          @db.VarChar(100)
+  sizeBytes        Int
+  sha256           String          @db.Char(64)
   /// The uploaded file's own name, cleaned, shown in the builder only (owner request 2026-12-01); null for older images.
-  originalFileName String?    @db.VarChar(255)
-  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  originalFileName String?         @db.VarChar(255)
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
 
   website Website @relation(fields: [websiteId, businessId], references: [id, businessId], onDelete: Cascade)
 
@@ -2199,4 +2342,869 @@ model Enquiry {
   @@index([locationId, status, remindOn])
   @@index([locationId, createdAt])
   @@map("enquiries")
+}
+
+// ───────────────────────────── Subscriptions ─────────────────────────────
+// Owner request 2026-12-04: the Super Admin records each payment a business makes and the period it pays for. A business's
+// users can use CloudInn only while an Active subscription covers today's date (the server's date, UTC).
+
+/// Plan length; CUSTOM uses the dates entered.
+enum SubscriptionPlan {
+  MONTHLY
+  QUARTERLY
+  HALF_YEARLY
+  YEARLY
+  CUSTOM
+}
+
+/// Stored status of a subscription; the server turns an ACTIVE one whose end date has passed into EXPIRED.
+enum SubscriptionStatus {
+  ACTIVE
+  PENDING
+  EXPIRED
+  SUSPENDED
+}
+
+/// Currency of a subscription payment.
+enum SubscriptionCurrency {
+  AED
+  INR
+  USD
+}
+
+/// How a business paid for its subscription.
+enum SubscriptionPaymentMethod {
+  CASH
+  BANK_TRANSFER
+  UPI // owner request 2026-12-07
+  CREDIT_CARD
+  ONLINE_PAYMENT
+  OTHER
+}
+
+/// One subscription period of a business. Renewals are new rows (the old ones and their payments are kept); ACTIVE and
+/// PENDING periods of one business never overlap (checked by the service under a lock on the business row).
+model BusinessSubscription {
+  id                    String             @id @default(uuid(7)) @db.Uuid
+  businessId            String             @db.Uuid
+  plan                  SubscriptionPlan
+  /// First day of access (inclusive).
+  startDate             DateTime           @db.Date
+  /// Last day of access (inclusive).
+  endDate               DateTime           @db.Date
+  status                SubscriptionStatus @default(ACTIVE)
+  /// The business's latest subscription before this one, when this one renews it.
+  renewalOfId           String?            @db.Uuid
+  suspendedAt           DateTime?          @db.Timestamptz(3)
+  suspensionReason      String?            @db.VarChar(500)
+  createdBySuperAdminId String?            @db.Uuid
+  /// The partner who added the subscription (Sarafali, Tini, or Ziyad; owner request 2026-12-04). Null on older rows.
+  addedBy               String?            @db.VarChar(60)
+  createdAt             DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime           @updatedAt @db.Timestamptz(3)
+
+  business  Business               @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  renewalOf BusinessSubscription?  @relation("SubscriptionRenewals", fields: [renewalOfId], references: [id], onDelete: SetNull)
+  renewals  BusinessSubscription[] @relation("SubscriptionRenewals")
+  createdBy SuperAdmin?            @relation(fields: [createdBySuperAdminId], references: [id], onDelete: SetNull)
+  payments  SubscriptionPayment[]
+
+  @@index([businessId, endDate])
+  @@index([status, endDate])
+  @@index([renewalOfId])
+  @@index([createdBySuperAdminId])
+  @@map("business_subscriptions")
+}
+
+/// One payment received from a business for a subscription; never overwritten by a renewal. The optional receipt file is
+/// kept in private storage under a server-made key.
+model SubscriptionPayment {
+  id                     String                    @id @default(uuid(7)) @db.Uuid
+  businessId             String                    @db.Uuid
+  subscriptionId         String                    @db.Uuid
+  amount                 Decimal                   @db.Decimal(12, 2)
+  currency               SubscriptionCurrency
+  paymentDate            DateTime                  @db.Date
+  method                 SubscriptionPaymentMethod
+  referenceNumber        String?                   @db.VarChar(120)
+  notes                  String?                   @db.VarChar(1000)
+  receiptStorageKey      String?                   @db.VarChar(300)
+  receiptFileName        String?                   @db.VarChar(255)
+  receiptContentType     String?                   @db.VarChar(100)
+  receiptSizeBytes       Int?
+  recordedBySuperAdminId String?                   @db.Uuid
+  /// The partner who received the payment (Sarafali, Tini, or Ziyad; owner request 2026-12-04). Null on older rows.
+  receivedBy             String?                   @db.VarChar(60)
+  /// Set when the Super Admin records that the payment was refunded (owner request 2026-12-07); its reseller commission is
+  /// cancelled or reversed. The payment row is kept.
+  refundedAt             DateTime?                 @db.Timestamptz(3)
+  refundReason           String?                   @db.VarChar(500)
+  refundedBySuperAdminId String?                   @db.Uuid
+  createdAt              DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                  @updatedAt @db.Timestamptz(3)
+
+  business           Business             @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  subscription       BusinessSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  recordedBy         SuperAdmin?          @relation(fields: [recordedBySuperAdminId], references: [id], onDelete: SetNull)
+  refundedBy         SuperAdmin?          @relation("SubscriptionPaymentRefundedBy", fields: [refundedBySuperAdminId], references: [id], onDelete: SetNull)
+  resellerCommission ResellerCommission?
+
+  @@index([businessId, paymentDate])
+  @@index([subscriptionId])
+  @@index([recordedBySuperAdminId])
+  @@map("subscription_payments")
+}
+
+// Video Tutorials (owner request 2026-12-05): the fixed list of tutorial categories, kept by CloudInn (seeded by the
+// migration that created it).
+model VideoTutorialCategory {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  name         String   @unique @db.VarChar(80)
+  nameMl       String   @db.VarChar(160)
+  slug         String   @unique @db.VarChar(80)
+  displayOrder Int
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  tutorials VideoTutorial[]
+  articles  HelpArticle[]
+
+  @@index([isActive, displayOrder])
+  @@map("video_tutorial_categories")
+}
+
+// A video tutorial managed by the Super Admin; business users see it only while it is published.
+model VideoTutorial {
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  title                String    @db.VarChar(160)
+  titleMl              String?   @db.VarChar(320)
+  description          String?   @db.VarChar(1000)
+  descriptionMl        String?   @db.VarChar(2000)
+  categoryId           String    @db.Uuid
+  /// Randomized private object key of the thumbnail image; never derived from the original file name.
+  thumbnailStorageKey  String?   @unique @db.VarChar(255)
+  thumbnailContentType String?   @db.VarChar(100)
+  displayOrder         Int       @default(0)
+  isPublished          Boolean   @default(false)
+  publishedAt          DateTime? @db.Timestamptz(3)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(3)
+  /// Deleting a tutorial hides it everywhere; the record is kept for the audit trail.
+  deletedAt            DateTime? @db.Timestamptz(3)
+
+  category  VideoTutorialCategory   @relation(fields: [categoryId], references: [id])
+  languages VideoTutorialLanguage[]
+
+  @@index([deletedAt, isPublished, categoryId, displayOrder])
+  @@map("video_tutorials")
+}
+
+// One spoken-language version of a tutorial: an uploaded video (streamed by the API) or an https link to a video file,
+// with optional WebVTT subtitles in the same language.
+model VideoTutorialLanguage {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  tutorialId         String   @db.Uuid
+  /// "en" or "ml".
+  languageCode       String   @db.VarChar(2)
+  videoStorageKey    String?  @unique @db.VarChar(255)
+  videoContentType   String?  @db.VarChar(100)
+  videoSizeBytes     BigInt?
+  videoFileName      String?  @db.VarChar(255)
+  /// An https link to a video file, used when no file was uploaded.
+  videoUrl           String?  @db.VarChar(1000)
+  subtitleStorageKey String?  @unique @db.VarChar(255)
+  subtitleFileName   String?  @db.VarChar(255)
+  durationSeconds    Int?
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+
+  tutorial VideoTutorial @relation(fields: [tutorialId], references: [id])
+
+  @@unique([tutorialId, languageCode])
+  @@map("video_tutorial_languages")
+}
+
+// Help Center Knowledge Base (owner request 2026-12-05): help articles in English and Malayalam, written by the Super Admin
+// and shown to business users while published. Articles share the tutorial categories. The body is plain text with a few
+// simple marks (## headings, - bullets, blank lines between paragraphs); it is never rendered as HTML.
+model HelpArticle {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  title        String    @db.VarChar(200)
+  titleMl      String?   @db.VarChar(400)
+  summary      String?   @db.VarChar(500)
+  summaryMl    String?   @db.VarChar(1000)
+  body         String
+  bodyMl       String?
+  categoryId   String    @db.Uuid
+  displayOrder Int       @default(0)
+  isPublished  Boolean   @default(false)
+  publishedAt  DateTime? @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+  /// Deleting an article hides it everywhere; the record is kept for the audit trail.
+  deletedAt    DateTime? @db.Timestamptz(3)
+
+  category VideoTutorialCategory @relation(fields: [categoryId], references: [id])
+
+  @@index([deletedAt, isPublished, categoryId, displayOrder])
+  @@map("help_articles")
+}
+
+// Guest feedback and the discount spin wheel (owner request 2026-12-06). At checkout, with the guest's agreement, staff
+// send a WhatsApp message (click to chat) with the location's Google review link and a link to the CloudInn feedback
+// page. The guest submits feedback there; after staff confirm it, the guest may spin the wheel once (or as configured).
+// The server picks the result with the configured chances and issues a reward with a unique code, redeemed later at an
+// eligible checkout. The reward never depends on a public review. Every record belongs to one business and location.
+
+/// What a spin wheel offer gives.
+enum SpinOfferKind {
+  /// A percentage off the bill (value = percent), capped by maxDiscountAmount when set.
+  PERCENT_DISCOUNT
+  /// A fixed amount off the bill (value = amount in the location's currency).
+  AMOUNT_DISCOUNT
+  /// A free item or service (for example a beverage or late checkout); marked redeemed by staff.
+  FREE_ITEM
+  /// "Better luck next time": nothing is issued.
+  NO_PRIZE
+}
+
+/// Which part of a later bill a discount reward applies to.
+enum SpinOfferScope {
+  /// Room nights and extra beds (after any group discount).
+  ROOM_CHARGES
+  /// Every charge the hotel's tax applies to (external restaurant bills excluded).
+  WHOLE_BILL
+}
+
+/// How many rewards a guest may win.
+enum SpinRewardLimit {
+  /// One reward per checkout (feedback invitation).
+  PER_BOOKING
+  /// One reward per guest at this location, ever.
+  PER_GUEST
+}
+
+/// Where a guest's feedback stands.
+enum GuestFeedbackStatus {
+  /// The link was created at checkout; the guest has not submitted yet.
+  INVITED
+  /// Submitted by the guest; waiting for staff to confirm.
+  SUBMITTED
+  /// Confirmed by staff: the spin wheel is unlocked.
+  VERIFIED
+  /// Rejected by staff as invalid: no spin.
+  REJECTED
+}
+
+/// Whether a reward was used.
+enum GuestRewardStatus {
+  ISSUED
+  REDEEMED
+}
+
+/// An offer the wheel can give, configured by the business Admin for one location.
+model SpinWheelOffer {
+  id                String         @id @default(uuid(7)) @db.Uuid
+  businessId        String         @db.Uuid
+  locationId        String         @db.Uuid
+  name              String         @db.VarChar(80)
+  kind              SpinOfferKind
+  /// Percent (PERCENT_DISCOUNT) or amount (AMOUNT_DISCOUNT); null for FREE_ITEM and NO_PRIZE.
+  value             Decimal?       @db.Decimal(12, 2)
+  /// Largest discount a percentage reward may give (null: no cap).
+  maxDiscountAmount Decimal?       @db.Decimal(12, 2)
+  /// Smallest bill (before tax) the reward may be used on (null: any).
+  minBillAmount     Decimal?       @db.Decimal(12, 2)
+  appliesTo         SpinOfferScope @default(ROOM_CHARGES)
+  /// Room types the reward may be used for (empty: every room type).
+  roomTypeIds       String[]       @default([]) @db.Uuid
+  /// Whether the reward may be used on a bill that already has another discount.
+  combinable        Boolean        @default(false)
+  /// The offer can be won only between these dates (inclusive; null: no limit).
+  validFrom         DateTime?      @db.Date
+  validUntil        DateTime?      @db.Date
+  /// A won reward can be used for this many days.
+  rewardValidDays   Int            @default(30)
+  /// Most rewards this offer may ever issue (null: no limit); when reached, its segments stop winning.
+  maxWinners        Int?
+  terms             String?        @db.VarChar(500)
+  isActive          Boolean        @default(true)
+  createdByUserId   String         @db.Uuid
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
+
+  location Location           @relation(fields: [locationId, businessId], references: [id, businessId])
+  segments SpinWheelSegment[]
+  spins    GuestSpin[]
+  rewards  GuestReward[]
+
+  @@unique([id, locationId])
+  @@index([locationId, isActive])
+  @@map("spin_wheel_offers")
+}
+
+/// The spin wheel of one location: its settings and whether guests can use it.
+model SpinWheel {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  businessId       String          @db.Uuid
+  locationId       String          @unique @db.Uuid
+  isPublished      Boolean         @default(false)
+  publishedAt      DateTime?       @db.Timestamptz(3)
+  /// Spins allowed after one confirmed feedback (spinning stops once a prize is won).
+  spinsPerFeedback Int             @default(1)
+  rewardLimit      SpinRewardLimit @default(PER_BOOKING)
+  /// Shown to the guest on the feedback page.
+  thankYouMessage  String?         @db.VarChar(500)
+  updatedByUserId  String?         @db.Uuid
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @db.Timestamptz(3)
+
+  location Location           @relation(fields: [locationId, businessId], references: [id, businessId])
+  segments SpinWheelSegment[]
+
+  @@unique([id, locationId])
+  @@unique([locationId, businessId])
+  @@map("spin_wheels")
+}
+
+/// One segment of a wheel: its text, colour, the offer it gives, and its chance of winning (all segments total 100%).
+model SpinWheelSegment {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  businessId         String   @db.Uuid
+  locationId         String   @db.Uuid
+  wheelId            String   @db.Uuid
+  /// 0-based position clockwise from the top.
+  position           Int
+  label              String   @db.VarChar(40)
+  /// "#RRGGBB"
+  color              String   @db.VarChar(7)
+  offerId            String   @db.Uuid
+  probabilityPercent Decimal  @db.Decimal(5, 2)
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+
+  wheel SpinWheel      @relation(fields: [wheelId, locationId], references: [id, locationId], onDelete: Cascade)
+  offer SpinWheelOffer @relation(fields: [offerId, locationId], references: [id, locationId])
+
+  @@unique([wheelId, position])
+  @@map("spin_wheel_segments")
+}
+
+/// One checkout's feedback invitation and the guest's feedback (at most one per stay, so a checkout never sends twice).
+model GuestFeedback {
+  id                     String              @id @default(uuid(7)) @db.Uuid
+  businessId             String              @db.Uuid
+  locationId             String              @db.Uuid
+  stayId                 String              @db.Uuid
+  billId                 String?             @db.Uuid
+  guestId                String              @db.Uuid
+  /// Random, unguessable token of the guest's feedback link.
+  token                  String              @unique @db.VarChar(64)
+  status                 GuestFeedbackStatus @default(INVITED)
+  /// Click to chat (owner decision 2026-12-06): when staff last opened WhatsApp with the message, and how often.
+  whatsappOpenedAt       DateTime?           @db.Timestamptz(3)
+  whatsappOpenedByUserId String?             @db.Uuid
+  whatsappOpenCount      Int                 @default(0)
+  /// 1 to 5 stars.
+  rating                 Int?
+  comments               String?             @db.VarChar(2000)
+  submittedAt            DateTime?           @db.Timestamptz(3)
+  verifiedAt             DateTime?           @db.Timestamptz(3)
+  verifiedByUserId       String?             @db.Uuid
+  rejectedAt             DateTime?           @db.Timestamptz(3)
+  rejectedByUserId       String?             @db.Uuid
+  rejectReason           String?             @db.VarChar(300)
+  createdByUserId        String              @db.Uuid
+  createdAt              DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime            @updatedAt @db.Timestamptz(3)
+
+  location   Location      @relation(fields: [locationId, businessId], references: [id, businessId])
+  stay       Stay          @relation(fields: [stayId, locationId], references: [id, locationId])
+  guest      Guest         @relation(fields: [guestId, businessId], references: [id, businessId])
+  verifiedBy BusinessUser? @relation("GuestFeedbackVerifiedBy", fields: [verifiedByUserId], references: [id])
+  rejectedBy BusinessUser? @relation("GuestFeedbackRejectedBy", fields: [rejectedByUserId], references: [id])
+  spins      GuestSpin[]
+  rewards    GuestReward[]
+
+  @@unique([stayId])
+  @@unique([stayId, locationId])
+  @@unique([id, locationId])
+  @@index([locationId, status, createdAt])
+  @@map("guest_feedback")
+}
+
+/// One spin of the wheel and its result (as the segment read at that moment).
+model GuestSpin {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  businessId   String   @db.Uuid
+  locationId   String   @db.Uuid
+  feedbackId   String   @db.Uuid
+  position     Int
+  segmentLabel String   @db.VarChar(40)
+  offerId      String   @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  feedback GuestFeedback  @relation(fields: [feedbackId, locationId], references: [id, locationId])
+  offer    SpinWheelOffer @relation(fields: [offerId, locationId], references: [id, locationId])
+  reward   GuestReward?
+
+  @@unique([id, locationId])
+  @@index([locationId, createdAt])
+  @@map("guest_spins")
+}
+
+/// A reward won on the wheel, with the offer's terms copied at that moment (later offer changes do not change it).
+model GuestReward {
+  id                String            @id @default(uuid(7)) @db.Uuid
+  businessId        String            @db.Uuid
+  locationId        String            @db.Uuid
+  feedbackId        String            @db.Uuid
+  spinId            String            @unique @db.Uuid
+  guestId           String            @db.Uuid
+  offerId           String            @db.Uuid
+  /// Unique code the guest shows, for example "CI-7KQ4M9XP".
+  code              String            @unique @db.VarChar(20)
+  title             String            @db.VarChar(80)
+  kind              SpinOfferKind
+  value             Decimal?          @db.Decimal(12, 2)
+  maxDiscountAmount Decimal?          @db.Decimal(12, 2)
+  minBillAmount     Decimal?          @db.Decimal(12, 2)
+  appliesTo         SpinOfferScope
+  roomTypeIds       String[]          @default([]) @db.Uuid
+  combinable        Boolean
+  terms             String?           @db.VarChar(500)
+  currencyCode      String            @db.Char(3)
+  /// Last day the reward can be used (hotel date).
+  expiresOn         DateTime          @db.Date
+  status            GuestRewardStatus @default(ISSUED)
+  redeemedAt        DateTime?         @db.Timestamptz(3)
+  redeemedByUserId  String?           @db.Uuid
+  /// The bill a discount was applied to (null for a free item marked redeemed by staff).
+  redeemedBillId    String?           @db.Uuid
+  redeemedAmount    Decimal?          @db.Decimal(12, 2)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @db.Timestamptz(3)
+
+  location     Location       @relation(fields: [locationId, businessId], references: [id, businessId])
+  feedback     GuestFeedback  @relation(fields: [feedbackId, locationId], references: [id, locationId])
+  spin         GuestSpin      @relation(fields: [spinId, locationId], references: [id, locationId])
+  guest        Guest          @relation(fields: [guestId, businessId], references: [id, businessId])
+  offer        SpinWheelOffer @relation(fields: [offerId, locationId], references: [id, locationId])
+  redeemedBy   BusinessUser?  @relation("GuestRewardRedeemedBy", fields: [redeemedByUserId], references: [id])
+  redeemedBill Bill?          @relation(fields: [redeemedBillId], references: [id])
+
+  @@unique([spinId, locationId])
+  @@index([locationId, status, expiresOn])
+  @@index([guestId])
+  @@map("guest_rewards")
+}
+
+// ───────────────────────────── Resellers (owner request 2026-12-07) ─────────────────────────────
+// Resellers refer hotel businesses with a coupon from the Super Admin and earn a commission on the businesses' subscription
+// payments. Money is kept per currency (INR, AED, and USD are never added together) in an append-only ledger.
+
+/// A reseller login account's status.
+enum ResellerStatus {
+  ACTIVE
+  DISABLED
+}
+
+/// Whether a coupon can be used for new referrals.
+enum ResellerCouponStatus {
+  ACTIVE
+  INACTIVE
+}
+
+/// How a coupon's commission is worked out.
+enum ResellerCommissionType {
+  FIXED
+  PERCENTAGE
+}
+
+/// Which subscription payments of a referred business earn a commission.
+enum ResellerCommissionBasis {
+  FIRST_PAYMENT
+  EVERY_PAYMENT
+}
+
+/// Review status of a business referral.
+enum ResellerApplicationStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+/// Where a business referral was submitted.
+enum ResellerApplicationSource {
+  PUBLIC_FORM
+  RESELLER_APP
+}
+
+/// A commission's status: Pending until the Super Admin approves it (then it is credited to the wallet); Cancelled when
+/// its payment was refunded before approval; Reversed when refunded after it was credited.
+enum ResellerCommissionStatus {
+  PENDING
+  APPROVED
+  CANCELLED
+  REVERSED
+}
+
+/// A withdrawal request's status.
+enum ResellerWithdrawalStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  PAID
+}
+
+/// How a withdrawal is paid out.
+enum ResellerPayoutMethod {
+  BANK_TRANSFER
+  UPI
+  CASH
+  OTHER
+}
+
+/// Kinds of wallet ledger entries.
+enum ResellerWalletTransactionType {
+  COMMISSION_PENDING
+  COMMISSION_CREDITED
+  COMMISSION_CANCELLED
+  COMMISSION_REVERSED
+  WITHDRAWAL_REQUESTED
+  WITHDRAWAL_APPROVED
+  WITHDRAWAL_REJECTED
+  WITHDRAWAL_PAID
+  MANUAL_ADJUSTMENT
+}
+
+/// Who an in-app reseller notification is for.
+enum ResellerNotificationRecipient {
+  RESELLER
+  SUPER_ADMIN
+}
+
+/// A coupon the Super Admin gives to resellers; each coupon carries its own commission rules. Referrals copy the rules
+/// when they are linked to a business, so editing or deactivating a coupon never changes earlier referrals.
+model ResellerCoupon {
+  id                    String                  @id @default(uuid(7)) @db.Uuid
+  name                  String                  @db.VarChar(120)
+  /// Always stored in capitals; unique.
+  code                  String                  @unique @db.VarChar(40)
+  description           String?                 @db.VarChar(1000)
+  commissionType        ResellerCommissionType
+  /// An amount (FIXED, in fixedCurrency) or a percentage (PERCENTAGE, 0.01–100).
+  commissionValue       Decimal                 @db.Decimal(12, 2)
+  /// Currency of a FIXED commission; null for PERCENTAGE (which follows each payment's currency).
+  fixedCurrency         SubscriptionCurrency?
+  commissionBasis       ResellerCommissionBasis
+  startDate             DateTime                @db.Date
+  expiryDate            DateTime?               @db.Date
+  /// Most referrals the coupon accepts (rejected ones do not count); null for no limit.
+  maxUsage              Int?
+  status                ResellerCouponStatus    @default(ACTIVE)
+  createdBySuperAdminId String?                 @db.Uuid
+  createdAt             DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime                @updatedAt @db.Timestamptz(3)
+
+  createdBy    SuperAdmin?           @relation("ResellerCouponCreatedBy", fields: [createdBySuperAdminId], references: [id], onDelete: SetNull)
+  applications ResellerApplication[]
+  referrals    ResellerReferral[]
+
+  @@index([status])
+  @@map("reseller_coupons")
+}
+
+/// A reseller's login account, created by the Super Admin after approving an application. Separate from Super Admin and
+/// business-user accounts; a reseller can never reach either.
+model Reseller {
+  id                    String         @id @default(uuid(7)) @db.Uuid
+  name                  String         @db.VarChar(120)
+  /// Always stored in lowercase; unique.
+  email                 String         @unique @db.VarChar(254)
+  phone                 String?        @db.VarChar(40)
+  /// Always stored in lowercase; unique.
+  username              String         @unique @db.VarChar(60)
+  /// Argon2id hash; the plaintext password is never stored.
+  passwordHash          String
+  status                ResellerStatus @default(ACTIVE)
+  /// True until the temporary password from the Super Admin has been changed.
+  mustChangePassword    Boolean        @default(true)
+  passwordChangedAt     DateTime?      @db.Timestamptz(3)
+  failedLoginCount      Int            @default(0)
+  lockedUntil           DateTime?      @db.Timestamptz(3)
+  lastLoginAt           DateTime?      @db.Timestamptz(3)
+  /// Profile details the reseller may change.
+  address               String?        @db.VarChar(500)
+  /// How the reseller wants to be paid (bank or UPI details), shown on withdrawal requests.
+  payoutDetails         String?        @db.VarChar(1000)
+  /// The approved application the account was created from.
+  sourceApplicationId   String?        @unique @db.Uuid
+  /// Set when the Super Admin deletes the account (owner request 2026-12-07). The row is kept because the append-only audit
+  /// log points at it; the email and username are released, and the account is hidden and cannot sign in.
+  deletedAt             DateTime?      @db.Timestamptz(3)
+  createdBySuperAdminId String?        @db.Uuid
+  createdAt             DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime       @updatedAt @db.Timestamptz(3)
+
+  sourceApplication ResellerApplication?        @relation("ResellerSourceApplication", fields: [sourceApplicationId], references: [id], onDelete: Restrict)
+  createdBy         SuperAdmin?                 @relation("ResellerCreatedBy", fields: [createdBySuperAdminId], references: [id], onDelete: SetNull)
+  sessions          ResellerSession[]
+  applications      ResellerApplication[]       @relation("ResellerApplications")
+  referrals         ResellerReferral[]
+  commissions       ResellerCommission[]
+  wallets           ResellerWallet[]
+  transactions      ResellerWalletTransaction[]
+  withdrawals       ResellerWithdrawal[]
+  notifications     ResellerNotification[]
+  auditLogs         AuditLog[]
+
+  @@index([status])
+  @@map("resellers")
+}
+
+/// One reseller login session (same rules as the other session tables).
+model ResellerSession {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  resellerId    String    @db.Uuid
+  /// SHA-256 (hex) of the cookie token; the raw token is never stored.
+  tokenHash     String    @unique @db.Char(64)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  lastSeenAt    DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt     DateTime  @db.Timestamptz(3)
+  revokedAt     DateTime? @db.Timestamptz(3)
+  revokedReason String?   @db.VarChar(40)
+  ipAddress     String?   @db.VarChar(45)
+  userAgent     String?   @db.VarChar(512)
+
+  reseller Reseller @relation(fields: [resellerId], references: [id], onDelete: Cascade)
+
+  @@index([resellerId])
+  @@map("reseller_sessions")
+}
+
+/// A business referred with a coupon (from the public form or a reseller's app), reviewed by the Super Admin. It never
+/// creates a hotel account or gives access to CloudInn. Only one open (pending or approved) referral per business email.
+model ResellerApplication {
+  id                     String                    @id @default(uuid(7)) @db.Uuid
+  couponId               String                    @db.Uuid
+  /// The code as entered (kept even if the coupon is edited later).
+  couponCode             String                    @db.VarChar(40)
+  /// The reseller who submitted it from the reseller app, or who it was assigned to when the account was created.
+  resellerId             String?                   @db.Uuid
+  source                 ResellerApplicationSource
+  businessName           String                    @db.VarChar(160)
+  contactName            String                    @db.VarChar(120)
+  /// Always stored in lowercase.
+  email                  String                    @db.VarChar(254)
+  phone                  String                    @db.VarChar(40)
+  country                String                    @db.VarChar(80)
+  city                   String                    @db.VarChar(80)
+  address                String                    @db.VarChar(500)
+  remarks                String?                   @db.VarChar(1000)
+  /// The business's locations with their room counts: [{ name, rooms }] (owner request 2026-12-07; empty for older referrals).
+  locations              Json                      @default("[]")
+  /// Rooms over all locations; null for older referrals.
+  totalRooms             Int?
+  /// The price and reseller commission shown on the form when it was sent (ResellerQuote); null for older referrals.
+  quote                  Json?
+  status                 ResellerApplicationStatus @default(PENDING_REVIEW)
+  /// Internal remarks of the Super Admin (never shown to resellers).
+  internalRemarks        String?                   @db.VarChar(2000)
+  /// Why it was rejected (shown to the reseller).
+  rejectionReason        String?                   @db.VarChar(500)
+  reviewedAt             DateTime?                 @db.Timestamptz(3)
+  reviewedBySuperAdminId String?                   @db.Uuid
+  createdAt              DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                  @updatedAt @db.Timestamptz(3)
+
+  coupon          ResellerCoupon    @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  reseller        Reseller?         @relation("ResellerApplications", fields: [resellerId], references: [id], onDelete: Restrict)
+  reviewedBy      SuperAdmin?       @relation("ResellerApplicationReviewedBy", fields: [reviewedBySuperAdminId], references: [id], onDelete: SetNull)
+  createdReseller Reseller?         @relation("ResellerSourceApplication")
+  referral        ResellerReferral?
+
+  @@index([status, createdAt])
+  @@index([couponId])
+  @@index([resellerId, createdAt])
+  @@index([email])
+  @@map("reseller_applications")
+}
+
+/// The permanent link between an approved referral, its reseller, and the CloudInn business it became (set by the Super
+/// Admin after creating the business). The coupon's commission rules are copied here, so later coupon edits change nothing.
+/// A business is referred by one reseller only.
+model ResellerReferral {
+  id                   String                  @id @default(uuid(7)) @db.Uuid
+  applicationId        String                  @unique @db.Uuid
+  resellerId           String                  @db.Uuid
+  couponId             String                  @db.Uuid
+  businessId           String                  @unique @db.Uuid
+  commissionType       ResellerCommissionType
+  commissionValue      Decimal                 @db.Decimal(12, 2)
+  fixedCurrency        SubscriptionCurrency?
+  commissionBasis      ResellerCommissionBasis
+  linkedBySuperAdminId String?                 @db.Uuid
+  createdAt            DateTime                @default(now()) @db.Timestamptz(3)
+
+  application ResellerApplication  @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  reseller    Reseller             @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+  coupon      ResellerCoupon       @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  business    Business             @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  linkedBy    SuperAdmin?          @relation("ResellerReferralLinkedBy", fields: [linkedBySuperAdminId], references: [id], onDelete: SetNull)
+  commissions ResellerCommission[]
+
+  @@index([resellerId])
+  @@index([couponId])
+  @@map("reseller_referrals")
+}
+
+/// A commission earned on one subscription payment of a referred business; at most one per payment.
+model ResellerCommission {
+  id                     String                   @id @default(uuid(7)) @db.Uuid
+  resellerId             String                   @db.Uuid
+  referralId             String                   @db.Uuid
+  businessId             String                   @db.Uuid
+  subscriptionPaymentId  String                   @unique @db.Uuid
+  /// The payment as received (original amount and currency).
+  paymentAmount          Decimal                  @db.Decimal(12, 2)
+  paymentCurrency        SubscriptionCurrency
+  commissionType         ResellerCommissionType
+  commissionValue        Decimal                  @db.Decimal(12, 2)
+  /// The commission in its own currency (the payment's for a percentage; the coupon's for a fixed amount).
+  amount                 Decimal                  @db.Decimal(12, 2)
+  currency               SubscriptionCurrency
+  /// Set only when a commission is converted to another currency (never done automatically).
+  conversionRate         Decimal?                 @db.Decimal(18, 8)
+  convertedAmount        Decimal?                 @db.Decimal(12, 2)
+  convertedCurrency      SubscriptionCurrency?
+  status                 ResellerCommissionStatus @default(PENDING)
+  approvedAt             DateTime?                @db.Timestamptz(3)
+  approvedBySuperAdminId String?                  @db.Uuid
+  cancelledAt            DateTime?                @db.Timestamptz(3)
+  cancelReason           String?                  @db.VarChar(500)
+  createdAt              DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                 @updatedAt @db.Timestamptz(3)
+
+  reseller            Reseller                    @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+  referral            ResellerReferral            @relation(fields: [referralId], references: [id], onDelete: Restrict)
+  business            Business                    @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  subscriptionPayment SubscriptionPayment         @relation(fields: [subscriptionPaymentId], references: [id], onDelete: Restrict)
+  approvedBy          SuperAdmin?                 @relation("ResellerCommissionApprovedBy", fields: [approvedBySuperAdminId], references: [id], onDelete: SetNull)
+  transactions        ResellerWalletTransaction[]
+
+  @@index([resellerId, status, createdAt])
+  @@index([status, createdAt])
+  @@index([referralId])
+  @@map("reseller_commissions")
+}
+
+/// A reseller's wallet in one currency (one row per reseller and currency). The amounts are kept in step with the ledger
+/// in the same transaction, under a row lock; resellers can never change them.
+model ResellerWallet {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  resellerId     String               @db.Uuid
+  currency       SubscriptionCurrency
+  /// Commissions approved so far, less reversals.
+  totalEarned    Decimal              @default(0) @db.Decimal(14, 2)
+  /// Commissions waiting for approval.
+  pending        Decimal              @default(0) @db.Decimal(14, 2)
+  /// What can be withdrawn now (may go below zero after a reversal of money already withdrawn).
+  available      Decimal              @default(0) @db.Decimal(14, 2)
+  /// Held for withdrawal requests not yet paid or rejected.
+  reserved       Decimal              @default(0) @db.Decimal(14, 2)
+  totalWithdrawn Decimal              @default(0) @db.Decimal(14, 2)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
+
+  reseller     Reseller                    @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+  transactions ResellerWalletTransaction[]
+  withdrawals  ResellerWithdrawal[]
+
+  @@unique([resellerId, currency])
+  @@map("reseller_wallets")
+}
+
+/// One entry of a wallet's ledger; never changed or deleted. "amount" is the change to the available balance (negative
+/// for money leaving it; zero for entries that only change pending or reserved amounts), and "pendingChange" the change
+/// to the pending amount.
+model ResellerWalletTransaction {
+  id            String                        @id @default(uuid(7)) @db.Uuid
+  /// Short readable number (RT-000001).
+  number        String                        @unique @db.VarChar(20)
+  walletId      String                        @db.Uuid
+  resellerId    String                        @db.Uuid
+  type          ResellerWalletTransactionType
+  amount        Decimal                       @db.Decimal(14, 2)
+  pendingChange Decimal                       @default(0) @db.Decimal(14, 2)
+  currency      SubscriptionCurrency
+  /// The available balance after this entry.
+  balanceAfter  Decimal                       @db.Decimal(14, 2)
+  commissionId  String?                       @db.Uuid
+  withdrawalId  String?                       @db.Uuid
+  description   String                        @db.VarChar(500)
+  superAdminId  String?                       @db.Uuid
+  createdAt     DateTime                      @default(now()) @db.Timestamptz(3)
+
+  wallet     ResellerWallet      @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  reseller   Reseller            @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+  commission ResellerCommission? @relation(fields: [commissionId], references: [id], onDelete: Restrict)
+  withdrawal ResellerWithdrawal? @relation(fields: [withdrawalId], references: [id], onDelete: Restrict)
+  superAdmin SuperAdmin?         @relation("ResellerWalletTransactionBy", fields: [superAdminId], references: [id], onDelete: SetNull)
+
+  @@index([resellerId, createdAt])
+  @@index([walletId, createdAt])
+  @@index([type, createdAt])
+  @@index([commissionId])
+  @@index([withdrawalId])
+  @@map("reseller_wallet_transactions")
+}
+
+/// A reseller's request to be paid from the wallet; the amount is held (reserved) from the request until it is paid or
+/// rejected.
+model ResellerWithdrawal {
+  id                     String                   @id @default(uuid(7)) @db.Uuid
+  resellerId             String                   @db.Uuid
+  walletId               String                   @db.Uuid
+  amount                 Decimal                  @db.Decimal(14, 2)
+  currency               SubscriptionCurrency
+  method                 ResellerPayoutMethod
+  paymentDetails         String                   @db.VarChar(1000)
+  remarks                String?                  @db.VarChar(500)
+  status                 ResellerWithdrawalStatus @default(REQUESTED)
+  reviewedAt             DateTime?                @db.Timestamptz(3)
+  reviewedBySuperAdminId String?                  @db.Uuid
+  rejectionReason        String?                  @db.VarChar(500)
+  paymentReference       String?                  @db.VarChar(120)
+  paidAt                 DateTime?                @db.Timestamptz(3)
+  createdAt              DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                 @updatedAt @db.Timestamptz(3)
+
+  reseller     Reseller                    @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+  wallet       ResellerWallet              @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  reviewedBy   SuperAdmin?                 @relation("ResellerWithdrawalReviewedBy", fields: [reviewedBySuperAdminId], references: [id], onDelete: SetNull)
+  transactions ResellerWalletTransaction[]
+
+  @@index([resellerId, createdAt])
+  @@index([status, createdAt])
+  @@map("reseller_withdrawals")
+}
+
+/// An in-app notification for a reseller, or for the Super Admins (recipient SUPER_ADMIN, resellerId of the reseller it
+/// is about, if any).
+model ResellerNotification {
+  id         String                        @id @default(uuid(7)) @db.Uuid
+  recipient  ResellerNotificationRecipient
+  resellerId String?                       @db.Uuid
+  title      String                        @db.VarChar(160)
+  body       String                        @db.VarChar(500)
+  /// Page to open (a path in the reseller app or the console).
+  link       String?                       @db.VarChar(200)
+  readAt     DateTime?                     @db.Timestamptz(3)
+  createdAt  DateTime                      @default(now()) @db.Timestamptz(3)
+
+  reseller Reseller? @relation(fields: [resellerId], references: [id], onDelete: Restrict)
+
+  @@index([recipient, resellerId, createdAt])
+  @@map("reseller_notifications")
 }

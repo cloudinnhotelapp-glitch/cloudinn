@@ -13,9 +13,11 @@ import { captureSession, sessionHeaders, type SessionCookies } from './support/h
 import { createTestApp } from './support/test-app.js';
 
 // A JPEG shaped like the page's canvas capture, and one carrying camera-file metadata.
-const SELFIE = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x4a, 0x46, 0xff, 0xda, 0x00, 0x02, 0xff, 0xd9]);
+const SELFIE = Buffer.from('/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABv/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKkAZIX/2Q==', 'base64');
 const GALLERY_PHOTO = Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0x00, 0x04, 0x45, 0x78, 0xff, 0xda, 0x00, 0x02, 0xff, 0xd9]);
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+// Punch photos are stored as compressed WebP (owner request 2026-12-08), so a served photo is a WebP picture.
+const isWebp = (body: Buffer) => body.subarray(0, 4).toString('ascii') === 'RIFF' && body.subarray(8, 12).toString('ascii') === 'WEBP';
 
 // Where the two attendance areas are, and a place far from both.
 const AT_FIRST = { latitude: 10, longitude: 76, accuracy: 10 };
@@ -168,6 +170,31 @@ describe('Staff features (e2e)', () => {
       await as(admin).put('/auth/ui-style', { uiStyle: 'CLASSIC', userId: randomUUID() }).expect(400);
       await request(app.getHttpServer()).put('/api/v1/auth/ui-style').set(sessionHeaders(admin)).send({ uiStyle: 'CLASSIC' }).expect(403);
       await request(app.getHttpServer()).put('/api/v1/auth/ui-style').send({ uiStyle: 'CLASSIC' }).expect(401);
+    });
+
+    // Language switch (owner request 2026-12-08): English, Malayalam, or Arabic is saved per user, survives a new login,
+    // changes nothing the user may do, and bad requests are refused.
+    it('saves the language for the signed-in user only', async () => {
+      const tenant = await createTenant(prisma);
+      const admin = await login(tenant.users.ADMIN);
+      const manager = await login(tenant.users.MANAGER);
+      const before = (await as(manager).get('/auth/me').expect(200)).body;
+      expect(before.user.language).toBeNull();
+      await as(manager).put('/auth/language', { language: 'AR' }).expect(204);
+      const after = (await as(manager).get('/auth/me').expect(200)).body;
+      expect(after.user.language).toBe('AR');
+      expect({ ...after, user: { ...after.user, language: null } }).toEqual(before);
+      expect((await as(admin).get('/auth/me').expect(200)).body.user.language).toBeNull();
+      expect((await as(await login(tenant.users.MANAGER)).get('/auth/me').expect(200)).body.user.language).toBe('AR');
+      await as(manager).put('/auth/language', { language: 'ML' }).expect(204);
+      expect((await as(manager).get('/auth/me').expect(200)).body.user.language).toBe('ML');
+
+      await as(admin).put('/auth/language', { language: 'FR' }).expect(400);
+      await as(admin).put('/auth/language', { language: 'ar' }).expect(400);
+      await as(admin).put('/auth/language', {}).expect(400);
+      await as(admin).put('/auth/language', { language: 'EN', userId: randomUUID() }).expect(400);
+      await request(app.getHttpServer()).put('/api/v1/auth/language').set(sessionHeaders(admin)).send({ language: 'EN' }).expect(403);
+      await request(app.getHttpServer()).put('/api/v1/auth/language').send({ language: 'EN' }).expect(401);
     });
   });
 
@@ -374,7 +401,8 @@ describe('Staff features (e2e)', () => {
       const url = `/attendance/records/${record.id}/selfie`;
 
       const own = await as(owner).get(url).buffer(true).expect(200);
-      expect(Buffer.compare(own.body as Buffer, SELFIE)).toBe(0);
+      expect(isWebp(own.body as Buffer)).toBe(true);
+      expect(own.headers['content-type']).toBe('image/webp');
       expect(own.headers['cache-control']).toContain('no-store');
       expect(own.headers['x-content-type-options']).toBe('nosniff');
       await as(await login(tenant.users.MANAGER)).get(url).expect(200);
@@ -469,7 +497,8 @@ describe('Staff features (e2e)', () => {
       expect(out.body).toMatchObject({ hasCheckOutPhoto: true, checkOutLocationVerified: true, workingMinutes: 0 });
       expect((await as(session).get('/attendance/today').expect(200)).body).toMatchObject({ status: 'CHECKED_OUT', punches: 2 });
       const photo = await as(session).get(`/attendance/records/${record.id}/check-out-selfie`).buffer(true).expect(200);
-      expect(Buffer.compare(photo.body as Buffer, SELFIE)).toBe(0);
+      expect(isWebp(photo.body as Buffer)).toBe(true);
+      expect(photo.headers['content-type']).toBe('image/webp');
       const stored = await prisma.attendanceRecord.findUniqueOrThrow({ where: { id: record.id } });
       expect(stored.checkOutSelfieStorageKey).toMatch(new RegExp(`^attendance-selfies/${tenant.businessId}/`));
       await sendCheckOut(session, AT_FIRST, 'forged-token-value').expect(409);

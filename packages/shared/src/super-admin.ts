@@ -1,5 +1,6 @@
 // Response shapes for the Super Admin console API, shared so the web app reads them with correct types.
 // Dates are ISO strings and money/percentages are decimal strings, exactly as they arrive in JSON.
+import type { Permission } from './permissions.js';
 import type { AccountRole } from './roles.js';
 
 // One page of results plus the numbers needed to draw pagination controls.
@@ -96,6 +97,14 @@ export interface BusinessUserDetail {
   lastLoginAt: string | null;
   createdAt: string;
   locations: { id: string; name: string; code: string }[];
+  /** Set by the Super Admin for this user (owner request 2026-12-05): added to, and taken from, the role's defaults. */
+  extraPermissions: Permission[];
+  removedPermissions: Permission[];
+}
+
+// Body of "set this user's permissions": the full list the user should hold (role-locked permissions are ignored).
+export interface SetUserPermissionsRequest {
+  permissions: Permission[];
 }
 
 // Result of resetting a password: the new one-time password is shown once and never stored in plain text. Business users
@@ -109,7 +118,7 @@ export interface TemporaryPasswordResult {
 export interface AuditLogEntry {
   id: string;
   createdAt: string;
-  actorType: 'SUPER_ADMIN' | 'BUSINESS_USER' | 'SYSTEM';
+  actorType: 'SUPER_ADMIN' | 'BUSINESS_USER' | 'SYSTEM' | 'RESELLER';
   actorLabel: string | null;
   businessId: string | null;
   businessName: string | null;

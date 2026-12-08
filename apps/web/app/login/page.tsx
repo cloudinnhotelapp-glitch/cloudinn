@@ -3,6 +3,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { AuthLayout } from '@/components/auth/auth-layout';
+import { T } from '@/lib/i18n/language-scope';
 import { RoleSelection, RoleSelectionFromAddress } from '@/features/business/login/role-selection';
 
 // Browser tab title.
@@ -16,8 +17,12 @@ export default function BusinessLoginPage() {
     <AuthLayout footnote="Secure business sign-in">
       {/* Plain text, not a heading: the popup's title is the page heading while it is open. */}
       <div className="mb-4">
-        <p className="m-0 mb-1 text-2xl font-black text-slate-900 sm:text-3xl">Business sign-in</p>
-        <p className="m-0 text-sm text-slate-500">Choose your role to open the matching sign-in page.</p>
+        <p className="m-0 mb-1 text-2xl font-black text-slate-900 sm:text-3xl">
+          <T>Business sign-in</T>
+        </p>
+        <p className="m-0 text-sm text-slate-500">
+          <T>Choose your role to open the matching sign-in page.</T>
+        </p>
       </div>
       <Suspense fallback={<RoleSelection next={null} />}>
         <RoleSelectionFromAddress />

@@ -1,5 +1,5 @@
 // Types for the authenticated identity that guards attach to each request (always loaded from the database, never from the client).
-import type { AccountRole, ThemePreference, UiStyle } from '@hms/shared';
+import type { AccountRole, Permission, ThemePreference, UiStyle } from '@hms/shared';
 
 // Identity of a logged-in Super Admin.
 export interface SuperAdminAuthContext {
@@ -22,6 +22,9 @@ export interface BusinessAuthContext {
   userId: string;
   businessId: string;
   role: AccountRole;
+  /** What the user may do: the role's defaults with the Super Admin's changes for this user (owner request 2026-12-05),
+   *  read from the database on every request, so a change applies at once. */
+  permissions: readonly Permission[];
   /** Null only for a Staff member who signs in with a username. */
   email: string | null;
   name: string;
@@ -33,13 +36,26 @@ export interface BusinessAuthContext {
   sessionToken: string;
 }
 
-// Adds the two identity slots to the Express request type.
+// Identity of a logged-in reseller (owner request 2026-12-07); separate from Super Admins and business users.
+export interface ResellerAuthContext {
+  sessionId: string;
+  resellerId: string;
+  email: string;
+  name: string;
+  username: string;
+  mustChangePassword: boolean;
+  /** Raw session token from the cookie, kept only in memory for CSRF checks and session rotation. */
+  sessionToken: string;
+}
+
+// Adds the identity slots to the Express request type.
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace -- Express exposes its request type through this global namespace.
   namespace Express {
     interface Request {
       superAdminAuth?: SuperAdminAuthContext;
       businessAuth?: BusinessAuthContext;
+      resellerAuth?: ResellerAuthContext;
     }
   }
 }

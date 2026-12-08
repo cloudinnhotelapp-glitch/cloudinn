@@ -16,6 +16,8 @@ import { useSearchParams } from 'next/navigation';
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CloudInnLogo } from '@/components/brand/cloudinn-brand';
 import { Icon } from '@/components/ui/icons';
+import { useT } from '@/lib/i18n/language';
+import { LanguageSwitch } from '@/lib/i18n/language-scope';
 import { ROLE_OPTIONS, safeNextPath } from './business-roles';
 import { RoleCard, StaffCard } from './role-card';
 
@@ -29,6 +31,7 @@ export function RoleSelectionFromAddress() {
 
 // Renders the popup (open when the page loads) and, behind it, a button that reopens it after Escape.
 export function RoleSelection({ next }: { next: string | null }) {
+  const t = useT();
   // False on the server and in the first browser render (the HTML the server sent), true once React has taken over.
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const ref = useRef<HTMLDialogElement>(null);
@@ -61,7 +64,7 @@ export function RoleSelection({ next }: { next: string | null }) {
         className="mt-1 flex w-full items-center justify-center gap-2 rounded-2xl border-0 bg-(--login-background) py-3 font-bold text-white shadow-lg shadow-brand-900/20 transition-all hover:bg-(--login-background-hover) active:scale-95"
       >
         <Icon name="users" className="h-5 w-5" />
-        Choose your role
+        {t('Choose your role')}
       </button>
 
       {/* Before React takes over: the popup's backdrop, drawn like the modal's own (::backdrop). */}
@@ -80,13 +83,15 @@ export function RoleSelection({ next }: { next: string | null }) {
         <div className="flex max-h-[calc(100vh/var(--app-zoom,1)-2rem)] flex-col">
           {/* Header (reference: px-6 pt-6 pb-4, bottom hairline), led by the CloudInn logo. */}
           <div className="relative shrink-0 border-b border-slate-100 px-6 pb-4 pt-6">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <CloudInnLogo className="h-11 w-11 rounded-2xl!" />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <h1 id={titleId} className="m-0 text-lg font-extrabold tracking-tight text-slate-800">
-                  Welcome to CloudInn
+                  {t('Welcome to CloudInn')}
                 </h1>
               </div>
+              {/* The language switch (owner request 2026-12-08). */}
+              <LanguageSwitch />
             </div>
           </div>
 
@@ -94,7 +99,7 @@ export function RoleSelection({ next }: { next: string | null }) {
           {/* Two columns from the smallest phone (owner request 2026-11-17), four on wide screens. The popup is at most
               768px wide (max-w-3xl; owner request 2026-11-18 "reduce outer box width size", was 896px). */}
           <div className="ui-scroll min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-            <ul aria-label="Choose how you sign in" className="m-0 grid list-none grid-cols-2 gap-2.5 p-0 sm:gap-3 lg:grid-cols-4">
+            <ul aria-label={t('Choose how you sign in')} className="m-0 grid list-none grid-cols-2 gap-2.5 p-0 sm:gap-3 lg:grid-cols-4">
               {ROLE_OPTIONS.map((option) => (
                 <li key={option.slug}>
                   <RoleCard option={option} next={next} />

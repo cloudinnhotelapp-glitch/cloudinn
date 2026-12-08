@@ -7,11 +7,13 @@
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { startFresh } from '@/lib/start-fresh';
-import type { BusinessSessionInfo } from '@hms/shared';
+import { forgetClosedSidebarGroups } from '@/lib/sidebar-groups';
+import { SUBSCRIPTION_PAGE_PATH, type BusinessSessionInfo } from '@hms/shared';
 import { AuthError, AuthField, AuthSubmit } from '@/components/auth/auth-fields';
 import { RememberMe, useRememberedLogin } from '@/components/auth/remember-me';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 import { BUSINESS_PATHS } from './business-session';
+import { useT } from '@/lib/i18n/language';
 import { safeNextPath, type RoleOption } from './login/business-roles';
 
 // Field-level messages shown under the inputs.
@@ -32,6 +34,7 @@ function validate(email: string, password: string): FieldErrors {
 // Renders email, password (with show/hide), and the sign-in button, then sends the user to the right first page.
 export function BusinessLoginForm({ option }: { option: RoleOption }) {
   const searchParams = useSearchParams();
+  const t = useT();
   // The email (never the password) can be remembered in this browser, separately for each role's page.
   const { value: email, setValue: setEmail, remember, setRemember, commit } = useRememberedLogin(`business.${option.role}`);
   const [password, setPassword] = useState('');
@@ -53,8 +56,12 @@ export function BusinessLoginForm({ option }: { option: RoleOption }) {
       });
       setPassword('');
       commit(email.trim());
+      // Every login starts with all sidebar groups open, also after a session that ended without a log out.
+      forgetClosedSidebarGroups();
       // A full page load, so nothing kept in memory from an earlier session shows (see lib/start-fresh.ts).
-      if (!info.activeLocationId && info.locations.length > 1) startFresh(BUSINESS_PATHS.selectLocation);
+      // A business whose subscription does not allow access goes to the subscription page (owner request 2026-12-04).
+      if (!info.subscription.access) startFresh(SUBSCRIPTION_PAGE_PATH);
+      else if (!info.activeLocationId && info.locations.length > 1) startFresh(BUSINESS_PATHS.selectLocation);
       else startFresh(safeNextPath(searchParams.get('next')) ?? BUSINESS_PATHS.dashboard);
     } catch (error) {
       setErrors(errorMessages(error));
@@ -66,32 +73,32 @@ export function BusinessLoginForm({ option }: { option: RoleOption }) {
     <form onSubmit={(event) => void submit(event)} className="space-y-4" noValidate>
       <AuthField
         id="email"
-        label="Email address"
+        label={t('Email address')}
         icon="mail"
         type="email"
         autoComplete="username"
         placeholder="you@yourhotel.com"
         required
-        error={fieldErrors.email}
+        error={fieldErrors.email && t(fieldErrors.email)}
         value={email}
         onChange={(e) => setEmail(e.target.value)}
       />
       <AuthField
         id="password"
-        label="Password"
+        label={t('Password')}
         icon="lock"
         type="password"
         autoComplete="current-password"
         placeholder="••••••••"
         required
-        error={fieldErrors.password}
+        error={fieldErrors.password && t(fieldErrors.password)}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
       <RememberMe id="remember-me" checked={remember} onChange={setRemember} />
-      <AuthError messages={errors} />
-      <AuthSubmit busy={busy} busyLabel="Signing in…">
-        Sign In
+      <AuthError messages={errors.map((message) => t(message))} />
+      <AuthSubmit busy={busy} busyLabel={t('Signing in…')}>
+        {t('Sign In')}
       </AuthSubmit>
     </form>
   );

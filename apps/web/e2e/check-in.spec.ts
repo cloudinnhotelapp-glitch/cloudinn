@@ -10,7 +10,7 @@ import { fixture, type FixtureUser } from './fixture';
 const runId = randomBytes(3).toString('hex').toUpperCase();
 
 // A tiny but genuine PNG (the server checks the file's real content).
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('fake-png-body')]);
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 // Signs in through the user's role login page, choosing the first location when asked.
 async function signIn(page: Page, user: FixtureUser) {
@@ -98,7 +98,7 @@ test.describe.serial('Check-in', () => {
     await upload.getByLabel('File').setInputFiles({ name: 'passport.png', mimeType: 'image/png', buffer: PNG });
     await upload.getByRole('button', { name: 'Upload', exact: true }).click();
     await expect(upload).toBeHidden();
-    await expect(guestStep.getByRole('list', { name: 'Uploaded ID documents' })).toContainText('passport.png');
+    await expect(guestStep.getByRole('list', { name: 'Uploaded ID documents' })).toContainText('passport.webp');
 
     // Scan using the printer, then upload (owner request 2026-11-29): the receptionist chooses the printer's scan folder
     // once, then "Use latest scan" picks the newest JPG/PNG/PDF in it. The folder dialog belongs to the operating
@@ -133,7 +133,7 @@ test.describe.serial('Check-in', () => {
     await page.screenshot({ path: test.info().outputPath('printer-scan.png') });
     await upload.getByRole('button', { name: 'Upload', exact: true }).click();
     await expect(upload).toBeHidden();
-    await expect(guestStep.getByRole('list', { name: 'Uploaded ID documents' })).toContainText('scan-newest.png');
+    await expect(guestStep.getByRole('list', { name: 'Uploaded ID documents' })).toContainText('scan-newest.webp');
 
     // At check-in the ID is added in two ways only, from the computer or a printer scan (owner request 2026-11-30: "use
     // two options for guest id upload on checkin"); the camera scan stays on the guest page (guest-documents.spec.ts).
@@ -295,7 +295,10 @@ test.describe.serial('Check-in', () => {
     const review = page.getByRole('dialog', { name: 'Confirm walk-in check-in' });
     await expect(review).toContainText(walkInName);
     await expect(review).toContainText('No payment received');
-    await review.getByRole('button', { name: 'Confirm check-in' }).click();
+    // The review names the location (owner request 2026-12-08); a Receptionist with one location has nothing to change.
+    await expect(review.getByTestId('location-check-name')).toHaveText(fixture().hotel.locations[0]!.name);
+    await expect(review.getByLabel('Not the right location? Change it')).toHaveCount(0);
+    await review.getByRole('button', { name: 'Confirm check-in', exact: true }).click();
 
     await expect(page).toHaveURL(/\/registration-cards\/[0-9a-f-]{36}$/);
     const card = page.getByRole('article', { name: /Registration card/ });

@@ -596,6 +596,8 @@ function UsersSection({
                           user.status === 'ACTIVE'
                             ? { label: 'Deactivate user', icon: 'toggleOff', tone: 'amber', onSelect: () => setPending({ kind: 'status', user }) }
                             : { label: 'Activate user', icon: 'toggleOn', tone: 'emerald', onSelect: () => setPending({ kind: 'status', user }) },
+                          // Per-user permissions on the user's page (owner request 2026-12-05); Staff keep fixed permissions.
+                          ...(user.role === 'STAFF' ? [] : [{ label: 'Permissions', icon: 'shield' as const, tone: 'slate' as const, href: `/super-admin/users/${user.id}#permissions-heading` }]),
                           ...(user.role === 'STAFF' ? [] : [{ label: 'Reset password', icon: 'key' as const, tone: 'purple' as const, onSelect: () => setPending({ kind: 'reset', user }) }]),
                           { label: 'Delete user', icon: 'trash', tone: 'red', onSelect: () => setDeleting({
                           kind: 'business user',

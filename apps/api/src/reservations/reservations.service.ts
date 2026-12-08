@@ -10,7 +10,6 @@
 // numbers, dates, counts, and amounts; never guest names, contact details, ID details, notes, or cancellation reasons.
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  hasPermission,
   RESERVATION_STATUS_LABELS,
   type BookingSource,
   type AccountRole,
@@ -47,12 +46,14 @@ import type {
   UpdateReservationDto,
 } from './dto/reservation.dto.js';
 import { assertStayDates, billableRooms, canTransition, estimate, formatReservationNumber, formatTime, nightsBetween, roomAmount, timeValue } from './reservation-rules.js';
+import { refundableOf } from '../billing/refunds.service.js';
 
-// Who is asking: business, active location, and role, all from the session.
+// Who is asking: business, active location, role, and the user's own permissions, all from the session.
 export interface ReservationAccess {
   businessId: string;
   locationId: string;
   role: AccountRole;
+  permissions: readonly Permission[];
 }
 
 // Room details loaded with booked rooms (the same selection the availability service uses).
@@ -80,7 +81,10 @@ const DETAIL_INCLUDE = {
     },
     orderBy: { room: { roomNumber: 'asc' } },
   },
-  payments: { include: { recordedBy: { select: { id: true, name: true } } }, orderBy: { receivedAt: 'asc' } },
+  payments: {
+    include: { recordedBy: { select: { id: true, name: true } }, reversedBy: { select: { id: true } }, allocations: { select: { amount: true } }, refunds: { select: { amount: true } } },
+    orderBy: { receivedAt: 'asc' },
+  },
   createdBy: { select: { id: true, name: true } },
   cancelledBy: { select: { id: true, name: true } },
 } satisfies Prisma.ReservationInclude;
@@ -222,7 +226,7 @@ export class ReservationsService {
       id = await this.prisma.$transaction(async (tx) => {
         const guestId = dto.guestId
           ? await assertGuest(tx, access, dto.guestId)
-          : (await this.guests.createWithin(tx, { ...scopeOf(access), canSeeNotes: hasPermission(access.role, 'guests.notes.view') }, dto.guest!, actor)).id;
+          : (await this.guests.createWithin(tx, { ...scopeOf(access), canSeeNotes: access.permissions.includes('guests.notes.view') }, dto.guest!, actor)).id;
         const rooms = await this.rooms.assertBookable(tx, scopeOf(access), windowOf(dto), dto.rooms, today);
         assertOccupancy(dto.adults, dto.children ?? 0, dto.rooms, rooms);
         const priced = dto.rooms.map((input) => ({ input, ...priceRoom(access, input, rooms.get(input.roomId)!) }));
@@ -711,7 +715,7 @@ export function scopeOf(access: ReservationAccess): { businessId: string; locati
 
 // Refuses an action the role does not hold.
 export function requirePermission(access: ReservationAccess, permission: Permission, message: string): void {
-  if (!hasPermission(access.role, permission)) throw new ForbiddenException(message);
+  if (!access.permissions.includes(permission)) throw new ForbiddenException(message);
 }
 
 // Refuses a status change the rules do not allow.
@@ -766,9 +770,9 @@ export async function closeReservationIfDone(tx: Prisma.TransactionClient, reser
   return status;
 }
 
-// Sum of advance payments minus reversals.
+// Sum of payments minus reversals and refunds (owner request 2026-12-02: refunds give money back).
 export function paidOf(payments: { entryType: string; amount: Prisma.Decimal }[]): Prisma.Decimal {
-  return payments.reduce((sum, p) => (p.entryType === 'REVERSAL' ? sum.sub(p.amount) : sum.add(p.amount)), new Prisma.Decimal(0));
+  return payments.reduce((sum, p) => (p.entryType === 'PAYMENT' ? sum.add(p.amount) : sum.sub(p.amount)), new Prisma.Decimal(0));
 }
 
 // Converts a list row into the list response.
@@ -813,7 +817,7 @@ function toDetail(row: DetailRow, access: ReservationAccess, history: Reservatio
   const checkInDate = formatDateOnly(row.checkInDate);
   const checkOutDate = formatDateOnly(row.checkOutDate);
   const nights = nightsBetween(checkInDate, checkOutDate);
-  const can = (permission: Permission) => hasPermission(access.role, permission);
+  const can = (permission: Permission) => access.permissions.includes(permission);
   const confirmed = row.status === 'CONFIRMED';
   // Rooms still waiting for check-in (a partly checked-in reservation keeps them reserved).
   const waiting = row.rooms.some((r) => r.status === 'RESERVED');
@@ -866,6 +870,9 @@ function toDetail(row: DetailRow, access: ReservationAccess, history: Reservatio
     payments: row.payments.map((p) => ({
       id: p.id,
       entryType: p.entryType,
+      reversed: Boolean(p.reversedBy),
+      refundable: refundableOf(p).toFixed(2),
+      refundsPaymentId: p.refundsPaymentId,
       method: p.method,
       amount: p.amount.toFixed(2),
       currencyCode: p.currencyCode,
@@ -893,6 +900,9 @@ function toDetail(row: DetailRow, access: ReservationAccess, history: Reservatio
         checkInDate <= todayInTimeZone(row.location.timezone) &&
         checkOutDate > todayInTimeZone(row.location.timezone),
       releaseRooms: can('reservations.cancel') && row.status === 'CHECKED_IN' && waiting,
+      // Refunds and reversals (owner request 2026-12-02): Admins and Managers, at any status.
+      reversePayments: can('payments.reverse'),
+      refundPayments: can('payments.reverse'),
     },
   };
 }

@@ -1,16 +1,17 @@
 // Browser tests for the Classic Theme (owner request 2026-11-20) against the test database and its own fixture business:
-// the header's Theme switcher, the Classic look (grouped sidebar, operations dashboard, room table, tables, forms), that
+// the Modern/Classic switch (in the account menu since 2026-12-04), the Classic look (grouped sidebar, operations dashboard, room table, tables, forms), that
 // the choice is saved per user (refresh, logout and login, other users unaffected), and that the main workflows work the
 // same in Classic: room details, a walk-in check-in, the room's bill with Food & Services, and the inventory.
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { chooseUiStyle, openAccountMenu, shownUiStyle } from './helpers';
 import { fixture, type FixtureUser } from './fixture';
 
 // Short unique text for records created in this run.
 const runId = randomBytes(3).toString('hex').toUpperCase();
 
 // A tiny but genuine PNG (the server checks the file's real content).
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('fake-png-body')]);
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 // Signs a user of the Classic Theme business in.
 async function signIn(page: Page, user: FixtureUser) {
@@ -41,22 +42,24 @@ test.describe.serial('Classic Theme', () => {
     await page.close();
   });
 
-  // Proves the header switcher, the Classic look, and that the choice is saved for this user only.
-  test('switches between Modern and Classic from the header and remembers the choice', async ({ browser }, testInfo) => {
+  // Proves the account-menu switch, the Classic look, and that the choice is saved for this user only.
+  test('switches between Modern and Classic from the account menu and remembers the choice', async ({ browser }, testInfo) => {
     // Modern first: the current CloudInn design with its room cards.
-    const theme = page.getByRole('banner').getByRole('combobox', { name: 'Theme:' });
-    await expect(theme).toHaveValue('MODERN');
-    await expect(theme.locator('option')).toHaveText(['Modern', 'Classic']);
+    // The header has no Theme drop-down any more (owner request 2026-12-04 "remove theme from header").
+    await expect(page.getByRole('banner').getByRole('combobox', { name: 'Theme:' })).toHaveCount(0);
+    expect(await shownUiStyle(page)).toBe('MODERN');
     await expect(page.locator('html')).not.toHaveAttribute('data-ui', /.*/);
     await expect(page.getByTestId(`room-tile-${rooms.free}`).filter({ visible: true })).toBeVisible();
 
     // Classic: the whole app changes at once, on the same page and address.
-    await theme.selectOption('CLASSIC');
+    await chooseUiStyle(page, 'Classic');
     await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
     await expect(page).toHaveURL(/\/dashboard$/);
-    // Inter (owner request 2026-12-01), self-hosted by next/font.
-    expect(await css(page, 'body', 'font-family')).toMatch(/^"?Inter/);
-    await expect.poll(() => page.evaluate(() => document.fonts.check('14px Inter') && [...document.fonts].some((font) => /Inter/.test(font.family) && font.status === 'loaded'))).toBe(true);
+    // DM Sans (owner request 2026-12-04, was Inter), self-hosted by next/font.
+    expect(await css(page, 'body', 'font-family')).toMatch(/^"?DM Sans/);
+    await expect.poll(() => page.evaluate(() => document.fonts.check('14px "DM Sans"') && [...document.fonts].some((font) => /DM Sans/.test(font.family) && font.status === 'loaded'))).toBe(true);
+    // Controls use it too.
+    expect(await css(page, 'header button', 'font-family')).toMatch(/^"?DM Sans/);
     expect(await css(page, '[data-header="app"]', 'height')).toBe('48px');
 
     // Grouped sidebar with plain headings; every entry keeps its text label.
@@ -72,22 +75,60 @@ test.describe.serial('Classic Theme', () => {
     await expect(nav.getByRole('group', { name: 'Rooms' }).getByRole('link').first()).toHaveAccessibleName('Room Reservation');
     await expect(nav.getByRole('group', { name: 'Housekeeping & Inventory' }).getByRole('link', { name: 'Inventory' })).toBeVisible();
     await expect(nav.getByText('Front Desk', { exact: true })).toBeVisible();
+    // Dashboard alone at the top with no heading; no Favourites page entry, and no Favourites section while nothing is
+    // starred (owner requests 2026-12-04).
+    await expect(nav.getByRole('link').first()).toHaveAccessibleName('Dashboard');
+    await expect(nav.getByRole('button', { name: 'Dashboard', exact: true })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Favourites', exact: true })).toHaveCount(0);
+    await expect(nav.getByRole('group', { name: 'Favourites', exact: true })).toHaveCount(0);
+    // Each heading opens and closes its group (owner request 2026-12-04), without the menu rows' blue hover.
+    const frontDeskHeading = nav.getByRole('button', { name: 'Front Desk', exact: true });
+    await expect(frontDeskHeading).toHaveAttribute('aria-expanded', 'true');
+    await frontDeskHeading.hover();
+    expect(await frontDeskHeading.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+    // It slides smoothly here too, although the Classic theme turns other motion off (owner request 2026-12-04).
+    const frontDeskItems = page.locator(`#${await frontDeskHeading.getAttribute('aria-controls')}`);
+    expect(await frontDeskItems.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0.25s, 0.2s, 0s');
+    expect(await frontDeskHeading.locator('.sidebar-group-chevron').evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0.25s');
+    await frontDeskHeading.click();
+    await expect(frontDeskHeading).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(() => frontDeskItems.evaluate((el) => el.getBoundingClientRect().height)).toBe(0);
+    await expect(frontDesk.getByRole('link')).toHaveCount(0);
+    await frontDeskHeading.click();
+    await expect(frontDesk.getByRole('link')).toHaveCount(5);
     // The sidebar's scrollbar is light grey (owner request 2026-11-27).
     expect(await page.locator('#business-sidebar .sidebar-scroll').evaluate((el) => getComputedStyle(el).scrollbarColor)).toMatch(/^rgb\(209, 213, 219\)/);
     // Menu names fit on one line in full, also in the Classic theme's larger text (owner request 2026-11-27).
-    await nav.getByRole('button', { name: 'Staff Management', exact: true }).click();
+    // Staff Management is its own section, open by default (owner request 2026-12-04); an Admin also has Staff Permissions
+    // (owner request 2026-12-05).
+    await expect(nav.getByRole('group', { name: 'Staff Management' }).getByRole('link')).toHaveCount(7);
     for (const label of ['Attendance Report', 'Staff Registration', 'Salary Details', 'Room Reservation', 'Group Reservation', 'Room Availability']) {
       const text = nav.getByRole('link', { name: label, exact: true }).locator('span').last();
       expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().height < parseFloat(getComputedStyle(el).fontSize) * 1.8), label).toBe(true);
     }
-    await nav.getByRole('button', { name: 'Staff Management', exact: true }).click();
     // Sidebar text in normal weight, the current page too (owner request 2026-12-02).
     for (const label of ['Dashboard', 'Reservations']) expect(await nav.getByRole('link', { name: label, exact: true }).locator('span').last().evaluate((el) => getComputedStyle(el).fontWeight), label).toBe('400');
     // No separation lines between the sidebar groups (owner request 2026-12-02).
     for (const width of await page.locator('[data-sidebar="app"] .sidebar-group').evaluateAll((els) => els.map((el) => getComputedStyle(el).borderTopWidth))) expect(width).toBe('0px');
-    // The sidebar is white (owner request 2026-12-01, was light grey); its footer stays light grey.
+    // The sidebar is white (owner request 2026-12-01, was light grey), with no footer: its links are in the account menu
+    // (owner request 2026-12-04).
     expect(await page.locator('[data-sidebar="app"]').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
-    expect(await page.locator('[data-sidebar="app"] .sidebar-footer').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(248, 250, 252)');
+    await expect(page.locator('[data-sidebar="app"] .sidebar-footer')).toHaveCount(0);
+    // No line under the sidebar's brand row (owner request 2026-12-04).
+    expect(await page.locator('[data-sidebar="app"] .sidebar-brand').first().evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe('0px');
+    // Nor down its right edge (owner request 2026-12-04).
+    expect(await page.locator('[data-sidebar="app"]').first().evaluate((el) => getComputedStyle(el).borderRightWidth)).toBe('0px');
+    // Nor under the top header (owner request 2026-12-04).
+    expect(await page.locator('[data-header="app"]').first().evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe('0px');
+    // The account chip keeps the plain Classic hover, not the Modern mint pill (owner request 2026-12-04).
+    // No hover colour at all in Classic (owner request 2026-12-04 "for classic theme remove hover").
+    const chip = page.locator('button.profile-chip');
+    const chipBackground = await chip.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(chipBackground).toBe('rgb(255, 255, 255)');
+    await chip.hover();
+    await page.waitForTimeout(300);
+    expect(await chip.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(chipBackground);
+    await page.mouse.move(700, 500);
     // The current page is a solid #1e64ef row with white text (owner request 2026-11-24).
     const current = nav.getByRole('link', { name: 'Dashboard' });
     await expect(current).toHaveAttribute('aria-current', 'page');
@@ -177,21 +218,21 @@ test.describe.serial('Classic Theme', () => {
     // Saved: after a refresh the page loads in Classic.
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
-    await expect(page.getByRole('banner').getByRole('combobox', { name: 'Theme:' })).toHaveValue('CLASSIC');
+    expect(await shownUiStyle(page)).toBe('CLASSIC');
     await expect(page.getByRole('list', { name: 'Rooms' })).toBeVisible();
 
     // Logging out returns the sign-in pages to the CloudInn design; signing in again brings Classic back.
-    await page.getByRole('button', { name: 'Log out' }).click();
+    await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Log out' }).click();
     await expect(page).toHaveURL(/\/login/);
     await expect(page.locator('html')).not.toHaveAttribute('data-ui', /.*/);
     await signIn(page, classicTheme.users.ADMIN);
     await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
-    await expect(page.getByRole('banner').getByRole('combobox', { name: 'Theme:' })).toHaveValue('CLASSIC');
+    expect(await shownUiStyle(page)).toBe('CLASSIC');
 
     // Each staff member has their own choice: the Receptionist still sees Modern.
     const other = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     await signIn(other, classicTheme.users.RECEPTIONIST);
-    await expect(other.getByRole('banner').getByRole('combobox', { name: 'Theme:' })).toHaveValue('MODERN');
+    expect(await shownUiStyle(other)).toBe('MODERN');
     await expect(other.locator('html')).not.toHaveAttribute('data-ui', /.*/);
     await expect(other.getByTestId(`room-tile-${rooms.free}`).filter({ visible: true })).toBeVisible();
     await other.close();
@@ -313,12 +354,12 @@ test.describe.serial('Classic Theme', () => {
     await page.screenshot({ path: testInfo.outputPath('classic-tablet.png'), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1000 });
 
-    await page.getByRole('banner').getByRole('combobox', { name: 'Theme:' }).selectOption('MODERN');
+    await chooseUiStyle(page, 'Modern');
     await expect(page.locator('html')).not.toHaveAttribute('data-ui', /.*/);
     await page.goto('/dashboard');
     await expect(page.getByTestId(`room-tile-${rooms.occupied}`).filter({ visible: true })).toBeVisible();
     await expect(page.getByRole('list', { name: 'Rooms' })).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole('banner').getByRole('combobox', { name: 'Theme:' })).toHaveValue('MODERN');
+    expect(await shownUiStyle(page)).toBe('MODERN');
   });
 });

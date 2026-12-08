@@ -51,6 +51,14 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Enquiries', href: '/enquiries', icon: 'enquiry', permission: 'enquiries.manage', available: true },
     ],
   },
+  // Guest Engagement (owner request 2026-12-06): Admins set up the spin wheel offers. The Guest Feedback page was removed
+  // (owner request 2026-12-06 "remove guest feedback and related functionalities only keep google review link").
+  {
+    title: 'Guest Engagement',
+    items: [
+      { label: 'Spin Wheel Offers', href: '/spin-wheel', icon: 'gift', permission: 'spinWheel.manage', available: true },
+    ],
+  },
   {
     title: 'Reservations',
     items: [
@@ -84,39 +92,53 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   // Basic reports of the active location for Admins and Managers (owner request 2026-11-16).
-  { title: 'Reports', items: [{ label: 'Reports', href: '/reports', icon: 'reports', permission: 'reports.view', available: true }] },
+  // The business's own subscription transactions for Admins and Managers (owner request 2026-12-04).
+  {
+    title: 'Reports',
+    items: [
+      { label: 'Reports', href: '/reports', icon: 'reports', permission: 'reports.view', available: true },
+      { label: 'Subscription', href: '/my-subscription', icon: 'payments', permission: 'subscription.view', available: true },
+    ],
+  },
   {
     title: 'Staff',
     items: [
       { label: 'Attendance', href: '/attendance', icon: 'badge', permission: 'attendance.self', available: true, exact: true },
       { label: 'My Attendance', href: '/attendance/history', icon: 'calendarCheck', permission: 'attendance.self', available: true },
-      // Main menu with sub-menus (owner reference): registration, settings, logins, attendance, and salary of the location's staff.
-      {
-        label: 'Staff Management',
-        href: '#staff-management',
-        icon: 'users',
-        permission: 'staff.manage',
-        available: true,
-        children: [
-          { label: 'Staff Registration', href: '/staff-management', icon: 'idCard', permission: 'staff.manage', available: true, exact: true },
-          { label: 'Staff Settings', href: '/staff-management/settings', icon: 'tag', permission: 'staff.manage', available: true },
-          // Logins are set in Staff Registration (owner request 2026-11-27); there is no separate Add Staff Login page.
-          { label: 'Staff Attendance', href: '/attendance/manage', icon: 'clipboard', permission: 'attendance.viewStaff', available: true },
-          // Shorter names without 'Staff', which the Staff Management menu already says (owner request 2026-11-27).
-          { label: 'Attendance Report', href: '/attendance/report', icon: 'list', permission: 'attendance.viewStaff', available: true },
-          { label: 'Salary Details', href: '/salary', icon: 'payments', permission: 'salary.manage', available: true, exact: true },
-          { label: 'Salary Report', href: '/salary/report', icon: 'list', permission: 'salary.manage', available: true },
-        ],
-      },
+    ],
+  },
+  // Its own section (owner request 2026-12-04: "section heading as staff management and under staff management add
+  // menus"; it was a main menu with sub-menus inside the Staff section): registration, settings, attendance, and salary
+  // of the location's staff.
+  {
+    title: 'Staff Management',
+    items: [
+      { label: 'Staff Registration', href: '/staff-management', icon: 'idCard', permission: 'staff.manage', available: true, exact: true },
+      { label: 'Staff Settings', href: '/staff-management/settings', icon: 'tag', permission: 'staff.manage', available: true },
+      // The Admin sets each Manager's and Receptionist's permissions (owner request 2026-12-05).
+      { label: 'Staff Permissions', href: '/staff-management/permissions', icon: 'shield', permission: 'staffPermissions.manage', available: true },
+      // Logins are set in Staff Registration (owner request 2026-11-27); there is no separate Add Staff Login page.
+      { label: 'Staff Attendance', href: '/attendance/manage', icon: 'clipboard', permission: 'attendance.viewStaff', available: true },
+      // Shorter names without 'Staff', which the section heading already says (owner request 2026-11-27).
+      { label: 'Attendance Report', href: '/attendance/report', icon: 'list', permission: 'attendance.viewStaff', available: true },
+      { label: 'Salary Details', href: '/salary', icon: 'payments', permission: 'salary.manage', available: true, exact: true },
+      { label: 'Salary Report', href: '/salary/report', icon: 'list', permission: 'salary.manage', available: true },
     ],
   },
   {
     title: 'Marketing',
     items: [
       { label: 'Ads', href: '/ads', icon: 'campaign', permission: 'ads.view', available: true },
+      // Offers sent one by one on WhatsApp with click to chat, with a sent / not sent list (owner request 2026-12-07).
+      { label: 'Offers', href: '/offers', icon: 'offer', permission: 'offers.view', available: true },
       // The hotel's public website, for Admins only (owner request 2026-11-29).
       { label: 'Create Website', href: '/website', icon: 'globe', permission: 'website.manage', available: true },
     ],
+  },
+  // The Help Center (video tutorials and help articles, English and Malayalam) for Admins, Managers, and Receptionists (owner request 2026-12-05).
+  {
+    title: 'Help',
+    items: [{ label: 'Help Center', href: '/help-center', icon: 'help', permission: 'tutorials.view', available: true }],
   },
 ];
 
@@ -128,9 +150,12 @@ const CLASSIC_LAYOUT: { title: string; hrefs: string[] }[] = [
   { title: 'Front Desk', hrefs: ['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries'] },
   { title: 'Rooms', hrefs: ['/room-reservation', '/group-reservation', '/availability', '/conference-hall'] },
   { title: 'Housekeeping & Inventory', hrefs: ['/housekeeping', '/inventory', '/maintenance', '/assets'] },
-  { title: 'Reports', hrefs: ['/reports', '/payouts'] },
-  { title: 'Staff', hrefs: ['/attendance', '/attendance/history', '#staff-management'] },
-  { title: 'Marketing', hrefs: ['/ads', '/website'] },
+  { title: 'Reports', hrefs: ['/reports', '/payouts', '/my-subscription'] },
+  { title: 'Staff', hrefs: ['/attendance', '/attendance/history'] },
+  { title: 'Staff Management', hrefs: ['/staff-management', '/staff-management/settings', '/staff-management/permissions', '/attendance/manage', '/attendance/report', '/salary', '/salary/report'] },
+  { title: 'Guest Engagement', hrefs: ['/spin-wheel'] },
+  { title: 'Marketing', hrefs: ['/ads', '/offers', '/website'] },
+  { title: 'Help', hrefs: ['/help-center'] },
 ];
 
 // The Classic Theme's sidebar groups.

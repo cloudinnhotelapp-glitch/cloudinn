@@ -239,6 +239,14 @@ Every upload and download is authorized on the server and uses a short-lived pre
 - Tests store files in the OS temp folder (`cloudinn-api-test-storage`, `cloudinn-e2e-storage`).
 Every access is audit-logged. File contents never go in PostgreSQL.
 
+**Video Tutorials (owner request 2026-12-05):**
+- The interface also has `putFile` (store a file already on disk, so a large upload is never held in memory), `size`, and `openRead` (a stream of the whole file or one byte range). An S3 adapter would implement these with a multipart upload and ranged GETs.
+- Videos (MP4 or WebM, up to 500 MB) arrive as a temporary file (`<os tmp>/cloudinn-uploads`, removed after each request); extension, reported type, and first bytes must agree. Thumbnails are JPG/PNG up to 2 MB (in memory). Subtitles are WebVTT or SubRip (converted to WebVTT), UTF-8, up to 1 MB.
+- Keys: `video-tutorials/videos|thumbnails|subtitles/<uuid>`. Files are streamed by the API with the session (and subscription) check on every request: `GET /video-tutorials/:id/languages/:en|ml/video` answers `Range` requests with 206, so playback and seeking start without downloading the whole video. Responses are `private, no-store`, `nosniff`, sandboxed.
+- A language version may instead be an https link to an MP4/WebM file elsewhere; the browser plays it directly from that address.
+
+**Help Center (owner request 2026-12-05):** the business app's Help → Help Center (`/help-center`, opening on Tutorials; the old `/video-tutorials` addresses redirect) has two tabs: **Tutorials** (the video tutorials above, with an "All Videos" list beside the player) and **Knowledge Base** (`help_articles`: English/Malayalam title, summary, and plain-text body in the tutorial categories, written and published by the Super Admin at `/super-admin/help-articles`; business users read published articles through `GET /help-articles`). Article bodies are plain text with `## ` headings, `- ` bullets, and blank-line paragraphs, rendered as text, never as HTML. Both tabs need `tutorials.view` and an active subscription.
+
 ## 10. Requirement reconciliations (PDF vs master prompt)
 
 | PDF says | Version 1 decision (master prompt) |
@@ -246,6 +254,7 @@ Every access is audit-logged. File contents never go in PostgreSQL.
 | Mandatory 2FA for Super Admin | Not in Version 1; the design allows adding TOTP later |
 | Business login at "domain.com" | Single domain; `/` redirects unauthenticated users to `/login` |
 | Group reservations, WhatsApp, refunds, expenses/payouts, reports, subscription plans | Deferred to Version 2 (see `roadmap.md`), except where the owner later approved them: group reservations, the WhatsApp feedback link, and sending advertisements on WhatsApp (2026-11-11, see §11) |
+| Business subscriptions | Built at the owner's request (2026-12-04): the Super Admin records payments and subscription periods by hand; `BusinessSessionGuard` refuses every business and Staff request (403, code `SUBSCRIPTION_INACTIVE`) unless an Active subscription covers today's UTC date; only the session details, logout, and display preferences stay open. No online payment gateway |
 
 ## 11. Advertisements on WhatsApp (owner decision 2026-11-11)
 

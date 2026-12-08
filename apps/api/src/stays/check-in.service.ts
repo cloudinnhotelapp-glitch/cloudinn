@@ -16,7 +16,7 @@
 // from the session. Final bills and checkout belong to Phase 6.6.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { withoutGstChoice } from './without-gst.js';
-import { groupDiscountCents, hasPermission, RESERVATION_LIMITS, toCents, type CheckInArrival, type CheckInPreview, type CheckInResult, type RegistrationCard } from '@hms/shared';
+import { groupDiscountCents, RESERVATION_LIMITS, toCents, type CheckInArrival, type CheckInPreview, type CheckInResult, type RegistrationCard } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { RoomAvailabilityService } from '../availability/room-availability.service.js';
@@ -173,7 +173,7 @@ export class CheckInService {
         nationality: guest.nationality,
         documentCount: guest._count.documents,
       },
-      idRequirement: { uploadRequired: location.requireIdDocumentUpload, canOverride: hasPermission(access.role, 'checkIn.overrideIdDocument') },
+      idRequirement: { uploadRequired: location.requireIdDocumentUpload, canOverride: access.permissions.includes('checkIn.overrideIdDocument') },
       pendingRoomIds: waiting.map((room) => room.id),
     };
   }
@@ -203,7 +203,7 @@ export class CheckInService {
     if (problems.length > 0) throw new ConflictException(problems.join(' '));
     const idOverridden = assertIdentity(existing.guest, existing.guest._count.documents, location.requireIdDocumentUpload, {
       reason: dto.idDocumentOverrideReason,
-      allowed: hasPermission(access.role, 'checkIn.overrideIdDocument'),
+      allowed: access.permissions.includes('checkIn.overrideIdDocument'),
     });
     // The guests not yet placed in a stay (for a later partial check-in), at least one adult (Phase 6.7 fix: a remaining
     // room used to default to the whole party).
@@ -352,7 +352,7 @@ export class CheckInService {
     }
     const arrivalTime = timeInTimeZone(location.timezone);
     const departureTime = dto.checkOutTime ?? location.standardCheckOutTime;
-    const canOverrideId = hasPermission(access.role, 'checkIn.overrideIdDocument');
+    const canOverrideId = access.permissions.includes('checkIn.overrideIdDocument');
     // A new guest has no uploaded ID yet, so the property's upload rule is checked now; an existing guest inside the transaction.
     const newGuestOverride = dto.guest
       ? assertIdentity(
@@ -369,7 +369,7 @@ export class CheckInService {
         async (tx) => {
           const guestId = dto.guestId
             ? await assertGuest(tx, access, dto.guestId)
-            : (await this.guests.createWithin(tx, { ...scopeOf(access), canSeeNotes: hasPermission(access.role, 'guests.notes.view') }, dto.guest!, actor)).id;
+            : (await this.guests.createWithin(tx, { ...scopeOf(access), canSeeNotes: access.permissions.includes('guests.notes.view') }, dto.guest!, actor)).id;
           let idOverridden = newGuestOverride;
           if (dto.guestId) {
             const known = await tx.guest.findFirstOrThrow({
@@ -582,7 +582,7 @@ export class CheckInService {
         travel: { arrivingFrom: card.arrivingFrom, goingTo: card.goingTo, purposeOfVisit: card.purposeOfVisit },
         roomCharges: { nightlyRate: r.nightlyRate.toFixed(2), extraBedRate: r.extraBedRate.toFixed(2), amount: roomAmount(r, nights).toFixed(2) },
         estimate: money,
-        payments: row.payments.map((p) => ({ method: p.method, amount: (p.entryType === 'REVERSAL' ? p.amount.neg() : p.amount).toFixed(2), reference: p.reference, receivedAt: p.receivedAt.toISOString() })),
+        payments: row.payments.map((p) => ({ method: p.method, amount: (p.entryType === 'PAYMENT' ? p.amount : p.amount.neg()).toFixed(2), reference: p.reference, receivedAt: p.receivedAt.toISOString() })),
         roomsOnReservation: billableRooms(row.rooms).length,
       });
     }

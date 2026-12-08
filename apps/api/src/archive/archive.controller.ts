@@ -16,7 +16,6 @@ import {
   ARCHIVED_KINDS,
   archivedKindFromPath,
   BUSINESS_ARCHIVED_KINDS,
-  hasPermission,
   SESSION_COOKIES,
   type ArchivedKind,
   type ArchivedList,
@@ -73,13 +72,13 @@ const BUSINESS_KIND_PERMISSIONS: Record<(typeof BUSINESS_ARCHIVED_KINDS)[number]
 
 // The kinds a hotel user may see.
 function visibleKinds(auth: BusinessAuthContext): ArchivedKind[] {
-  return BUSINESS_ARCHIVED_KINDS.filter((kind) => hasPermission(auth.role, BUSINESS_KIND_PERMISSIONS[kind]));
+  return BUSINESS_ARCHIVED_KINDS.filter((kind) => auth.permissions.includes(BUSINESS_KIND_PERMISSIONS[kind]));
 }
 
 // Refuses a kind the hotel user may not see (403), and permanent deletion without archive.purge.
 function assertBusinessAccess(auth: BusinessAuthContext, kind: ArchivedKind, purge: boolean): void {
   if (!visibleKinds(auth).includes(kind)) throw new ForbiddenException('You do not have permission to do this.');
-  if (purge && !hasPermission(auth.role, 'archive.purge')) throw new ForbiddenException('Only Admins can delete archived records permanently.');
+  if (purge && !auth.permissions.includes('archive.purge')) throw new ForbiddenException('Only Admins can delete archived records permanently.');
 }
 
 // The Super Admin's Archived list.

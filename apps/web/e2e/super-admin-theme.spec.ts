@@ -1,9 +1,10 @@
-// Browser tests for the Super Admin console's Light and Dark theme (test database only): the toggle above Change Password,
+// Browser tests for the Super Admin console's Light and Dark theme (test database only): the toggle above Change password
+// in the account menu (owner request 2026-12-04; it was in the sidebar footer),
 // saving it for the Super Admin, keeping it after a reload and a new sign-in, keeping it apart from the business app's
 // choice, no light surfaces or unreadable text on any console page, and clearing it at logout.
 import { expect, test, type Page } from '@playwright/test';
 import { fixture } from './fixture';
-import { darkThemeProblems } from './helpers';
+import { chooseUiStyle, darkThemeProblems, openAccountMenu, shownUiStyle } from './helpers';
 
 // Signs the ready-to-use console Super Admin in.
 async function consoleLogin(page: Page) {
@@ -21,24 +22,26 @@ async function savedTheme(page: Page): Promise<string | null> {
 }
 
 test.describe.serial('Super Admin Light and Dark theme', () => {
-  // Proves the toggle sits above Change Password, works at once, is saved, survives a reload and a new sign-in, and uses
+  // Proves the toggle sits above Change password in the account menu, works at once, is saved, survives a reload and a new sign-in, and uses
   // its own browser copy (the business app's copy is untouched).
   test('switches, persists, and stays separate from the business app', async ({ browser }, testInfo) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await consoleLogin(page);
     const html = page.locator('html');
-    const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
-    const toggle = sidebar.getByRole('button', { name: /^(Dark|Light) theme$/ });
-    expect((await toggle.boundingBox())!.y).toBeLessThan((await sidebar.getByRole('link', { name: 'Change Password' }).boundingBox())!.y);
-    if ((await toggle.textContent())?.includes('Light')) {
+    const menu = await openAccountMenu(page);
+    const toggle = menu.getByRole('menuitemradio', { name: 'Dark theme' });
+    expect((await toggle.boundingBox())!.y).toBeLessThan((await menu.getByRole('menuitem', { name: 'Change password' }).boundingBox())!.y);
+    await expect(page.getByRole('complementary', { name: 'Sidebar' }).locator('.sidebar-footer')).toHaveCount(0);
+    if ((await toggle.getAttribute('aria-checked')) === 'true') {
       // A previous run left this Super Admin on Dark; start from Light.
-      await toggle.click();
+      await menu.getByRole('menuitemradio', { name: 'Light theme' }).click();
       await expect(html).toHaveAttribute('data-theme', 'light');
     }
 
-    await sidebar.getByRole('button', { name: 'Dark theme' }).click();
+    await (await openAccountMenu(page)).getByRole('menuitemradio', { name: 'Dark theme' }).click();
     await expect(html).toHaveAttribute('data-theme', 'dark');
-    await expect(sidebar.getByRole('button', { name: 'Light theme' })).toBeVisible();
+    await expect((await openAccountMenu(page)).getByRole('menuitemradio', { name: 'Dark theme' })).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
     await expect.poll(() => savedTheme(page)).toBe('DARK');
     expect(await page.evaluate(() => [localStorage.getItem('hms.console.theme'), localStorage.getItem('hms.theme')])).toEqual(['dark', null]);
     await page.screenshot({ path: testInfo.outputPath('console-dark-dashboard.png'), fullPage: true });
@@ -99,16 +102,16 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     await page.close();
   });
 
-  // Proves the Modern/Classic switch in the console header (owner request 2026-11-24): Classic applies at once (square
+  // Proves the Modern/Classic switch (owner request 2026-11-24; in the account menu, not the header, since 2026-12-04): Classic applies at once (square
   // controls; the console sidebar has no headings since 2026-11-27), is saved for the Super Admin, survives a reload, keeps its own browser copy apart
   // from the business app's, and switching back to Modern is saved too.
   test('switches between Modern and Classic', async ({ browser }, testInfo) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await consoleLogin(page);
     const html = page.locator('html');
-    const style = page.getByRole('banner').getByLabel('Theme:');
+    await expect(page.getByRole('banner').getByLabel('Theme:')).toHaveCount(0);
     const savedStyle = async () => ((await (await page.request.get('/api/v1/super-admin/auth/me')).json()) as { uiStyle: string | null }).uiStyle;
-    if ((await style.inputValue()) === 'CLASSIC') await style.selectOption('MODERN');
+    if ((await shownUiStyle(page)) === 'CLASSIC') await chooseUiStyle(page, 'Modern');
     await expect(html).not.toHaveAttribute('data-ui', /.+/);
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
     await expect(sidebar.getByRole('group', { name: 'Business Management' })).toHaveCount(0);
@@ -116,7 +119,7 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     const panelIcon = page.getByRole('region', { name: 'Recent Activity' }).locator('span').first();
     const modernIcon = await panelIcon.evaluate((el) => getComputedStyle(el).color);
 
-    await style.selectOption('CLASSIC');
+    await chooseUiStyle(page, 'Classic');
     await expect(html).toHaveAttribute('data-ui', 'classic');
     await expect.poll(() => panelIcon.evaluate((el) => getComputedStyle(el).color)).not.toBe(modernIcon);
     // The console sidebar has no section headings or separator lines in Classic either (owner requests 2026-11-27).
@@ -139,9 +142,9 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     await page.screenshot({ path: testInfo.outputPath('console-classic-businesses.png'), fullPage: true });
     await page.reload();
     await expect(html).toHaveAttribute('data-ui', 'classic');
-    await expect(page.getByRole('banner').getByLabel('Theme:')).toHaveValue('CLASSIC');
+    expect(await shownUiStyle(page)).toBe('CLASSIC');
 
-    await page.getByRole('banner').getByLabel('Theme:').selectOption('MODERN');
+    await chooseUiStyle(page, 'Modern');
     await expect(html).not.toHaveAttribute('data-ui', /.+/);
     await expect.poll(savedStyle).toBe('MODERN');
     // Back in Modern, the section icon is green again.
@@ -155,12 +158,11 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
   test('switches back to Light and clears the theme at logout', async ({ browser }) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await consoleLogin(page);
-    const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
-    await sidebar.getByRole('button', { name: 'Light theme' }).click();
+    await (await openAccountMenu(page)).getByRole('menuitemradio', { name: 'Light theme' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect.poll(() => savedTheme(page)).toBe('LIGHT');
-    await page.getByRole('button', { name: /Super Admin/ }).click();
-    await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Log out' }).click();
+    // The menu stays open after choosing Light (owner request 2026-12-04).
+    await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Log out' }).click();
     await expect(page).toHaveURL(/\/super-admin\/login$/);
     await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
     expect(await page.evaluate(() => localStorage.getItem('hms.console.theme'))).toBeNull();
