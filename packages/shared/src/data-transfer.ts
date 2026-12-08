@@ -51,7 +51,7 @@ export const GUEST_COLUMNS: readonly DataColumn[] = [
 // Room columns (rooms of the active location; floors and room types are matched by name and added when missing).
 export const ROOM_COLUMNS: readonly DataColumn[] = [
   { field: 'roomNumber', header: 'Room number', aliases: ['room', 'room no', 'room num', 'room #', 'room name'], required: true, example: '101' },
-  { field: 'floor', header: 'Floor', aliases: ['floor name', 'floor no', 'level'], required: true, example: 'First Floor' },
+  { field: 'floor', header: 'Floor', aliases: ['floor name', 'floor no', 'level'], example: 'First Floor' },
   { field: 'roomType', header: 'Room type', aliases: ['type', 'category', 'room category', 'room class'], required: true, example: 'Deluxe' },
   { field: 'capacity', header: 'Capacity', aliases: ['max guests', 'occupancy', 'max occupancy', 'adults', 'guests'], example: '2' },
   { field: 'maxExtraBeds', header: 'Max extra beds', aliases: ['extra beds', 'extra bed limit'], example: '1' },

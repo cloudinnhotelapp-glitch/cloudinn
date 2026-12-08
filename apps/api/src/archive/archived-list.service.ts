@@ -87,7 +87,7 @@ export class ArchivedListService {
         take: LIMIT,
         include: { ...place.include, roomType: { select: { name: true } }, floor: { select: { name: true } } },
       });
-      for (const row of rows) items.push(item('ROOM', row.id, `Room ${row.roomNumber}`, [row.roomType.name, row.floor.name], row.location.business.name, row.location.name, row.archivedAt!));
+      for (const row of rows) items.push(item('ROOM', row.id, `Room ${row.roomNumber}`, [row.roomType.name, ...(row.floor ? [row.floor.name] : [])], row.location.business.name, row.location.name, row.archivedAt!));
     }
     return newestFirst(items);
   }

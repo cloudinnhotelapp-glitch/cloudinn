@@ -62,7 +62,7 @@ function toView(task: TaskRow): HousekeepingTaskView {
     room: {
       id: task.room.id,
       roomNumber: task.room.roomNumber,
-      floorName: task.room.floor.name,
+      floorName: task.room.floor?.name ?? null,
       roomTypeName: task.room.roomType.name,
       occupied: task.room.occupancyStatus === 'OCCUPIED',
       housekeepingStatus: task.room.housekeepingStatus,
@@ -86,7 +86,7 @@ function toMine(task: TaskRow): MyHousekeepingTask {
     source: task.source,
     notes: task.notes,
     roomNumber: task.room.roomNumber,
-    floorName: task.room.floor.name,
+    floorName: task.room.floor?.name ?? null,
     roomTypeName: task.room.roomType.name,
     occupied: task.room.occupancyStatus === 'OCCUPIED',
     assignedAt: task.assignedAt?.toISOString() ?? null,

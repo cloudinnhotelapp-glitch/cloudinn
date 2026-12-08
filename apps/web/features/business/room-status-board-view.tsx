@@ -106,13 +106,15 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
   const rows = useMemo(() => board.data?.rows.filter((row) => row.boardStatus !== 'INACTIVE'), [board.data]);
   const current = selected ? (rows?.find((row) => row.id === selected.id) ?? null) : null;
 
-  // Groups the visible rows by floor, keeping the floor order.
+  // Groups the visible rows by floor, keeping the floor order; rooms without a floor (resort cottages, owner request
+  // 2026-12-08) come last, as one group with no floor name.
   const groups = useMemo(() => {
-    const map = new Map<string, { name: string; rows: RoomBoardRow[] }>();
+    const map = new Map<string, { name: string | null; rows: RoomBoardRow[] }>();
     for (const row of rows ?? []) {
-      const group = map.get(row.floor.id) ?? { name: row.floor.name, rows: [] };
+      const key = row.floor?.id ?? '';
+      const group = map.get(key) ?? { name: row.floor?.name ?? null, rows: [] };
       group.rows.push(row);
-      map.set(row.floor.id, group);
+      map.set(key, group);
     }
     return [...map.values()];
   }, [rows]);
@@ -120,7 +122,7 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
     const floors = new Map<string, string>();
     const types = new Map<string, string>();
     for (const row of all.data?.rows ?? []) {
-      floors.set(row.floor.id, row.floor.name);
+      if (row.floor) floors.set(row.floor.id, row.floor.name);
       types.set(row.roomType.id, row.roomType.name);
     }
     return { floors: [...floors], types: [...types].sort((a, b) => a[1].localeCompare(b[1])) };
@@ -263,8 +265,8 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
         )}
         {!classic &&
           groups.map((group) => (
-          <section key={group.name} aria-label={group.name} className="flex flex-col gap-2">
-            <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-slate-500">{group.name}</h2>
+          <section key={group.name ?? ''} aria-label={group.name ?? t(groups.length > 1 ? 'Other rooms' : 'Rooms')} className="flex flex-col gap-2">
+            <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-slate-500">{group.name ?? t(groups.length > 1 ? 'Other rooms' : 'Rooms')}</h2>
             <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {group.rows.map((row) => (
                 <RoomCard key={row.id} row={row} timezone={board.data!.timezone} abilities={abilities} onOpen={() => setSelected(row)} onClean={markClean} />
@@ -721,7 +723,8 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
             <div>
               <h2 className="m-0 text-xl font-bold">{t('Room')} {row.roomNumber}</h2>
               <p className="m-0 text-sm text-slate-500">
-                {row.roomType.name} · {row.floor.name}
+                {row.roomType.name}
+                {row.floor ? ` · ${row.floor.name}` : ''}
               </p>
             </div>
             <div className="flex items-center gap-2">

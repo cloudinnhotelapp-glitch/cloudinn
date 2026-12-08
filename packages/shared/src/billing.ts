@@ -180,7 +180,7 @@ export interface BillDetail {
   property: { businessName: string; locationName: string; locationCode: string; address: string | null; phone: string | null; taxNumber: string | null; timezone: string; googleReviewUrl: string | null };
   guest: { id: string; fullName: string; phone: string | null; email: string | null; address: string | null };
   reservation: { id: string; reservationNumber: string; source: BookingSource | null; walkIn: boolean; roomCount: number };
-  room: { roomNumber: string; roomTypeName: string; floorName: string };
+  room: { roomNumber: string; roomTypeName: string; floorName: string | null };
   stay: { id: string; checkedInAt: string; checkedOutAt: string | null; nights: number; adults: number; children: number; extraBeds: number };
   grcNumber: string | null;
   lines: BillLine[];

@@ -67,8 +67,8 @@ export const PLANNED: PlannedTutorial[] = [
   t(D, 'guest-management', 'search-guest', 'How to Search for an Existing Guest'),
   t(D, 'guest-management', 'guest-history', 'How to View a Guest’s Stay History'),
   t(D, 'guest-management', 'upload-guest-id', 'How to Upload a Guest’s ID Document'),
-  t(D, 'guest-management', 'scan-guest-id', 'How to Scan a Guest’s ID Document', 'To be checked against the scanning option on the check-in screen.'),
-  t(D, 'guest-management', 'archive-guest', 'How to Remove (Archive) a Guest Record'),
+  t(D, 'guest-management', 'scan-guest-id', 'How to Scan a Guest’s ID Document'),
+  t(D, 'guest-management', 'archive-guest', 'How to Remove (Archive) a Guest Record', 'Not in CloudInn: guest records are kept (they hold stays and bills) and cannot be removed.'),
 
   // E. Reservations and Room Booking
   t(E, 'reservations-and-bookings', 'new-reservation', 'How to Create a New Room Reservation'),
@@ -101,7 +101,7 @@ export const PLANNED: PlannedTutorial[] = [
   t(G, 'check-out-process', 'checkout-final-bill', 'How to Review the Final Bill at Check-out'),
   t(G, 'discounts-and-additional-charges', 'checkout-extra-charges', 'How to Add Extra Charges at Check-out'),
   t(G, 'food-and-restaurant-billing', 'checkout-food-charges', 'How to Add Food Charges to a Room Bill'),
-  t(G, 'discounts-and-additional-charges', 'checkout-discount', 'How to Give a Discount at Check-out'),
+  t(G, 'discounts-and-additional-charges', 'checkout-discount', 'How to Give a Discount at Check-out', 'Not in CloudInn as a free discount at check-out: a lower price is the Given rate (booking, check-in), a reward code, or a credit note on the bill (see H).'),
   t(G, 'check-out-process', 'checkout-payment', 'How to Take Payment at Check-out'),
   t(G, 'check-out-process', 'checkout-partial-payment', 'How to Take a Part Payment'),
   t(G, 'check-out-process', 'checkout-invoice', 'How to Print or Send the Final Invoice'),
@@ -142,7 +142,7 @@ export const PLANNED: PlannedTutorial[] = [
   t(K, 'staff-management', 'staff-roles', 'How to Assign Roles'),
   t(K, 'staff-management', 'staff-permissions', 'How to Set Permissions for Each Staff Member'),
   t(K, 'staff-management', 'staff-settings', 'How to Use Staff Settings (Designations and Shifts)'),
-  t(K, 'staff-management', 'attendance-mark', 'How Staff Mark Attendance'),
+  t(K, 'staff-management', 'attendance-mark', 'How Staff Mark Attendance', 'Not recorded yet: punching in needs the Staff app on a phone, with the camera and the location at the hotel.'),
   t(K, 'staff-management', 'attendance-manage', 'How to View and Manage Staff Attendance'),
   t(K, 'staff-management', 'attendance-report', 'How to Read the Attendance Report'),
   t(K, 'staff-management', 'salary-details', 'How to Record Salary Details'),
@@ -155,7 +155,7 @@ export const PLANNED: PlannedTutorial[] = [
   t(L, 'reports-and-analytics', 'collection-report', 'How to View the Collection Report'),
   t(L, 'reports-and-analytics', 'revenue-report', 'How to View the Revenue Report'),
   t(L, 'reports-and-analytics', 'occupancy-report', 'How to View the Occupancy Report'),
-  t(L, 'reports-and-analytics', 'staff-performance-report', 'How to View the Staff Performance Report'),
+  t(L, 'reports-and-analytics', 'staff-performance-report', 'How to View the Staff Performance Report', 'Covered by “How to View Staff Performance (Collections and Check-ins)” in K.'),
   t(L, 'reports-and-analytics', 'report-dates', 'How to Filter Reports by Date'),
 
   // M. Hotel Website Builder
@@ -189,12 +189,12 @@ export const PLANNED: PlannedTutorial[] = [
   t(P, 'business-settings', 'location-details', 'How to Update Hotel (Location) Information'),
   t(P, 'business-settings', 'tax-settings', 'How to Set the Tax Rate and GSTIN'),
   t(P, 'business-settings', 'check-in-out-times', 'How to Set Standard Check-in and Check-out Times'),
-  t(P, 'business-settings', 'hotel-policies', 'How to Manage Hotel Policies', 'To be checked: policies appear in the website builder and GRC.'),
+  t(P, 'business-settings', 'hotel-policies', 'How to Manage Hotel Policies', 'Not in CloudInn: there is no hotel policies screen; house rules can go in the website’s About text.'),
   t(P, 'business-settings', 'google-review-link', 'How to Add Your Google Review Link'),
 
   // Q. Other features found in CloudInn
   t(Q, 'getting-started', 'help-center', 'How to Use the Help Center'),
   t(Q, 'billing-and-payments', 'assets', 'How to Keep a Register of Hotel Assets'),
-  t(Q, 'reports-and-analytics', 'archived-records', 'How to Find Archived (Removed) Records'),
-  t(Q, 'hotel-website-builder', 'whatsapp-ads', 'How to Send WhatsApp Advertisements'),
+  t(Q, 'reports-and-analytics', 'archived-records', 'How to Find Archived (Removed) Records', 'Not shown to hotels: the Archived page is no longer linked from the app, at the owner’s request.'),
+  t(Q, 'hotel-website-builder', 'whatsapp-ads', 'How to Send WhatsApp Advertisements', 'Not recorded yet: advertisements are sent on WhatsApp, which must first be set up for the business by CloudInn.'),
 ];

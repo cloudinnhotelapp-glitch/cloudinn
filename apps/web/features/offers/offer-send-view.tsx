@@ -107,7 +107,8 @@ export function OfferSendView() {
       {!data && !list.error ? <LoadingState /> : null}
       {data && offer && (
         <>
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+          {/* Same split as the composer: the right box wider (owner request 2026-12-08). */}
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)]">
             <div className="ui-card flex flex-col gap-4 p-5" role="group" aria-label="Offer details">
               <OfferImage offer={offer} className="aspect-video w-full rounded-xl object-cover" />
               <div>

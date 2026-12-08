@@ -41,7 +41,7 @@ export async function publishTutorial(request: APIRequestContext, csrf: Record<s
     await ok(
       await request.put(api(`/${tutorial.id}/languages/${language}`), {
         headers: csrf,
-        multipart: { file: { name: path.basename(version.video), mimeType: 'video/webm', buffer: readFileSync(path.join(OUTPUT_DIR, version.video)) }, durationSeconds: String(version.seconds) },
+        multipart: { file: { name: path.basename(version.video), mimeType: version.video.toLowerCase().endsWith('.mp4') ? 'video/mp4' : 'video/webm', buffer: readFileSync(path.join(OUTPUT_DIR, version.video)) }, durationSeconds: String(version.seconds) },
         timeout: 10 * 60_000,
       }),
       `${entry.id}: ${language} video`,

@@ -138,8 +138,8 @@ export class RoomAvailabilityService {
       return {
         id: room.id,
         roomNumber: room.roomNumber,
-        floorId: room.floor.id,
-        floorName: room.floor.name,
+        floorId: room.floor?.id ?? null,
+        floorName: room.floor?.name ?? null,
         roomTypeId: room.roomType.id,
         roomTypeName: room.roomType.name,
         capacity: room.capacity,

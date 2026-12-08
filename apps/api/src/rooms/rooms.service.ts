@@ -16,7 +16,7 @@ import type { CreateRoomDto, ListRoomsQueryDto, UpdateRoomDto } from './dto/room
 const WITH_NAMES = { floor: { select: { id: true, name: true } }, roomType: { select: { id: true, name: true } } } as const;
 
 // A room row with its floor and room-type names.
-type RoomWithNames = Room & { floor: { id: string; name: string }; roomType: { id: string; name: string } };
+type RoomWithNames = Room & { floor: { id: string; name: string } | null; roomType: { id: string; name: string } };
 
 // Database client or open transaction used for the deletion check.
 type Reader = Pick<Prisma.TransactionClient, 'reservationRoom' | 'housekeepingTask'>;
@@ -62,9 +62,9 @@ export class RoomsService {
     return toDetail(await this.findOrThrow(scope, id));
   }
 
-  // Creates a room on an active floor with an active room type of the same location.
+  // Creates a room, on an active floor of the same location or on none, with an active room type of the same location.
   async create(scope: PropertyScope, dto: CreateRoomDto, actor: AuditActor): Promise<RoomDetail> {
-    await this.assertFloorUsable(scope, dto.floorId);
+    if (dto.floorId) await this.assertFloorUsable(scope, dto.floorId);
     const roomType = await this.findUsableRoomType(scope, dto.roomTypeId);
     try {
       const room = await this.prisma.$transaction(async (tx) => {
@@ -72,7 +72,7 @@ export class RoomsService {
           data: {
             ...scope,
             roomNumber: dto.roomNumber,
-            floorId: dto.floorId,
+            floorId: dto.floorId ?? null,
             roomTypeId: dto.roomTypeId,
             capacity: dto.capacity ?? roomType.defaultCapacity,
             maxExtraBeds: dto.maxExtraBeds ?? 0,
@@ -104,7 +104,7 @@ export class RoomsService {
 
   // Edits a room; moving it requires an active floor/room type of the same location, and an occupied room cannot be taken out of service.
   async update(scope: PropertyScope, id: string, dto: UpdateRoomDto, actor: AuditActor): Promise<RoomDetail> {
-    for (const key of ['roomNumber', 'floorId', 'roomTypeId', 'capacity', 'maxExtraBeds', 'standardRate', 'extraBedRate', 'operationalStatus'] as const) {
+    for (const key of ['roomNumber', 'roomTypeId', 'capacity', 'maxExtraBeds', 'standardRate', 'extraBedRate', 'operationalStatus'] as const) {
       if (dto[key] === null) throw new BadRequestException([`${key} must not be empty`]);
     }
     const existing = await this.findOrThrow(scope, id);

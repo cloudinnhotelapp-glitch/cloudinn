@@ -2,7 +2,7 @@
 // collapse, role-based visibility, "Soon" items), mobile drawer, user menu, and dashboard values matching the live API.
 // Screenshots are saved to the (git-ignored) test-results folder for visual review. Runs against the test database only.
 import { expect, test, type Page } from '@playwright/test';
-import { openAccountMenu } from './helpers';
+import { openAccountMenu, chooseUiStyle } from './helpers';
 import { fixture, type FixtureUser } from './fixture';
 import { openPropertyTab } from './property-tabs';
 
@@ -296,22 +296,41 @@ test.describe('sidebar and dashboard', () => {
     await expect(page.getByText('Guest-by-guest arrival and departure lists will appear here once reservations are enabled.')).toBeVisible();
   });
 
-  // Proves the page uses the full width beside the sidebar on a wide screen (owner request 2026-11-19 "make it outerbox
-  // full width like Ordello"; it used to stop at 1280px and sit centred).
-  test('pages use the full width beside the sidebar', async ({ page }, testInfo) => {
+  // Proves the page content is a centred column at most 1220px wide on a wide screen, like Ordello's pages (owner request
+  // 2026-12-08 "outer box width same as given image"; from 2026-11-19 it used the full width), in both themes.
+  test('pages are a centred column at most 1220px wide', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1920, height: 1000 });
     await signInWithLocation(page, fixture().hotel.users.MANAGER);
+    // Back to Modern even if a check fails: the choice is kept on the account and later tests expect Modern.
+    try {
+      for (const style of ['Modern', 'Classic'] as const) {
+        await chooseUiStyle(page, style);
+        const main = (await page.getByRole('main').boundingBox())!;
+        const counters = (await page.getByRole('list', { name: 'Status counts' }).boundingBox())!;
+        // At most 1220px including its small gutter, and centred: the same space on both sides.
+        expect(counters.width).toBeLessThanOrEqual(1220);
+        expect(counters.width).toBeGreaterThan(1150);
+        const left = counters.x - main.x;
+        const right = main.x + main.width - (counters.x + counters.width);
+        expect(Math.abs(left - right)).toBeLessThan(4);
+        expect(left).toBeGreaterThan(100);
+        // Modern's six counters still fill the row, with no empty column on the right (owner request 2026-11-27).
+        if (style === 'Modern') {
+          const lastCounter = (await page.getByRole('list', { name: 'Status counts' }).locator(':scope > li').last().boundingBox())!;
+          expect(counters.x + counters.width - (lastCounter.x + lastCounter.width)).toBeLessThan(2);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await page.screenshot({ path: testInfo.outputPath(`dashboard-centred-${style.toLowerCase()}.png`) });
+      }
+    } finally {
+      await chooseUiStyle(page, 'Modern');
+    }
+    // A smaller screen keeps using the whole width beside the sidebar.
+    await page.setViewportSize({ width: 1280, height: 900 });
     const main = (await page.getByRole('main').boundingBox())!;
     const counters = (await page.getByRole('list', { name: 'Status counts' }).boundingBox())!;
-    // Only a small gutter (under 40px a side) between the main area's edges and the page content.
     expect(counters.x - main.x).toBeLessThan(40);
     expect(main.x + main.width - (counters.x + counters.width)).toBeLessThan(40);
-    expect(counters.width).toBeGreaterThan(1400);
-    // The six counters fill the row, with no empty column on the right (owner request 2026-11-27).
-    const lastCounter = (await page.getByRole('list', { name: 'Status counts' }).locator(':scope > li').last().boundingBox())!;
-    expect(counters.x + counters.width - (lastCounter.x + lastCounter.width)).toBeLessThan(2);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath('dashboard-full-width.png') });
   });
 
   // Proves the Modern sidebar's section headings open and close their group (owner request 2026-12-04, replacing the

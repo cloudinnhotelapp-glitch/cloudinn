@@ -7,7 +7,7 @@ import { addDays } from '../reservations/reservation-rules.js';
 // The parts of a room that decide whether it can be sold at all.
 export interface SellableRoom {
   operationalStatus: 'ACTIVE' | 'OUT_OF_SERVICE' | 'INACTIVE';
-  floor: { isActive: boolean };
+  floor: { isActive: boolean } | null;
   roomType: { isActive: boolean };
 }
 
@@ -15,7 +15,7 @@ export interface SellableRoom {
 export function unbookableReason(room: SellableRoom): string | null {
   if (room.operationalStatus === 'OUT_OF_SERVICE') return 'Out of service';
   if (room.operationalStatus !== 'ACTIVE') return 'Inactive';
-  if (!room.floor.isActive) return 'Floor inactive';
+  if (room.floor && !room.floor.isActive) return 'Floor inactive';
   if (!room.roomType.isActive) return 'Room type inactive';
   return null;
 }

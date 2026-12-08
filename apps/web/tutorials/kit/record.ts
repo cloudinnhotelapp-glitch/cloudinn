@@ -10,6 +10,7 @@ import { CATEGORY_NAMES } from '../catalog';
 import { HEIGHT, WIDTH, composeVideo, subtitles, thumbnail, type RecordedFrame } from './compose';
 import { Director, OVERLAY_SCRIPT } from './director';
 import { speak } from './narration';
+import { toMp4 } from './mp4';
 import { OUTPUT_DIR } from './paths';
 import type { DemoHotel, TutorialScript } from './types';
 
@@ -59,7 +60,7 @@ export function readManifest(): Record<string, ManifestEntry> {
 export async function recordTutorial(browser: Browser, script: TutorialScript, language: 'en' | 'ml'): Promise<RecordedVersion> {
   const lines = script.steps.map((step) => (language === 'ml' ? step.ml : step.en));
   if (lines.some((line) => !line)) throw new Error(`${script.id}: some steps have no ${language} narration.`);
-  const spoken = speak(lines as string[], language);
+  const spoken = await speak(lines as string[], language);
   const demo = createDemoHotel(script.scene);
   const user = demo.users[script.role];
   const folder = path.join(OUTPUT_DIR, script.id);
@@ -127,7 +128,9 @@ export async function recordTutorial(browser: Browser, script: TutorialScript, l
   const thumbFile = path.join(folder, `${script.id}.jpg`);
   if (language === 'en' || !existsSync(thumbFile)) await thumbnail(browser, { still: director.thumbnail!, title: script.title, category: CATEGORY_NAMES[script.category]?.en ?? script.category, out: thumbFile });
 
-  const version: RecordedVersion = { video: path.relative(OUTPUT_DIR, videoFile), subtitles: path.relative(OUTPUT_DIR, vttFile), seconds: Math.round(seconds), recordedAt: new Date().toISOString() };
+  // The MP4 copy is what gets published (iPhones play WebM poorly; owner request 2026-12-08); the WebM stays as recorded.
+  const mp4File = toMp4(videoFile);
+  const version: RecordedVersion = { video: path.relative(OUTPUT_DIR, mp4File), subtitles: path.relative(OUTPUT_DIR, vttFile), seconds: Math.round(seconds), recordedAt: new Date().toISOString() };
   const manifest = readManifest();
   const entry: ManifestEntry = manifest[script.id] ?? { id: script.id, module: script.module, category: script.category, title: script.title, description: script.description, order: script.order, versions: {} };
   Object.assign(entry, { module: script.module, category: script.category, title: script.title, titleMl: script.titleMl, description: script.description, descriptionMl: script.descriptionMl, order: script.order, thumbnail: path.relative(OUTPUT_DIR, thumbFile) });

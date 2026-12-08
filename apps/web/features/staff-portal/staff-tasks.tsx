@@ -39,7 +39,7 @@ function TaskCard({ task, timezone, busy, onAction }: { task: MyHousekeepingTask
         <div className="min-w-0">
           <p className="m-0 text-3xl font-black leading-none text-slate-900 dark:text-white">{task.roomNumber}</p>
           <p className="m-0 mt-1 text-sm text-slate-600 dark:text-slate-300">
-            {task.floorName} · {task.roomTypeName}
+            {task.floorName ? `${task.floorName} · ` : ''}{task.roomTypeName}
           </p>
         </div>
         <StatusBadge status={task.status} label={TASK_STATUS_LABELS[task.status]} />

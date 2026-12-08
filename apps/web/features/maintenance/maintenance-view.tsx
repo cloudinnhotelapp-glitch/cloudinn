@@ -141,7 +141,7 @@ export function MaintenanceView() {
                     <td>
                       <div className="font-semibold">{issue.room.roomNumber}</div>
                       <div className="text-xs text-slate-500">
-                        {issue.room.roomTypeName} · {issue.room.floorName}
+                        {issue.room.roomTypeName}{issue.room.floorName ? ` · ${issue.room.floorName}` : ''}
                       </div>
                     </td>
                     <td>

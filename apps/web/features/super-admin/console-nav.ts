@@ -40,6 +40,8 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
       },
       // Business subscriptions and payments (owner request 2026-12-04).
       { label: 'Subscriptions', href: '/super-admin/subscriptions', icon: 'payments', matches: under('/super-admin/subscriptions') },
+      // Contact us requests from the public landing page /home (owner request 2026-12-08).
+      { label: 'Leads', href: '/super-admin/sales-leads', icon: 'enquiry', matches: under('/super-admin/sales-leads') },
       // Only the Super Admin can create, edit, activate, or deactivate rooms; business users see them read-only.
       { label: 'Rooms', href: '/super-admin/property-setup/rooms', icon: 'bed', matches: under('/super-admin/property-setup/rooms') },
       // The tutorial library business users watch (owner request 2026-12-05).
@@ -113,6 +115,8 @@ export function consoleBreadcrumbs(pathname: string): Crumb[] {
       return [{ label: 'Archived' }];
     case 'audit-logs':
       return [{ label: 'Audit Logs' }];
+    case 'sales-leads':
+      return [{ label: 'Leads' }];
     case 'resellers': {
       const root = { label: 'Reseller Management', href: '/super-admin/resellers' };
       const pages: Record<string, string> = { coupons: 'Coupon Management', applications: 'Reseller Applications', accounts: 'Reseller Accounts', commissions: 'Commission Management', payouts: 'Wallet & Payouts', transactions: 'Transaction History', pricing: 'Pricing' };

@@ -94,7 +94,7 @@ function Card({ card }: { card: RegistrationCard }) {
 
       <Section title="Stay">
         <Pair label="Room">
-          {card.room.roomNumber} · {card.room.roomTypeName} · {card.room.floorName}
+          {card.room.roomNumber} · {card.room.roomTypeName}{card.room.floorName ? ` · ${card.room.floorName}` : ''}
         </Pair>
         <Pair label="Checked in">{formatDateTimeIn(card.stay.checkedInAt, tz)}</Pair>
         <Pair label="Expected checkout">

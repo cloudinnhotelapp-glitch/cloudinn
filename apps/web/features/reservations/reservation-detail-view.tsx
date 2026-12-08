@@ -200,7 +200,7 @@ export function ReservationDetailView({ from }: { from?: 'check-in' } = {}) {
               {r.rooms.map((room) => (
                 <tr key={room.id}>
                   <td className="font-semibold">{room.roomNumber}</td>
-                  <td>{room.floorName}</td>
+                  <td>{room.floorName ?? '—'}</td>
                   <td>{room.roomTypeName}</td>
                   <td>
                     {room.extraBeds}

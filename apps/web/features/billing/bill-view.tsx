@@ -149,7 +149,7 @@ export function BillView() {
             </Pair>
             <Pair label="GRC">{b.grcNumber ?? '—'}</Pair>
             <Pair label="Room">
-              {b.room.roomNumber} · {b.room.roomTypeName} · {b.room.floorName}
+              {b.room.roomNumber} · {b.room.roomTypeName}{b.room.floorName ? ` · ${b.room.floorName}` : ''}
             </Pair>
             <Pair label="Occupants">
               {formatGuests(b.stay.adults, b.stay.children)}

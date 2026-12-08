@@ -21,9 +21,13 @@ export class CreateRoomDto {
   @Matches(/^[A-Z0-9][A-Z0-9 ./-]{0,19}$/, { message: 'roomNumber must be 1-20 letters, digits, spaces, dashes, dots, or slashes' })
   roomNumber!: string;
 
-  @ApiProperty({ format: 'uuid' })
+  // Optional (owner request 2026-12-08: "floor is not mandatory"): resort cottages and villas have no floor. An empty
+  // value means no floor; on an edit, null takes the room off its floor.
+  @ApiPropertyOptional({ format: 'uuid', nullable: true, description: 'The floor, or null for none (for example a cottage)' })
+  @Transform(({ value }) => (value === '' ? null : value))
+  @IsOptional()
   @IsUUID()
-  floorId!: string;
+  floorId?: string | null;
 
   @ApiProperty({ format: 'uuid' })
   @IsUUID()

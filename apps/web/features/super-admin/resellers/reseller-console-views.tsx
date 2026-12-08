@@ -61,7 +61,7 @@ const API = '/super-admin/resellers';
 
 // ───────────── Shared pieces ─────────────
 
-function PageTitle({ title, action }: { title: string; action?: ReactNode }) {
+export function PageTitle({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="ui-page-title">{title}</h1>
@@ -90,7 +90,7 @@ export function FilterPills<T extends string>({ label, options, labels, value, o
   );
 }
 
-function SearchBox({ id, label, onSearch }: { id: string; label: string; onSearch: (value: string) => void }) {
+export function SearchBox({ id, label, onSearch }: { id: string; label: string; onSearch: (value: string) => void }) {
   const [value, setValue] = useState('');
   return (
     <form
@@ -117,7 +117,7 @@ function SearchBox({ id, label, onSearch }: { id: string; label: string; onSearc
 }
 
 // A paged list with filters held in state; changing a filter returns to page 1.
-function usePaged<T>(path: string, filters: Record<string, string | undefined>) {
+export function usePaged<T>(path: string, filters: Record<string, string | undefined>) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const state = useApiQuery<Paginated<T>>(path, { ...filters, page, pageSize });
@@ -136,7 +136,7 @@ function usePaged<T>(path: string, filters: Record<string, string | undefined>) 
   return { ...state, pagination, firstPage: () => setPage(1) };
 }
 
-function ListStates<T>({
+export function ListStates<T>({
   state,
   empty,
 }: {

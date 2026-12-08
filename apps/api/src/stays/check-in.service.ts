@@ -568,7 +568,7 @@ export class CheckInService {
           idDocumentType: card.idDocumentType,
           idDocumentNumberMasked: maskIdNumber(card.idDocumentNumber),
         },
-        room: { roomNumber: r.room.roomNumber, roomTypeName: r.room.roomType.name, floorName: r.room.floor.name },
+        room: { roomNumber: r.room.roomNumber, roomTypeName: r.room.roomType.name, floorName: r.room.floor?.name ?? null },
         stay: {
           id: r.stay.id,
           checkedInAt: r.stay.checkedInAt.toISOString(),

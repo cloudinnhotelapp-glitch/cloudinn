@@ -2664,6 +2664,40 @@ Verification for 348: ran web tsc + eslint (clean), web build (ok); the 360px au
 
 ---
 
+## 349. Hotel app pages: centred column at most 1220px wide, like Ordello (2026-12-08)
+
+Owner request (Ordello "Help & support" screenshot beside CloudInn's full-width Offers page): "outer box width same as given image".
+
+- The page area of the hotel app (`features/business/business-shell.tsx`) is now a centred column at most 1220px wide (`mx-auto max-w-[1220px]`), in Modern and Classic. Screens with less room beside the sidebar use the whole width as before; the header and sidebar are unchanged. This reverses the 2026-11-19 "make it outerbox full width" for wide screens.
+- Test: `e2e/business-ui.spec.ts` "pages use the full width beside the sidebar" is replaced by "pages are a centred column at most 1220px wide" (1920px screen, both themes: at most 1220px, same space on both sides, Modern's counters fill the row; a 1280px screen still uses the whole width). It always returns the Manager to Modern, since the theme is saved on the account.
+
+---
+
+## 350. Offer pages: Offer details narrower, Send to wider (2026-12-08)
+
+Owner request (new offer page screenshot): "reduce left side box width and increase right side box".
+
+- New offer (`features/offers/offer-composer-view.tsx`) and Send offer (`features/offers/offer-send-view.tsx`) split the two boxes about 1.4 to 1 (`lg:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)]`); the right box (Send to) was a fixed 380px. On a wide screen: about 690px and 490px.
+- Test: `e2e/offers.spec.ts` "Admin saves an offer and sends it to the chosen guest at once" checks Send to is over 420px and 0.6 to 0.85 of the Offer details width.
+
+Verification for 349 and 350: ran web tsc + eslint (clean), web build (ok, new CSS present); Playwright business-ui, classic-theme, room-dashboard, mobile-theme, mobile-layout, offers (34 passed); dashboard screenshots at 1920px in Modern and Classic checked. Nothing committed, pushed or deployed.
+
+---
+
+## 351. Help Center tutorials as MP4 (2026-12-08)
+
+Owner requests: "help center created video in mp4", "upload to super admin", "yes mp4 upload to local".
+
+- ffmpeg 9.1 installed on this computer (`winget install Gyan.FFmpeg`; a computer tool, not a project dependency). Restart the terminal (or VS Code) to have `ffmpeg` on the PATH; until then the full path is `C:\Users\tinip\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.1-full_build\bin\ffmpeg.exe` (pass it as FFMPEG).
+- New `apps/web/tutorials/kit/mp4.ts`: WebM → MP4 (H.264 High, yuv420p, 30 fps, AAC 128k, `+faststart` so playback and seeking start at once) and `videoSeconds` (ffprobe). `kit/record.ts` now also writes the MP4 and records it in the manifest (the WebM stays as recorded); `kit/publish.ts` uploads `video/mp4` for .mp4 files.
+- `tutorials/publish.spec.ts` first converts any WebM in the manifest to MP4 (reusing an MP4 newer than its WebM), checks each MP4 is within 2 s of the recording, and saves the manifest.
+- Done: all 23 tutorials converted (2.5–8.4 MB each, about a quarter of the WebM size; lengths match), manifest points at the MP4s.
+- Uploaded to the local Super Admin (http://localhost:3000, hotel_management_dev): the first run stopped at sign-in (401, the .env seed login no longer matches); the owner then gave the current local Super Admin login, used only through environment variables for this run (not stored). All 23 published (English); a 24th, unpublished tutorial that was already there was left as it was. Not uploaded to the live site.
+
+Verification for 351: ran web tsc + eslint (clean); one trial conversion checked with ffprobe (h264 1280x720 + aac, 95.2 s for a 95 s recording); the publish run converted all 23 with matching lengths (first run: local sign-in 401, nothing uploaded); second run with the owner's login: 23 published, test passed; the local API lists 23 published tutorials, and a range request for one video returns 206 video/mp4 starting with the MP4 ftyp header (3.5 MB). Nothing committed, pushed or deployed.
+
+---
+
 ## 15. Exact next task
 
 **Item 41 of §14a (walk-in shows only the dashboard room) is done and awaiting owner review.** **Item 40 of §14a (Check-in and Check-out out of the menu) is done and awaiting owner review.** **Item 39 of §14a (Super Admin Light and Dark theme) is done and awaiting owner review.** **Item 38 of §14a (one Property Setup menu) is done and awaiting owner review.** **Item 37 of §14a (Staff Salary Details like the reference) is done and awaiting owner review.** **Item 36 of §14a (Basic Salary percentages) is done and awaiting owner review.** **Item 35 of §14a (Add Staff Login like the reference) is done and awaiting owner review.** **Item 34 of §14a (no attendance for Admins) is done and awaiting owner review.** **Item 33 of §14a (room board on the dashboard) is done and awaiting owner review.** **Item 32 of §14a (role in Staff Registration) is done and awaiting owner review.** **Item 31 of §14a (Staff Settings tabs: shifts, basic salary, leave settings) is done and awaiting owner review.** **Item 30 of §14a (Staff Management menu, registration, settings, logins, reports) is done and awaiting owner review.** **Item 29 of §14a (Staff accounts and Staff login) is done and awaiting owner review.** **Item 28 of §14a (salary and attendance review) is done and awaiting owner review.** **Item 27 of §14a (owner decisions on attendance and salary) is done and awaiting owner review.** **Item 26 of §14a (staff attendance system) is done and awaiting owner review.** **Item 25 of §14a (theme, mobile dashboards, attendance, favourites, ads, salary) is done and awaiting owner review.** **The location switcher and Phase 6.7 are done and awaiting owner review** (§14a item 24). **The Room Reservation grid (§14 item 23), the owner changes (§14 item 22) and the Room Dashboard (§14 item 21) are also awaiting review.**

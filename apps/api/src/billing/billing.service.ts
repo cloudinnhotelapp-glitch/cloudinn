@@ -145,7 +145,7 @@ export class BillingService {
         address: card?.address ?? null,
       },
       reservation: { id: reservation.id, reservationNumber: reservation.reservationNumber, source: reservation.source as BillDetail['reservation']['source'], walkIn: reservation.source === 'WALK_IN', roomCount: reservation._count.rooms },
-      room: { roomNumber: bill.stay.reservationRoom.room.roomNumber, roomTypeName: bill.stay.reservationRoom.room.roomType.name, floorName: bill.stay.reservationRoom.room.floor.name },
+      room: { roomNumber: bill.stay.reservationRoom.room.roomNumber, roomTypeName: bill.stay.reservationRoom.room.roomType.name, floorName: bill.stay.reservationRoom.room.floor?.name ?? null },
       stay: {
         id: bill.stay.id,
         checkedInAt: bill.stay.checkedInAt.toISOString(),

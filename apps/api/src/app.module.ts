@@ -9,6 +9,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { BusinessesModule } from './businesses/businesses.module.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 import { ResellersModule } from './resellers/resellers.module.js';
+import { SalesLeadsModule } from './sales-leads/sales-leads.module.js';
 import { VideoTutorialsModule } from './video-tutorials/video-tutorials.module.js';
 import { HelpArticlesModule } from './help-articles/help-articles.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
@@ -73,6 +74,7 @@ const ROOT_ENV_FILE = fileURLToPath(new URL('../../../.env', import.meta.url));
     BusinessesModule,
     SubscriptionsModule,
     ResellersModule,
+    SalesLeadsModule,
     VideoTutorialsModule,
     HelpArticlesModule,
     LocationsModule,

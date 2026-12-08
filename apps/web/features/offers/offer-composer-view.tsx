@@ -111,7 +111,8 @@ export function OfferComposerView() {
         <p className="m-0 mt-1 text-sm text-slate-500">Add the picture and the text, choose a guest, and send it on WhatsApp.</p>
       </div>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+      {/* Offer details narrower, Send to wider (owner request 2026-12-08 "reduce left side box width and increase right side box"; the right was a fixed 380px). */}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)]">
         <div className="ui-card flex flex-col gap-4 p-5" role="group" aria-label="Offer details">
           <h2 className="m-0 text-base font-bold text-slate-900 dark:text-white">Offer details</h2>
           <ImageDropzone preview={preview} fileName={file?.name ?? null} error={fileError} onChoose={choose} />

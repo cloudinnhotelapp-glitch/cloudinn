@@ -42,7 +42,7 @@ interface RoomForm {
 function toForm(room: RoomDetail | null): RoomForm {
   return {
     roomNumber: room?.roomNumber ?? '',
-    floorId: room?.floor.id ?? '',
+    floorId: room?.floor?.id ?? '',
     roomTypeId: room?.roomType.id ?? '',
     capacity: room ? String(room.capacity) : '',
     maxExtraBeds: String(room?.maxExtraBeds ?? 0),
@@ -88,7 +88,6 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
     const roomNumber = form.roomNumber.trim().toUpperCase();
     const problems: string[] = [];
     if (!ROOM_NUMBER.test(roomNumber)) problems.push('Room number: 1-20 letters, digits, spaces, dashes, dots, or slashes.');
-    if (!form.floorId) problems.push('Choose a floor.');
     if (!form.roomTypeId) problems.push('Choose a room type.');
     if (form.capacity && !(Number.isInteger(Number(form.capacity)) && Number(form.capacity) >= 1 && Number(form.capacity) <= 20)) problems.push('Capacity must be 1-20.');
     if (!(Number.isInteger(Number(form.maxExtraBeds)) && Number(form.maxExtraBeds) >= 0 && Number(form.maxExtraBeds) <= 10)) problems.push('Extra beds must be 0-10.');
@@ -98,7 +97,8 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
 
     const body: Record<string, unknown> = {
       roomNumber,
-      floorId: form.floorId,
+      // Optional (owner request 2026-12-08): resort cottages and villas have no floor; null takes a room off its floor.
+      floorId: form.floorId || null,
       roomTypeId: form.roomTypeId,
       maxExtraBeds: Number(form.maxExtraBeds),
       notes: form.notes.trim(),
@@ -233,7 +233,7 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
               {rooms.data.items.map((room) => (
                 <tr key={room.id}>
                   <td className="font-medium">{room.roomNumber}</td>
-                  <td>{room.floor.name}</td>
+                  <td>{room.floor?.name ?? '—'}</td>
                   <td>{room.roomType.name}</td>
                   <td className="tabular-nums">
                     {room.capacity}
@@ -280,7 +280,7 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
                                       setDeleting({
                                         kind: 'room',
                                         name: `Room ${room.roomNumber}`,
-                                        details: [`${room.floor.name} · ${room.roomType.name}`, `${operationalLabel(room.operationalStatus)} · ${titleCase(room.occupancyStatus)}`],
+                                        details: [room.floor ? `${room.floor.name} · ${room.roomType.name}` : room.roomType.name, `${operationalLabel(room.operationalStatus)} · ${titleCase(room.occupancyStatus)}`],
                                         checkPath: `${apiBase}/rooms/${room.id}/deletion-check`,
                                         deletePath: `${apiBase}/rooms/${room.id}`,
                                       }),
@@ -315,9 +315,9 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
           <Field id="room-number" label="Room number" required>
             <input id="room-number" className={`${inputClass} uppercase`} maxLength={20} value={form.roomNumber} onChange={(e) => set('roomNumber')(e.target.value)} />
           </Field>
-          <Field id="room-floor" label="Floor" required>
+          <Field id="room-floor" label="Floor">
             <select id="room-floor" className={inputClass} value={form.floorId} onChange={(e) => set('floorId')(e.target.value)}>
-              <option value="">Choose…</option>
+              <option value="">No floor</option>
               {activeFloors.map((floor) => (
                 <option key={floor.id} value={floor.id}>
                   {floor.name}

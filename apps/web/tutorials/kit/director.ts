@@ -131,7 +131,11 @@ export class Director {
   // Clicks a field and types into it at a readable speed (a password is filled at once; it shows as dots anyway).
   async type(target: Locator, text: string, options: { secret?: boolean; clear?: boolean } = {}): Promise<void> {
     await this.click(target);
-    if (options.clear !== false) await target.fill('');
+    if (options.clear !== false) {
+      await target.fill('');
+      // A number box may put its minimum back when emptied (Adults → 1): select it so typing replaces it.
+      await target.press('Control+A');
+    }
     if (options.secret) await target.fill(text);
     else await this.page.keyboard.type(text, { delay: 55 });
     await sleep(250);

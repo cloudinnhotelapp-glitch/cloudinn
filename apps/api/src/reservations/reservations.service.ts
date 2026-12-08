@@ -831,7 +831,7 @@ function toDetail(row: DetailRow, access: ReservationAccess, history: Reservatio
       id: r.id,
       roomId: r.room.id,
       roomNumber: r.room.roomNumber,
-      floorName: r.room.floor.name,
+      floorName: r.room.floor?.name ?? null,
       roomTypeId: r.room.roomType.id,
       roomTypeName: r.room.roomType.name,
       capacity: r.room.capacity,

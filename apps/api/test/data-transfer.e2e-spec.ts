@@ -268,7 +268,7 @@ describe('Data import and export (e2e)', () => {
       include: { floor: true, roomType: true },
       orderBy: { roomNumber: 'asc' },
     });
-    expect(rooms.map((r) => [r.roomNumber, r.floor.name, r.roomType.name, r.capacity, r.maxExtraBeds, r.standardRate.toFixed(2), r.extraBedRate.toFixed(2), r.operationalStatus])).toEqual([
+    expect(rooms.map((r) => [r.roomNumber, r.floor?.name, r.roomType.name, r.capacity, r.maxExtraBeds, r.standardRate.toFixed(2), r.extraBedRate.toFixed(2), r.operationalStatus])).toEqual([
       ['101', 'Ground', 'Deluxe', 2, 0, '3000.00', '500.00', 'ACTIVE'],
       ['102', 'Ground', 'Deluxe', 2, 0, '3000.00', '500.00', 'ACTIVE'],
       ['201', 'Second Floor', 'Suite', 3, 1, '5500.00', '800.00', 'ACTIVE'],

@@ -210,13 +210,15 @@ function Timeline({ cal, canBook }: { cal: ReservationCalendar; canBook: boolean
     return map;
   }, [cal.bookings]);
   const columns = `7.5rem repeat(${days.length}, minmax(${days.length > 7 ? '2.75rem' : '5.5rem'}, 1fr))`;
-  // Rooms grouped by floor, in the server's order.
+  // Rooms grouped by floor, in the server's order; rooms without a floor (resort cottages) come last, as one group.
   const floors: { name: string; rooms: CalendarRoom[] }[] = [];
   for (const room of cal.rooms) {
+    const name = room.floor?.name ?? '';
     const last = floors.at(-1);
-    if (last && last.name === room.floor.name) last.rooms.push(room);
-    else floors.push({ name: room.floor.name, rooms: [room] });
+    if (last && last.name === name) last.rooms.push(room);
+    else floors.push({ name, rooms: [room] });
   }
+  for (const floor of floors) if (!floor.name) floor.name = floors.length > 1 ? 'Other rooms' : 'Rooms';
 
   return (
     <div className="ui-scroll overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700" aria-label="Reservation calendar" role="region">

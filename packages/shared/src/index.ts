@@ -35,3 +35,4 @@ export * from './help-articles.js';
 export * from './spin-wheel.js';
 export * from './offers.js';
 export * from './resellers.js';
+export * from './sales-leads.js';

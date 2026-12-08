@@ -106,7 +106,7 @@ export function ChangeRoomDialog({ reservation, room, onClose, onDone }: ChangeR
                   <input id={`${uid}-room-${option.id}`} type="radio" name={`${uid}-room`} className="h-4 w-4 accent-emerald-600" checked={roomId === option.id} onChange={() => choose(option.id)} />
                   <span className="w-14 font-semibold">{option.roomNumber}</span>
                   <span className="min-w-0 flex-1 truncate text-slate-600 dark:text-slate-300">
-                    {option.roomTypeName} · {option.floorName} · sleeps {option.capacity}
+                    {option.roomTypeName} · {option.floorName ? `${option.floorName} · ` : ''}sleeps {option.capacity}
                     {option.maxExtraBeds > 0 ? ` (+${option.maxExtraBeds})` : ''}
                     {option.notices.length > 0 ? ` · ${option.notices.join(' · ')}` : ''}
                   </span>

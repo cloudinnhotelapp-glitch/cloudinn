@@ -4,6 +4,20 @@ import type { PlannedTutorial, TutorialScript } from './kit/types';
 import { gettingStarted } from './modules/a-getting-started';
 import { dashboard } from './modules/b-dashboard';
 import { roomManagement } from './modules/c-room-management';
+import { guestManagement } from './modules/d-guest-management';
+import { reservations } from './modules/e-reservations';
+import { checkIn } from './modules/f-check-in';
+import { checkOut } from './modules/g-check-out';
+import { billing } from './modules/h-billing';
+import { inventory } from './modules/i-inventory';
+import { food } from './modules/j-food';
+import { staff } from './modules/k-staff';
+import { reports } from './modules/l-reports';
+import { website } from './modules/m-website';
+import { enquiries } from './modules/n-enquiries';
+import { maintenance } from './modules/o-maintenance';
+import { settings } from './modules/p-settings';
+import { other } from './modules/q-other';
 import { PLANNED } from './planned';
 
 // Category names (as in the video_tutorial_categories table).
@@ -30,7 +44,7 @@ export const CATEGORY_NAMES: Record<string, { en: string; ml: string }> = {
 };
 
 // Every tutorial with a recording script.
-export const SCRIPTS: TutorialScript[] = [...gettingStarted, ...dashboard, ...roomManagement];
+export const SCRIPTS: TutorialScript[] = [...gettingStarted, ...dashboard, ...roomManagement, ...guestManagement, ...reservations, ...checkIn, ...checkOut, ...billing, ...inventory, ...food, ...staff, ...reports, ...website, ...enquiries, ...maintenance, ...settings, ...other];
 
 // Every tutorial still to be scripted (the rest of the checklist).
 export const PLANNED_TUTORIALS: PlannedTutorial[] = PLANNED.filter((planned) => !SCRIPTS.some((script) => script.id === planned.id));

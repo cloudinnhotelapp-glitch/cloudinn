@@ -23,7 +23,7 @@ export const CALENDAR_MAX_DAYS = 62;
 export interface CalendarRoom {
   id: string;
   roomNumber: string;
-  floor: { id: string; name: string };
+  floor: { id: string; name: string } | null;
   roomType: { id: string; name: string };
   operationalStatus: 'ACTIVE' | 'OUT_OF_SERVICE' | 'INACTIVE';
   occupancyStatus: 'VACANT' | 'OCCUPIED';

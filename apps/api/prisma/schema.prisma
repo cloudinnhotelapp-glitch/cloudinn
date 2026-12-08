@@ -718,7 +718,8 @@ model Room {
   id                 String                 @id @default(uuid(7)) @db.Uuid
   businessId         String                 @db.Uuid
   locationId         String                 @db.Uuid
-  floorId            String                 @db.Uuid
+  /// Optional (owner request 2026-12-08: "floor is not mandatory"): resorts with cottages or villas have no floors.
+  floorId            String?                @db.Uuid
   roomTypeId         String                 @db.Uuid
   /// Room identifier, unique within its location (for example "101").
   roomNumber         String                 @db.VarChar(20)
@@ -738,7 +739,7 @@ model Room {
 
   /// Composite keys guarantee the floor and room type belong to the same location as the room.
   location          Location           @relation(fields: [locationId, businessId], references: [id, businessId])
-  floor             Floor              @relation(fields: [floorId, locationId], references: [id, locationId])
+  floor             Floor?             @relation(fields: [floorId, locationId], references: [id, locationId], onDelete: Restrict, onUpdate: Cascade)
   roomType          RoomType           @relation(fields: [roomTypeId, locationId], references: [id, locationId])
   reservationRooms  ReservationRoom[]
   housekeepingTasks HousekeepingTask[]
@@ -3207,4 +3208,42 @@ model ResellerNotification {
 
   @@index([recipient, resellerId, createdAt])
   @@map("reseller_notifications")
+}
+
+// ───────────────────────────── Sales leads ─────────────────────────────
+
+/// Where a sales lead stands (owner request 2026-12-08).
+enum SalesLeadStatus {
+  NEW
+  CONTACTED
+  CONVERTED
+  CLOSED
+}
+
+/// A hotel or resort owner's "Contact us" from the public landing page (/home, owner request 2026-12-08), followed up by
+/// the Super Admin. Holds no prices: plans are priced on request.
+model SalesLead {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  contactName     String            @db.VarChar(120)
+  businessName    String            @db.VarChar(160)
+  phone           String            @db.VarChar(40)
+  /// Stored in lowercase.
+  email           String?           @db.VarChar(254)
+  city            String?           @db.VarChar(80)
+  rooms           Int?
+  /// The plan the owner asked about, when they came from a pricing card.
+  interestedPlan  SubscriptionPlan?
+  message         String?           @db.VarChar(1000)
+  status          SalesLeadStatus   @default(NEW)
+  /// Notes of the Super Admin (never shown to the visitor).
+  internalRemarks String?           @db.VarChar(2000)
+  /// The visitor's IP address and browser, for spotting abuse.
+  ipAddress       String?           @db.VarChar(64)
+  userAgent       String?           @db.VarChar(500)
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@map("sales_leads")
 }

@@ -116,7 +116,7 @@ export interface ReservationRoomDetail {
   id: string;
   roomId: string;
   roomNumber: string;
-  floorName: string;
+  floorName: string | null;
   roomTypeId: string;
   roomTypeName: string;
   capacity: number;
@@ -217,8 +217,8 @@ export interface AvailabilityStayEstimate {
 export interface AvailabilityRoom {
   id: string;
   roomNumber: string;
-  floorId: string;
-  floorName: string;
+  floorId: string | null;
+  floorName: string | null;
   roomTypeId: string;
   roomTypeName: string;
   /** Guests the room sleeps without extra beds. */

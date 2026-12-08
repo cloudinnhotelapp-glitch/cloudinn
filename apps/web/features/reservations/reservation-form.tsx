@@ -532,7 +532,7 @@ function ReservationFormBody({
                             />
                           </td>
                           <td className="font-semibold">{room.roomNumber}</td>
-                          <td>{room.floorName}</td>
+                          <td>{room.floorName ?? '—'}</td>
                           <td>{room.roomTypeName}</td>
                           <td>
                             {room.capacity}

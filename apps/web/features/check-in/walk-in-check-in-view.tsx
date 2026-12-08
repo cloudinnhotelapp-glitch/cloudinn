@@ -689,7 +689,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                 ) : (
                   <dl className="m-0 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
                     <Item label="Room">{details.roomNumber}</Item>
-                    <Item label="Floor">{details.floor.name}</Item>
+                    <Item label="Floor">{details.floor?.name ?? '—'}</Item>
                     <Item label="Room type">{details.roomType.name}</Item>
                     <Item label="Sleeps">
                       {details.capacity}
@@ -887,7 +887,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
             </dd>
           ) : (
             <dd className="m-0">
-              {listed ? `${listed.roomNumber} · ${listed.roomTypeName} · ${listed.floorName}` : '—'}
+              {listed ? `${listed.roomNumber} · ${listed.roomTypeName}${listed.floorName ? ` · ${listed.floorName}` : ''}` : '—'}
               {extraBeds ? ` · ${extraBeds} extra bed` : ''}
             </dd>
           )}

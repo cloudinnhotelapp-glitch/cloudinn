@@ -215,7 +215,7 @@ export class DataTransferService {
     });
     return rooms.map((room) => [
       room.roomNumber,
-      room.floor.name,
+      room.floor?.name ?? '',
       room.roomType.name,
       String(room.capacity),
       String(room.maxExtraBeds),
@@ -367,8 +367,8 @@ export class DataTransferService {
       const roomType = (values.roomType ?? '').trim().replace(/\s+/g, ' ');
       if (!/^[A-Z0-9][A-Z0-9 ./-]{0,19}$/.test(roomNumber))
         messages.push(roomNumber ? `Room number "${roomNumber}" must be 1-20 letters, digits, spaces, dashes, dots, or slashes.` : 'Room number is missing.');
-      if (!floor) messages.push('Floor is missing.');
-      else if (floor.length > 60) messages.push('Floor must be at most 60 characters.');
+      // The floor is optional (owner request 2026-12-08): resort cottages and villas have none.
+      if (floor.length > 60) messages.push('Floor must be at most 60 characters.');
       if (!roomType) messages.push('Room type is missing.');
       else if (roomType.length > 80) messages.push('Room type must be at most 80 characters.');
       const capacity = wholeNumber(values.capacity, 2, 1, 20, 'Capacity', messages);
@@ -396,7 +396,7 @@ export class DataTransferService {
         continue;
       }
       taken.add(roomNumber);
-      if (!existingFloor && !newFloors.has(floor.toLowerCase())) newFloors.set(floor.toLowerCase(), floor);
+      if (floor && !existingFloor && !newFloors.has(floor.toLowerCase())) newFloors.set(floor.toLowerCase(), floor);
       if (!existingType && !newTypes.has(roomType.toLowerCase()))
         newTypes.set(roomType.toLowerCase(), {
           name: roomType,
@@ -469,7 +469,7 @@ export class DataTransferService {
             data: toCreate.map((room) => ({
               ...where,
               roomNumber: room.roomNumber,
-              floorId: floorIds.get(room.floor.toLowerCase())!,
+              floorId: room.floor ? floorIds.get(room.floor.toLowerCase())! : null,
               roomTypeId: typeIds.get(room.roomType.toLowerCase())!,
               capacity: room.capacity,
               maxExtraBeds: room.maxExtraBeds,

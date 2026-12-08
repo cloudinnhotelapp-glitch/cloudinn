@@ -24,7 +24,7 @@ export const MAINTENANCE_STATUS_LABELS: Record<MaintenanceStatus, string> = { OP
 // One maintenance issue.
 export interface MaintenanceIssueView {
   id: string;
-  room: { id: string; roomNumber: string; roomTypeName: string; floorName: string };
+  room: { id: string; roomNumber: string; roomTypeName: string; floorName: string | null };
   category: MaintenanceCategory;
   priority: MaintenancePriority;
   description: string;
@@ -50,7 +50,7 @@ export interface MaintenanceRoomOption {
   id: string;
   roomNumber: string;
   roomTypeName: string;
-  floorName: string;
+  floorName: string | null;
   /** A guest is in the room: it cannot be taken out of service. */
   occupied: boolean;
   outOfService: boolean;

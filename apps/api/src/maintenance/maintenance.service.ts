@@ -86,7 +86,7 @@ export class MaintenanceService {
       id: row.id,
       roomNumber: row.roomNumber,
       roomTypeName: row.roomType.name,
-      floorName: row.floor.name,
+      floorName: row.floor?.name ?? null,
       occupied: row.occupancyStatus === 'OCCUPIED',
       outOfService: row.operationalStatus === 'OUT_OF_SERVICE',
       openIssues: row._count.maintenanceIssues,
@@ -175,7 +175,7 @@ export class MaintenanceService {
 function toView(row: IssueRow): MaintenanceIssueView {
   return {
     id: row.id,
-    room: { id: row.room.id, roomNumber: row.room.roomNumber, roomTypeName: row.room.roomType.name, floorName: row.room.floor.name },
+    room: { id: row.room.id, roomNumber: row.room.roomNumber, roomTypeName: row.room.roomType.name, floorName: row.room.floor?.name ?? null },
     category: row.category,
     priority: row.priority,
     description: row.description,

@@ -217,7 +217,7 @@ export function HousekeepingView() {
                         <td>
                           <div className="font-semibold">{task.room.roomNumber}</div>
                           <div className="text-xs text-slate-500">
-                            {task.room.floorName} · {task.room.roomTypeName}
+                            {task.room.floorName ? `${task.room.floorName} · ` : ''}{task.room.roomTypeName}
                           </div>
                           {task.room.occupied && <span className="mt-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-700 dark:bg-violet-950 dark:text-violet-300">Guest in room</span>}
                         </td>
@@ -323,7 +323,7 @@ function AddTaskDialog({ open, staff, busyRooms, onClose, onAdded }: { open: boo
             <option value="">{board.loading && !board.data ? 'Loading rooms…' : 'Choose a room'}</option>
             {rooms.map((row) => (
               <option key={row.id} value={row.id}>
-                {row.roomNumber} · {row.floor.name} · {row.roomType.name}
+                {row.roomNumber} · {row.floor ? `${row.floor.name} · ` : ''}{row.roomType.name}
                 {row.occupancyStatus === 'OCCUPIED' ? ' (guest in room)' : ''}
               </option>
             ))}

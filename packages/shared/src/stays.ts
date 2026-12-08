@@ -78,7 +78,7 @@ export interface RegistrationCard {
     idDocumentType: GuestDocumentType | null;
     idDocumentNumberMasked: string | null;
   };
-  room: { roomNumber: string; roomTypeName: string; floorName: string };
+  room: { roomNumber: string; roomTypeName: string; floorName: string | null };
   stay: {
     id: string;
     checkedInAt: string;

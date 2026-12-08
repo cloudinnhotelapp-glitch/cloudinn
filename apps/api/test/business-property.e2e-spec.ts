@@ -252,6 +252,35 @@ describe('Business property management (e2e)', () => {
       expect((await sa.patch(`/rooms/${room.id}`, { notes: 'Corner room' }).expect(200)).body.notes).toBe('Corner room');
     });
 
+    // Proves a room may have no floor (resort cottages and villas, owner request 2026-12-08): added without one, taken off and
+    // put back on a floor, listed last on the status board, and still bookable.
+    it('creates and edits rooms without a floor', async () => {
+      const tenant = await createTenant(prisma);
+      const locationId = tenant.locations[0]!.id;
+      const sa = await superAdminFor(locationId);
+      const floorId = (await prisma.floor.findFirstOrThrow({ where: { locationId } })).id;
+      const roomTypeId = (await prisma.roomType.findFirstOrThrow({ where: { locationId } })).id;
+
+      const villa = (await sa.post('/rooms', { roomNumber: 'Villa 1', roomTypeId }).expect(201)).body as RoomDetail;
+      expect(villa).toMatchObject({ roomNumber: 'VILLA 1', floor: null });
+      const cottage = (await sa.post('/rooms', { roomNumber: 'C1', floorId: '', roomTypeId }).expect(201)).body as RoomDetail;
+      expect(cottage.floor).toBeNull();
+      expect((await sa.patch(`/rooms/${cottage.id}`, { floorId }).expect(200)).body.floor).toMatchObject({ id: floorId });
+      expect((await sa.patch(`/rooms/${cottage.id}`, { floorId: null }).expect(200)).body.floor).toBeNull();
+
+      const admin = as(await login(tenant.users.ADMIN));
+      await admin.post('/auth/active-location', { locationId }).expect(200);
+      const board = (await admin.get('/rooms/status-board').expect(200)).body as { rows: { roomNumber: string; floor: unknown }[] };
+      expect(board.rows.slice(-2).map((row) => [row.roomNumber, row.floor])).toEqual([
+        ['C1', null],
+        ['VILLA 1', null],
+      ]);
+      const from = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+      const to = new Date(Date.now() + 31 * 86_400_000).toISOString().slice(0, 10);
+      const availability = (await admin.get(`/availability/rooms?checkInDate=${from}&checkOutDate=${to}`).expect(200)).body as { rooms: { roomNumber: string; floorId: string | null; available: boolean }[] };
+      expect(availability.rooms.find((room) => room.roomNumber === 'VILLA 1')).toMatchObject({ floorId: null, available: true });
+    });
+
     // Proves rooms cannot use another location's or business's floor or room type, and business users only see their own location.
     it('refuses cross-location and cross-business floors, room types, and rooms', async () => {
       const tenant = await createTenant(prisma, { locationCount: 2 });
@@ -366,7 +395,7 @@ describe('Business property management (e2e)', () => {
       const cleaning = (await receptionist.get('/rooms/status-board?status=NEEDS_CLEANING').expect(200)).body as RoomStatusBoard;
       expect(cleaning.rows.map((row) => row.boardStatus)).toEqual(['NEEDS_CLEANING']);
       expect(cleaning.counts.AVAILABLE).toBe(1);
-      const floorId = board.rows[0]!.floor.id;
+      const floorId = board.rows[0]!.floor!.id;
       expect((await receptionist.get(`/rooms/status-board?floorId=${floorId}`).expect(200)).body.rows).toHaveLength(5);
       expect((await receptionist.get(`/rooms/status-board?floorId=${randomUUID()}`).expect(200)).body.rows).toHaveLength(0);
       await receptionist.get('/rooms/status-board?status=BROKEN').expect(400);

@@ -41,7 +41,7 @@ export interface RoomDetail {
   id: string;
   locationId: string;
   roomNumber: string;
-  floor: { id: string; name: string };
+  floor: { id: string; name: string } | null;
   roomType: { id: string; name: string };
   capacity: number;
   maxExtraBeds: number;
@@ -58,7 +58,7 @@ export interface RoomDetail {
 export interface RoomBoardRow {
   id: string;
   roomNumber: string;
-  floor: { id: string; name: string; sortOrder: number };
+  floor: { id: string; name: string; sortOrder: number } | null;
   roomType: { id: string; name: string };
   boardStatus: RoomBoardStatus;
   operationalStatus: RoomOperationalStatus;

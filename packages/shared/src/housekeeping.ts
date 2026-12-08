@@ -30,7 +30,7 @@ export interface HousekeepingTaskView {
   room: {
     id: string;
     roomNumber: string;
-    floorName: string;
+    floorName: string | null;
     roomTypeName: string;
     /** True while a guest is in the room (a stay-over clean). */
     occupied: boolean;
@@ -63,7 +63,7 @@ export interface MyHousekeepingTask {
   source: HousekeepingTaskSource;
   notes: string | null;
   roomNumber: string;
-  floorName: string;
+  floorName: string | null;
   roomTypeName: string;
   occupied: boolean;
   assignedAt: string | null;

@@ -223,6 +223,13 @@ test.describe.serial('Offers', () => {
     await signIn(page, offers.users.ADMIN, offers.locations[0]!.name);
     await page.goto('/offers/new');
     const details = page.getByRole('group', { name: 'Offer details' });
+    // Offer details narrower and Send to wider, about 1.4 to 1 (owner request 2026-12-08; Send to was a fixed 380px).
+    await expect(page.getByRole('complementary', { name: 'Send to' })).toBeVisible();
+    const left = (await details.boundingBox())!.width;
+    const right = (await page.getByRole('complementary', { name: 'Send to' }).boundingBox())!.width;
+    expect(right).toBeGreaterThan(420);
+    expect(right / left).toBeGreaterThan(0.6);
+    expect(right / left).toBeLessThan(0.85);
     await details.getByLabel('Image').setInputFiles({ name: 'diwali.png', mimeType: 'image/png', buffer: PNG });
     await details.getByLabel('Title').fill(`Diwali offer ${runId}`);
     await page.getByRole('radiogroup', { name: 'Guests' }).getByRole('radio', { name: 'Rahul Varma' }).check();

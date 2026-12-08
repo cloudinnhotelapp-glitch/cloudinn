@@ -39,9 +39,9 @@ export function BusinessShell({ children }: { children: ReactNode }) {
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopHeader onToggleSidebar={sidebar.toggle} sidebarExpanded={sidebar.expanded} ready={ready} onLogout={onLogout} />
-        {/* On phones the page leaves room for the bottom bar (and the phone's home indicator). The page uses the full
-            width beside the sidebar with a small gutter, like Ordello (owner request 2026-11-19 "make it outerbox full
-            width"; it was centred at most 1280px wide). */}
+        {/* On phones the page leaves room for the bottom bar (and the phone's home indicator). On wide screens the page
+            content is a centred column at most 1220px wide, like Ordello's pages (owner request 2026-12-08 "outer box
+            width same as given image"; from 2026-11-19 it used the full width). */}
         <main className="min-w-0 flex-1 p-2 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:p-3">
           {noLocations ? (
             <EmptyState message="You have no active assigned location. A Super Admin must assign you to an active location or reactivate yours." />
@@ -49,7 +49,7 @@ export function BusinessShell({ children }: { children: ReactNode }) {
             // Keyed by the page address too: Next.js keeps a page you leave alive in the background and shows it again as it
             // was, so filters chosen earlier came back when returning to a page. Each visit now opens the page fresh, with
             // the default filters (owner request 2026-11-29).
-            <div key={`${locationEpoch}:${pathname}`} className="w-full p-2 sm:p-3">
+            <div key={`${locationEpoch}:${pathname}`} className="mx-auto w-full max-w-[1220px] p-2 sm:p-3">
               <InteractiveAfterHydration>
                 <BusinessSessionGate>{children}</BusinessSessionGate>
               </InteractiveAfterHydration>

@@ -25,7 +25,9 @@ test('explore pages', async ({ browser }) => {
       await page.waitForURL(/\/(select-location|dashboard)$/);
       continue;
     }
-    await page.goto(address);
+    // ">Link name" follows the first link with that name on the current page (for pages whose address holds an id).
+    if (address.startsWith('>')) await page.getByRole('link', { name: address.slice(1) }).first().click();
+    else await page.goto(address);
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(800);
     const name = address.replace(/[^a-z0-9]+/gi, '_') || 'root';
