@@ -2698,6 +2698,42 @@ Verification for 351: ran web tsc + eslint (clean); one trial conversion checked
 
 ---
 
+## 352. Remaining tutorial videos, exact video colours, optional room floor, customer landing page (2026-12-08)
+
+Owner requests: "create balance steps videos and upload in help center", "let me know when video records finishes", "in videos website color and layout looks diffrent fix it" → "modern theme exact color", "for adding room floor is not mandatory because this web app uses for hotels and resorts so", "create landing page for customers for contact super admin regarding or buy web app for thier business /home … with pricing and pricing button is contact us" (owner chose: price on request; a form that reaches the Super Admin).
+
+**Tutorial videos (modules D–Q)**
+- New scripts `tutorials/modules/p-settings.ts` (location details, tax settings, check-in/out times, Google review link) and `q-other.ts` (Help Center, assets), added to `catalog.ts`. Not recordable, with a note in `planned.ts`: hotel policies (no such screen), archived records (page no longer linked, owner request), WhatsApp ads (needs WhatsApp set up by CloudInn).
+- Script fixes found while recording: new-reservation path via Room Availability → Calendar; exact radio/role names; extra beds is a picker; part payments, receipts and payouts recorded as Manager/Admin; staff department/designation set-up through the API; website colour pickers; `Director.type` clears number boxes with Ctrl+A so "2" no longer becomes "12".
+- All 123 scripted videos recorded (MP4 + WebM) in `tutorials/output`; 137 planned, 14 have a note why not.
+
+**Exact colours in the MP4s**
+- Playwright's WebM is full-range BT.709; the MP4 step labelled it as TV-range BT.601, so browsers showed the greens too bright (active menu 0,180,98 instead of 0,153,102). `kit/mp4.ts` now converts with `scale=in_range=pc:out_range=tv:in_color_matrix=bt709:out_color_matrix=bt709` and labels the file BT.709/TV range. Checked in Edge: the colours match the site exactly. All 123 MP4s re-made from their WebM with these settings.
+
+**Room floor optional**
+- Migration `20261208150000_room_floor_optional` (additive: `rooms.floorId` DROP NOT NULL). Floor is optional in Add/Edit room ("No floor"), the room import, and the API; rooms without a floor are listed last as "Other rooms" on the room board and calendar; labels elsewhere skip the floor.
+
+**Customer landing page `/home` and Super Admin Leads**
+- `app/home/page.tsx`, `features/landing/*`: header, hero, who it's for, features, how it works, pricing (Monthly, Quarterly, Half-yearly, Yearly, Custom: "Price on request", each with Contact us that picks the plan in the form), FAQ, contact form (name, hotel, phone/WhatsApp, email, city, rooms, plan, message, hidden bot trap).
+- Migration `20261208160000_sales_leads` (new enum + table). `POST /public/sales-leads` (rate limited) saves the lead and notifies Super Admins; `GET/PATCH /super-admin/sales-leads` for the new console page **Leads** (`/super-admin/sales-leads`: filter by status, search, follow-up with status and internal notes, audited).
+- `home` added to the reserved website addresses (a hotel website cannot take /home).
+
+**Malayalam narration (owner request "create videos audio in malayalam"; chose Azure Speech, female voice)**
+- `kit/narration.ts`: Malayalam uses Azure `ml-IN-SobhanaNeural` through the REST endpoint (needs `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION`; retries on 429/5xx); `speak()` is now async. All 123 scripts in modules D–Q have `titleMl`, `descriptionMl` and `ml` text for every narration line (0 missing). Recording waits for the owner's Azure key (`TUTORIAL_LANGUAGES=ml`).
+
+**Subscription blocked page as a popup (owner request "change popup like this", example: "Subscription Limit Reached")**
+- `features/subscription/subscription-blocked.tsx` rewritten as a dialog over a dimmed page: coloured top bar (red for expired), lock badge, centred title, business name as an uppercase subtitle, message box, "Current status → Renew to Active subscription" cards, wide green Renew Subscription button with Log out beside it, View transaction details on its own row. `/subscription` no longer uses the sign-in layout. Same element names and test ids, so staff portal gets the same popup.
+
+**Production login "Could not reach the server"**
+- Cause: Vercel serves the new web app but Railway still runs the API from "02 dec2026 second push" (new endpoints such as `PUT /auth/language` give 404). With owner approval ("yes") the 5 migrations were applied to Neon: `migrate status` showed exactly those 5 pending, `migrate deploy` applied them, then "Database schema is up to date!" and an empty drift diff. Owner still needs to deploy the latest commit in Railway.
+
+Migrations: applied to hotel_management_dev, hotel_management_test, and (with owner approval) Neon: 20261207150000, 20261207160000, 20261208120000_user_language, 20261208150000_room_floor_optional, 20261208160000_sales_leads.
+
+Verification for 352 (all run): shared unit tests pass after adding `home` to reserved addresses; web typecheck and lint clean; `pnpm --filter @hms/api build` and `pnpm build` (web) succeed; browser tests `e2e/subscriptions.spec.ts`, `e2e/landing.spec.ts`, `e2e/staff-portal.spec.ts`: 20 passed; expired popup screenshot checked; 123 tutorials published to the local Help Center.
+Nothing committed, pushed or deployed by Claude.
+
+---
+
 ## 15. Exact next task
 
 **Item 41 of §14a (walk-in shows only the dashboard room) is done and awaiting owner review.** **Item 40 of §14a (Check-in and Check-out out of the menu) is done and awaiting owner review.** **Item 39 of §14a (Super Admin Light and Dark theme) is done and awaiting owner review.** **Item 38 of §14a (one Property Setup menu) is done and awaiting owner review.** **Item 37 of §14a (Staff Salary Details like the reference) is done and awaiting owner review.** **Item 36 of §14a (Basic Salary percentages) is done and awaiting owner review.** **Item 35 of §14a (Add Staff Login like the reference) is done and awaiting owner review.** **Item 34 of §14a (no attendance for Admins) is done and awaiting owner review.** **Item 33 of §14a (room board on the dashboard) is done and awaiting owner review.** **Item 32 of §14a (role in Staff Registration) is done and awaiting owner review.** **Item 31 of §14a (Staff Settings tabs: shifts, basic salary, leave settings) is done and awaiting owner review.** **Item 30 of §14a (Staff Management menu, registration, settings, logins, reports) is done and awaiting owner review.** **Item 29 of §14a (Staff accounts and Staff login) is done and awaiting owner review.** **Item 28 of §14a (salary and attendance review) is done and awaiting owner review.** **Item 27 of §14a (owner decisions on attendance and salary) is done and awaiting owner review.** **Item 26 of §14a (staff attendance system) is done and awaiting owner review.** **Item 25 of §14a (theme, mobile dashboards, attendance, favourites, ads, salary) is done and awaiting owner review.** **The location switcher and Phase 6.7 are done and awaiting owner review** (§14a item 24). **The Room Reservation grid (§14 item 23), the owner changes (§14 item 22) and the Room Dashboard (§14 item 21) are also awaiting review.**

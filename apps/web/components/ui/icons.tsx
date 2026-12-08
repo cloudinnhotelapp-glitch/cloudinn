@@ -108,6 +108,9 @@ const SYMBOLS = {
   reviews: 'reviews',
   gift: 'redeem',
   copy: 'content_copy',
+  // Subscription popup (owner request 2026-12-08 "change popup like this").
+  rocket: 'rocket_launch',
+  award: 'workspace_premium',
 } as const;
 
 // Every available icon name.
