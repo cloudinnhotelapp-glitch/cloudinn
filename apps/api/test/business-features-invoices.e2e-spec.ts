@@ -68,18 +68,20 @@ describe('Business features and invoices (e2e)', () => {
     const initial = (await saGet(`/businesses/${tenant.businessId}/features`).expect(200)).body as BusinessFeatures;
     expect(initial.features.map((feature) => feature.key)).toEqual(expect.arrayContaining(['enquiries', 'website', 'salary', 'referrals']));
     // The features that existed before 2026-12-12 are shown by default and on; features added later start hidden (owner
-    // request 2026-12-12), such as Refer & Earn.
-    const older = initial.features.filter((feature) => feature.key !== 'referrals');
+    // request 2026-12-12): Refer & Earn and the AI Assistant.
+    const older = initial.features.filter((feature) => feature.key !== 'referrals' && feature.key !== 'aiAssistant');
     expect(older.every((feature) => feature.shownByDefault && feature.enabled)).toBe(true);
     expect(initial.features.find((feature) => feature.key === 'referrals')).toMatchObject({ shownByDefault: false, enabled: false });
+    expect(initial.features.find((feature) => feature.key === 'aiAssistant')).toMatchObject({ shownByDefault: false, enabled: false });
+    expect(await permissionsOf(admin)).not.toContain('assistant.use');
     expect(await permissionsOf(admin)).not.toContain('referrals.view');
     await http().get('/api/v1/enquiries/reminders').set(sessionHeaders(admin)).expect(200);
     expect(await permissionsOf(admin)).toEqual(expect.arrayContaining(['enquiries.manage', 'website.manage']));
 
     // Off: the same session loses the permissions and the API refuses the feature; core work is untouched.
-    // The request lists every feature to have off; Refer & Earn is listed too, so it stays hidden.
-    const saved = (await saPut(`/businesses/${tenant.businessId}/features`, { disabledFeatures: ['enquiries', 'website', 'referrals'] }).expect(200)).body as BusinessFeatures;
-    expect(saved.features.filter((feature) => !feature.enabled).map((feature) => feature.key)).toEqual(['enquiries', 'website', 'referrals']);
+    // The request lists every feature to have off; Refer & Earn and the AI Assistant are listed too, so they stay hidden.
+    const saved = (await saPut(`/businesses/${tenant.businessId}/features`, { disabledFeatures: ['enquiries', 'website', 'referrals', 'aiAssistant'] }).expect(200)).body as BusinessFeatures;
+    expect(saved.features.filter((feature) => !feature.enabled).map((feature) => feature.key)).toEqual(['enquiries', 'website', 'aiAssistant', 'referrals']);
     // Older features are stored as switched off; the hidden new feature is simply not allowed.
     expect(await prisma.business.findUniqueOrThrow({ where: { id: tenant.businessId }, select: { disabledFeatures: true, enabledFeatures: true } })).toEqual({ disabledFeatures: ['enquiries', 'website'], enabledFeatures: [] });
     await http().get('/api/v1/enquiries/reminders').set(sessionHeaders(admin)).expect(403);
@@ -95,15 +97,17 @@ describe('Business features and invoices (e2e)', () => {
     const audit = await prisma.auditLog.findMany({ where: { entityId: tenant.businessId, action: 'business.features_changed' } });
     expect(audit).toHaveLength(1);
     expect(audit[0]!.metadata).toMatchObject({ turnedOff: ['enquiries', 'website'], turnedOn: [] });
-    await saPut(`/businesses/${tenant.businessId}/features`, { disabledFeatures: ['website', 'referrals', 'enquiries'] }).expect(200);
+    await saPut(`/businesses/${tenant.businessId}/features`, { disabledFeatures: ['website', 'referrals', 'aiAssistant', 'enquiries'] }).expect(200);
     expect(await prisma.auditLog.count({ where: { entityId: tenant.businessId, action: 'business.features_changed' } })).toBe(1);
 
-    // On again: restored; leaving Refer & Earn out of the list allows it (stored among the allowed new features).
-    await saPut(`/businesses/${tenant.businessId}/features`, { disabledFeatures: ['website'] }).expect(200);
+    // On again: restored; leaving Refer & Earn out of the list allows it (stored among the allowed new features). The AI
+    // Assistant stays listed, so it stays hidden.
+    await saPut(`/businesses/${tenant.businessId}/features`, { disabledFeatures: ['website', 'aiAssistant'] }).expect(200);
     await http().get('/api/v1/enquiries/reminders').set(sessionHeaders(admin)).expect(200);
     expect(await permissionsOf(admin)).toContain('enquiries.manage');
     expect(await permissionsOf(admin)).not.toContain('website.manage');
     expect(await permissionsOf(admin)).toContain('referrals.view');
+    expect(await permissionsOf(admin)).not.toContain('assistant.use');
     expect(await prisma.business.findUniqueOrThrow({ where: { id: tenant.businessId }, select: { disabledFeatures: true, enabledFeatures: true } })).toEqual({ disabledFeatures: ['website'], enabledFeatures: ['referrals'] });
     expect((await prisma.auditLog.findFirstOrThrow({ where: { entityId: tenant.businessId, action: 'business.features_changed' }, orderBy: { createdAt: 'desc' } })).metadata).toMatchObject({ turnedOff: [], turnedOn: ['enquiries', 'referrals'] });
     // An older feature listed among the allowed new features changes nothing: it stays off until switched on.

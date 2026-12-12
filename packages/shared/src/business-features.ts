@@ -41,8 +41,9 @@ export const BUSINESS_FEATURES = [
   { key: 'website', label: 'Create Website', description: 'The hotel website builder and the All-in-One QR page.', permissions: ['website.manage'], shownByDefault: true },
   { key: 'dataTransfer', label: 'Import & Export', description: 'Import and export guests and rooms as files.', permissions: ['data.transfer'], shownByDefault: true },
   { key: 'helpCenter', label: 'Help Center', description: 'Video tutorials and help articles.', permissions: ['tutorials.view'], shownByDefault: true },
-  { key: 'aiAssistant', label: 'AI Assistant', description: 'Ask about the hotel and CloudInn in Malayalam or English, by voice or text.', permissions: ['assistant.use'], shownByDefault: true },
-  // Added 2026-12-12, so hidden until the Super Admin allows it for a business (no shownByDefault).
+  // Added 2026-12-12, so hidden until the Super Admin allows it for a business (no shownByDefault). The AI Assistant was
+  // first shown by default, then hidden like every new feature (owner decision 2026-12-12, "yes").
+  { key: 'aiAssistant', label: 'AI Assistant', description: 'Ask about the hotel and CloudInn in Malayalam or English, by voice or text.', permissions: ['assistant.use'] },
   { key: 'referrals', label: 'Refer & Earn', description: 'The business shares its referral code and earns cashback when a referred hotel subscribes.', permissions: ['referrals.view'] },
 ] as const satisfies readonly BusinessFeatureDefinition[];
 

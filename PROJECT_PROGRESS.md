@@ -3754,6 +3754,21 @@ Owner request: "http://localhost:3000/home add request demo then 1-Day Demo: Gen
   - Tests: `help-center.spec.ts` now checks that the banner text is gone, that the switch is on the tabs row well to the right of the tabs, and that the Knowledge Base search is visible. Help-center: 7 passed. Screenshot checked; web tsc and eslint are clean.
 - Follow-up (owner request "fix style add border radius"): in the Classic theme the English / മലയാളം buttons were squared (Classic gives every `rounded-full` button 3 px corners) inside their round frame. The Classic rule now skips buttons marked `data-keep-round`, and the language switch marks its buttons with it, so they stay round in both themes. `classic-theme.spec.ts` checks the selected button's corner radius is at least 16 px. Classic-theme and help-center: 11 passed.
 
+## 418. Neon: four pending migrations applied (owner approval 2026-12-12, "yes")
+
+- Before: `prisma migrate status` on Neon (neondb) listed exactly four pending migrations: `20261212010000_subscription_term_years`, `20261212020000_business_enabled_features`, `20261212030000_business_referral_program`, `20261212040000_ai_assistant`. `20261212000000_demo_access` was already applied there.
+- The SQL was checked first: additive only (new columns, tables, enums, indexes, checks and foreign keys). It contains no DROP, TRUNCATE, DELETE or UPDATE statements; the only matches were foreign-key `ON DELETE` / `ON UPDATE` rules.
+- Applied with `prisma migrate deploy`. After: 76 migrations, "Database schema is up to date!". Drift check from Neon to `schema.prisma`: empty.
+- The Neon address was read from the commented line in `.env` for these commands only (scratchpad `neon-migrate.cjs`, which redacts it from the output). `.env` was not changed and nothing secret was printed. The local dev servers stay on `hotel_management_dev`.
+- Still for the owner: the hosted API (Railway) and web app (Vercel) need the new code deployed for these features to work live. Nothing was deployed.
+
+## 419. AI Assistant hidden by default (owner "yes", 2026-12-12)
+
+- Following the rule that new business features start hidden, `aiAssistant` in `packages/shared/src/business-features.ts` no longer has `shownByDefault`. A business only gets the assistant (`assistant.use`) once the Super Admin switches "AI Assistant" on for it under Businesses > Features.
+- Existing businesses (local and Neon) no longer see the assistant until it is switched on. No migration was needed.
+- Tests: the business-features unit spec; API integration (`ai-assistant`, which adds a "hidden until allowed" test, and `business-features-invoices`); the UI fixture enables it for the assistant tenant; Playwright `business-features-invoices` now expects 2 hidden new features (Refer & Earn and AI Assistant).
+- Checks run: shared build, API tsc/oxlint, unit 4 passed, integration 20 passed, web build, Playwright ai-assistant/business-features-invoices/classic-theme/super-admin-ui 19 passed.
+
 ---
 
 ## 15. Exact next task

@@ -131,6 +131,8 @@ async function main(): Promise<void> {
   const maintenance = await createTenant(prisma, { roomsPerLocation: 2 });
   // AI Assistant (owner request 2026-12-12): its Receptionist books a room by chat and voice through the fake Gemini server.
   const assistant = await createTenant(prisma, { roomsPerLocation: 2 });
+  // Hidden until the Super Admin allows it for a business (owner decision 2026-12-12).
+  await prisma.business.update({ where: { id: assistant.businessId }, data: { enabledFeatures: ['aiAssistant'] } });
   // Every run starts with no Gemini key saved in the console, so the server key of playwright.config.ts is used.
   await prisma.platformSetting.upsert({ where: { key: 'ai_assistant' }, create: { key: 'ai_assistant', value: {} }, update: { value: {} } });
   // Maintenance reminders: its Admin schedules maintenance and handles the popup (owner request 2026-12-11).

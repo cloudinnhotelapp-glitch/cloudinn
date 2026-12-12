@@ -63,6 +63,8 @@ describe('AI Assistant (e2e)', () => {
     ({ app, prisma } = await createTestApp());
     tenant = await createTenant(prisma, { roomsPerLocation: 3 });
     other = await createTenant(prisma);
+    // The AI Assistant is hidden until the Super Admin allows it for a business (owner decision 2026-12-12).
+    await prisma.business.updateMany({ where: { id: { in: [tenant.businessId, other.businessId] } }, data: { enabledFeatures: ['aiAssistant'] } });
     for (const role of ['ADMIN', 'MANAGER', 'RECEPTIONIST'] as const) sessions[role] = await login(tenant, role);
     otherAdmin = await login(other, 'ADMIN');
     const sa = await createSuperAdmin(prisma, false);
@@ -251,6 +253,17 @@ describe('AI Assistant (e2e)', () => {
     await as('RECEPTIONIST').get('/assistant/status').expect(403);
     await as('RECEPTIONIST').post('/assistant/chat', { message: 'hi' }).expect(403);
     await prisma.businessUser.update({ where: { id: user.id }, data: { removedPermissions: [] } });
+  });
+
+  it('is hidden from a business until the Super Admin allows it', async () => {
+    const hidden = await createTenant(prisma);
+    const admin = await login(hidden, 'ADMIN');
+    const me = (await request(app.getHttpServer()).get('/api/v1/auth/me').set(sessionHeaders(admin)).expect(200)).body as { user: { permissions: string[] } };
+    expect(me.user.permissions).toContain('reports.view');
+    expect(me.user.permissions).not.toContain('assistant.use');
+    await request(app.getHttpServer()).get('/api/v1/assistant/status').set(sessionHeaders(admin)).expect(403);
+    await prisma.business.update({ where: { id: hidden.businessId }, data: { enabledFeatures: ['aiAssistant'] } });
+    await request(app.getHttpServer()).get('/api/v1/assistant/status').set(sessionHeaders(admin)).expect(200);
   });
 
   it('keeps conversations and actions private to the user and business', async () => {

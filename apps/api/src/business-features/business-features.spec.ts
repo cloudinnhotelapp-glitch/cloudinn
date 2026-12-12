@@ -4,7 +4,7 @@ import { BUSINESS_FEATURES, businessFeatureOn, storedBusinessFeatures, withBusin
 
 // The features that existed before 2026-12-12. Do not add to this list: a feature added later must leave
 // `shownByDefault` out, so it starts hidden until the Super Admin allows it for a business.
-const SHOWN_BY_DEFAULT = ['enquiries', 'spinWheel', 'housekeeping', 'inventory', 'maintenance', 'assets', 'payouts', 'reports', 'attendance', 'salary', 'ads', 'offers', 'website', 'dataTransfer', 'helpCenter', 'aiAssistant'];
+const SHOWN_BY_DEFAULT = ['enquiries', 'spinWheel', 'housekeeping', 'inventory', 'maintenance', 'assets', 'payouts', 'reports', 'attendance', 'salary', 'ads', 'offers', 'website', 'dataTransfer', 'helpCenter'];
 
 describe('business features', () => {
   it('keeps only the older features shown by default; every newer one starts hidden', () => {
