@@ -404,6 +404,26 @@ body {
   }
 }
 
+/* Soft entrance animation of the landing pages (owner request 2026-12-10, "use soft animation like this website"): a
+   block marked data-reveal (see features/resellers/reveal.ts) starts 16px lower (or to the side), see-through and
+   lightly blurred, and settles in over 0.6s when it scrolls into view, after its own stagger delay. Only while
+   <ScrollReveal /> has marked the page (data-reveal-on), so nothing is hidden without JavaScript, and never for a
+   visitor who asks for reduced motion. The hidden state applies at once (no fade-out when the page is marked); only
+   the way in is animated. The lift on hover (translate, shadow, border) eases without the delay. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal-on] [data-reveal][data-revealed] {
+    transition-property: opacity, filter, transform, translate, box-shadow, border-color;
+    transition-duration: 0.6s, 0.6s, 0.6s, 0.45s, 0.45s, 0.25s;
+    transition-timing-function: ease, ease, ease, cubic-bezier(0.2, 0.8, 0.2, 1), ease, ease;
+    transition-delay: var(--reveal-delay, 0ms), var(--reveal-delay, 0ms), var(--reveal-delay, 0ms), 0ms, 0ms, 0ms;
+  }
+  [data-reveal-on] [data-reveal]:not([data-revealed]) {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translate(var(--reveal-x, 0px), 16px);
+  }
+}
+
 /* Dropdown arrow for every single-choice select (one rule for the whole app). The browser's own arrow sat against the
    right border, so it is replaced by a slate chevron drawn as a background: vertically centred, 0.75em in from the right
    edge, 1em wide, with text kept clear of it (2.25em right padding). Sizes are in em so small selects (such as the
@@ -714,6 +734,53 @@ select:not([multiple]):not([size]) {
 :root[data-ui="classic"] [data-header="app"] .profile-chip,
 :root[data-ui="classic"] [data-header="app"] .profile-chip:is(:hover, [aria-expanded="true"]) {
   background: var(--classic-surface);
+}
+
+/* Header controls as matching boxes (owner screenshot 2026-12-09 "classic theme header like this style"): zoom, plan
+   notice, location, and the account chip are each a 36px box with 8px corners, a light border, and a faint shadow; the
+   account chip shows a round avatar beside the name and role, with no divider line before it. The plan notice keeps its
+   own colours (green, amber when the plan is ending). */
+:root[data-ui="classic"] [data-header="app"] :is([role="group"][aria-label="Zoom"], select, [data-tone], .profile-chip, span[title][class~="border"]) {
+  height: 36px;
+  border: 1px solid var(--classic-border);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+:root[data-ui="classic"] [data-header="app"] :is([role="group"][aria-label="Zoom"], select, .profile-chip, span[title][class~="border"]) {
+  background-color: var(--classic-surface);
+}
+:root[data-ui="classic"] [data-header="app"] :is(select, [data-tone], span[title][class~="border"]) {
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 13.5px;
+}
+:root[data-ui="classic"] [data-header="app"] [data-tone] {
+  border-color: transparent;
+}
+/* No box around the account chip (owner request 2026-12-09 "removde border"). */
+:root[data-ui="classic"] [data-header="app"] button.profile-chip.profile-chip[aria-haspopup] {
+  border: 0;
+  box-shadow: none;
+  height: 40px;
+  gap: 10px;
+  padding: 0 10px 0 4px;
+}
+:root[data-ui="classic"] [data-header="app"] .profile-chip > span:first-child {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 9999px;
+  box-shadow: none;
+  background: var(--classic-head);
+  color: var(--classic-text);
+  font-size: 11.5px;
+}
+:root[data-ui="classic"] [data-header="app"] .profile-chip [data-testid="signed-in-as"] > span:last-child {
+  font-size: 11.5px;
+  font-weight: 400;
+}
+:root[data-ui="classic"] [data-header="app"] span[aria-hidden="true"].w-px {
+  display: none;
 }
 
 /* Sidebar: white, compact rows with clear text, group headings, and a plain highlighted current page. */
@@ -1202,9 +1269,10 @@ select:not([multiple]):not([size]) {
 
 /* Square buttons and filter pills everywhere (the round pills were the Modern look). Some pages force the pill with
    Tailwind's "rounded-full!"; an !important rule in an earlier layer (base) is the only thing that outranks an
-   !important utility, so these two rules live in @layer base. */
+   !important utility, so these two rules live in @layer base. A button marked data-keep-round stays round, such as the
+   English / മലയാളം switch whose pill frame is round (owner request 2026-12-12 "fix style add border radius"). */
 @layer base {
-  :root[data-ui="classic"] :is(.business-app, .console-app) :is(button, a)[class*="rounded-full"],
+  :root[data-ui="classic"] :is(.business-app, .console-app) :is(button, a)[class*="rounded-full"]:not([data-keep-round]),
   :root[data-ui="classic"] :is(.business-app, .console-app) :is(.ui-btn, .ui-chip-button, .ui-filter-pill) {
     border-radius: 3px !important;
   }
@@ -1272,6 +1340,120 @@ select:not([multiple]):not([size]) {
   border: 1px solid var(--classic-border);
 }
 
+/* Classic Theme refresh (owner request 2026-12-09 "change classic theme more userfriendly and software professional
+   look"): one calm button style, the blue accent for every chosen filter, flat summary cards, panels with a faint shadow,
+   and roomier table rows. Only inside the page area (main), and never on the dashboards ([data-dashboard]; owner: "dont
+   change dashboard style"). The sidebar, header, and the colours set earlier stay as they are. */
+
+/* Secondary buttons (Search, View, Import, Follow up, …): white with a grey border instead of solid black, so the blue
+   main action is the only filled button on a screen. */
+:root[data-ui="classic"] :is(.business-app, .console-app) main :is(.ui-btn-secondary, :is(button, a)[class*="bg-[#0f172a]"]):not([data-dashboard] *) {
+  border: 1px solid var(--classic-border-strong);
+  background: var(--classic-surface);
+  color: var(--classic-text);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) main :is(.ui-btn-secondary, :is(button, a)[class*="bg-[#0f172a]"]):not([data-dashboard] *):hover:not(:disabled) {
+  border-color: var(--classic-accent);
+  background: var(--classic-hover);
+  color: var(--classic-active-text);
+}
+
+/* The chosen filter or quick range (This month, a status tab, …) in the blue accent instead of black. */
+:root[data-ui="classic"] :is(.business-app, .console-app) main .ui-filter-pill:is([aria-current="page"], [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]):not([data-dashboard] *) {
+  border-color: var(--classic-accent);
+  background: var(--classic-accent);
+  color: #fff;
+}
+
+/* Summary cards on list and report pages: flat white boxes, a small neutral icon, a readable label, and a firm number
+   (no decorative circle, no pastel tile, no tiny capitals). */
+:root[data-ui="classic"] :is(.business-app, .console-app) main [data-testid="summary-card"]:not([data-dashboard] *) {
+  border: 1px solid var(--classic-border);
+  border-radius: 4px;
+  padding: 12px 14px;
+  background: var(--classic-surface);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) main [data-testid="summary-card"]:not([data-dashboard] *) > span[aria-hidden="true"]:first-child {
+  display: none;
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) main [data-testid="summary-card"]:not([data-dashboard] *) > div > span:first-child {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 8px;
+  border: 1px solid var(--classic-border);
+  border-radius: 3px;
+  background: var(--classic-head);
+  color: var(--classic-accent);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) main [data-testid="summary-card"]:not([data-dashboard] *) dt {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--classic-muted);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) main [data-testid="summary-card"]:not([data-dashboard] *) [data-testid="summary-value"] {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--classic-text);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) main [data-testid="summary-card"]:not([data-dashboard] *) dd:not([data-testid="summary-value"]) {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--classic-muted);
+}
+
+/* Panels lift slightly off the grey page. */
+:root[data-ui="classic"] :is(.business-app, .console-app) main :is(.ui-card, .ui-list-panel):not([data-dashboard] *) {
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+
+/* Tables, simple and neat (owner screenshot 2026-12-09 "table list sections like this simple and neat"): a light header
+   row with plain grey headings (no column lines), white rows separated by one hairline (no zebra stripes), roomy cells,
+   and status pills with a coloured dot. */
+:root[data-ui="classic"] :is(.business-app, .console-app) main .ui-table-wrap:not([data-dashboard] *) {
+  border-radius: 6px;
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) main .ui-table:not([data-dashboard] *) th {
+  padding: 11px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--classic-muted) 82%, var(--classic-surface));
+  border-right: 0;
+  border-bottom: 1px solid var(--classic-border);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) main .ui-table:not([data-dashboard] *) td {
+  padding: 13px 16px;
+  font-size: 14px;
+  vertical-align: middle;
+  border-bottom: 1px solid color-mix(in srgb, var(--classic-border) 60%, var(--classic-surface));
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) main .ui-table:not([data-dashboard] *) tbody tr:last-child td {
+  border-bottom: 0;
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) main .ui-table:not([data-dashboard] *) tbody tr:nth-child(even) {
+  background: var(--classic-surface);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) main .ui-table:not([data-dashboard] *) tbody tr:hover {
+  background: var(--classic-row-alt);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) main .ui-table:not([data-dashboard] *) .ui-badge {
+  gap: 6px;
+  padding: 2px 10px;
+  border-color: transparent;
+  border-radius: 9999px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) main .ui-table:not([data-dashboard] *) .ui-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 9999px;
+  background: currentColor;
+}
 /* Tables as cards on phones, site wide (owner request 2026-12-08: "mobile view tables use as card not scrolls site wide").
    Below 768px every shared data table (.ui-table) shows each row as a card: one line per cell with its column name
    (data-label, written by components/layout/table-card-labels.tsx) on the left and the value on the right; no sideways

@@ -1,7 +1,7 @@
 // Room Availability Status page of the business app (/availability), laid out like the owner's reference (2026-11-11):
 // "By Date" (a from and to date) or "Next 31 Days" (from one date), a Search button, a Download button (a CSV file of
 // the grid), and a grid of the active location's rooms by day. Each cell is a letter: A = Available, R = Reserved,
-// C = Checked in, O = Out of service. The older detailed search with rates and "Reserve" was removed (owner decision
+// C = Checked in, M = Maintenance (was O = Out of service until owner request 2026-12-11). The older detailed search with rates and "Reserve" was removed (owner decision
 // 2026-11-11); rooms are booked from Room Reservation, Group Reservation, or the reservation form. The grid only reads
 // the existing calendar API, so it is never a separate source of truth; the server checks every booking again.
 'use client';
@@ -21,14 +21,14 @@ import { useApiQuery } from '@/hooks/use-api-query';
 const NEXT_DAYS = 31;
 
 // The letter of one room on one day.
-type Letter = 'A' | 'R' | 'C' | 'O';
+type Letter = 'A' | 'R' | 'C' | 'M';
 
 // Meaning and colour of each letter (light and dark themes).
 const LETTERS: Record<Letter, { label: string; className: string }> = {
   A: { label: 'Available', className: 'text-emerald-600 dark:text-emerald-400' },
   R: { label: 'Reserved', className: 'text-blue-600 dark:text-blue-400' },
   C: { label: 'Checked in', className: 'text-red-600 dark:text-red-400' },
-  O: { label: 'Out of service', className: 'text-slate-500 dark:text-slate-400' },
+  M: { label: 'Maintenance', className: 'text-slate-500 dark:text-slate-400' },
 };
 
 // "DD/MM" for a column heading.
@@ -76,7 +76,7 @@ function AvailabilityStatus({ today }: { today: string }) {
   function letterOf(room: CalendarRoom, day: string): Letter {
     const booking = byRoom.get(room.id)?.find((b) => (b.status === 'RESERVED' || b.status === 'CHECKED_IN') && b.startDate <= day && day < b.endDate);
     if (booking) return booking.status === 'CHECKED_IN' ? 'C' : 'R';
-    if (room.operationalStatus !== 'ACTIVE') return 'O';
+    if (room.operationalStatus !== 'ACTIVE') return 'M';
     return 'A';
   }
 

@@ -7,7 +7,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { RESELLER_APPLICATION_STATUS_LABELS, type Paginated, type ResellerAccountDetail, type ResellerAccountRow, type ResellerApplicationDetail, type ResellerStatus } from '@hms/shared';
+import { RESELLER_APPLICATION_STATUS_LABELS, RESELLER_TYPE_DESCRIPTIONS, RESELLER_TYPE_LABELS, RESELLER_TYPES, type Paginated, type ResellerAccountDetail, type ResellerAccountRow, type ResellerApplicationDetail, type ResellerStatus, type ResellerType } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icons';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -59,7 +59,10 @@ export function ApplicationDetailView({ applicationId }: { applicationId: string
     phone: '',
     username: '',
     password: '',
+    type: 'BULK' as ResellerType,
   });
+  // Where the new locations are (approval creates them; editable later in the business setup).
+  const [placement, setPlacement] = useState({ timezone: 'Asia/Kolkata', currencyCode: 'INR' });
   const [link, setLink] = useState({ businessId: '', resellerId: '' });
   const resellers = useApiQuery<Paginated<ResellerAccountRow>>(action === 'link' && data && !data.reseller ? `${API}/accounts` : null, { status: 'ACTIVE', pageSize: 100 });
 
@@ -83,6 +86,7 @@ export function ApplicationDetailView({ applicationId }: { applicationId: string
         phone: data.phone,
         username: base.length >= 3 ? base : `reseller.${data.id.slice(0, 6)}`,
         password: '',
+        type: 'BULK',
       });
     }
     if (next === 'link') setLink({ businessId: '', resellerId: data.reseller?.id ?? '' });
@@ -166,7 +170,7 @@ export function ApplicationDetailView({ applicationId }: { applicationId: string
                 {data.locations.map((location, index) => (
                   <tr key={index}>
                     <td>{location.name}</td>
-                    <td className="text-right tabular-nums">{location.rooms}</td>
+                    <td className="text-right tabular-nums">{location.rooms || "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -250,14 +254,20 @@ export function ApplicationDetailView({ applicationId }: { applicationId: string
       <ConfirmDialog
         open={action === 'approve' || action === 'reject' || action === 'remarks'}
         title={action === 'approve' ? 'Approve referral?' : action === 'reject' ? 'Reject referral' : 'Internal remarks'}
-        description={action === 'approve' ? 'No CloudInn account is created. Next, create the reseller account (if needed) and link the business once it is set up.' : undefined}
+        description={
+          action === 'approve'
+            ? data.reseller
+              ? `Approving creates the CloudInn business ${data.businessName} with its ${data.locations.length || 1} location${data.locations.length === 1 ? '' : 's'}, links it to ${data.reseller.name}, and gives each location a Pending subscription at today's price. Nothing can be used until each location's payment is recorded (Subscriptions).`
+              : 'No CloudInn account is created. Next, create the reseller account (if needed) and link the business once it is set up.'
+            : undefined
+        }
         confirmLabel={action === 'approve' ? 'Approve' : action === 'reject' ? 'Reject' : 'Save remarks'}
         tone={action === 'reject' ? 'danger' : 'primary'}
         confirmDisabled={action === 'reject' && reason.trim().length < 3}
         onClose={() => setAction(null)}
         onConfirm={async () => {
           const body = { internalRemarks: remarks.trim() || null };
-          if (action === 'approve') await apiRequest('POST', `${API}/applications/${applicationId}/approve`, { body });
+          if (action === 'approve') await apiRequest('POST', `${API}/applications/${applicationId}/approve`, { body: data.reseller ? { ...body, timezone: placement.timezone.trim(), currencyCode: placement.currencyCode.trim().toUpperCase() } : body });
           else if (action === 'reject') await apiRequest('POST', `${API}/applications/${applicationId}/reject`, { body: { ...body, reason: reason.trim() } });
           else await apiRequest('PATCH', `${API}/applications/${applicationId}/remarks`, { body });
           notify(action === 'approve' ? 'Referral approved.' : action === 'reject' ? 'Referral rejected.' : 'Remarks saved.');
@@ -266,6 +276,16 @@ export function ApplicationDetailView({ applicationId }: { applicationId: string
         }}
       >
         <div className="flex flex-col gap-4">
+          {action === 'approve' && data.reseller && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field id="approve-timezone" label="Time zone of the locations" required>
+                <input id="approve-timezone" className={inputClass} value={placement.timezone} onChange={(e) => setPlacement({ ...placement, timezone: e.target.value })} />
+              </Field>
+              <Field id="approve-currency" label="Guest billing currency" required>
+                <input id="approve-currency" className={`${inputClass} uppercase`} maxLength={3} value={placement.currencyCode} onChange={(e) => setPlacement({ ...placement, currencyCode: e.target.value })} />
+              </Field>
+            </div>
+          )}
           {action === 'reject' && (
             <Field id="review-reason" label="Reason (shown to the reseller)" required>
               <input id="review-reason" className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -293,6 +313,7 @@ export function ApplicationDetailView({ applicationId }: { applicationId: string
               phone: account.phone.trim() || null,
               username: account.username.trim(),
               status: 'ACTIVE',
+              type: account.type,
               password: account.password,
             },
           });
@@ -314,6 +335,17 @@ export function ApplicationDetailView({ applicationId }: { applicationId: string
           <Field id="account-username" label="Username" required hint="Lowercase letters, digits, . _ or -">
             <input id="account-username" className={inputClass} value={account.username} onChange={(e) => setAccount({ ...account, username: e.target.value })} />
           </Field>
+          <div className="sm:col-span-2">
+            <Field id="account-type" label="Reseller type" required hint={RESELLER_TYPE_DESCRIPTIONS[account.type]}>
+              <select id="account-type" className={inputClass} value={account.type} onChange={(e) => setAccount({ ...account, type: e.target.value as ResellerType })}>
+                {RESELLER_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {RESELLER_TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
           <div className="sm:col-span-2">
             <Field id="account-password" label="Password" required hint="At least 12 characters; not a common password; must not contain the reseller's name or email.">
               <PasswordInput id="account-password" autoComplete="new-password" maxLength={128} value={account.password} onChange={(e) => setAccount({ ...account, password: e.target.value })} />
@@ -372,6 +404,7 @@ export function AccountDetailView({ resellerId }: { resellerId: string }) {
     email: string;
     phone: string;
     status: ResellerStatus;
+    type: ResellerType;
   } | null>(null);
   const [confirm, setConfirm] = useState<'toggle' | 'reset' | 'delete' | null>(null);
   const router = useRouter();
@@ -386,6 +419,7 @@ export function AccountDetailView({ resellerId }: { resellerId: string }) {
       email: string;
       phone: string | null;
       status: ResellerStatus;
+      type: ResellerType;
     }>,
   ) =>
     apiRequest('PATCH', `${API}/accounts/${resellerId}`, {
@@ -394,6 +428,7 @@ export function AccountDetailView({ resellerId }: { resellerId: string }) {
         email: data.email,
         phone: data.phone,
         status: data.status,
+        type: data.type,
         ...patch,
       },
     });
@@ -414,6 +449,7 @@ export function AccountDetailView({ resellerId }: { resellerId: string }) {
                 email: data.email,
                 phone: data.phone ?? '',
                 status: data.status,
+                type: data.type,
               })
             }
           >
@@ -444,6 +480,7 @@ export function AccountDetailView({ resellerId }: { resellerId: string }) {
             ['Email', data.email],
             ['Phone', data.phone],
             ['Username', data.username],
+            ['Reseller type', RESELLER_TYPE_LABELS[data.type]],
             ['Referrals', data.referrals],
             ['Last sign-in', data.lastLoginAt ? formatDateTime(data.lastLoginAt) : 'Never'],
             ['Address', data.address],
@@ -474,6 +511,7 @@ export function AccountDetailView({ resellerId }: { resellerId: string }) {
             email: editing.email.trim(),
             phone: editing.phone.trim() || null,
             status: editing.status,
+            type: editing.type,
           });
           notify('Reseller saved.');
           setEditing(null);
@@ -490,6 +528,15 @@ export function AccountDetailView({ resellerId }: { resellerId: string }) {
             </Field>
             <Field id="edit-phone" label="Phone">
               <PhoneInput id="edit-phone" value={editing.phone} onChange={(phone) => setEditing({ ...editing, phone })} />
+            </Field>
+            <Field id="edit-type" label="Reseller type" required hint={RESELLER_TYPE_DESCRIPTIONS[editing.type]}>
+              <select id="edit-type" className={inputClass} value={editing.type} onChange={(e) => setEditing({ ...editing, type: e.target.value as ResellerType })}>
+                {RESELLER_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {RESELLER_TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </select>
             </Field>
           </div>
         )}

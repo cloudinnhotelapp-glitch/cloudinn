@@ -9,5 +9,7 @@ import { SuperAdminDashboardController } from './super-admin-dashboard.controlle
 @Module({
   controllers: [SuperAdminDashboardController, BusinessDashboardController],
   providers: [PlatformStatsService, BusinessDashboardService],
+  // The AI Assistant reads the same figures (owner request 2026-12-09).
+  exports: [BusinessDashboardService],
 })
 export class DashboardModule {}

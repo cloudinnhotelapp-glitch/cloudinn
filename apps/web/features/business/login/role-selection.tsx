@@ -12,6 +12,7 @@
 // the same element becomes the native modal before the next paint, so nothing moves.
 'use client';
 
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CloudInnLogo } from '@/components/brand/cloudinn-brand';
@@ -112,6 +113,19 @@ export function RoleSelection({ next }: { next: string | null }) {
           </div>
 
         </div>
+        {/* A bouncing arrow at the bottom of the screen that opens the landing page (owner request 2026-12-09 "add landing
+            page at the bottom like this"). Inside the dialog so it can be clicked while the popup is modal; fixed, so it
+            sits at the foot of the screen on the green, not in the card. Hidden on very short screens, where the card
+            needs the room. */}
+        <Link
+          href="/home"
+          data-testid="landing-arrow"
+          className="fixed inset-x-0 bottom-4 z-10 mx-auto hidden w-fit flex-col items-center gap-0.5 rounded-2xl px-4 py-1.5 text-white/85 no-underline transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white [@media(min-height:560px)]:flex"
+        >
+          <span className="text-xs font-semibold tracking-wide">{t('Learn more about CloudInn')}</span>
+          {/* A large, thin chevron, as in the example. */}
+          <Icon name="chevronDown" className="-my-2 h-16 w-16 motion-safe:animate-bounce" style={{ fontVariationSettings: "'FILL' 0, 'wght' 200, 'GRAD' 0, 'opsz' 48" }} />
+        </Link>
       </dialog>
     </>
   );

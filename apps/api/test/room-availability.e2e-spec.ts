@@ -145,7 +145,7 @@ describe('Room availability and conflicts (e2e)', () => {
       estimate: { extraBeds: 0, roomCharges: '6000.00', extraBedCharges: '0.00', subtotal: '6000.00', tax: '720.00', total: '6720.00' },
       notices: [],
     });
-    expect(row(body, r[2]!)).toMatchObject({ available: false, reason: 'Out of service', operationalStatus: 'OUT_OF_SERVICE' });
+    expect(row(body, r[2]!)).toMatchObject({ available: false, reason: 'Maintenance', operationalStatus: 'OUT_OF_SERVICE' });
     expect(row(body, r[3]!)).toMatchObject({ available: false, reason: 'Inactive' });
     expect(row(body, r[4]!)).toMatchObject({ floorName: 'First', roomTypeName: 'Suite', applicableRate: '6000.00', available: true });
     expect(body.counts).toEqual({ matching: 5, available: 3 });
@@ -253,19 +253,19 @@ describe('Room availability and conflicts (e2e)', () => {
     const b = await book([r[0]!], 442, 444, { checkInTime: '14:00', checkOutTime: '11:00' }).expect(201);
     // Moving B's expected arrival before A leaves is refused and changes nothing.
     const edit = await as('MANAGER').patch(`/reservations/${b.body.id}`, { checkInDate: d(442), checkOutDate: d(444), checkInTime: '10:00', adults: 1, rooms: [{ roomId: r[0] }] }).expect(409);
-    expect(edit.body.message).toBe(`Not available for these dates: room 101 (previous guest leaves at 11:00 (${a.body.reservationNumber})). Choose other rooms or dates.`);
+    expect(edit.body.message).toBe(`Not available for these dates: room 101 (previous guest leaves at 11:00 am (${a.body.reservationNumber})). Choose other rooms or dates.`);
     expect((await as('MANAGER').get(`/reservations/${b.body.id}`).expect(200)).body.checkInTime).toBe('14:00');
 
     const earlier = await book([r[1]!], 446, 448, { checkOutTime: '11:00' }).expect(201);
     const clash = await book([r[1]!], 448, 450, { checkInTime: '09:30' }).expect(409);
-    expect(clash.body.message).toContain(`room 102 (previous guest leaves at 11:00 (${earlier.body.reservationNumber}))`);
+    expect(clash.body.message).toContain(`room 102 (previous guest leaves at 11:00 am (${earlier.body.reservationNumber}))`);
     expect(row((await search(`checkInDate=${d(448)}&checkOutDate=${d(450)}&checkInTime=09:30`).expect(200)).body, r[1]!)).toMatchObject({
       available: false,
-      reason: `Previous guest leaves at 11:00 (${earlier.body.reservationNumber})`,
+      reason: `Previous guest leaves at 11:00 am (${earlier.body.reservationNumber})`,
     });
     expect(row((await search(`checkInDate=${d(448)}&checkOutDate=${d(450)}&checkInTime=12:00`).expect(200)).body, r[1]!)).toMatchObject({
       available: true,
-      notices: ['Previous guest leaves that day at 11:00'],
+      notices: ['Previous guest leaves that day at 11:00 am'],
     });
     // Without an expected arrival time, the day-based rule alone applies.
     await book([r[1]!], 448, 450).expect(201);
@@ -273,7 +273,7 @@ describe('Room availability and conflicts (e2e)', () => {
     // The other direction: leaving after the next guest's arrival time.
     const next = await book([r[4]!], 452, 454, { checkInTime: '13:00' }).expect(201);
     const late = await book([r[4]!], 450, 452, { checkOutTime: '15:00' }).expect(409);
-    expect(late.body.message).toContain(`room 105 (next guest arrives at 13:00 (${next.body.reservationNumber}))`);
+    expect(late.body.message).toContain(`room 105 (next guest arrives at 1:00 pm (${next.body.reservationNumber}))`);
     await book([r[4]!], 450, 452, { checkOutTime: '11:00' }).expect(201);
   });
 
@@ -314,7 +314,7 @@ describe('Room availability and conflicts (e2e)', () => {
       as(who).post(`/reservations/${made.body.id}/rooms/${allocation}/reassign`, { roomId, ...extra });
 
     expect((await move(r[1]!).expect(409)).body.message).toContain(`room 102 (${blocker.body.reservationNumber})`);
-    expect((await move(r[2]!).expect(409)).body.message).toBe('Room 103 cannot be booked: out of service.');
+    expect((await move(r[2]!).expect(409)).body.message).toBe('Room 103 cannot be booked: under maintenance.');
     await move(r[3]!).expect(409);
     await move(r[5]!).expect(404);
     await move(tenant.locations[1]!.roomIds[0]!).expect(404);

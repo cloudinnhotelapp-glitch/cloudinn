@@ -1,5 +1,5 @@
 // Staff app session: loads the Staff member's own session, sends expired sessions to /login/staff, and lets a Staff member
-// with several locations choose one. Changing a temporary password is optional (owner decision 2026-11-11). Display only:
+// with several locations choose one. Staff cannot change their password (owner request 2026-12-09). Display only:
 // the API checks everything itself.
 //
 // The provider ALWAYS renders its children so no page segment is dropped from Next.js's instant-navigation validation
@@ -16,7 +16,7 @@ import { ApiError, apiGet, apiRequest, setAccountKind, setSubscriptionBlockedHan
 import { SubscriptionBlocked } from '@/features/subscription/subscription-blocked';
 
 // Staff app paths with special rules.
-export const STAFF_PATHS = { login: '/login/staff', changePassword: '/staff/change-password', attendance: '/staff/attendance', tasks: '/staff/tasks' } as const;
+export const STAFF_PATHS = { login: '/login/staff', attendance: '/staff/attendance', tasks: '/staff/tasks' } as const;
 
 // What Staff pages can read from the session.
 interface StaffSession {

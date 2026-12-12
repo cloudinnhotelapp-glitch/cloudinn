@@ -3,7 +3,7 @@
 // and any stored values are kept) together with their login, and list the location's
 // employees with edit, remove, and activate/deactivate. The login is part of this form (owner request 2026-11-27: there is
 // no separate Add Staff Login page): Staff sign in at the Staff login with a username (or their email), a Receptionist at
-// the business login with their email; a temporary password creates the login, and without one the employee is registered
+// the business login with their email; a password creates the login, and without one the employee is registered
 // with no login. When editing, a password replaces the current one, and the login can be removed. Passwords are sent once
 // and stored only as a hash. The server checks everything again.
 'use client';
@@ -37,7 +37,7 @@ interface RegistrationForm {
   locationIds: string[];
   /** Staff login name (Staff only; empty = sign in with the email). */
   username: string;
-  /** Temporary password: creates the login, or replaces the current password; empty = no change. */
+  /** Password: creates the login, or replaces the current password; empty = no change. */
   password: string;
 }
 
@@ -108,13 +108,13 @@ function StaffRegistration() {
     else if (form.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) problems.push('Enter a valid email address, or leave it empty.');
     if (editing && editing.loginEnabled && form.role !== editing.role) problems.push('Remove the login first, then change the role.');
     if (form.locationIds.length === 0) problems.push('Choose at least one location.');
-    // The login: a temporary password creates it (or replaces the current one); Staff need a username or an email.
+    // The login: a password creates it (or replaces the current one); Staff need a username or an email.
     const username = form.role === 'STAFF' ? form.username.trim().toLowerCase() : '';
     const hasLogin = Boolean(editing?.loginEnabled);
     if (username && !/^[a-z0-9._-]{3,60}$/.test(username)) problems.push('A username must be 3–60 letters, digits, dots, dashes, or underscores.');
-    if (form.password && form.password.length < 12) problems.push('Enter a temporary password of at least 12 characters, or leave it empty.');
+    if (form.password && form.password.length < 12) problems.push('Enter a password of at least 12 characters, or leave it empty.');
     if (form.password && !hasLogin && form.role === 'STAFF' && !username && !form.email.trim()) problems.push('Enter a username (or an email id) for the Staff login.');
-    if (!form.password && !hasLogin && username) problems.push('Enter a temporary password to create the login, or clear the username.');
+    if (!form.password && !hasLogin && username) problems.push('Enter a password to create the login, or clear the username.');
     if (hasLogin && form.role === 'STAFF' && !username && !form.email.trim()) problems.push('Keep a username or an email id for the Staff login.');
     setErrors(problems);
     if (problems.length > 0) return;
@@ -134,13 +134,13 @@ function StaffRegistration() {
       if (!editing) {
         // A new employee and (with a password) their login, in one step.
         await apiRequest('POST', '/staff-accounts', { body: { ...body, ...(form.password ? { temporaryPassword: form.password, ...(username ? { username } : {}) } : {}) } });
-        notify(form.password ? `${body.name} was registered with a login. Give them the temporary password in person.` : `${body.name} was registered without a login.`);
+        notify(form.password ? `${body.name} was registered with a login. Give them the password in person.` : `${body.name} was registered without a login.`);
       } else {
         const usernameChanged = hasLogin && form.role === 'STAFF' && username !== (editing.username ?? '');
         await apiRequest('PATCH', `/staff-accounts/${editing.id}`, { body: { ...body, ...(usernameChanged ? { username: username || null } : {}) } });
         if (form.password && hasLogin) await apiRequest('POST', `/staff-accounts/${editing.id}/reset-password`, { body: { temporaryPassword: form.password } });
         if (form.password && !hasLogin) await apiRequest('POST', `/staff-accounts/${editing.id}/login`, { body: { identifier: form.role === 'STAFF' ? username || form.email.trim() : form.email.trim(), temporaryPassword: form.password } });
-        notify(form.password ? `${body.name} was updated. Give them the temporary password in person.` : `${body.name} was updated.`);
+        notify(form.password ? `${body.name} was updated. Give them the password in person.` : `${body.name} was updated.`);
       }
       reset();
       accounts.reload();
@@ -272,8 +272,8 @@ function StaffRegistration() {
           <p className="m-0 text-xs text-slate-500" data-testid="login-help">
             {form.role === 'RECEPTIONIST' ? 'Signs in at the business login with the email id above.' : 'Signs in at the Staff login for attendance, with the username (or the email id above).'}{' '}
             {editing?.loginEnabled
-              ? `Has a login${editing.mustChangePassword ? ' (temporary password, changed at first sign-in)' : ''}. Enter a new temporary password to replace it, or leave it empty.`
-              : 'Enter a temporary password to create the login, or leave it empty to register without one.'}
+              ? 'Has a login. Enter a new password to replace it, or leave it empty.'
+              : 'Enter a password to create the login, or leave it empty to register without one.'}
           </p>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             {form.role === 'STAFF' && (
@@ -281,7 +281,9 @@ function StaffRegistration() {
                 <input id="reg-username" autoCapitalize="none" autoComplete="off" spellCheck={false} className={inputClass} maxLength={60} placeholder="For example ravi.k" value={form.username} onChange={(e) => set('username', e.target.value)} />
               </Field>
             )}
-            <Field id="reg-password" label={editing?.loginEnabled ? 'New temporary password' : 'Temporary password'} hint="At least 12 characters. Give it in person; Staff choose their own at first sign-in.">
+            <Field id="reg-password" label={editing?.loginEnabled ? 'New password' : 'Password'}
+              // Staff cannot choose or change their own password (owner request 2026-12-09).
+              hint={form.role === 'STAFF' ? 'At least 12 characters. Give it to them in person; Staff cannot change it themselves.' : 'At least 12 characters. Give it to them in person.'}>
               <PasswordInput id="reg-password" autoComplete="new-password" value={form.password} onChange={(e) => set('password', e.target.value)} />
             </Field>
           </div>

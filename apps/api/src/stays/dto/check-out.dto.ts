@@ -78,7 +78,7 @@ export class CheckOutDto {
   @MaxLength(500)
   outstandingReason?: string | null;
 
-  @ApiPropertyOptional({ description: 'Bill without GST (needs billing.taxExempt and a reason; owner request 2026-11-29)' })
+  @ApiPropertyOptional({ description: 'Removed 2026-12-10: true is refused (every room is billed with GST); false or absent bills with GST' })
   @IsOptional()
   @IsBoolean()
   withoutGst?: boolean;

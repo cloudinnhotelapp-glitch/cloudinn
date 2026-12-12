@@ -64,12 +64,14 @@ export interface AuthLayoutProps {
 export function AuthLayout({ footnote, homeHref = '/login', brandPanel = true, cardWidth = 'max-w-2xl', pageBackground = 'bg-slate-100', children }: AuthLayoutProps) {
   return (
     // light-surface: the sign-in pages stay light on a phone set to dark (dark styles made the logo white on white).
-    <div className={`theme-auth light-surface flex min-h-screen w-full items-center justify-center p-4 font-sans lg:px-4 lg:py-8 ${pageBackground}`}>
+    // Without the brand panel (reseller pages), a phone shows the card full width and full height, with no margin or
+    // rounded corners around it (owner request 2026-12-09 "on mobile view box full width").
+    <div className={`theme-auth light-surface flex min-h-screen w-full items-center justify-center font-sans lg:px-4 lg:py-8 ${brandPanel ? 'p-4' : 'p-0 sm:p-4'} ${pageBackground}`}>
       {/* Smaller card (owner request 2026-11-24 "reduce width and height of outer box"): up to 1024px wide (was 1280px).
           The card grows with the form (at least 520px tall on large screens), so the form never gets its own scrollbar
           (owner request 2026-11-27 "remove scroll", after Remember me and error messages made it taller). */}
       <div
-        className={`relative flex w-full flex-col overflow-hidden rounded-3xl bg-white shadow-[0_50px_100px_-20px_rgba(0,0,0,0.15)] lg:rounded-[36px] ${brandPanel ? 'max-w-5xl lg:min-h-[520px] lg:w-[88vw] lg:flex-row' : cardWidth}`}
+        className={`relative flex w-full flex-col overflow-hidden bg-white shadow-[0_50px_100px_-20px_rgba(0,0,0,0.15)] lg:rounded-[36px] ${brandPanel ? 'max-w-5xl rounded-3xl lg:min-h-[520px] lg:w-[88vw] lg:flex-row' : `min-h-screen rounded-none sm:min-h-0 sm:rounded-3xl ${cardWidth}`}`}
       >
         {brandPanel && <BrandPanel footnote={footnote} homeHref={homeHref} />}
         {/* Without the panel (subscription page): a smaller card with less padding (owner request 2026-12-07 "reduce box

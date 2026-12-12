@@ -4,10 +4,13 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   RESELLER_APPLICATION_STATUS_LABELS,
+  RESELLER_BULK_PACKAGE_UNITS,
   RESELLER_COMMISSION_BASES,
+  RESELLER_DEFAULT_COMMISSION,
   RESELLER_COMMISSION_BASIS_LABELS,
   RESELLER_COMMISSION_STATUS_LABELS,
   RESELLER_COMMISSION_STATUSES,
@@ -17,6 +20,7 @@ import {
   RESELLER_PRICING_PERIODS,
   resellerQuote,
   RESELLER_TRANSACTION_TYPE_LABELS,
+  RESELLER_TYPE_LABELS,
   RESELLER_TRANSACTION_TYPES,
   RESELLER_WITHDRAWAL_STATUS_LABELS,
   RESELLER_WITHDRAWAL_STATUSES,
@@ -31,6 +35,7 @@ import {
   type ResellerCouponStatus,
   type ResellerCouponView,
   type ResellerPricing,
+  type ResellerBulkPackageUnits,
   type ResellerPricingPeriod,
   type ResellerTransactionRow,
   type ResellerTransactionType,
@@ -56,6 +61,9 @@ import { formatDateTime } from '@/lib/format';
 import { formatDay } from '@/features/reservations/reservation-format';
 import { commissionRule, money, todayLocal } from '@/features/resellers/reseller-format';
 import { CommissionTable, TransactionTable, WithdrawalTable } from '@/features/resellers/reseller-pages';
+import { quoteSize, quoteTotal } from '@/features/resellers/reseller-quote';
+import { FeatureVideosPanel } from './feature-videos-editor';
+import { LocationRequestsPanel, MarkCommissionPaidDialog, ResellerStatsPanel } from './reseller-management-views';
 
 const API = '/super-admin/resellers';
 
@@ -176,6 +184,7 @@ export function ResellerConsoleDashboard() {
         <SummaryCard label="Commissions to approve" value={data.commissions.pending} icon="gift" tone="orange" href="/super-admin/resellers/commissions" />
         <SummaryCard label="Withdrawals to review" value={data.withdrawals.requested} icon="send" tone="rose" href="/super-admin/resellers/payouts" detail={`${data.withdrawals.approved} approved, not yet paid`} />
       </dl>
+      {data.stats && <ResellerStatsPanel stats={data.stats} />}
       <Panel title="Totals per currency" icon="payments">
         {data.totals.length === 0 ? (
           <EmptyState message="No commission yet." icon="payments" />
@@ -213,7 +222,7 @@ export function ResellerConsoleDashboard() {
         icon="bell"
         action={
           data.unread ? (
-            <Button variant="secondary" size="sm" onClick={() => void apiRequest('POST', `${API}/notifications/read`).then(() => window.dispatchEvent(new Event(CONSOLE_NOTIFICATIONS_CHANGED)))}>
+            <Button variant="secondary" size="sm" onClick={() => void apiRequest('POST', `${API}/notifications/read?topic=reseller`).then(() => window.dispatchEvent(new Event(CONSOLE_NOTIFICATIONS_CHANGED)))}>
               Mark all read
             </Button>
           ) : undefined
@@ -250,10 +259,13 @@ interface CouponForm {
   commissionValue: string;
   fixedCurrency: SubscriptionCurrency;
   commissionBasis: ResellerCommissionBasis;
+  renewalCommissionValue: string;
   startDate: string;
   expiryDate: string;
   maxUsage: string;
   status: ResellerCouponStatus;
+  /** The reseller the coupon identifies (owner request 2026-12-11); empty for none. */
+  resellerId: string;
 }
 
 function couponForm(coupon?: ResellerCouponView): CouponForm {
@@ -261,14 +273,17 @@ function couponForm(coupon?: ResellerCouponView): CouponForm {
     name: coupon?.name ?? '',
     code: coupon?.code ?? '',
     description: coupon?.description ?? '',
-    commissionType: coupon?.commissionType ?? 'PERCENTAGE',
-    commissionValue: coupon?.commissionValue ?? '',
+    // A new coupon starts with the standard commission (owner request 2026-12-10): 20% first payment, 10% renewals.
+    commissionType: coupon?.commissionType ?? RESELLER_DEFAULT_COMMISSION.commissionType,
+    commissionValue: coupon ? Number(coupon.commissionValue).toString() : RESELLER_DEFAULT_COMMISSION.commissionValue,
     fixedCurrency: coupon?.fixedCurrency ?? 'INR',
-    commissionBasis: coupon?.commissionBasis ?? 'FIRST_PAYMENT',
+    commissionBasis: coupon?.commissionBasis ?? RESELLER_DEFAULT_COMMISSION.commissionBasis,
+    renewalCommissionValue: coupon ? (coupon.renewalCommissionValue === null ? '' : Number(coupon.renewalCommissionValue).toString()) : RESELLER_DEFAULT_COMMISSION.renewalCommissionValue,
     startDate: coupon?.startDate ?? todayLocal(),
     expiryDate: coupon?.expiryDate ?? '',
     maxUsage: coupon?.maxUsage?.toString() ?? '',
     status: coupon?.status ?? 'ACTIVE',
+    resellerId: coupon?.reseller?.id ?? '',
   };
 }
 
@@ -281,10 +296,12 @@ function couponBody(form: CouponForm) {
     commissionValue: form.commissionValue.trim(),
     fixedCurrency: form.commissionType === 'FIXED' ? form.fixedCurrency : null,
     commissionBasis: form.commissionBasis,
+    renewalCommissionValue: form.commissionBasis === 'EVERY_PAYMENT' ? form.renewalCommissionValue.trim() || null : null,
     startDate: form.startDate,
     expiryDate: form.expiryDate || null,
     maxUsage: form.maxUsage.trim() ? Number(form.maxUsage) : null,
     status: form.status,
+    resellerId: form.resellerId || null,
   };
 }
 
@@ -301,6 +318,8 @@ export function CouponManagementView() {
     form: CouponForm;
   } | null>(null);
   const [toggle, setToggle] = useState<ResellerCouponView | null>(null);
+  // Resellers a coupon can belong to.
+  const resellers = useApiQuery<Paginated<ResellerAccountRow>>(`${API}/accounts?pageSize=100&status=ACTIVE`);
   const set = (patch: Partial<CouponForm>) => setEditing((current) => (current ? { ...current, form: { ...current.form, ...patch } } : current));
 
   return (
@@ -345,6 +364,7 @@ export function CouponManagementView() {
                     <td>
                       <p className="m-0 font-medium">{c.name}</p>
                       <p className="m-0 font-mono text-xs text-slate-500">{c.code}</p>
+                      {c.reseller && <p className="m-0 text-xs text-slate-500">Reseller: {c.reseller.name}</p>}
                     </td>
                     <td>{commissionRule(c)}</td>
                     <td className="text-sm">
@@ -440,7 +460,7 @@ export function CouponManagementView() {
             </Field>
             <div className="flex gap-2">
               <div className="flex-1">
-                <Field id="coupon-value" label={editing.form.commissionType === 'PERCENTAGE' ? 'Commission (%)' : 'Commission amount'} required>
+                <Field id="coupon-value" label={editing.form.commissionType === 'PERCENTAGE' ? 'First payment commission (%)' : 'First payment commission'} required>
                   <input id="coupon-value" inputMode="decimal" className={inputClass} value={editing.form.commissionValue} onChange={(e) => set({ commissionValue: e.target.value })} />
                 </Field>
               </div>
@@ -485,6 +505,18 @@ export function CouponManagementView() {
                 </select>
               </Field>
             </div>
+            {/* Yearly renewals earn their own value (owner request 2026-12-10: 20% first time, 10% renewals). */}
+            {editing.form.commissionBasis === 'EVERY_PAYMENT' && (
+              <div className="sm:col-span-2">
+                <Field
+                  id="coupon-renewal"
+                  label={editing.form.commissionType === 'PERCENTAGE' ? 'Renewal commission (%)' : 'Renewal commission'}
+                  hint="Earned on each renewal payment after the first. Leave empty to earn the first payment value on renewals too."
+                >
+                  <input id="coupon-renewal" inputMode="decimal" className={inputClass} value={editing.form.renewalCommissionValue} onChange={(e) => set({ renewalCommissionValue: e.target.value })} />
+                </Field>
+              </div>
+            )}
             <Field id="coupon-start" label="Start date" required>
               <input id="coupon-start" type="date" className={inputClass} value={editing.form.startDate} onChange={(e) => set({ startDate: e.target.value })} />
             </Field>
@@ -500,6 +532,20 @@ export function CouponManagementView() {
                 <option value="INACTIVE">Inactive</option>
               </select>
             </Field>
+            {/* The coupon identifies its reseller on every referral (it gives the customer no discount); fixed once used. */}
+            <div className="sm:col-span-2">
+              <Field id="coupon-reseller" label="Reseller" hint={editing.coupon && editing.coupon.usage.referrals > 0 ? 'Fixed: businesses were already referred with this coupon.' : 'The reseller this coupon identifies. Coupons give customers no discount.'}>
+                <select id="coupon-reseller" className={inputClass} value={editing.form.resellerId} disabled={Boolean(editing.coupon && editing.coupon.usage.referrals > 0)} onChange={(e) => set({ resellerId: e.target.value })}>
+                  <option value="">No reseller</option>
+                  {editing.coupon?.reseller && !resellers.data?.items.some((r) => r.id === editing.coupon!.reseller!.id) && <option value={editing.coupon.reseller.id}>{editing.coupon.reseller.name}</option>}
+                  {resellers.data?.items.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} ({r.username})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
           </div>
         )}
       </ConfirmDialog>
@@ -569,6 +615,25 @@ export function DeleteReferralDialog({
 }
 
 export function ApplicationListView() {
+  // Business referrals, or Add Location requests for businesses already referred (?tab=locations).
+  const tab = useSearchParams().get('tab') === 'locations' ? 'locations' : 'referrals';
+  return (
+    <section className="flex flex-col gap-4">
+      <PageTitle title="Reseller Applications" />
+      <nav className="flex gap-2" aria-label="Application kind">
+        <Link href="/super-admin/resellers/applications" className="no-underline" aria-current={tab === 'referrals' ? 'page' : undefined}>
+          <Button size="sm" variant={tab === 'referrals' ? 'primary' : 'secondary'}>Business referrals</Button>
+        </Link>
+        <Link href="/super-admin/resellers/applications?tab=locations" className="no-underline" aria-current={tab === 'locations' ? 'page' : undefined}>
+          <Button size="sm" variant={tab === 'locations' ? 'primary' : 'secondary'}>Add Location requests</Button>
+        </Link>
+      </nav>
+      {tab === 'locations' ? <LocationRequestsPanel /> : <ReferralList />}
+    </section>
+  );
+}
+
+function ReferralList() {
   const [deleting, setDeleting] = useState<ResellerApplicationRow | null>(null);
   const [status, setStatus] = useState<'' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'>('PENDING_REVIEW');
   const [search, setSearch] = useState('');
@@ -577,8 +642,7 @@ export function ApplicationListView() {
     search: search || undefined,
   });
   return (
-    <section className="flex flex-col gap-4">
-      <PageTitle title="Reseller Applications" />
+    <>
       <div className="ui-list-panel">
         <FilterPills
           label="Filter referrals"
@@ -632,9 +696,9 @@ export function ApplicationListView() {
                     <td className="tabular-nums">
                       {row.quote ? (
                         <>
-                          {money(row.quote.currency, row.quote.amount)}
+                          {money(row.quote.currency, quoteTotal(row.quote))}
                           <p className="m-0 text-xs text-slate-400">
-                            {row.totalRooms} rooms
+                            {quoteSize(row.quote, row.totalRooms)}
                             {row.quote.commission ? ` · commission ${money(row.quote.commission.currency, row.quote.commission.amount)}` : ''}
                           </p>
                         </>
@@ -687,7 +751,7 @@ export function ApplicationListView() {
           list.reload();
         }}
       />
-    </section>
+    </>
   );
 }
 
@@ -755,6 +819,7 @@ export function AccountListView() {
                 <tr>
                   <th>Reseller</th>
                   <th>Username</th>
+                  <th>Type</th>
                   <th>Referrals</th>
                   <th>Last sign-in</th>
                   <th>Status</th>
@@ -774,6 +839,7 @@ export function AccountListView() {
                       </p>
                     </td>
                     <td className="font-mono text-xs">{row.username}</td>
+                    <td>{RESELLER_TYPE_LABELS[row.type]}</td>
                     <td className="tabular-nums">{row.referrals}</td>
                     <td>{row.lastLoginAt ? formatDateTime(row.lastLoginAt) : 'Never'}</td>
                     <td>
@@ -827,11 +893,12 @@ export function CommissionManagementView() {
     search: search || undefined,
   });
   const [approving, setApproving] = useState<ResellerCommissionRow | null>(null);
+  const [paying, setPaying] = useState<ResellerCommissionRow | null>(null);
   return (
     <section className="flex flex-col gap-4">
       <PageTitle title="Commission Management" />
       <p className="m-0 text-sm text-slate-500">
-        A commission is created when a referred business&apos;s subscription payment is recorded. Approving it moves it to the reseller&apos;s available balance; refunding the payment (in Subscriptions) cancels or reverses it.
+        A commission is created for each location whose subscription payment is recorded. Approving it moves it to the reseller&apos;s available balance; Mark paid records the payout; refunding the payment (in Subscriptions) cancels or reverses it.
       </p>
       <div className="ui-list-panel">
         <FilterPills
@@ -883,6 +950,10 @@ export function CommissionManagementView() {
                 <Button size="sm" onClick={() => setApproving(row)}>
                   Approve
                 </Button>
+              ) : row.status === 'APPROVED' ? (
+                <Button size="sm" variant="secondary" onClick={() => setPaying(row)}>
+                  Mark paid
+                </Button>
               ) : null
             }
           />
@@ -900,6 +971,14 @@ export function CommissionManagementView() {
           await apiRequest('POST', `${API}/commissions/${approving.id}/approve`);
           notify('Commission approved and credited.');
           setApproving(null);
+          list.reload();
+        }}
+      />
+      <MarkCommissionPaidDialog
+        commission={paying}
+        onClose={() => setPaying(null)}
+        onPaid={() => {
+          setPaying(null);
           list.reload();
         }}
       />
@@ -1189,7 +1268,16 @@ type PricingForm = {
   packageRooms: string;
   packagePrice: string;
   extraRoomPrice: string;
+  /** Bulk package prices by units (owner request 2026-12-10); empty = not set. */
+  bulk: Record<ResellerBulkPackageUnits, string>;
+  contactPhone: string;
 };
+
+const MONEY_TEXT = /^\d{1,10}(\.\d{1,2})?$/;
+
+function bulkForm(pricing: ResellerPricing | null): Record<ResellerBulkPackageUnits, string> {
+  return Object.fromEntries(RESELLER_BULK_PACKAGE_UNITS.map((units) => [units, pricing?.bulkPackages.find((entry) => entry.units === units)?.price ?? ''])) as Record<ResellerBulkPackageUnits, string>;
+}
 
 function pricingForm(pricing: ResellerPricing | null): PricingForm {
   return pricing
@@ -1199,6 +1287,8 @@ function pricingForm(pricing: ResellerPricing | null): PricingForm {
         packageRooms: String(pricing.packageRooms),
         packagePrice: pricing.packagePrice,
         extraRoomPrice: pricing.extraRoomPrice,
+        bulk: bulkForm(pricing),
+        contactPhone: pricing.contactPhone ?? '',
       }
     : {
         currency: 'INR',
@@ -1206,6 +1296,8 @@ function pricingForm(pricing: ResellerPricing | null): PricingForm {
         packageRooms: '12',
         packagePrice: '',
         extraRoomPrice: '',
+        bulk: bulkForm(null),
+        contactPhone: '',
       };
 }
 
@@ -1216,7 +1308,13 @@ export function ResellerPricingView() {
   }>(`${API}/pricing`);
   if (loading && !data) return <LoadingState />;
   if (error || !data) return <ErrorState error={error} onRetry={reload} />;
-  return <PricingEditor key={data.pricing?.updatedAt ?? 'new'} pricing={data.pricing} onSaved={reload} />;
+  // The feature videos of the reseller landing page are chosen here too (owner request 2026-12-10).
+  return (
+    <div className="flex flex-col gap-4">
+      <PricingEditor key={data.pricing?.updatedAt ?? 'new'} pricing={data.pricing} onSaved={reload} />
+      <FeatureVideosPanel />
+    </div>
+  );
 }
 
 function PricingEditor({ pricing, onSaved }: { pricing: ResellerPricing | null; onSaved: () => void }) {
@@ -1226,7 +1324,8 @@ function PricingEditor({ pricing, onSaved }: { pricing: ResellerPricing | null; 
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<PricingForm>) => setForm((current) => ({ ...current, ...patch }));
   const rooms = Number(form.packageRooms);
-  const valid = Number.isInteger(rooms) && rooms >= 1 && /^\d{1,10}(\.\d{1,2})?$/.test(form.packagePrice.trim()) && Number(form.packagePrice) > 0 && /^\d{1,10}(\.\d{1,2})?$/.test(form.extraRoomPrice.trim());
+  const bulkValid = RESELLER_BULK_PACKAGE_UNITS.every((units) => form.bulk[units].trim() === '' || (MONEY_TEXT.test(form.bulk[units].trim()) && Number(form.bulk[units]) > 0));
+  const valid = Number.isInteger(rooms) && rooms >= 1 && MONEY_TEXT.test(form.packagePrice.trim()) && Number(form.packagePrice) > 0 && MONEY_TEXT.test(form.extraRoomPrice.trim()) && bulkValid;
   const example = (locations: number[]) =>
     resellerQuote(
       {
@@ -1247,10 +1346,13 @@ function PricingEditor({ pricing, onSaved }: { pricing: ResellerPricing | null; 
     try {
       await apiRequest('PATCH', `${API}/pricing`, {
         body: {
-          ...form,
+          currency: form.currency,
+          billingPeriod: form.billingPeriod,
           packageRooms: rooms,
           packagePrice: form.packagePrice.trim(),
           extraRoomPrice: form.extraRoomPrice.trim(),
+          bulkPackages: RESELLER_BULK_PACKAGE_UNITS.map((units) => ({ units, price: form.bulk[units].trim() || null })),
+          contactPhone: form.contactPhone.trim() || null,
         },
       });
       notify('Pricing saved.');
@@ -1317,6 +1419,29 @@ function PricingEditor({ pricing, onSaved }: { pricing: ResellerPricing | null; 
                 </Field>
               </div>
             </div>
+            {/* Bulk packages and the contact phone of the reseller landing page (owner request 2026-12-10). */}
+            <fieldset className="m-0 flex flex-col gap-3 border-0 border-t border-slate-100 p-0 pt-4 dark:border-slate-800">
+              <legend className="mb-1 p-0 pt-4 text-sm font-semibold text-slate-800 dark:text-slate-100">Bulk packages for resellers</legend>
+              <p className="m-0 text-xs text-slate-500">
+                One unit is one hotel location&apos;s CloudInn subscription for a year. The prices ({form.currency}, for the whole package) are for the CloudInn team only: the reseller landing page shows no prices and asks visitors to contact you.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-4">
+                {RESELLER_BULK_PACKAGE_UNITS.map((units) => (
+                  <Field key={units} id={`pricing-bulk-${units}`} label={`${units} units`}>
+                    <input
+                      id={`pricing-bulk-${units}`}
+                      inputMode="decimal"
+                      className={inputClass}
+                      value={form.bulk[units]}
+                      onChange={(e) => set({ bulk: { ...form.bulk, [units]: e.target.value } })}
+                    />
+                  </Field>
+                ))}
+              </div>
+              <Field id="pricing-phone" label="Contact phone (Call and WhatsApp)" hint="Shown as Call Now and WhatsApp buttons fixed at the bottom of the hotel landing page (/home) and the reseller landing page on phones. Leave empty to hide them.">
+                <input id="pricing-phone" type="tel" className={inputClass} value={form.contactPhone} onChange={(e) => set({ contactPhone: e.target.value })} placeholder="+91 98470 12345" />
+              </Field>
+            </fieldset>
             <FormErrors messages={errors} />
             <div>
               <Button type="submit" busy={busy} disabled={!valid}>

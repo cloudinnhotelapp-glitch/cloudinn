@@ -109,6 +109,17 @@ export interface ReservationListItem {
   source: BookingSource | null;
   estimate: ReservationEstimate;
   createdAt: string;
+  /** An hourly booking (owner request 2026-12-10): its hours and exact start and end; null for a nightly booking. */
+  hourly: ReservationHourly | null;
+}
+
+// The hours of an hourly booking, with the agreed prices (first 3 hours, each further hour).
+export interface ReservationHourly {
+  hours: number;
+  startAt: string;
+  endAt: string;
+  baseRate: string;
+  extraRate: string;
 }
 
 // One booked room with its agreed rates.
@@ -237,6 +248,8 @@ export interface AvailabilityRoom {
   /** Extra beds the searched guests would need in this room alone (0 when no guest count was given). */
   extraBedsNeeded: number;
   estimate: AvailabilityStayEstimate;
+  /** The room's hourly prices (its own or its room type's), or null when it is not sold by the hour (owner request 2026-12-10). */
+  hourlyRates: { baseRate: string; extraRate: string } | null;
   /** Facts that do not block the booking, for example "Needs cleaning" or a same-day departure time. */
   notices: string[];
 }
@@ -254,6 +267,8 @@ export interface RoomAvailability {
   checkInTime: string | null;
   checkOutTime: string | null;
   nights: number;
+  /** An hourly search: the exact hours searched; the estimates are for those hours. */
+  hourly: { startAt: string; endAt: string; hours: number } | null;
   location: { id: string; name: string; timezone: string };
   /** Today's date at the hotel, in its own time zone. */
   today: string;

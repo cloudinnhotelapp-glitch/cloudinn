@@ -21,6 +21,9 @@ export const RESELLER_NAV: { label: string; href: string; icon: IconName }[] = [
   { label: 'Dashboard', href: '/reseller/dashboard', icon: 'dashboard' },
   { label: 'Register New Business', href: '/reseller/referrals/new', icon: 'plus' },
   { label: 'My Referrals', href: '/reseller/referrals', icon: 'building' },
+  // Referred businesses with each location's subscription and commission, and package units (owner request 2026-12-11).
+  { label: 'My Businesses', href: '/reseller/businesses', icon: 'mapPin' },
+  { label: 'My Packages', href: '/reseller/packages', icon: 'package' },
   { label: 'Commission Wallet', href: '/reseller/wallet', icon: 'payments' },
   { label: 'Withdrawal Requests', href: '/reseller/withdrawals', icon: 'send' },
   { label: 'Transaction History', href: '/reseller/transactions', icon: 'list' },

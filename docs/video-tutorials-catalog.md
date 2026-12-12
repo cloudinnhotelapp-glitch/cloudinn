@@ -123,7 +123,7 @@ Malayalam: the scripts include Malayalam narration text (to be checked by a nati
 | How to View a Bill’s Payment History | Billing and Payments | Not scripted | Not scripted |  |
 | How to Apply a Fixed Amount Discount | Discounts and Additional Charges | Not scripted | Not scripted |  |
 | How to Apply a Percentage Discount | Discounts and Additional Charges | Not scripted | Not scripted |  |
-| How to Bill With or Without GST | Billing and Payments | Not scripted | Not scripted |  |
+| ~~How to Bill With or Without GST~~ (Without GST removed 2026-12-10) | Billing and Payments | Not needed | Not needed |  |
 | How to Record a Refund | Billing and Payments | Not scripted | Not scripted |  |
 | How to Print Invoices and Receipts | Billing and Payments | Not scripted | Not scripted |  |
 | How to Record Payouts (Money Paid Out) | Billing and Payments | Not scripted | Not scripted |  |

@@ -160,7 +160,7 @@ describe('Conference halls (e2e)', () => {
       .body as HallBookingDetail;
 
     const clash = await as('RECEPTIONIST').post('/conference-hall-bookings', booking(room.id, { startTime: '11:30', endTime: '13:00' })).expect(409);
-    expect(clash.body.message).toContain(`already booked from 10:00 to 12:00 on this day (${first.bookingNumber})`);
+    expect(clash.body.message).toContain(`already booked from 10:00 am to 12:00 pm on this day (${first.bookingNumber})`);
     await as('RECEPTIONIST').post('/conference-hall-bookings', booking(room.id, { startTime: '09:00', endTime: '15:00' })).expect(409);
     // Back to back is fine; another hall at the same time is fine.
     await as('RECEPTIONIST').post('/conference-hall-bookings', booking(room.id, { startTime: '12:00', endTime: '13:00', rateType: 'HOURLY', amount: '1000', paidAmount: '0' })).expect(201);

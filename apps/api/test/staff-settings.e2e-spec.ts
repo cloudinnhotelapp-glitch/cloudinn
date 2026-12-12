@@ -81,16 +81,15 @@ describe('Staff Settings: shifts, leave, and basic salary (e2e)', () => {
     return { departmentId, designationId: after.find((d) => d.id === departmentId)!.designations.find((d) => d.name === designation)!.id };
   }
 
-  // Registers an employee at the first location and gives them a Staff login with their own password.
+  // Registers an employee at the first location and gives them a Staff login with the password the Admin sets.
   async function readyStaff(tenant: TestTenant, extra: Record<string, unknown> = {}): Promise<{ account: StaffAccount; session: SessionCookies }> {
     const admin = await login(tenant.users.ADMIN, tenant.locations[0]!.id);
     const account = (await as(admin).post('/staff-accounts', { name: 'Leela C', phone: '8547829236', locationIds: [tenant.locations[0]!.id], ...extra }).expect(201)).body as StaffAccount;
     const username = `leela.${randomUUID().slice(0, 6)}`;
     const temporary = randomPassword();
     await as(admin).post(`/staff-accounts/${account.id}/login`, { role: 'STAFF', identifier: username, temporaryPassword: temporary }).expect(200);
-    const first = captureSession(await request(app.getHttpServer()).post('/api/v1/staff-auth/login').send({ identifier: username, password: temporary }).expect(200), SESSION_COOKIES.staff);
-    const changed = await asStaff(first).post('/staff-auth/change-password', { currentPassword: temporary, newPassword: randomPassword() }).expect(200);
-    return { account, session: captureSession(changed, SESSION_COOKIES.staff) };
+    const session = captureSession(await request(app.getHttpServer()).post('/api/v1/staff-auth/login').send({ identifier: username, password: temporary }).expect(200), SESSION_COOKIES.staff);
+    return { account, session };
   }
 
   // The previous month at the fixture's time zone, and its number of days.

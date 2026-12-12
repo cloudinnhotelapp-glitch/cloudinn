@@ -103,7 +103,7 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
   });
 
   // Proves the Modern/Classic switch (owner request 2026-11-24; in the account menu, not the header, since 2026-12-04): Classic applies at once (square
-  // controls; the console sidebar has no headings since 2026-11-27), is saved for the Super Admin, survives a reload, keeps its own browser copy apart
+  // controls; the console sidebar has the same section headings in both themes since 2026-12-11), is saved for the Super Admin, survives a reload, keeps its own browser copy apart
   // from the business app's, and switching back to Modern is saved too.
   test('switches between Modern and Classic', async ({ browser }, testInfo) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -114,7 +114,9 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     if ((await shownUiStyle(page)) === 'CLASSIC') await chooseUiStyle(page, 'Modern');
     await expect(html).not.toHaveAttribute('data-ui', /.+/);
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
-    await expect(sidebar.getByRole('group', { name: 'Business Management' })).toHaveCount(0);
+    // Section-wise like the business menu (owner request 2026-12-11): the Dashboard plus five titled sections.
+    await expect(sidebar.getByRole('group', { name: 'Business Management' })).toHaveCount(1);
+    await expect(sidebar.locator('nav .sidebar-group')).toHaveCount(6);
     // Section icons follow the theme colour: green in Modern, blue in Classic (owner request 2026-11-27).
     const panelIcon = page.getByRole('region', { name: 'Recent Activity' }).locator('span').first();
     const modernIcon = await panelIcon.evaluate((el) => getComputedStyle(el).color);
@@ -122,11 +124,11 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     await chooseUiStyle(page, 'Classic');
     await expect(html).toHaveAttribute('data-ui', 'classic');
     await expect.poll(() => panelIcon.evaluate((el) => getComputedStyle(el).color)).not.toBe(modernIcon);
-    // The console sidebar has no section headings or separator lines in Classic either (owner requests 2026-11-27).
-    await expect(sidebar.getByText('Business Management', { exact: true })).toHaveCount(0);
-    await expect(sidebar.locator('nav .sidebar-group')).toHaveCount(1);
+    // Classic keeps the same sections (owner request 2026-12-11).
+    await expect(sidebar.getByRole('group', { name: 'Business Management' })).toHaveCount(1);
+    await expect(sidebar.locator('nav .sidebar-group')).toHaveCount(6);
     // The current page is a solid #1e64ef row with white text (owner request 2026-11-24).
-    const current = sidebar.getByRole('link', { name: 'Dashboard' });
+    const current = sidebar.getByRole('link', { name: 'Dashboard', exact: true });
     await expect(current).toHaveAttribute('aria-current', 'page');
     expect(await current.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(30, 100, 239)');
     expect(await current.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');

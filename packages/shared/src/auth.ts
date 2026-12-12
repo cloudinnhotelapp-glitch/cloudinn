@@ -49,6 +49,8 @@ export interface AssignedLocation {
   /** Property settings (Phase 6.6): standard check-in and check-out times ("HH:mm") and whether an uploaded ID is required. */
   standardCheckInTime: string;
   standardCheckOutTime: string;
+  /** Fixed times, or 24-hour check-in from the guest's arrival (owner request 2026-12-10). */
+  stayTimingPolicy: import('./stay-timing.js').StayTimingPolicy;
   requireIdDocumentUpload: boolean;
   /** True when the location has at least one active conference hall; the Conference Hall menu is shown only then, since
    * not every hotel has one (owner request 2026-11-27). */

@@ -2,7 +2,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsEmail, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
-import { SALES_LEAD_STATUSES, SUBSCRIPTION_PLANS, type SalesLeadStatus, type SubscriptionPlan } from '@hms/shared';
+import { SALES_LEAD_SOURCES, SALES_LEAD_STATUSES, SUBSCRIPTION_PLANS, type SalesLeadSource, type SalesLeadStatus, type SubscriptionPlan } from '@hms/shared';
 import { trim, trimOrNull } from '../businesses/dto/business.dto.js';
 import { PaginationQueryDto } from '../common/http/pagination.js';
 
@@ -64,6 +64,14 @@ export class SubmitSalesLeadDto {
   @MaxLength(1000)
   message?: string | null;
 
+  // The referral code of the link the visitor came from (/home?ref=CODE); kept when it is valid, ignored otherwise.
+  @ApiPropertyOptional({ maxLength: 20 })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  referralCode?: string | null;
+
   // Hidden field that people never fill in (a bot trap).
   @ApiPropertyOptional({ description: 'Leave empty' })
   @IsOptional()
@@ -78,6 +86,11 @@ export class SalesLeadListQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(SALES_LEAD_STATUSES)
   status?: SalesLeadStatus;
+
+  @ApiPropertyOptional({ enum: SALES_LEAD_SOURCES, description: 'Contact us or a 1-Day Demo request' })
+  @IsOptional()
+  @IsIn(SALES_LEAD_SOURCES)
+  source?: SalesLeadSource;
 
   @ApiPropertyOptional({ description: 'Name, hotel, phone, email, or city' })
   @Transform(trimOrNull)

@@ -76,15 +76,13 @@ describe('Staff accounts and Staff login (e2e)', () => {
   // A Staff account's details for a create request.
   const staffBody = (tenant: TestTenant, extra: Record<string, unknown> = {}): StaffBody => ({ role: 'STAFF', name: 'Ravi Kumar', employeeCode: `EMP-${randomUUID().slice(0, 6)}`, username: `ravi.${randomUUID().slice(0, 6)}`, phone: '+91 98450 11111', joiningDate: '2026-01-15', locationIds: [tenant.locations[0]!.id], temporaryPassword: randomPassword(), ...extra });
 
-  // Creates a Staff account as an Admin, signs it in, and changes the temporary password.
+  // Creates a Staff account as an Admin and signs it in with the password the Admin set (Staff cannot change it).
   async function readyStaff(tenant: TestTenant, extra: Record<string, unknown> = {}): Promise<{ account: StaffAccount; session: SessionCookies; username: string; password: string }> {
     const admin = await login(tenant.users.ADMIN, tenant.locations[0]!.id);
     const body = staffBody(tenant, extra);
     const account = (await as(admin).post('/staff-accounts', body).expect(201)).body as StaffAccount;
-    const first = await loginStaff(body.username, body.temporaryPassword);
-    const password = randomPassword();
-    const changed = await asStaff(first).post('/staff-auth/change-password', { currentPassword: body.temporaryPassword, newPassword: password }).expect(200);
-    return { account, session: captureSession(changed, SESSION_COOKIES.staff), username: body.username, password };
+    const session = await loginStaff(body.username, body.temporaryPassword);
+    return { account, session, username: body.username, password: body.temporaryPassword };
   }
 
   // Creates a department and one of its designations through Staff Settings.
@@ -109,7 +107,7 @@ describe('Staff accounts and Staff login (e2e)', () => {
     const { departmentId, designationId } = await positions(admin);
     const body = staffBody(tenant, { monthlySalary: '18000.50', expectedWorkingDays: 25, departmentId, designationId, dateOfBirth: '1991-12-05', gender: 'MALE', address: 'Chirankara House, Kodur' });
     const created = await as(admin).post('/staff-accounts', body).expect(201);
-    expect(created.body).toMatchObject({ role: 'STAFF', name: 'Ravi Kumar', employeeCode: body.employeeCode, username: body.username, email: null, department: 'Housekeeping', designation: 'Room attendant', departmentId, designationId, dateOfBirth: '1991-12-05', gender: 'MALE', address: 'Chirankara House, Kodur', loginEnabled: true, joiningDate: '2026-01-15', status: 'ACTIVE', mustChangePassword: true, locations: [{ id: tenant.locations[0]!.id }] });
+    expect(created.body).toMatchObject({ role: 'STAFF', name: 'Ravi Kumar', employeeCode: body.employeeCode, username: body.username, email: null, department: 'Housekeeping', designation: 'Room attendant', departmentId, designationId, dateOfBirth: '1991-12-05', gender: 'MALE', address: 'Chirankara House, Kodur', loginEnabled: true, joiningDate: '2026-01-15', status: 'ACTIVE', mustChangePassword: false, locations: [{ id: tenant.locations[0]!.id }] });
     expect(JSON.stringify(created.body)).not.toMatch(/passwordHash|temporaryPassword|argon2|"password"/);
     expect(JSON.stringify(created.body)).not.toContain(body.temporaryPassword);
     const stored = await prisma.businessUser.findUniqueOrThrow({ where: { id: created.body.id } });
@@ -168,7 +166,8 @@ describe('Staff accounts and Staff login (e2e)', () => {
     await staffLogin(email, password).expect(401);
   });
 
-  // Proves the Staff login: by username or email, a forced first password change, and the generic error for everything else.
+  // Proves the Staff login: by username or email, no password change by Staff (owner request 2026-12-09: only their Admin
+  // or the Super Admin sets it), and the generic error for everything else.
   it('signs Staff in through their own login only', async () => {
     const tenant = await tenantWithArea();
     const admin = await login(tenant.users.ADMIN, tenant.locations[0]!.id);
@@ -176,20 +175,20 @@ describe('Staff accounts and Staff login (e2e)', () => {
     await as(admin).post('/staff-accounts', body).expect(201);
 
     const byEmail = await staffLogin(body.email!.toUpperCase(), body.temporaryPassword).expect(200);
-    expect(byEmail.body).toMatchObject({ user: { name: 'Ravi Kumar', employeeCode: body.employeeCode, mustChangePassword: true }, activeLocationId: tenant.locations[0]!.id });
+    expect(byEmail.body).toMatchObject({ user: { name: 'Ravi Kumar', employeeCode: body.employeeCode, mustChangePassword: false }, activeLocationId: tenant.locations[0]!.id });
     expect(JSON.stringify(byEmail.body)).not.toMatch(/hash|token/i);
     const first = await loginStaff(body.username, body.temporaryPassword);
-    // Owner decision (2026-11-11): the temporary password works for attendance at once; changing it is optional.
+    // The password set by the Admin works for attendance at once.
     await asStaff(first).get('/attendance/today').expect(200);
     await asStaff(first).get('/staff-auth/me').expect(200);
-    await asStaff(first).post('/staff-auth/change-password', { currentPassword: 'wrong-password-123', newPassword: randomPassword() }).expect(400);
+    // Staff have no password change: the route does not exist, and the password and session stay as they were.
     const password = randomPassword();
-    const changed = captureSession(await asStaff(first).post('/staff-auth/change-password', { currentPassword: body.temporaryPassword, newPassword: password }).expect(200), SESSION_COOKIES.staff);
-    await asStaff(changed).get('/attendance/today').expect(200);
-    await asStaff(first).get('/staff-auth/me').expect(401);
+    await asStaff(first).post('/staff-auth/change-password', { currentPassword: body.temporaryPassword, newPassword: password }).expect(404);
+    await asStaff(first).get('/staff-auth/me').expect(200);
+    await staffLogin(body.username, password).expect(401);
 
     // Wrong passwords, unknown names, and management accounts all get the same answer on the Staff login.
-    for (const [identifier, secret] of [[body.username, body.temporaryPassword], [body.username, 'Wrong-password-1'], ['nobody.here', password], [tenant.users.ADMIN.email, tenant.users.ADMIN.password], [tenant.users.RECEPTIONIST.email, tenant.users.RECEPTIONIST.password]] as const) {
+    for (const [identifier, secret] of [[body.username, 'Wrong-password-1'], ['nobody.here', password], [tenant.users.ADMIN.email, tenant.users.ADMIN.password], [tenant.users.RECEPTIONIST.email, tenant.users.RECEPTIONIST.password]] as const) {
       expect((await staffLogin(identifier, secret).expect(401)).body.message).toBe('Invalid email, password, or role.');
     }
     // A Staff member can never use the business login, whatever role is chosen.
@@ -287,14 +286,14 @@ describe('Staff accounts and Staff login (e2e)', () => {
     expect(await prisma.businessUser.count({ where: { id: account.id } })).toBe(1);
     await as(manager).post(`/staff-accounts/${account.id}/activate`).expect(200);
 
-    // A reset sets a new temporary password, ends sessions, and forces a change again.
+    // A reset sets a new password and ends sessions; Staff are not asked to change it.
     const temporary = randomPassword();
     const again = await loginStaff(username, password);
     await as(manager).post(`/staff-accounts/${account.id}/reset-password`, { temporaryPassword: 'short' }).expect(400);
     await as(manager).post(`/staff-accounts/${account.id}/reset-password`, { temporaryPassword: temporary }).expect(204);
     await asStaff(again).get('/staff-auth/me').expect(401);
     await staffLogin(username, password).expect(401);
-    expect((await staffLogin(username, temporary).expect(200)).body.user.mustChangePassword).toBe(true);
+    expect((await staffLogin(username, temporary).expect(200)).body.user.mustChangePassword).toBe(false);
     const actions = (await prisma.auditLog.findMany({ where: { entityId: account.id, action: { startsWith: 'staff_account.' } } })).map((entry) => entry.action);
     expect(actions.sort()).toEqual(['staff_account.activated', 'staff_account.created', 'staff_account.deactivated', 'staff_account.password_reset', 'staff_account.updated']);
     expect(JSON.stringify(await prisma.auditLog.findMany({ where: { entityId: account.id } }))).not.toContain(temporary);
@@ -332,9 +331,9 @@ describe('Staff accounts and Staff login (e2e)', () => {
     await as(admin).post(`/staff-accounts/${registered.body.id}/login`, { role: 'RECEPTIONIST', identifier: username, temporaryPassword: temporary }).expect(400);
     await as(admin).post(`/staff-accounts/${registered.body.id}/login`, { role: 'STAFF', identifier: 'unassigned-x', temporaryPassword: temporary }).expect(400);
     const withLogin = await as(admin).post(`/staff-accounts/${registered.body.id}/login`, { role: 'STAFF', identifier: username, temporaryPassword: temporary }).expect(200);
-    expect(withLogin.body).toMatchObject({ loginEnabled: true, username, mustChangePassword: true });
+    expect(withLogin.body).toMatchObject({ loginEnabled: true, username, mustChangePassword: false });
     await as(admin).post(`/staff-accounts/${registered.body.id}/login`, { role: 'STAFF', identifier: username, temporaryPassword: temporary }).expect(409);
-    expect((await staffLogin(username, temporary).expect(200)).body.user.mustChangePassword).toBe(true);
+    expect((await staffLogin(username, temporary).expect(200)).body.user.mustChangePassword).toBe(false);
 
     // Removing the login ends the session and blocks sign-in; the employee stays registered.
     const session = await loginStaff(username, temporary);

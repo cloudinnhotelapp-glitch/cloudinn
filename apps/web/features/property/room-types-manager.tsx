@@ -1,4 +1,5 @@
 // Room-type list with add, edit, activate, deactivate, and delete actions (Super Admin), or read-only for business users.
+// Hourly prices (owner request 2026-12-10): the price of the first 3 hours and of each further hour; both or neither.
 'use client';
 
 import { useState } from 'react';
@@ -33,6 +34,8 @@ interface RoomTypeForm {
   defaultCapacity: string;
   defaultStandardRate: string;
   defaultExtraBedRate: string;
+  hourlyBaseRate: string;
+  hourlyExtraRate: string;
 }
 
 // Converts a room type (or nothing) into form values.
@@ -43,6 +46,8 @@ function toForm(type: RoomTypeDetail | null): RoomTypeForm {
     defaultCapacity: String(type?.defaultCapacity ?? 2),
     defaultStandardRate: type?.defaultStandardRate ?? '',
     defaultExtraBedRate: type?.defaultExtraBedRate ?? '0',
+    hourlyBaseRate: type?.hourlyBaseRate ?? '',
+    hourlyExtraRate: type?.hourlyExtraRate ?? '',
   };
 }
 
@@ -70,8 +75,14 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
     if (!Number.isInteger(capacity) || capacity < 1 || capacity > 20) problems.push('Capacity must be a whole number from 1 to 20.');
     if (!MONEY.test(form.defaultStandardRate.trim())) problems.push('Enter the nightly rate, for example 3500.00.');
     if (!MONEY.test(form.defaultExtraBedRate.trim())) problems.push('Enter the extra-bed rate, for example 800 or 0.');
+    const hourlyBase = form.hourlyBaseRate.trim();
+    const hourlyExtra = form.hourlyExtraRate.trim();
+    if ((hourlyBase === '') !== (hourlyExtra === '')) problems.push('Enter both hourly prices (first 3 hours and each extra hour), or leave both empty.');
+    else if (hourlyBase && (!MONEY.test(hourlyBase) || !MONEY.test(hourlyExtra))) problems.push('Enter the hourly prices, for example 800 and 200.');
     if (problems.length > 0) throw new FormValidationError(problems);
     const body = {
+      hourlyBaseRate: hourlyBase || null,
+      hourlyExtraRate: hourlyExtra || null,
       name: form.name.trim(),
       description: form.description.trim(),
       defaultCapacity: capacity,
@@ -127,6 +138,7 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
                 <th>Capacity</th>
                 <th>Nightly rate</th>
                 <th>Extra bed</th>
+                <th>Hourly</th>
                 <th>Rooms</th>
                 <th>Status</th>
                 {canManage && <th className="text-right">Actions</th>}
@@ -142,6 +154,7 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
                   <td className="tabular-nums">{type.defaultCapacity}</td>
                   <td className="tabular-nums">{type.defaultStandardRate}</td>
                   <td className="tabular-nums">{type.defaultExtraBedRate}</td>
+                  <td className="tabular-nums">{type.hourlyBaseRate ? `${type.hourlyBaseRate} (3 h) + ${type.hourlyExtraRate}/h` : <span className="text-slate-400">Not hourly</span>}</td>
                   <td className="tabular-nums">{type.roomCount}</td>
                   <td>
                     <StatusBadge status={type.isActive ? 'ACTIVE' : 'INACTIVE'} />
@@ -222,6 +235,14 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
           </Field>
           <Field id="type-extra" label="Extra-bed rate">
             <input id="type-extra" inputMode="decimal" className={inputClass} value={form.defaultExtraBedRate} onChange={(e) => set('defaultExtraBedRate')(cleanMoney(e.target.value))} />
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field id="type-hourly-base" label="Hourly: first 3 hours" hint="Leave both empty if not sold by the hour.">
+            <input id="type-hourly-base" inputMode="decimal" className={inputClass} value={form.hourlyBaseRate} onChange={(e) => set('hourlyBaseRate')(cleanMoney(e.target.value))} />
+          </Field>
+          <Field id="type-hourly-extra" label="Hourly: each extra hour">
+            <input id="type-hourly-extra" inputMode="decimal" className={inputClass} value={form.hourlyExtraRate} onChange={(e) => set('hourlyExtraRate')(cleanMoney(e.target.value))} />
           </Field>
         </div>
         {/* Optional description after the required fields (owner request 2026-12-01). */}

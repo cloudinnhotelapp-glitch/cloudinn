@@ -33,16 +33,16 @@ test('registers a room issue and makes the room available after it is fixed', as
   await form.getByLabel('Kind of issue').selectOption('PLUMBING');
   await form.getByLabel('Priority').selectOption('HIGH');
   await form.getByLabel('Complaint / issue').fill('Bathroom tap leaking');
-  await expect(form.getByRole('checkbox', { name: /Take the room out of service/ })).toBeChecked();
+  await expect(form.getByRole('checkbox', { name: /Put the room under maintenance/ })).toBeChecked();
   await form.getByRole('button', { name: 'Register issue' }).click();
-  await expect(page.getByText('Issue registered. Room 101 is out of service until it is fixed.')).toBeVisible();
+  await expect(page.getByText('Issue registered. Room 101 is under maintenance until it is fixed.')).toBeVisible();
   const row = page.getByTestId('issue-101');
   await expect(row).toContainText('Plumbing');
   await expect(row).toContainText('Bathroom tap leaking');
   await expect(row).toContainText('High');
-  await expect(row).toContainText('Room out of service');
+  await expect(row).toContainText('Room under maintenance');
   const counts = page.getByRole('list', { name: 'Maintenance counts' });
-  await expect(counts).toContainText(/1\s*Rooms out of service/);
+  await expect(counts).toContainText(/1\s*Rooms under maintenance/);
   await page.screenshot({ path: testInfo.outputPath('maintenance.png'), fullPage: true });
 
   // While out of service, room 101 is not free for a walk-in.

@@ -9,6 +9,10 @@ import type { Prisma } from '../../generated/prisma/client.js';
 // Filter for businesses that have not been archived.
 export const LIVE_BUSINESS = { archivedAt: null } satisfies Prisma.BusinessWhereInput;
 
+// Filter for real businesses in the Super Admin's lists and totals: not archived and not a 1-Day Demo (owner request
+// 2026-12-11; demos are listed with their sales lead instead).
+export const LISTED_BUSINESS = { archivedAt: null, demoExpiresAt: null } satisfies Prisma.BusinessWhereInput;
+
 // Filter for locations that are not archived and whose business is not archived.
 export const LIVE_LOCATION = { archivedAt: null, business: { archivedAt: null } } satisfies Prisma.LocationWhereInput;
 

@@ -220,17 +220,19 @@ test.describe('sidebar and dashboard', () => {
     await expect(nav.getByRole('link', { name: 'Housekeeping', exact: true })).toHaveAttribute('href', '/housekeeping');
     await expect(nav.locator('[aria-disabled="true"]')).toHaveCount(0);
     await expect(nav.getByText('Users', { exact: true })).toHaveCount(0);
-    await expect(nav.getByText('Settings', { exact: true })).toHaveCount(0);
+    // The only 'Settings' in the sidebar is the Google Business Profile section's own page (its own section, owner request 2026-12-11).
+    await expect(nav.getByText('Settings', { exact: true })).toHaveCount(1);
+    await expect(nav.getByRole('group', { name: 'Google Business Profile' }).getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute('href', '/google-business/settings');
     // The sidebar has no footer: the theme switch, Settings, and Log out are in the account menu (owner request 2026-12-04).
     const sidebarBox = page.locator('#business-sidebar');
-    await expect(sidebarBox.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0);
+    await expect(sidebarBox.locator('a[href="/settings"]')).toHaveCount(0);
     await expect(sidebarBox.getByRole('button', { name: /^(Dark|Light) theme$|^Log out$/ })).toHaveCount(0);
     await expect(sidebarBox.locator('.sidebar-footer')).toHaveCount(0);
     await expect(page.locator('#business-sidebar').getByRole('link', { name: 'Change Password', exact: true })).toHaveCount(0);
     const accountMenu = await openAccountMenu(page);
     // Light | Dark and Modern | Classic switches (owner request 2026-12-04), then the entries.
     await expect(accountMenu.getByRole('menuitemradio')).toHaveText(['light_mode', 'dark_mode', /Modern$/, /Classic$/]);
-    await expect(accountMenu.getByRole('menuitem')).toHaveText([/Settings$/, /Change password$/, /Log out$/]);
+    await expect(accountMenu.getByRole('menuitem')).toHaveText([/Settings$/, /Change password$/, /Rate CloudInn$/, /Log out$/]);
     await page.keyboard.press('Escape');
     const openSettings = async () => (await openAccountMenu(page)).getByRole('menuitem', { name: 'Settings' }).click();
     await page.screenshot({ path: testInfo.outputPath('admin-dashboard.png'), fullPage: true });
@@ -242,11 +244,12 @@ test.describe('sidebar and dashboard', () => {
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Favourite Items' }).filter({ visible: true }).getByRole('button', { name: 'Manage' })).toBeVisible();
 
-    // Settings holds Property Setup and Change Password.
+    // Settings holds Property Setup; Change Password left it (owner request 2026-12-11) and stays in the account menu.
     await openSettings();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByTestId('page-title')).toHaveText('Settings');
-    await expect(page.getByRole('region', { name: 'Change Password' }).filter({ visible: true }).getByLabel('Current Password')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Property Setup' }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Change Password' })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('admin-settings.png'), fullPage: true });
     await openPropertyTab(page, 'Floors');
     // The three sections are tabs of the one page.
@@ -293,7 +296,14 @@ test.describe('sidebar and dashboard', () => {
     for (const [label, value] of cards) {
       await expect(page.getByTestId('summary-card').filter({ hasText: label }).getByTestId('summary-value')).toHaveText(String(value));
     }
-    await expect(page.getByText('Guest-by-guest arrival and departure lists will appear here once reservations are enabled.')).toBeVisible();
+    // The arrivals panel links to the guest lists instead of the old "once reservations are enabled" placeholder.
+    await expect(page.getByText(/once reservations are enabled/)).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'All arrivals' })).toHaveAttribute('href', '/check-in');
+    await expect(page.getByRole('link', { name: 'All departures' })).toHaveAttribute('href', '/check-out');
+    // Modern theme: at most 5 room cards in a row, even on a wide screen (owner request 2026-12-12; was 6).
+    await page.setViewportSize({ width: 1920, height: 1000 });
+    const roomGrid = page.getByTestId(`room-tile-${board.rows[0]!.roomNumber}`).locator('xpath=ancestor::ul[1]');
+    await expect.poll(() => roomGrid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(5);
   });
 
   // Proves the page content is a centred column at most 1220px wide on a wide screen, like Ordello's pages (owner request

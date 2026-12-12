@@ -95,3 +95,40 @@ export function tutorialTitle(tutorial: Pick<VideoTutorialSummary, 'title' | 'ti
 export function tutorialDescription(tutorial: Pick<VideoTutorialSummary, 'description' | 'descriptionMl'>, language: TutorialLanguage): string | null {
   return language === 'ml' && tutorial.descriptionMl ? tutorial.descriptionMl : tutorial.description;
 }
+
+// ───────────── Feature videos of the reseller landing page (owner request 2026-12-10) ─────────────
+// The six main features shown as boxes on the public reseller landing page, each with its points. Each feature plays
+// one published Help Center tutorial ("based on these add videos for that"); the Super Admin chooses which on the
+// Pricing page. Until a choice is saved, each feature plays its default tutorial (found by its English title) when it
+// is published.
+export interface LandingFeature {
+  key: string;
+  title: string;
+  points: readonly string[];
+  /** English title of the tutorial played until the Super Admin chooses. */
+  defaultTutorial: string;
+}
+export const LANDING_FEATURES = [
+  { key: 'front-desk', title: 'Front desk', points: ['Reservations and group bookings', 'Walk-in check-in and check-out', 'Live room status board'], defaultTutorial: 'How to Create a New Room Reservation' },
+  { key: 'billing', title: 'Billing & payments', points: ['GST bills', 'Payments, refunds, and credit notes', 'Invoices ready to print or share'], defaultTutorial: 'How to Open and Read a Guest Bill' },
+  { key: 'housekeeping', title: 'Housekeeping & maintenance', points: ['Cleaning tasks for every room', 'Room issues and repairs', 'Inventory and hotel assets'], defaultTutorial: 'How to Manage Housekeeping (Clean and Dirty Rooms)' },
+  { key: 'staff', title: 'Staff management', points: ['Attendance with photo punch-in', 'Shifts and salaries', 'Permissions for every role'], defaultTutorial: 'How to View and Manage Staff Attendance' },
+  { key: 'guests', title: 'Guests & marketing', points: ['Guest records and enquiries', 'Offers on WhatsApp and spin wheel offers', 'Google reviews and a hotel website'], defaultTutorial: 'How to Message a Customer on WhatsApp' },
+  { key: 'reports', title: 'Reports', points: ['Occupancy and revenue', 'Operations reports', 'Every location in one place'], defaultTutorial: 'How to View the Occupancy Report' },
+] as const satisfies readonly LandingFeature[];
+export type LandingFeatureKey = (typeof LANDING_FEATURES)[number]['key'];
+export const LANDING_FEATURE_KEYS = LANDING_FEATURES.map((feature) => feature.key) as LandingFeatureKey[];
+
+/** The tutorial each feature plays (null: points only). Always all six features, in page order. */
+export interface FeatureVideoChoice {
+  feature: LandingFeatureKey;
+  tutorialId: string | null;
+}
+export interface FeatureVideoSelection {
+  features: FeatureVideoChoice[];
+}
+/** A feature's video as the landing page lists it. */
+export interface LandingFeatureVideo {
+  feature: LandingFeatureKey;
+  tutorial: VideoTutorialSummary;
+}

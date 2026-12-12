@@ -8,5 +8,6 @@ import { PurgeService } from './purge.service.js';
 @Module({
   controllers: [SuperAdminArchiveController, ArchiveController],
   providers: [ArchivedListService, PurgeService],
+  exports: [PurgeService],
 })
 export class ArchiveModule {}

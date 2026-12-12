@@ -1,7 +1,9 @@
 // Add or renew a business's subscription (/super-admin/subscriptions/:businessId/new, owner request 2026-12-04): the
 // business details (filled in), the payment received, the receipt (required, owner request 2026-12-07), and the subscription period. "Save and
 // Activate Subscription" stores the payment and the subscription together; a renewal starts the day after the current
-// subscription ends, so no paid day is lost.
+// subscription ends, so no paid day is lost. A Yearly plan runs for 1 to 10 whole years (owner request 2026-12-11:
+// "flexible customer subscriptions for 1 year or more"), and a renewal starts from the previous subscription's plan, term,
+// currency, and amount, which can all be changed.
 'use client';
 
 import Link from 'next/link';
@@ -9,6 +11,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   SUBSCRIPTION_CURRENCIES,
+  SUBSCRIPTION_MAX_YEARS,
   SUBSCRIPTION_PAYMENT_METHOD_LABELS,
   SUBSCRIPTION_PAYMENT_METHODS,
   SUBSCRIPTION_PERSON_MAX,
@@ -18,6 +21,7 @@ import {
   SUBSCRIPTION_STATUS_LABELS,
   SUBSCRIPTION_STATUSES,
   subscriptionPlanEndDate,
+  subscriptionPlanLabel,
   type BusinessSubscriptionDetail,
   type CreateSubscriptionRequest,
   type CreateSubscriptionResult,
@@ -31,6 +35,7 @@ import { Field, FormErrors, inputClass } from '@/components/ui/fields';
 import { useNotify } from '@/components/ui/notifications';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import { Panel } from '@/components/ui/summary-card';
+import { SubscriptionReferralNotice } from '@/features/super-admin/referrals/subscription-referral-notice';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, apiUpload, errorMessages } from '@/lib/api-client';
 import { formatDay } from '@/features/reservations/reservation-format';
@@ -46,10 +51,31 @@ interface FormState {
   /** Who received the payment and who added the subscription (owner request 2026-12-04); empty until chosen. */
   receivedBy: string;
   plan: SubscriptionPlan;
+  /** Whole years of a Yearly plan, as the select's value. */
+  years: string;
   startDate: string;
   endDate: string;
   status: SubscriptionStatus;
   addedBy: string;
+}
+
+/** The choices of the Number of Years select: 1 to SUBSCRIPTION_MAX_YEARS. */
+export const YEAR_CHOICES = Array.from({ length: SUBSCRIPTION_MAX_YEARS }, (_, i) => String(i + 1));
+
+/** "1 year", "3 years". */
+export function yearsText(years: string | number): string {
+  return Number(years) === 1 ? '1 year' : `${years} years`;
+}
+
+/**
+ * What a renewal starts from: the latest subscription's plan and term, and its latest payment that was not refunded
+ * (currency and amount). A first subscription starts from a monthly plan with no amount.
+ */
+function renewalDefaults(detail: BusinessSubscriptionDetail): { plan: SubscriptionPlan; years: number; currency: SubscriptionCurrency; amount: string } {
+  const latest = [...detail.subscriptions].sort((a, b) => b.endDate.localeCompare(a.endDate) || b.createdAt.localeCompare(a.createdAt))[0];
+  if (!latest) return { plan: 'MONTHLY', years: 1, currency: 'INR', amount: '' };
+  const payment = detail.payments.filter((p) => p.subscriptionId === latest.id && !p.refundedAt).sort((a, b) => b.paymentDate.localeCompare(a.paymentDate))[0];
+  return { plan: latest.plan, years: latest.termYears ?? 1, currency: payment?.currency ?? 'INR', amount: payment?.amount ?? '' };
 }
 
 // Checks the form before sending; returns a message per field.
@@ -85,20 +111,24 @@ function SubscriptionForm({ detail }: { detail: BusinessSubscriptionDetail }) {
   const notify = useNotify();
   const { business } = detail;
   const renewal = detail.subscriptions.length > 0;
-  const [form, setForm] = useState<FormState>(() => ({
-    amount: '',
-    currency: 'INR',
+  const [form, setForm] = useState<FormState>(() => {
+    const from = renewalDefaults(detail);
+    return {
+    amount: from.amount,
+    currency: from.currency,
     paymentDate: detail.today,
     method: 'BANK_TRANSFER',
     referenceNumber: '',
     notes: '',
     receivedBy: '',
-    plan: 'MONTHLY',
+    plan: from.plan,
+    years: String(from.years),
     startDate: detail.suggestedStartDate,
-    endDate: subscriptionPlanEndDate('MONTHLY', detail.suggestedStartDate) ?? '',
+    endDate: subscriptionPlanEndDate(from.plan, detail.suggestedStartDate, from.years) ?? '',
     status: 'ACTIVE',
     addedBy: '',
-  }));
+    };
+  });
   const [receipt, setReceipt] = useState<File | null>(null);
   const [fieldErrors, setFieldErrors] = useState<ReturnType<typeof validate>>({});
   const [errors, setErrors] = useState<string[]>([]);
@@ -106,11 +136,11 @@ function SubscriptionForm({ detail }: { detail: BusinessSubscriptionDetail }) {
   const firstInput = useRef<HTMLInputElement>(null);
   useEffect(() => firstInput.current?.focus(), []);
 
-  // Changes one field; a fixed plan keeps the end date in step with the start date.
+  // Changes one field; a fixed plan keeps the end date in step with the start date and the number of years.
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => {
       const next = { ...current, [key]: value };
-      if (key === 'plan' || key === 'startDate') next.endDate = subscriptionPlanEndDate(next.plan, next.startDate) ?? next.endDate;
+      if (key === 'plan' || key === 'startDate' || key === 'years') next.endDate = subscriptionPlanEndDate(next.plan, next.startDate, Number(next.years)) ?? next.endDate;
       return next;
     });
   }
@@ -126,7 +156,7 @@ function SubscriptionForm({ detail }: { detail: BusinessSubscriptionDetail }) {
     setBusy(true);
     const body: CreateSubscriptionRequest = {
       payment: { amount: form.amount.trim(), currency: form.currency, paymentDate: form.paymentDate, method: form.method, referenceNumber: form.referenceNumber.trim() || null, notes: form.notes.trim() || null, receivedBy: form.receivedBy.trim() },
-      subscription: { plan: form.plan, startDate: form.startDate, endDate: form.endDate, status: form.status, addedBy: form.addedBy.trim() },
+      subscription: { plan: form.plan, termYears: form.plan === 'YEARLY' ? Number(form.years) : null, startDate: form.startDate, endDate: form.endDate, status: form.status, addedBy: form.addedBy.trim() },
     };
     try {
       const result = await apiRequest<CreateSubscriptionResult>('POST', `/super-admin/subscriptions/businesses/${business.id}`, { body });
@@ -198,6 +228,8 @@ function SubscriptionForm({ detail }: { detail: BusinessSubscriptionDetail }) {
         </div>
       </Panel>
 
+      <SubscriptionReferralNotice businessId={business.id} firstPayment={!renewal} />
+
       <Panel title="Payment Details" icon="payments">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <Field id="amount" label="Payment Amount" required error={fieldErrors.amount}>
@@ -238,8 +270,19 @@ function SubscriptionForm({ detail }: { detail: BusinessSubscriptionDetail }) {
             The current subscription runs until {formatDay(detail.subscriptions.map((s) => s.endDate).sort().pop()!)}; the renewal starts on {formatDay(detail.suggestedStartDate)} so no paid day is lost.
           </p>
         )}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {select('plan', 'Subscription Plan', SUBSCRIPTION_PLANS, SUBSCRIPTION_PLAN_LABELS)}
+          {form.plan === 'YEARLY' && (
+            <Field id="years" label="Number of Years" required hint={`1 to ${SUBSCRIPTION_MAX_YEARS} years.`}>
+              <select id="years" className={inputClass} value={form.years} onChange={(e) => update('years', e.target.value)}>
+                {YEAR_CHOICES.map((years) => (
+                  <option key={years} value={years}>
+                    {yearsText(years)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field id="startDate" label="Subscription Start Date" required error={fieldErrors.startDate}>
             <input id="startDate" type="date" className={inputClass} value={form.startDate} onChange={(e) => update('startDate', e.target.value)} />
           </Field>
@@ -249,6 +292,10 @@ function SubscriptionForm({ detail }: { detail: BusinessSubscriptionDetail }) {
           {select('status', 'Subscription Status', SUBSCRIPTION_STATUSES, SUBSCRIPTION_STATUS_LABELS)}
           {person('addedBy', 'Subscription Added By')}
         </div>
+        <p className="m-0 mt-3 text-sm text-slate-600 dark:text-slate-300" data-testid="subscription-term">
+          {subscriptionPlanLabel(form.plan, form.plan === 'YEARLY' ? Number(form.years) : null)}
+          {form.startDate && form.endDate && form.endDate >= form.startDate ? `: ${formatDay(form.startDate)} to ${formatDay(form.endDate)}` : ''}
+        </p>
       </Panel>
 
       <div className="flex flex-wrap justify-end gap-2">

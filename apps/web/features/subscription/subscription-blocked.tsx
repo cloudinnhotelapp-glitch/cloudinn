@@ -24,6 +24,8 @@ export interface SubscriptionBlockedProps {
   children?: ReactNode;
   /** Where the CloudInn logo above the popup leads. */
   homeHref?: string;
+  /** Other locations the user may switch to (each location has its own subscription, owner request 2026-12-11). */
+  locationSwitch?: ReactNode;
 }
 
 // The title for each state.
@@ -45,7 +47,7 @@ function InfoMark() {
 }
 
 // Shows why the business cannot use CloudInn and how to renew.
-export function SubscriptionBlocked({ businessName, subscription, onLogout, loggingOut = false, middleAction, children, homeHref = '/login' }: SubscriptionBlockedProps) {
+export function SubscriptionBlocked({ businessName, subscription, onLogout, loggingOut = false, middleAction, children, homeHref = '/login', locationSwitch }: SubscriptionBlockedProps) {
   const [showRenewal, setShowRenewal] = useState(false);
   const expired = subscription.state === 'EXPIRED';
   // Red for an expired subscription (owner request 2026-12-07 "use red color for expired"); amber for the other states.
@@ -159,6 +161,7 @@ export function SubscriptionBlocked({ businessName, subscription, onLogout, logg
                 {loggingOut ? 'Logging out…' : 'Log out'}
               </button>
             </div>
+            {locationSwitch && <div className="w-full text-left">{locationSwitch}</div>}
             {children && <div className="w-full text-left">{children}</div>}
           </div>
         </section>

@@ -50,6 +50,11 @@ export function toXlsx(sheetName: string, header: readonly string[], rows: reado
     '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
     `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` +
     `<sheetData>${sheetRows}</sheetData></worksheet>`;
+  return packWorkbook(sheetName, sheet);
+}
+
+// Packs one worksheet (its XML) into a workbook with the shared styles: 0 plain, 1 bold on a green fill (headers), 2 bold.
+function packWorkbook(sheetName: string, sheet: string): Buffer {
   const name = xml(sheetName.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
   const parts: [string, string][] = [
     [
@@ -83,12 +88,48 @@ export function toXlsx(sheetName: string, header: readonly string[], rows: reado
         '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8F5EE"/></patternFill></fill></fills>' +
         '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
         '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-        '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>' +
+        '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
         '</styleSheet>',
     ],
     ['xl/worksheets/sheet1.xml', sheet],
   ];
   return zipStore(parts.map(([file, text]) => ({ name: file, data: Buffer.from(text, 'utf8') })));
+}
+
+// One row of a report sheet: its cells, its style (0 plain, 1 header, 2 bold), and the columns whose plain-number
+// values are stored as numbers.
+export interface XlsxRow {
+  cells: readonly string[];
+  style?: 0 | 1 | 2;
+  numeric?: ReadonlySet<number>;
+}
+
+// Builds a one-sheet workbook from free-form rows (owner request 2026-12-12: Excel download of the detailed reports,
+// where one sheet holds the title, key figures, and several tables one under another). Text stays text, so nothing can
+// run as a formula.
+export function toXlsxRows(sheetName: string, rows: readonly XlsxRow[]): Buffer {
+  const columns = Math.max(1, ...rows.map((row) => row.cells.length));
+  const widths = Array.from({ length: columns }, (_, i) => Math.min(50, Math.max(8, ...rows.filter((row) => row.cells.length > 1).map((row) => (row.cells[i] ?? '').length)) + 2));
+  const sheetRows = rows
+    .map((row, r) => {
+      const cells = row.cells
+        .map((value, c) => {
+          if (value === '') return '';
+          const ref = `${columnName(c)}${r + 1}`;
+          const style = row.style ? ` s="${row.style}"` : '';
+          if (row.numeric?.has(c) && /^-?\d{1,15}(\.\d+)?$/.test(value)) return `<c r="${ref}"${style}><v>${value}</v></c>`;
+          return `<c r="${ref}" t="inlineStr"${style}><is><t xml:space="preserve">${xml(value)}</t></is></c>`;
+        })
+        .join('');
+      return `<row r="${r + 1}">${cells}</row>`;
+    })
+    .join('');
+  const sheet =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` +
+    `<sheetData>${sheetRows}</sheetData></worksheet>`;
+  return packWorkbook(sheetName, sheet);
 }
 
 // Undoes XML escaping.

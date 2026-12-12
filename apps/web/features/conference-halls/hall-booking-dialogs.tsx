@@ -9,12 +9,13 @@ import { Field, inputClass } from '@/components/ui/fields';
 import { useNotify } from '@/components/ui/notifications';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { cleanMoney } from '@/lib/money-input';
+import { formatClock } from '@hms/shared';
 
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
 
 // One line about the booking, shown at the top of each popup.
 export function hallBookingSummary(b: HallBookingView): string {
-  return `${b.bookingNumber} · ${b.hallName} · ${b.date} ${b.startTime}–${b.endTime} · ${b.guestName}`;
+  return `${b.bookingNumber} · ${b.hallName} · ${b.date} ${formatClock(b.startTime)}–${formatClock(b.endTime)} · ${b.guestName}`;
 }
 
 // Marks a booking completed; the amount paid starts at the total.

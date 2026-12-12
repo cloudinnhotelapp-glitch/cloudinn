@@ -328,5 +328,7 @@ export class SuperAdminHelpArticlesController {
 @Module({
   controllers: [HelpArticlesController, SuperAdminHelpArticlesController],
   providers: [HelpArticlesService],
+  // The AI Assistant answers from the same articles (owner request 2026-12-09).
+  exports: [HelpArticlesService],
 })
 export class HelpArticlesModule {}

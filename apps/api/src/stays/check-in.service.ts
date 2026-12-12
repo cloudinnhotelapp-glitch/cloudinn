@@ -21,7 +21,8 @@ import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { RoomAvailabilityService } from '../availability/room-availability.service.js';
 import type { RoomAvailabilityQueryDto } from '../availability/dto/availability.dto.js';
-import { nextGrcValue, nextSequenceValue } from '../common/database/number-sequence.js';
+import { nextSequenceValue } from '../common/database/number-sequence.js';
+import { issueGrcNumber } from '../grc-numbering/grc-numbering.js';
 import { dateOnly, formatDateOnly, timeInTimeZone, todayInTimeZone } from '../common/time/location-date.js';
 import type { AuditActor } from '../common/tenancy/property-scope.js';
 import { GuestsService, maskIdNumber } from '../guests/guests.service.js';
@@ -40,8 +41,9 @@ import {
   scopeOf,
   type ReservationAccess,
 } from '../reservations/reservations.service.js';
-import { addressLine, assertIdentity, assertPaymentChoice, assertWithinOutstanding, checkInProblems, financialYear, formatGrcNumber, splitOccupancy, sumPayments } from './check-in-rules.js';
+import { addressLine, assertIdentity, assertPaymentChoice, assertWithinOutstanding, checkInProblems, splitOccupancy, sumPayments } from './check-in-rules.js';
 import type { ArrivalsQueryDto, CheckInPaymentDto, ReservationCheckInDto, WalkInCheckInDto } from './dto/check-in.dto.js';
+import { hourlyRoomFields, NIGHTLY_FIELDS, planFrom } from '../reservations/hourly-booking.js';
 
 // The location details check-in needs.
 interface CheckInLocation {
@@ -51,6 +53,8 @@ interface CheckInLocation {
   taxRatePercent: Prisma.Decimal;
   standardCheckOutTime: string;
   requireIdDocumentUpload: boolean;
+  /** 24-hour check-in (owner request 2026-12-10): days counted from the arrival time. */
+  stayTimingPolicy: 'FIXED_TIMES' | 'TWENTY_FOUR_HOURS';
 }
 
 // Travel details printed on the GRC.
@@ -186,7 +190,7 @@ export class CheckInService {
     assertPaymentChoice(dto.payments, dto.noPaymentReceived);
     if (dto.payments?.length) requirePermission(access, 'payments.record', 'You do not have permission to record payments.');
     // With or without GST for the rooms checked in now (owner request 2026-11-29).
-    const gst = withoutGstChoice(access, dto);
+    const gst = withoutGstChoice(dto);
 
     const existing = await this.prisma.reservation.findFirst({
       where: { id, ...scopeOf(access), deletedAt: null },
@@ -218,6 +222,13 @@ export class CheckInService {
       party,
     );
     const selected = waiting.filter((r) => occupancy.has(r.id));
+    // An hourly booking (owner request 2026-12-10) runs its booked hours from the guest's actual arrival; under the
+    // 24-hour check-in a nightly guest is due to leave at the time of day they arrive.
+    const now = new Date();
+    const arrivalTime = timeInTimeZone(location.timezone, now);
+    const hourlyRow = selected.find((r) => r.hourly);
+    const plan = hourlyRow ? planFrom(now, hourlyRow.bookedHours!, location.timezone) : null;
+    const twentyFourHour = location.stayTimingPolicy === 'TWENTY_FOUR_HOURS' && !plan;
     const adults = [...occupancy.values()].reduce((sum, o) => sum + o.adults, 0);
     const children = [...occupancy.values()].reduce((sum, o) => sum + o.children, 0);
 
@@ -229,7 +240,9 @@ export class CheckInService {
           const bookable = await this.availability.assertBookable(
             tx,
             scopeOf(access),
-            { checkInDate, checkOutDate, excludeReservationId: id },
+            plan
+              ? { checkInDate: plan.checkInDate, checkOutDate: plan.checkOutDate, checkInTime: plan.startTime, checkOutTime: plan.endTime, hourly: { startAt: plan.startAt, endAt: plan.endAt }, excludeReservationId: id }
+              : { checkInDate, checkOutDate, ...(twentyFourHour ? { checkInTime: arrivalTime, checkOutTime: arrivalTime } : {}), excludeReservationId: id },
             selected.map((r) => ({ roomId: r.roomId, extraBeds: occupancy.get(r.id)!.extraBeds })),
             today,
             { requireVacant: true },
@@ -239,7 +252,7 @@ export class CheckInService {
           const given = new Map<string, ReturnType<typeof priceRoom>>();
           for (const booked of selected) {
             const input = dto.rooms?.find((entry) => entry.reservationRoomId === booked.id);
-            if (input?.nightlyRate === undefined || booked.nightlyRate.equals(input.nightlyRate)) continue;
+            if (booked.hourly || input?.nightlyRate === undefined || booked.nightlyRate.equals(input.nightlyRate)) continue;
             given.set(booked.id, priceRoom(access, { roomId: booked.roomId, nightlyRate: input.nightlyRate, rateOverrideReason: input.rateOverrideReason }, bookable.get(booked.roomId)!));
           }
           await lockReservation(tx, id);
@@ -247,7 +260,13 @@ export class CheckInService {
             where: { id, ...scopeOf(access), status: { in: ['CONFIRMED', 'CHECKED_IN'] } },
             data: {
               status: 'CHECKED_IN',
-              ...(dto.checkOutTime !== undefined ? { checkOutTime: timeValue(dto.checkOutTime) } : {}),
+              ...(plan
+                ? { checkInTime: timeValue(plan.startTime), checkOutTime: timeValue(plan.endTime) }
+                : twentyFourHour
+                  ? { checkOutTime: timeValue(arrivalTime) }
+                  : dto.checkOutTime !== undefined
+                    ? { checkOutTime: timeValue(dto.checkOutTime) }
+                    : {}),
               ...(dto.specialRequests !== undefined ? { notes: dto.specialRequests } : {}),
             },
           });
@@ -285,6 +304,8 @@ export class CheckInService {
                 extraBeds: o.extraBeds,
                 ...gst,
                 ...(rate ? { nightlyRate: rate.nightlyRate, rateOverridden: rate.rateOverridden, rateOverrideReason: rate.rateOverrideReason } : {}),
+                // The hours start now (the price of the booked hours is unchanged).
+                ...(plan && booked.hourly ? { startDate: dateOnly(plan.checkInDate), endDate: dateOnly(plan.checkOutDate), startAt: plan.startAt, endAt: plan.endAt } : {}),
               },
             });
             if (moved.count === 0) throw new ConflictException(`Room ${booked.room.roomNumber} was checked in or changed in the meantime. Reload the reservation.`);
@@ -292,9 +313,10 @@ export class CheckInService {
               await this.issueStay(tx, access, location, actor, guest, {
                 reservationRoomId: booked.id,
                 roomNumber: booked.room.roomNumber,
-                expectedCheckOutDate: checkOutDate,
+                expectedCheckOutDate: plan && booked.hourly ? todayInTimeZone(location.timezone, plan.endAt) : checkOutDate,
                 ...o,
                 travel: travelOf(dto),
+                now,
               }),
             );
           }
@@ -325,6 +347,9 @@ export class CheckInService {
     if (Boolean(dto.guestId) === Boolean(dto.guest)) throw new BadRequestException(['Choose an existing guest or enter a new guest (one of the two).']);
     if (Boolean(dto.room) === Boolean(dto.rooms)) throw new BadRequestException(['Choose one room, or two or more rooms for a group check-in.']);
     const group = Boolean(dto.rooms);
+    // Hourly walk-in (owner request 2026-12-10): one room, from now, no extra beds or group discount.
+    if (dto.hourly && group) throw new BadRequestException(['An hourly stay is for one room. Check in each room separately.']);
+    if (dto.hourly && dto.discount) throw new BadRequestException(['A discount can only be given on a group check-in.']);
     // Each room with its own guests (a single room takes the walk-in's adults and children).
     const parts = dto.rooms
       ? dto.rooms.map((input) => ({ input, adults: input.adults, children: input.children ?? 0, extraBeds: input.extraBeds ?? 0 }))
@@ -336,12 +361,15 @@ export class CheckInService {
       throw new BadRequestException([`A check-in can have at most ${RESERVATION_LIMITS.maxAdults} adults and ${RESERVATION_LIMITS.maxChildren} children.`]);
     }
     const location = await this.location(access);
-    const today = todayInTimeZone(location.timezone);
-    const nights = assertStayDates(today, dto.checkOutDate, today);
+    const now = new Date();
+    const today = todayInTimeZone(location.timezone, now);
+    const plan = dto.hourly ? planFrom(now, dto.hourly.hours, location.timezone) : null;
+    const checkOutDate = plan ? plan.checkOutDate : dto.checkOutDate;
+    const nights = assertStayDates(today, checkOutDate, today);
     assertPaymentChoice(dto.payments, dto.noPaymentReceived);
     if (dto.payments?.length) requirePermission(access, 'payments.record', 'You do not have permission to record payments.');
     // With or without GST (owner request 2026-11-29).
-    const gst = withoutGstChoice(access, dto);
+    const gst = withoutGstChoice(dto);
     // Group discount (owner request 2026-11-29): group check-ins only, Admins and Managers, within its limits.
     if (dto.discount) {
       if (!group) throw new BadRequestException(['A discount can only be given on a group check-in.']);
@@ -350,8 +378,9 @@ export class CheckInService {
       if (!(value > 0)) throw new BadRequestException(['Enter a discount above 0.']);
       if (dto.discount.type === 'PERCENT' && value > 100) throw new BadRequestException(['A percentage discount can be at most 100%.']);
     }
-    const arrivalTime = timeInTimeZone(location.timezone);
-    const departureTime = dto.checkOutTime ?? location.standardCheckOutTime;
+    const arrivalTime = timeInTimeZone(location.timezone, now);
+    // Hourly: the end of the hours; 24-hour check-in: the time of day the guest arrived; otherwise as chosen or standard.
+    const departureTime = plan ? plan.endTime : location.stayTimingPolicy === 'TWENTY_FOUR_HOURS' ? arrivalTime : (dto.checkOutTime ?? location.standardCheckOutTime);
     const canOverrideId = access.permissions.includes('checkIn.overrideIdDocument');
     // A new guest has no uploaded ID yet, so the property's upload rule is checked now; an existing guest inside the transaction.
     const newGuestOverride = dto.guest
@@ -382,7 +411,7 @@ export class CheckInService {
           const rooms = await this.availability.assertBookable(
             tx,
             scopeOf(access),
-            { checkInDate: today, checkOutDate: dto.checkOutDate, checkInTime: arrivalTime, checkOutTime: departureTime },
+            { checkInDate: today, checkOutDate, checkInTime: arrivalTime, checkOutTime: departureTime, hourly: plan ? { startAt: plan.startAt, endAt: plan.endAt } : null },
             parts.map((p) => ({ roomId: p.input.roomId, extraBeds: p.extraBeds })),
             today,
             { requireVacant: true },
@@ -399,7 +428,11 @@ export class CheckInService {
           } else {
             assertOccupancy(totalAdults, totalChildren, [parts[0]!.input], rooms);
           }
-          const priced = parts.map((p) => ({ ...p, room: rooms.get(p.input.roomId)!, price: priceRoom(access, p.input, rooms.get(p.input.roomId)!) }));
+          const priced = parts.map((p) => {
+            const room = rooms.get(p.input.roomId)!;
+            const hourly = plan ? hourlyRoomFields(room, plan) : null;
+            return { ...p, room, hourly, price: hourly ? { nightlyRate: hourly.nightlyRate, rateOverridden: false, rateOverrideReason: null } : priceRoom(access, p.input, room) };
+          });
           // Each room's part of a group discount, in cents, from its room nights and extra beds for the stay.
           const bases = priced.map((p) => toCents(p.price.nightlyRate.mul(nights).add(p.room.extraBedRate.mul(p.extraBeds).mul(nights)).toFixed(2)));
           if (dto.discount?.type === 'FIXED' && toCents(dto.discount.value) > bases.reduce((sum, base) => sum + base, 0)) {
@@ -431,7 +464,7 @@ export class CheckInService {
               guestId,
               status: 'CHECKED_IN',
               checkInDate: dateOnly(today),
-              checkOutDate: dateOnly(dto.checkOutDate),
+              checkOutDate: dateOnly(checkOutDate),
               checkInTime: timeValue(arrivalTime),
               checkOutTime: timeValue(departureTime),
               adults: totalAdults,
@@ -450,7 +483,7 @@ export class CheckInService {
                 reservationId: reservation.id,
                 roomId: p.room.id,
                 startDate: dateOnly(today),
-                endDate: dateOnly(dto.checkOutDate),
+                endDate: dateOnly(checkOutDate),
                 status: 'CHECKED_IN',
                 extraBeds: p.extraBeds,
                 nightlyRate: p.price.nightlyRate,
@@ -460,6 +493,7 @@ export class CheckInService {
                 discountPercent: dto.discount?.type === 'PERCENT' ? dto.discount.value : null,
                 discountAmount: dto.discount?.type === 'FIXED' ? new Prisma.Decimal(shares[index]!).div(100) : null,
                 ...gst,
+                ...(p.hourly ?? NIGHTLY_FIELDS),
               },
             });
             allocations.push(allocation.id);
@@ -474,8 +508,9 @@ export class CheckInService {
               metadata: {
                 reservationNumber,
                 checkInDate: today,
-                checkOutDate: dto.checkOutDate,
+                checkOutDate,
                 nights,
+                ...(plan ? { hourly: { startTime: plan.startTime, endTime: plan.endTime, hours: plan.hours } } : {}),
                 adults: totalAdults,
                 children: totalChildren,
                 rooms: priced.map((p) => p.room.roomNumber),
@@ -496,11 +531,12 @@ export class CheckInService {
               await this.issueStay(tx, access, location, actor, guest, {
                 reservationRoomId: allocations[index]!,
                 roomNumber: p.room.roomNumber,
-                expectedCheckOutDate: dto.checkOutDate,
+                expectedCheckOutDate: plan ? todayInTimeZone(location.timezone, plan.endAt) : checkOutDate,
                 adults: p.adults,
                 children: p.children,
                 extraBeds: p.extraBeds,
                 travel: travelOf(dto),
+                now,
               }),
             );
             await tx.room.updateMany({ where: { id: p.room.id, ...scopeOf(access) }, data: { occupancyStatus: 'OCCUPIED' } });
@@ -591,16 +627,16 @@ export class CheckInService {
   }
 
   // Creates one in-house stay and its GRC (guest details copied as they are at check-in; the number comes from the
-  // business's GRC series for the financial year, so two check-ins at the same moment never share a number).
+  // business's GRC numbering, standard or custom, taken atomically so two check-ins at the same moment never share one).
   private async issueStay(
     tx: Prisma.TransactionClient,
     access: ReservationAccess,
     location: CheckInLocation,
     actor: AuditActor,
     guest: Prisma.GuestGetPayload<object>,
-    stay: { reservationRoomId: string; roomNumber: string; expectedCheckOutDate: string; adults: number; children: number; extraBeds: number; travel: Travel },
+    stay: { reservationRoomId: string; roomNumber: string; expectedCheckOutDate: string; adults: number; children: number; extraBeds: number; travel: Travel; now?: Date },
   ): Promise<IssuedStay> {
-    const now = new Date();
+    const now = stay.now ?? new Date();
     const created = await tx.stay.create({
       data: {
         ...scopeOf(access),
@@ -608,15 +644,16 @@ export class CheckInService {
         checkedInAt: now,
         checkedInByUserId: actor.businessUserId!,
         expectedCheckOutDate: dateOnly(stay.expectedCheckOutDate),
+        // Under the 24-hour check-in, this guest's days run from now (kept even if the setting changes later).
+        twentyFourHour: location.stayTimingPolicy === 'TWENTY_FOUR_HOURS',
         adults: stay.adults,
         children: stay.children,
         extraBeds: stay.extraBeds,
       },
     });
-    // "CCBLR-2026-2027/1": the location code, the financial year of the hotel's date, then the business's running number
-    // for that year (owner request 2026-11-30: the location code in front).
-    const year = financialYear(todayInTimeZone(location.timezone));
-    const grcNumber = formatGrcNumber(location.code, year, await nextGrcValue(tx, access.businessId, year));
+    // "CCBLR-2026-2027/1" (standard: location code, financial year, running number) or the business's own format such as
+    // "GRC-00045" (owner request 2026-12-11).
+    const grcNumber = await issueGrcNumber(tx, access.businessId, location);
     await tx.guestRegistrationCard.create({
       data: {
         ...scopeOf(access),
@@ -702,7 +739,7 @@ export class CheckInService {
   private async location(access: ReservationAccess): Promise<CheckInLocation> {
     const location = await this.prisma.location.findFirst({
       where: { id: access.locationId, businessId: access.businessId },
-      select: { code: true, timezone: true, currencyCode: true, taxRatePercent: true, standardCheckOutTime: true, requireIdDocumentUpload: true },
+      select: { code: true, timezone: true, currencyCode: true, taxRatePercent: true, standardCheckOutTime: true, requireIdDocumentUpload: true, stayTimingPolicy: true },
     });
     if (!location) throw new NotFoundException('Location not found.');
     return location;

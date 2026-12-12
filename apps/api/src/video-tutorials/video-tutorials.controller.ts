@@ -51,7 +51,7 @@ import { VideoTutorialsService, type TutorialAudience } from './video-tutorials.
 
 // Accepts "en" or "ml" in the address.
 @Injectable()
-class LanguagePipe implements PipeTransform<string, TutorialLanguage> {
+export class LanguagePipe implements PipeTransform<string, TutorialLanguage> {
   // Refuses any other language code.
   transform(value: string): TutorialLanguage {
     if (!(TUTORIAL_LANGUAGES as readonly string[]).includes(value)) throw new BadRequestException(['Choose English (en) or Malayalam (ml).']);
@@ -60,7 +60,7 @@ class LanguagePipe implements PipeTransform<string, TutorialLanguage> {
 }
 
 // Sends a stored tutorial file privately; videos answer byte-range requests (206) so the browser can stream and seek.
-async function sendTutorialFile(
+export async function sendTutorialFile(
   res: Response,
   opened: Awaited<ReturnType<VideoTutorialsService['video']>>,
 ): Promise<StreamableFile | undefined> {

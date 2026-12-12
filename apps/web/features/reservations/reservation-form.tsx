@@ -24,6 +24,10 @@ import {
   type ReservationDetail,
   type RoomAvailability,
   type RoomTypeDetail,
+  HOURLY_HOUR_CHOICES,
+  HOURLY_MIN_HOURS,
+  hoursLabel,
+  formatClock,
 } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Field, FormErrors, compactInputClass, inputClass, searchInputClass } from '@/components/ui/fields';
@@ -149,6 +153,9 @@ function ReservationFormBody({
   const [source, setSource] = useState<string>(existing?.source ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [reservationNo, setReservationNo] = useState('');
+  // An hourly booking (owner request 2026-12-10): one day, from the expected arrival for 3 to 12 hours.
+  const [stayHours, setStayHours] = useState<number | null>(existing?.hourly?.hours ?? null);
+  const hourly = stayHours !== null;
   // Rooms.
   const [roomTypeId, setRoomTypeId] = useState('');
   const [roomsNeeded, setRoomsNeeded] = useState(1);
@@ -165,8 +172,9 @@ function ReservationFormBody({
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
-  const nights = nightsBetween(checkInDate, checkOutDate);
-  const datesValid = Boolean(checkInDate && checkOutDate) && nights >= 1;
+  const nights = hourly ? 1 : nightsBetween(checkInDate, checkOutDate);
+  const datesValid = hourly ? Boolean(checkInDate && checkInTime) : Boolean(checkInDate && checkOutDate) && nights >= 1;
+  const stayCheckOutDate = hourly && checkInDate ? addDays(checkInDate, 1) : checkOutDate;
   const guestSearch = useApiQuery<Paginated<GuestSummary>>(guestMode === 'existing' && guestQuery.trim().length >= 2 ? '/guests' : null, {
     search: guestQuery.trim(),
     pageSize: 6,
@@ -175,9 +183,11 @@ function ReservationFormBody({
   const roomTypes = useApiQuery<RoomTypeDetail[]>('/room-types');
   const availability = useApiQuery<RoomAvailability>(datesValid ? '/reservations/availability' : null, {
     checkInDate,
-    checkOutDate,
-    checkInTime,
-    checkOutTime,
+    checkOutDate: stayCheckOutDate,
+    checkInTime: hourly ? '' : checkInTime,
+    checkOutTime: hourly ? '' : checkOutTime,
+    hourlyStartTime: hourly ? checkInTime : '',
+    hours: hourly ? stayHours : '',
     excludeReservationId: existing?.id,
   });
 
@@ -211,6 +221,12 @@ function ReservationFormBody({
     for (const [id, choice] of chosen) {
       const room = byId.get(id);
       if (!room) continue;
+      if (hourly) {
+        // Priced by the server at the room's hourly prices for the hours chosen.
+        subtotal += Number(room.estimate.roomCharges);
+        sleeps += room.capacity;
+        continue;
+      }
       const rate = canOverride && MONEY.test(choice.rate) ? Number(choice.rate) : Number(room.standardRate);
       subtotal += nights * (rate + choice.extraBeds * Number(room.extraBedRate));
       sleeps += room.capacity + choice.extraBeds;
@@ -218,7 +234,7 @@ function ReservationFormBody({
     const taxRate = Number(availability.data?.taxRatePercent ?? 0);
     const tax = Math.round(subtotal * taxRate) / 100;
     return { subtotal, tax, total: subtotal + tax, sleeps, taxRate };
-  }, [chosen, byId, nights, canOverride, availability.data]);
+  }, [chosen, byId, nights, canOverride, availability.data, hourly]);
   const currency = availability.data?.currencyCode ?? 'INR';
   const unavailableChosen = [...chosen.keys()].filter((id) => byId.get(id) && !byId.get(id)!.available);
 
@@ -255,7 +271,8 @@ function ReservationFormBody({
     // The mobile number is required for a new guest (owner request 2026-11-19).
     if (guestMode === 'new' && !newGuest.phone.trim()) problems.push('Enter the guest’s mobile number.');
     else if (guestMode === 'new' && !PHONE.test(newGuest.phone.trim())) problems.push('Enter a valid mobile number (digits, with an optional leading +).');
-    if (!datesValid) problems.push('The check-out date must be after the check-in date.');
+    if (!datesValid) problems.push(hourly ? 'Choose the date and the start time.' : 'The check-out date must be after the check-in date.');
+    if (hourly && chosen.size > 1) problems.push('An hourly booking is for one room. Book each room separately.');
     if (!editing && checkInDate < today) problems.push('The check-in date cannot be in the past.');
     if (nights > RESERVATION_LIMITS.maxNights) problems.push(`A stay can be at most ${RESERVATION_LIMITS.maxNights} nights.`);
     if (chosen.size === 0) problems.push('Choose at least one room.');
@@ -267,7 +284,7 @@ function ReservationFormBody({
     if (!editing && advance && (!MONEY.test(advance) || Number(advance) <= 0)) problems.push('Enter an advance amount more than 0, or leave it empty.');
     for (const [id, choice] of chosen) {
       const room = byId.get(id);
-      if (!room || !canOverride || choice.rate === room.standardRate) continue;
+      if (hourly || !room || !canOverride || choice.rate === room.standardRate) continue;
       if (!MONEY.test(choice.rate)) problems.push(`Enter a valid agreed rate for room ${room.roomNumber}.`);
       else if (Number(choice.rate) !== Number(room.standardRate) && choice.reason.trim().length < 3) problems.push(`Enter a reason for the agreed rate of room ${room.roomNumber}.`);
     }
@@ -277,17 +294,18 @@ function ReservationFormBody({
 
     const body: Record<string, unknown> = {
       checkInDate,
-      checkOutDate,
+      checkOutDate: stayCheckOutDate,
       checkInTime: checkInTime || null,
-      checkOutTime: checkOutTime || null,
+      checkOutTime: hourly ? null : checkOutTime || null,
+      ...(hourly ? { hourly: { startTime: checkInTime, hours: stayHours } } : editing ? { hourly: null } : {}),
       adults,
       children,
       source: source || null,
       notes: notes.trim() || null,
       rooms: [...chosen].map(([roomId, choice]) => {
         const room = byId.get(roomId)!;
-        const overridden = canOverride && Number(choice.rate) !== Number(room.standardRate);
-        return { roomId, extraBeds: choice.extraBeds, ...(overridden ? { nightlyRate: choice.rate, rateOverrideReason: choice.reason.trim() } : {}) };
+        const overridden = !hourly && canOverride && Number(choice.rate) !== Number(room.standardRate);
+        return { roomId, extraBeds: hourly ? 0 : choice.extraBeds, ...(overridden ? { nightlyRate: choice.rate, rateOverrideReason: choice.reason.trim() } : {}) };
       }),
     };
     if (guestMode === 'existing') body.guestId = guest!.id;
@@ -420,18 +438,47 @@ function ReservationFormBody({
                   />
                 </Field>
               )}
-              <Field id="reservation-check-in" label="Check-in date" required>
+              <Field id="reservation-stay-by" label="Stay by">
+                <select
+                  id="reservation-stay-by"
+                  className={inputClass}
+                  value={hourly ? 'HOURS' : 'NIGHTS'}
+                  onChange={(e) => {
+                    const byHours = e.target.value === 'HOURS';
+                    setStayHours(byHours ? HOURLY_MIN_HOURS : null);
+                    if (!byHours && checkInDate && checkOutDate <= checkInDate) setCheckOutDate(addDays(checkInDate, 1));
+                  }}
+                >
+                  <option value="NIGHTS">Nights</option>
+                  <option value="HOURS">Hours (3 to 12)</option>
+                </select>
+              </Field>
+              <Field id="reservation-check-in" label={hourly ? 'Date' : 'Check-in date'} required>
                 <input id="reservation-check-in" type="date" className={inputClass} min={editing ? undefined : today} value={checkInDate} onChange={(e) => setCheckInDate(e.target.value)} />
               </Field>
-              <Field id="reservation-check-in-time" label="Expected arrival">
+              <Field id="reservation-check-in-time" label={hourly ? 'Start time' : 'Expected arrival'} required={hourly}>
                 <input id="reservation-check-in-time" type="time" className={inputClass} value={checkInTime} onChange={(e) => setCheckInTime(e.target.value)} />
               </Field>
-              <Field id="reservation-check-out" label="Check-out date" required>
-                <input id="reservation-check-out" type="date" className={inputClass} min={checkInDate ? addDays(checkInDate, 1) : undefined} value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} />
-              </Field>
-              <Field id="reservation-check-out-time" label="Expected departure">
-                <input id="reservation-check-out-time" type="time" className={inputClass} value={checkOutTime} onChange={(e) => setCheckOutTime(e.target.value)} />
-              </Field>
+              {hourly ? (
+                <Field id="reservation-hours" label="Hours" required hint="The hours start when the guest actually arrives.">
+                  <select id="reservation-hours" className={inputClass} value={stayHours ?? HOURLY_MIN_HOURS} onChange={(e) => setStayHours(Number(e.target.value))}>
+                    {HOURLY_HOUR_CHOICES.map((h) => (
+                      <option key={h} value={h}>
+                        {hoursLabel(h)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              ) : (
+                <>
+                  <Field id="reservation-check-out" label="Check-out date" required>
+                    <input id="reservation-check-out" type="date" className={inputClass} min={checkInDate ? addDays(checkInDate, 1) : undefined} value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} />
+                  </Field>
+                  <Field id="reservation-check-out-time" label="Expected departure">
+                    <input id="reservation-check-out-time" type="time" className={inputClass} value={checkOutTime} onChange={(e) => setCheckOutTime(e.target.value)} />
+                  </Field>
+                </>
+              )}
               <Field id="reservation-adults" label="Adults" required>
                 <input id="reservation-adults" type="number" min={1} max={RESERVATION_LIMITS.maxAdults} className={inputClass} value={adults} onChange={(e) => setAdults(Math.max(1, Number(e.target.value) || 1))} />
               </Field>
@@ -449,7 +496,7 @@ function ReservationFormBody({
                 </select>
               </Field>
               <div className="flex items-end pb-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
-                {datesValid ? `${nights} night${nights === 1 ? '' : 's'}` : 'Choose valid dates'}
+                {hourly ? (datesValid ? `${hoursLabel(stayHours)} from ${formatClock(checkInTime)}` : 'Choose the start time') : datesValid ? `${nights} night${nights === 1 ? '' : 's'}` : 'Choose valid dates'}
               </div>
               <div className="sm:col-span-2 lg:col-span-4">
                 <Field id="reservation-notes" label="Special requests or notes">
@@ -510,7 +557,7 @@ function ReservationFormBody({
                       <th>Floor</th>
                       <th>Type</th>
                       <th>Sleeps</th>
-                      <th className="text-right">Rate / night</th>
+                      <th className="text-right">{hourly ? `Price (${hoursLabel(stayHours)})` : 'Rate / night'}</th>
                       <th>Extra beds</th>
                       <th>Availability</th>
                     </tr>
@@ -539,7 +586,9 @@ function ReservationFormBody({
                             {room.maxExtraBeds > 0 ? ` (+${room.maxExtraBeds})` : ''}
                           </td>
                           <td className="whitespace-nowrap text-right tabular-nums">
-                            {choice && canOverride ? (
+                            {hourly ? (
+                              room.hourlyRates ? formatMoney(room.estimate.roomCharges, currency) : <span className="text-slate-400">—</span>
+                            ) : choice && canOverride ? (
                               <input
                                 aria-label={`Agreed rate for room ${room.roomNumber}`}
                                 inputMode="decimal"
@@ -552,7 +601,7 @@ function ReservationFormBody({
                             )}
                           </td>
                           <td>
-                            {choice && room.maxExtraBeds > 0 ? (
+                            {choice && room.maxExtraBeds > 0 && !hourly ? (
                               <select
                                 aria-label={`Extra beds for room ${room.roomNumber}`}
                                 className={`${compactInputClass} w-20`}
@@ -589,6 +638,7 @@ function ReservationFormBody({
               </div>
             )}
             {canOverride &&
+              !hourly &&
               [...chosen].some(([id, choice]) => byId.get(id) && Number(choice.rate) !== Number(byId.get(id)!.standardRate)) && (
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {[...chosen]
@@ -631,7 +681,7 @@ function ReservationFormBody({
           <dl className="m-0 flex flex-col gap-2 text-sm">
             {!editing && <Row label="Reservation no.">{reservationNo.trim() ? reservationNo.trim().toUpperCase() : 'Automatic'}</Row>}
             <Row label="Guest">{guestMode === 'new' ? newGuest.fullName || '—' : (guest?.fullName ?? '—')}</Row>
-            <Row label="Stay">{datesValid ? `${nights} night${nights === 1 ? '' : 's'}` : '—'}</Row>
+            <Row label="Stay">{!datesValid ? '—' : hourly ? `${hoursLabel(stayHours)} (hourly)` : `${nights} night${nights === 1 ? '' : 's'}`}</Row>
             <Row label="Guests">{formatGuests(adults, children)}</Row>
             <Row label="Rooms">{[...chosen.keys()].map((id) => byId.get(id)?.roomNumber).filter(Boolean).join(', ') || '—'}</Row>
             <Row label="Sleeps">{chosen.size > 0 ? preview.sleeps : '—'}</Row>

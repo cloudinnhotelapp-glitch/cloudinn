@@ -430,7 +430,7 @@ describe('Checkout and billing (e2e)', () => {
     const bill = (await as('MANAGER').get(`/bills/${done.billId}`).expect(200)).body;
     expect(bill.lines.map((l: { type: string; description: string; amount: string }) => [l.type, l.description, l.amount])).toEqual([
       ['ROOM', 'Room 115 · ' + bill.room.roomTypeName + ' (1 night)', '3000.00'],
-      ['ADDITIONAL', 'Extra hours × 2 (after 00:00 check-out)', '600.00'],
+      ['ADDITIONAL', 'Extra hours × 2 (after 12:00 am check-out)', '600.00'],
       ['DISCOUNT', 'Extra hours discount', '-100.00'],
       ['TAX', 'Tax 12.00%', '420.00'],
     ]);

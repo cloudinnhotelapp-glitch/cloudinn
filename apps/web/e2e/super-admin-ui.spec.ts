@@ -38,16 +38,41 @@ test.describe.serial('Super Admin console UI', () => {
   // Proves the sidebar lists exactly the implemented console pages, highlights Dashboard, and the cards match the API.
   test('renders the sidebar and a dashboard with live values', async ({}, testInfo) => {
     const nav = page.getByRole('navigation', { name: 'Console' });
-    for (const label of ['Dashboard', 'Businesses', 'Subscriptions', 'Rooms', 'Help Center', 'Audit Logs']) {
+    for (const label of ['Dashboard', 'Businesses', 'Subscriptions', 'Enquiry', 'Expenses', 'Help Center', 'Audit Logs']) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
-    // One plain list: no section headings and no separator lines between groups (owner requests 2026-11-27). Archived
-    // was in it briefly and left at the owner's request (2026-11-28); archived records are found with the lists' Archived filter.
-    // Subscriptions joined the list after Businesses (owner request 2026-12-04); Video Tutorials (renamed Help Center) before Audit Logs (2026-12-05).
-    await expect(nav.getByRole('link')).toHaveCount(6);
+    // Archived was in the menu briefly and left at the owner's request (2026-11-28); archived records are found with the
+    // lists' Archived filter. Invoices left the menu (owner request 2026-12-09): they are generated from the payments on Subscriptions.
+    await expect(nav.getByRole('link', { name: 'Invoices', exact: true })).toHaveCount(0);
+    // Rooms left the menu (owner request 2026-12-11): rooms are set up on each business's page.
+    await expect(nav.getByRole('link', { name: 'Rooms', exact: true })).toHaveCount(0);
+    await expect(nav.getByRole('link')).toHaveCount(21);
+    await expect(nav.getByRole('link', { name: 'Google Business', exact: true })).toHaveAttribute('href', '/super-admin/google-business');
+    await expect(nav.getByRole('link', { name: 'App Feedback', exact: true })).toHaveAttribute('href', '/super-admin/app-feedback');
+    const resellerHeading = nav.getByRole('button', { name: 'Reseller Management' });
+    await expect(resellerHeading).toHaveAttribute('aria-expanded', 'true');
+    await expect(nav.getByRole('group', { name: 'Reseller Management' }).getByRole('link')).toHaveCount(10);
     await expect(nav.getByRole('link', { name: 'Archived' })).toHaveCount(0);
-    for (const heading of ['Overview', 'Business Management', 'Property Setup', 'Platform']) await expect(nav.getByText(heading, { exact: true })).toHaveCount(0);
-    await expect(nav.locator('.sidebar-group')).toHaveCount(1);
+    // Section-wise like the business menu (owner request 2026-12-11): the Dashboard alone at the top with no heading, then
+    // six titled sections, each open by default, holding exactly these pages in this order (Settings with the AI Assistant's
+    // Gemini key joined on 2026-12-12).
+    await expect(nav.locator('.sidebar-group')).toHaveCount(7);
+    await expect(nav.locator('.sidebar-group-title > span.truncate')).toHaveText(['Business Management', 'Sales & Expenses', 'Reseller Management', 'Monitoring', 'Settings', 'Help']);
+    const sections: [string, string[]][] = [
+      ['Business Management', ['Businesses', 'Subscriptions', 'Referral Program']],
+      ['Sales & Expenses', ['Enquiry', 'Expenses']],
+      ['Monitoring', ['Google Business', 'App Feedback', 'Audit Logs']],
+      ['Settings', ['AI Assistant']],
+      ['Help', ['Help Center']],
+    ];
+    for (const [section, links] of sections) {
+      await expect(nav.getByRole('button', { name: section, exact: true })).toHaveAttribute('aria-expanded', 'true');
+      const sectionLinks = nav.getByRole('group', { name: section, exact: true }).getByRole('link');
+      await expect(sectionLinks).toHaveCount(links.length);
+      for (const [i, link] of links.entries()) await expect(sectionLinks.nth(i)).toHaveAccessibleName(link);
+    }
+    await expect(nav.locator('.sidebar-group').first().getByRole('link')).toHaveCount(1);
+    await expect(nav.locator('.sidebar-group').first().getByRole('link')).toHaveAccessibleName('Dashboard');
     await expect(nav.getByText('Platform Settings')).toHaveCount(0);
     await expect(nav.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('aria-current', 'page');
 
@@ -61,9 +86,17 @@ test.describe.serial('Super Admin console UI', () => {
       ['Business users', stats.businessUsers.total],
     ];
     for (const [label, value] of expected) {
-      await expect(page.getByTestId('summary-card').filter({ hasText: label }).first().getByTestId('summary-value')).toHaveText(String(value));
+      // Counts are grouped the Indian way ("1,74,292").
+      await expect(page.getByTestId('summary-card').filter({ hasText: label }).first().getByTestId('summary-value')).toHaveText(value.toLocaleString('en-IN'));
     }
-    await expect(page.getByRole('region', { name: 'Recent Activity' })).toBeVisible();
+    const activity = page.getByRole('region', { name: 'Recent Activity' });
+    await expect(activity).toBeVisible();
+    // Actions read as words ("Super admin login succeeded"), with the code kept as the tooltip.
+    const newest = activity.locator('li p[title]').first();
+    const code = (await newest.getAttribute('title'))!;
+    expect(code).toMatch(/^[a-z_]+(\.[a-z_]+)+$/);
+    const words = code.replace(/[._]+/g, ' ');
+    await expect(newest).toHaveText(words.charAt(0).toUpperCase() + words.slice(1));
     await page.screenshot({ path: testInfo.outputPath('console-dashboard.png'), fullPage: true });
   });
 

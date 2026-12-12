@@ -32,7 +32,11 @@ export async function shownUiStyle(page: Page): Promise<string> {
 
 // Opens a table row's action menu (the "more" button named "Actions for …") and chooses one item.
 export async function rowAction(page: Page, rowLabel: string, item: string) {
-  await page.getByRole('button', { name: rowLabel, exact: true }).click();
+  const trigger = page.getByRole('button', { name: rowLabel, exact: true });
+  // The menu closes when the page scrolls, so the button is brought to the middle of the screen first (a row near the
+  // bottom edge would otherwise be scrolled again to reach the menu item).
+  await trigger.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await trigger.click();
   const menu = page.getByRole('menu', { name: rowLabel, exact: true });
   await expect(menu).toBeVisible();
   await menu.getByRole('menuitem', { name: item, exact: true }).click();

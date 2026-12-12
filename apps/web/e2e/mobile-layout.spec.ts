@@ -50,8 +50,8 @@ test('on a phone set to dark, the sign-in pages keep the logo and text readable'
     expect(isDark(await colour(wordmark)), `${path}: "Cloud" is dark`).toBe(true);
     expect(isDark(await colour(wordmark.locator('span')))).toBe(true);
   }
-  // The referral form's section heading stays dark on the white card.
-  expect(isDark(await colour(page.getByText('Locations and rooms', { exact: false }).first()))).toBe(true);
+  // The referral form's section heading ("Locations", rooms optional since 2026-12-11) stays dark on the white card.
+  expect(isDark(await colour(page.getByRole('group', { name: 'Locations' }).locator('legend')))).toBe(true);
   // The reseller landing page header too.
   await page.goto('/reseller');
   expect(

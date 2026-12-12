@@ -4,7 +4,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
-import { DISCOUNT_TYPES, PAYMENT_METHODS, RESERVATION_LIMITS, type DiscountType, type PaymentMethod } from '@hms/shared';
+import { DISCOUNT_TYPES, HOURLY_MAX_HOURS, HOURLY_MIN_HOURS, PAYMENT_METHODS, RESERVATION_LIMITS, type DiscountType, type PaymentMethod } from '@hms/shared';
 import { DATE_PATTERN, TIME_PATTERN } from '../../availability/dto/availability.dto.js';
 import { trimOrNull } from '../../businesses/dto/business.dto.js';
 import { MONEY_MESSAGE, MONEY_PATTERN, moneyInput } from '../../common/http/validation.js';
@@ -90,7 +90,7 @@ class CheckInCommonDto {
   @MaxLength(500)
   idDocumentOverrideReason?: string | null;
 
-  @ApiPropertyOptional({ description: 'Bill without GST (needs billing.taxExempt and a reason; owner request 2026-11-29)' })
+  @ApiPropertyOptional({ description: 'Removed 2026-12-10: true is refused (every room is billed with GST); false or absent bills with GST' })
   @IsOptional()
   @IsBoolean()
   withoutGst?: boolean;
@@ -201,7 +201,23 @@ export class GroupDiscountDto {
 // Walk-in check-in from today (hotel date) until the check-out date, for an existing or a new guest: either one room
 // ("room" with "adults"/"children"), or a group (owner request 2026-11-19 "walk-in check-ins include single room check-in
 // and group check-in"): "rooms" with two or more rooms, each with its own guests, under one group leader (the guest).
+// An hourly walk-in (owner request 2026-12-10): from now, for 3 to 12 hours; the check-out date sent is not used.
+export class WalkInHourlyDto {
+  @ApiProperty({ minimum: HOURLY_MIN_HOURS, maximum: HOURLY_MAX_HOURS })
+  @Type(() => Number)
+  @IsInt()
+  @Min(HOURLY_MIN_HOURS, { message: `An hourly stay is at least ${HOURLY_MIN_HOURS} hours.` })
+  @Max(HOURLY_MAX_HOURS, { message: `An hourly stay is at most ${HOURLY_MAX_HOURS} hours.` })
+  hours!: number;
+}
+
 export class WalkInCheckInDto extends CheckInCommonDto {
+  @ApiPropertyOptional({ type: WalkInHourlyDto, description: 'Hourly stay from now (one room, no extra beds or discount)' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => WalkInHourlyDto)
+  hourly?: WalkInHourlyDto;
+
   @ApiPropertyOptional({ format: 'uuid', description: 'Existing guest (or send "guest" to create one)' })
   @IsOptional()
   @IsUUID()

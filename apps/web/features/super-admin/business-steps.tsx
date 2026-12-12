@@ -21,7 +21,7 @@ export interface BusinessStep {
 export function StepNav<T extends BusinessStep>({ label, steps, current, onSelect, isLocked }: { label: string; steps: readonly T[]; current: T['id']; onSelect: (id: T['id']) => void; isLocked?: (step: T) => boolean }) {
   return (
     <nav aria-label={label}>
-      <ol className="m-0 flex list-none gap-1 overflow-x-auto p-0 pb-1" data-testid="step-row">
+      <ol className="m-0 flex list-none gap-0.5 overflow-x-auto p-0 pb-1" data-testid="step-row">
         {steps.map((item, i) => {
           const selected = item.id === current;
           return (
@@ -31,7 +31,7 @@ export function StepNav<T extends BusinessStep>({ label, steps, current, onSelec
                 disabled={isLocked?.(item) ?? false}
                 aria-current={selected ? 'step' : undefined}
                 onClick={() => onSelect(item.id)}
-                className={`flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-2 py-2 text-left text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-[5px] py-2 text-left text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                   selected
                     ? 'border-brand-500 bg-brand-50 text-brand-800 dark:border-brand-400 dark:bg-brand-950 dark:text-brand-100'
                     : 'border-slate-200 bg-white text-slate-600 hover:border-brand-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'

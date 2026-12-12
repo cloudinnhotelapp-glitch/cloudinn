@@ -7,7 +7,7 @@ import { Icon, type IconName } from '@/components/ui/icons';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { Panel, SummaryCard } from '@/components/ui/summary-card';
 import { useApiQuery } from '@/hooks/use-api-query';
-import { formatDateTime, titleCase } from '@/lib/format';
+import { auditActionLabel, formatDateTime, titleCase } from '@/lib/format';
 
 // Shortcuts to the most common console tasks.
 const QUICK_ACTIONS: { href: string; label: string; icon: IconName }[] = [
@@ -39,7 +39,9 @@ function RecentActivity() {
                 <Icon name={entry.actorType === 'SUPER_ADMIN' ? 'shield' : entry.actorType === 'BUSINESS_USER' ? 'users' : 'dashboard'} className="h-4 w-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-mono text-xs text-slate-800 dark:text-slate-100">{entry.action}</p>
+                <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100" title={entry.action}>
+                  {auditActionLabel(entry.action)}
+                </p>
                 <p className="truncate text-xs text-slate-500">
                   {titleCase(entry.actorType)}
                   {entry.actorLabel ? ` · ${entry.actorLabel}` : ''}
@@ -59,7 +61,8 @@ function RecentActivity() {
 export function DashboardView() {
   const { data, error, loading, reload } = useApiQuery<PlatformStats>('/super-admin/dashboard');
   return (
-    <section className="flex flex-col gap-6">
+    // data-dashboard: the Classic Theme refresh of 2026-12-09 leaves the dashboards as they are (owner: "dont change dashboard style").
+    <section data-dashboard className="flex flex-col gap-6">
       <div>
         <h1 className="ui-page-title">Dashboard</h1>
       </div>

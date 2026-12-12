@@ -26,7 +26,7 @@ export class ResellerCouponsService {
       ...(search ? { OR: [{ name: { contains: search, mode: 'insensitive' } }, { code: { contains: search.toUpperCase() } }] } : {}),
     };
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.resellerCoupon.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...pageArgs(query) }),
+      this.prisma.resellerCoupon.findMany({ where, include: OWNER, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...pageArgs(query) }),
       this.prisma.resellerCoupon.count({ where }),
     ]);
     const usage = await this.usage(rows.map((r) => r.id));
@@ -34,7 +34,7 @@ export class ResellerCouponsService {
   }
 
   async detail(couponId: string): Promise<ResellerCouponView> {
-    const coupon = await this.prisma.resellerCoupon.findUnique({ where: { id: couponId } });
+    const coupon = await this.prisma.resellerCoupon.findUnique({ where: { id: couponId }, include: OWNER });
     if (!coupon) throw new NotFoundException('Coupon not found.');
     return couponView(coupon, (await this.usage([coupon.id])).get(coupon.id));
   }
@@ -43,7 +43,8 @@ export class ResellerCouponsService {
     const data = checkRules(dto);
     const created = await this.prisma.$transaction(async (tx) => {
       if (await tx.resellerCoupon.findUnique({ where: { code: dto.code } })) throw new ConflictException('A coupon with this code already exists.');
-      const row = await tx.resellerCoupon.create({ data: { ...data, createdBySuperAdminId: actor.superAdminId ?? null } });
+      await assertOwner(tx, dto.resellerId ?? null);
+      const row = await tx.resellerCoupon.create({ data: { ...data, resellerId: dto.resellerId ?? null, createdBySuperAdminId: actor.superAdminId ?? null } });
       await this.audit.record({ ...actor, action: 'reseller_coupon.created', entityType: 'ResellerCoupon', entityId: row.id, metadata: auditRules(row) }, tx);
       return row;
     });
@@ -61,7 +62,13 @@ export class ResellerCouponsService {
         // Referrals keep the code they were made with; the code can change only while no referral used it.
         if ((await tx.resellerApplication.count({ where: { couponId } })) > 0) throw new ConflictException('The code cannot be changed after businesses were referred with it. Create a new coupon instead.');
       }
-      const row = await tx.resellerCoupon.update({ where: { id: couponId }, data });
+      // The owner identifies the reseller on every referral made with the coupon, so it is fixed once the coupon was used.
+      const owner = dto.resellerId === undefined ? current.resellerId : dto.resellerId;
+      if (owner !== current.resellerId) {
+        if ((await tx.resellerApplication.count({ where: { couponId } })) > 0) throw new ConflictException('The reseller of a coupon cannot be changed after businesses were referred with it. Create a new coupon instead.');
+        await assertOwner(tx, owner);
+      }
+      const row = await tx.resellerCoupon.update({ where: { id: couponId }, data: { ...data, resellerId: owner } });
       await this.audit.record({ ...actor, action: current.status !== row.status ? `reseller_coupon.${row.status === 'ACTIVE' ? 'activated' : 'deactivated'}` : 'reseller_coupon.updated', entityType: 'ResellerCoupon', entityId: row.id, metadata: { before: auditRules(current), after: auditRules(row) } }, tx);
     });
     return this.detail(couponId);
@@ -70,16 +77,16 @@ export class ResellerCouponsService {
   // Whether a code can be used now, and its commission rule when it can (shown on the referral form with the quoted price,
   // owner request 2026-12-07).
   async check(code: string): Promise<ResellerCouponCheck> {
-    const coupon = await this.prisma.resellerCoupon.findUnique({ where: { code: code.trim().toUpperCase() } });
+    const coupon = await this.prisma.resellerCoupon.findUnique({ where: { code: code.trim().toUpperCase() }, include: OWNER });
     const reason = coupon ? await usableReason(this.prisma, coupon) : 'This coupon code is not valid.';
     return { valid: reason === null, reason, name: reason === null ? coupon!.name : null, commission: reason === null ? commissionRuleOf(coupon!) : null };
   }
 
   // Loads and locks a coupon for a new referral, refusing codes that cannot be used now.
-  async lockUsable(tx: Tx, code: string): Promise<ResellerCoupon> {
+  async lockUsable(tx: Tx, code: string): Promise<CouponWithOwner> {
     const normalized = code.trim().toUpperCase();
     const [locked] = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "reseller_coupons" WHERE "code" = ${normalized} FOR UPDATE`;
-    const coupon = locked ? await tx.resellerCoupon.findUniqueOrThrow({ where: { id: locked.id } }) : null;
+    const coupon = locked ? await tx.resellerCoupon.findUniqueOrThrow({ where: { id: locked.id }, include: OWNER }) : null;
     const reason = coupon ? await usableReason(tx, coupon) : 'This coupon code is not valid.';
     if (reason) throw new BadRequestException([reason]);
     return coupon!;
@@ -101,14 +108,25 @@ export class ResellerCouponsService {
   }
 }
 
+// The owner (with what decides whether the coupon can be used).
+const OWNER = { reseller: { select: { id: true, name: true, status: true, deletedAt: true } } } satisfies Prisma.ResellerCouponInclude;
+export type CouponWithOwner = Prisma.ResellerCouponGetPayload<{ include: typeof OWNER }>;
+
+// The owner must be a reseller account that is not deleted.
+async function assertOwner(tx: Tx, resellerId: string | null): Promise<void> {
+  if (resellerId && !(await tx.reseller.findFirst({ where: { id: resellerId, deletedAt: null }, select: { id: true } }))) throw new NotFoundException('Reseller not found.');
+}
+
 export function commissionRuleOf(coupon: ResellerCoupon) {
-  return { commissionType: coupon.commissionType, commissionValue: money(coupon.commissionValue), fixedCurrency: coupon.fixedCurrency, commissionBasis: coupon.commissionBasis };
+  return { commissionType: coupon.commissionType, commissionValue: money(coupon.commissionValue), fixedCurrency: coupon.fixedCurrency, commissionBasis: coupon.commissionBasis, renewalCommissionValue: coupon.renewalCommissionValue ? money(coupon.renewalCommissionValue) : null };
 }
 
 // Why a coupon cannot be used today, or null when it can.
-async function usableReason(db: Pick<Tx, 'resellerApplication'>, coupon: ResellerCoupon): Promise<string | null> {
+async function usableReason(db: Pick<Tx, 'resellerApplication'>, coupon: CouponWithOwner): Promise<string | null> {
   const today = subscriptionToday();
   if (coupon.status !== 'ACTIVE') return 'This coupon is no longer active.';
+  // A coupon identifies its reseller; it cannot be used while that reseller's account is disabled or deleted.
+  if (coupon.reseller && (coupon.reseller.status !== 'ACTIVE' || coupon.reseller.deletedAt)) return 'This coupon is no longer active.';
   if (dateOnly(coupon.startDate) > today) return `This coupon can be used from ${dateOnly(coupon.startDate)}.`;
   if (coupon.expiryDate && dateOnly(coupon.expiryDate) < today) return 'This coupon has expired.';
   if (coupon.maxUsage !== null) {
@@ -125,6 +143,10 @@ function checkRules(dto: SaveCouponDto) {
   if (value.lte(0)) problems.push('The commission value must be greater than zero.');
   if (dto.commissionType === 'PERCENTAGE' && value.gt(100)) problems.push('A percentage commission cannot be more than 100%.');
   if (dto.commissionType === 'FIXED' && !dto.fixedCurrency) problems.push('Choose the currency of the fixed commission.');
+  // The renewal value (owner request 2026-12-10: 10% on yearly renewals) applies only when renewals earn commission.
+  const renewal = dto.commissionBasis === 'EVERY_PAYMENT' && dto.renewalCommissionValue != null ? new Prisma.Decimal(dto.renewalCommissionValue) : null;
+  if (renewal && renewal.lt(0)) problems.push('The renewal commission cannot be negative.');
+  if (renewal && dto.commissionType === 'PERCENTAGE' && renewal.gt(100)) problems.push('A percentage renewal commission cannot be more than 100%.');
   if (dto.expiryDate && dto.expiryDate < dto.startDate) problems.push('The expiry date must be on or after the start date.');
   if (problems.length > 0) throw new BadRequestException(problems);
   return {
@@ -135,6 +157,7 @@ function checkRules(dto: SaveCouponDto) {
     commissionValue: value,
     fixedCurrency: dto.commissionType === 'FIXED' ? dto.fixedCurrency! : null,
     commissionBasis: dto.commissionBasis,
+    renewalCommissionValue: renewal,
     startDate: toDbDate(dto.startDate),
     expiryDate: dto.expiryDate ? toDbDate(dto.expiryDate) : null,
     maxUsage: dto.maxUsage ?? null,
@@ -143,10 +166,10 @@ function checkRules(dto: SaveCouponDto) {
 }
 
 function auditRules(row: ResellerCoupon) {
-  return { code: row.code, commissionType: row.commissionType, commissionValue: money(row.commissionValue), fixedCurrency: row.fixedCurrency, commissionBasis: row.commissionBasis, startDate: dateOnly(row.startDate), expiryDate: row.expiryDate ? dateOnly(row.expiryDate) : null, maxUsage: row.maxUsage, status: row.status };
+  return { code: row.code, commissionType: row.commissionType, commissionValue: money(row.commissionValue), fixedCurrency: row.fixedCurrency, commissionBasis: row.commissionBasis, renewalCommissionValue: row.renewalCommissionValue ? money(row.renewalCommissionValue) : null, startDate: dateOnly(row.startDate), expiryDate: row.expiryDate ? dateOnly(row.expiryDate) : null, maxUsage: row.maxUsage, status: row.status };
 }
 
-export function couponView(row: ResellerCoupon, usage: ResellerCouponView['usage'] = { referrals: 0, approved: 0, businesses: 0 }): ResellerCouponView {
+export function couponView(row: CouponWithOwner, usage: ResellerCouponView['usage'] = { referrals: 0, approved: 0, businesses: 0 }): ResellerCouponView {
   return {
     id: row.id,
     name: row.name,
@@ -156,11 +179,13 @@ export function couponView(row: ResellerCoupon, usage: ResellerCouponView['usage
     commissionValue: money(row.commissionValue),
     fixedCurrency: row.fixedCurrency,
     commissionBasis: row.commissionBasis,
+    renewalCommissionValue: row.renewalCommissionValue ? money(row.renewalCommissionValue) : null,
     startDate: dateOnly(row.startDate),
     expiryDate: row.expiryDate ? dateOnly(row.expiryDate) : null,
     maxUsage: row.maxUsage,
     status: row.status,
     usage,
+    reseller: row.reseller ? { id: row.reseller.id, name: row.reseller.name } : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

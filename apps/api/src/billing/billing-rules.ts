@@ -3,7 +3,7 @@
 // bill number format. All money is Prisma.Decimal (never floating point); tax is rounded half up to 2 decimals on the
 // taxable subtotal, exactly as the reservation estimate does.
 import { BadRequestException } from '@nestjs/common';
-import { discountLabel, MAX_EXTRA_HOURS, rewardDiscountCents, type BillLine, type BillLineType, type SpinOfferKind, type SpinOfferScope } from '@hms/shared';
+import { discountLabel, HOURLY_MIN_HOURS, MAX_EXTRA_HOURS, rewardDiscountCents, type BillLine, type BillLineType, type SpinOfferKind, type SpinOfferScope, formatClock } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { nightsBetween } from '../reservations/reservation-rules.js';
 
@@ -31,6 +31,21 @@ export interface RoomChargeInput {
   /** Group check-in discount on this room (owner request 2026-11-29): a percentage of its room nights and extra beds, or
    *  its share of a fixed group amount (never more than those charges). */
   discount?: { percent: Prisma.Decimal | null; amount: Prisma.Decimal | null };
+  /** An hourly stay (owner request 2026-12-10): the hours charged and the prices agreed at booking; replaces the nights. */
+  hourly?: { chargedHours: number; baseRate: Prisma.Decimal; extraRate: Prisma.Decimal };
+}
+
+// The room lines of an hourly stay: the first 3 hours at the base price, then the further hours at the extra-hour price.
+export function hourlyRoomLines(roomNumber: string, roomTypeName: string, hourly: { chargedHours: number; baseRate: Prisma.Decimal; extraRate: Prisma.Decimal }): DraftLine[] {
+  const plain = { type: 'ROOM' as const, isTaxable: true, rateOverridden: false, overrideReason: null };
+  const lines: DraftLine[] = [
+    { ...plain, description: `Room ${roomNumber} · ${roomTypeName} (hourly, first ${HOURLY_MIN_HOURS} hours)`, quantity: new Prisma.Decimal(1), unitAmount: hourly.baseRate, amount: hourly.baseRate },
+  ];
+  const more = hourly.chargedHours - HOURLY_MIN_HOURS;
+  if (more > 0) {
+    lines.push({ ...plain, description: `Room ${roomNumber} · ${roomTypeName} (${more} more hour${more === 1 ? '' : 's'})`, quantity: new Prisma.Decimal(more), unitAmount: hourly.extraRate, amount: hourly.extraRate.mul(more) });
+  }
+  return lines;
 }
 
 // One room of a shifted stay, charged for its own nights at its own price.
@@ -67,7 +82,7 @@ export function extraHourLines(extra: ExtraHoursInput, checkOutTime: string): Dr
   const lines: DraftLine[] = [
     {
       type: 'ADDITIONAL',
-      description: `Extra hours × ${extra.hours} (after ${checkOutTime} check-out)`,
+      description: `Extra hours × ${extra.hours} (after ${formatClock(checkOutTime)} check-out)`,
       quantity: new Prisma.Decimal(extra.hours),
       unitAmount: rate,
       amount: charge,
@@ -185,7 +200,9 @@ export function draftBill(
   const segments: RoomSegment[] = room.segments?.length
     ? room.segments
     : [{ roomNumber: room.roomNumber, roomTypeName: room.roomTypeName, nightlyRate: room.nightlyRate, nights: room.nights, rateOverridden: room.rateOverridden, rateOverrideReason: room.rateOverrideReason }];
-  const lines: DraftLine[] = segments
+  const lines: DraftLine[] = room.hourly
+    ? hourlyRoomLines(room.roomNumber, room.roomTypeName, room.hourly)
+    : segments
     .filter((segment) => segment.nights > 0)
     .map((segment) => ({
       type: 'ROOM' as const,

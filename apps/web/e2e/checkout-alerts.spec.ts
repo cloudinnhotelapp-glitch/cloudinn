@@ -45,7 +45,7 @@ test.describe('Check-outs today notification', () => {
     await expect(panel).toContainText('2 rooms');
     const due = panel.getByRole('list', { name: 'Due today' });
     await expect(due.getByTestId(`checkout-alert-${dueToday.roomNumber}`)).toContainText(dueToday.guestName);
-    await expect(due.getByTestId(`checkout-alert-${dueToday.roomNumber}`)).toContainText('Due by 11:00');
+    await expect(due.getByTestId(`checkout-alert-${dueToday.roomNumber}`)).toContainText('Due by 11:00 am');
     const late = panel.getByRole('list', { name: 'Overdue' });
     await expect(late.getByTestId(`checkout-alert-${overdue.roomNumber}`)).toContainText(overdue.guestName);
     await expect(late.getByTestId(`checkout-alert-${overdue.roomNumber}`)).toContainText('Overdue since');

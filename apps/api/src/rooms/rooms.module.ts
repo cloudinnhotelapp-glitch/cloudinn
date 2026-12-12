@@ -8,6 +8,7 @@ import { RoomsService } from './rooms.service.js';
 @Module({
   controllers: [RoomsController, SuperAdminRoomsController],
   providers: [RoomsService, RoomStatusBoardService],
-  exports: [RoomsService],
+  // The AI Assistant reads the room status board the same way (owner request 2026-12-12).
+  exports: [RoomsService, RoomStatusBoardService],
 })
 export class RoomsModule {}

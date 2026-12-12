@@ -5,6 +5,9 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
+  SUBSCRIPTION_ENDING_NOTIFY_DAYS,
+  SUBSCRIPTION_EXPIRY_WARNING_DAYS,
+  daysBetween,
   nextDay,
   subscriptionRenewalOf,
   subscriptionStateOf,
@@ -17,8 +20,10 @@ import {
   type SubscriptionCurrency,
   type SubscriptionPaymentView,
   type SubscriptionPeriod,
+  type SubscriptionPlan,
   type SubscriptionState,
   type SubscriptionSummary,
+  type SubscriptionsEndingSoon,
   type SubscriptionView,
 } from '@hms/shared';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -31,16 +36,38 @@ import { compressUpload, DOCUMENT_WEBP } from '../common/files/webp.js';
 import { displayFileName, verifyUploadedFile, type UploadedFileInput } from '../guests/documents/file-checks.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ResellerMoneyService } from '../resellers/reseller-money.service.js';
+import { ReferralProgramService } from '../referrals/referral-program.service.js';
 import type { SuperAdminActor } from '../super-admin/super-admin-audit.js';
 import type { CreateSubscriptionDto, ListSubscriptionsQueryDto, SuspendSubscriptionDto, UpdateSubscriptionDto } from './dto/subscription.dto.js';
 import { dateOnly, SubscriptionAccessService, toDbDate } from './subscription-access.service.js';
+
+// The invoice of a payment that is not cancelled (at most one; owner request 2026-12-09).
+const LIVE_INVOICE = { where: { status: { not: 'CANCELLED' } }, select: { id: true, invoiceNumber: true }, take: 1 } as const satisfies Prisma.SubscriptionPayment$invoicesArgs;
+
+// The latest rupee payment of a subscription that was not refunded, with its invoice: the row's invoice action.
+function latestInvoiceablePayment(payments: readonly { id: string; currency: SubscriptionCurrency; paymentDate: Date; createdAt: Date; refundedAt: Date | null; invoices: { id: string; invoiceNumber: string }[] }[]): BusinessSubscriptionRow['latestPayment'] {
+  const latest = payments
+    .filter((p) => p.currency === 'INR' && !p.refundedAt)
+    .sort((a, b) => b.paymentDate.getTime() - a.paymentDate.getTime() || b.createdAt.getTime() - a.createdAt.getTime())[0];
+  return latest ? { id: latest.id, invoice: latest.invoices[0] ?? null } : null;
+}
 
 // What one business row needs from the database.
 const ROW_SELECT = {
   id: true,
   name: true,
   status: true,
-  subscriptions: { select: { id: true, plan: true, status: true, startDate: true, endDate: true, payments: { select: { amount: true, currency: true } } } },
+  subscriptions: {
+    select: {
+      id: true,
+      plan: true,
+      termYears: true,
+      status: true,
+      startDate: true,
+      endDate: true,
+      payments: { select: { id: true, amount: true, currency: true, paymentDate: true, createdAt: true, refundedAt: true, invoices: LIVE_INVOICE } },
+    },
+  },
 } as const;
 type BusinessRowData = Prisma.BusinessGetPayload<{ select: typeof ROW_SELECT }>;
 type SubscriptionRowData = BusinessRowData['subscriptions'][number];
@@ -67,13 +94,22 @@ function periodsOf(rows: readonly SubscriptionRowData[]): (SubscriptionPeriod & 
   return rows.map((row) => ({ id: row.id, status: row.status, startDate: dateOnly(row.startDate), endDate: dateOnly(row.endDate), row }));
 }
 
-// Where a business stands, and whether its current subscription runs out soon with nothing after it.
-function standingOf(business: BusinessRowData, today: string) {
+// Where a business stands, and whether its current subscription runs out within the warning days (30 unless the list's
+// Upcoming Expiry window says otherwise) with nothing after it.
+function standingOf(business: BusinessRowData, today: string, warningDays: number = SUBSCRIPTION_EXPIRY_WARNING_DAYS) {
   const periods = periodsOf(business.subscriptions);
   const { state, current, previousEndDate } = subscriptionStateOf(periods, today, business.status === 'SUSPENDED');
   // The same rule as the renewal notice the business sees.
-  const expiringSoon = subscriptionRenewalOf(periods, state, current, today).renewalDue;
+  const expiringSoon = subscriptionRenewalOf(periods, state, current, today, warningDays).renewalDue;
   return { state, current, previousEndDate, expiringSoon };
+}
+
+// The term stored for a plan (owner request 2026-12-11: subscriptions for 1 year or more): a Yearly plan keeps its whole
+// years (1 when none is given); any other plan may not have one.
+function storedTerm(plan: SubscriptionPlan, termYears: number | null | undefined): number | null {
+  if (plan === 'YEARLY') return termYears ?? 1;
+  if (termYears !== null && termYears !== undefined) throw new BadRequestException(['The number of years is only for the Yearly plan.']);
+  return null;
 }
 
 // Service for the Super Admin subscription screens.
@@ -87,12 +123,34 @@ export class SubscriptionsService {
     private readonly access: SubscriptionAccessService,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
     private readonly resellerMoney: ResellerMoneyService,
+    private readonly referrals: ReferralProgramService,
   ) {}
 
   // Every live business with its subscriptions, after lapsed ones are marked Expired.
   private async loadBusinesses(): Promise<BusinessRowData[]> {
     await this.access.expireLapsed();
     return this.prisma.business.findMany({ where: LIVE_BUSINESS, select: ROW_SELECT, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
+  }
+
+  // Active subscriptions ending within SUBSCRIPTION_ENDING_NOTIFY_DAYS with no renewal recorded, soonest first (the bell).
+  async endingSoon(): Promise<SubscriptionsEndingSoon> {
+    const today = subscriptionToday();
+    await this.access.expireLapsed();
+    // Only the businesses with an Active subscription ending in the window are looked at (not every business).
+    const candidates = await this.prisma.businessSubscription.findMany({
+      where: { status: 'ACTIVE', endDate: { gte: toDbDate(today), lte: toDbDate(addDays(today, SUBSCRIPTION_ENDING_NOTIFY_DAYS)) }, business: LIVE_BUSINESS },
+      select: { businessId: true },
+      distinct: ['businessId'],
+    });
+    if (candidates.length === 0) return { days: SUBSCRIPTION_ENDING_NOTIFY_DAYS, today, items: [] };
+    const businesses = await this.prisma.business.findMany({ where: { id: { in: candidates.map((c) => c.businessId) }, ...LIVE_BUSINESS }, select: ROW_SELECT });
+    const items = businesses
+      .map((business) => ({ business, standing: standingOf(business, today) }))
+      .filter(({ standing }) => standing.expiringSoon && standing.current !== null)
+      .map(({ business, standing }) => ({ businessId: business.id, businessName: business.name, plan: standing.current!.row.plan, termYears: standing.current!.row.termYears, endDate: standing.current!.endDate, daysLeft: daysBetween(today, standing.current!.endDate) }))
+      .filter((item) => item.daysLeft <= SUBSCRIPTION_ENDING_NOTIFY_DAYS)
+      .sort((a, b) => a.daysLeft - b.daysLeft || a.businessName.localeCompare(b.businessName));
+    return { days: SUBSCRIPTION_ENDING_NOTIFY_DAYS, today, items };
   }
 
   // The summary cards.
@@ -114,14 +172,17 @@ export class SubscriptionsService {
   }
 
   // One page of the subscription list, filtered and searched (by business name, or the business ID or its beginning).
+  // Upcoming Expiry looks the chosen number of days ahead (30 by default) and lists the soonest end first; Expired lists the
+  // most recently ended first, so the Super Admin can follow up on renewals (owner request 2026-12-11).
   async list(query: ListSubscriptionsQueryDto): Promise<Paginated<BusinessSubscriptionRow>> {
     const today = subscriptionToday();
     const filter = query.filter ?? 'ALL';
+    const within = query.within ?? SUBSCRIPTION_EXPIRY_WARNING_DAYS;
     const search = query.search?.toLowerCase() ?? '';
     const rows = (await this.loadBusinesses())
       .filter((b) => !search || b.name.toLowerCase().includes(search) || b.id.startsWith(search))
       .map((business): BusinessSubscriptionRow => {
-        const { state, current, expiringSoon } = standingOf(business, today);
+        const { state, current, expiringSoon } = standingOf(business, today, filter === 'EXPIRING' ? within : SUBSCRIPTION_EXPIRY_WARNING_DAYS);
         const row = current?.row ?? null;
         return {
           businessId: business.id,
@@ -130,12 +191,17 @@ export class SubscriptionsService {
           state,
           expiringSoon,
           plan: row?.plan ?? null,
+          termYears: row?.termYears ?? null,
           startDate: current?.startDate ?? null,
           endDate: current?.endDate ?? null,
+          daysLeft: current ? daysBetween(today, current.endDate) : null,
           paid: row ? sumByCurrency(row.payments) : [],
+          latestPayment: row ? latestInvoiceablePayment(row.payments) : null,
         };
       })
       .filter((row) => filter === 'ALL' || (filter === 'EXPIRING' ? row.expiringSoon : row.state === filter));
+    if (filter === 'EXPIRING') rows.sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0) || a.businessName.localeCompare(b.businessName));
+    if (filter === 'EXPIRED') rows.sort((a, b) => (b.daysLeft ?? 0) - (a.daysLeft ?? 0) || a.businessName.localeCompare(b.businessName));
     const start = (query.page - 1) * query.pageSize;
     return toPage(rows.slice(start, start + query.pageSize), rows.length, query);
   }
@@ -154,7 +220,7 @@ export class SubscriptionsService {
         include: { createdBy: { select: { name: true } }, payments: { select: { amount: true, currency: true } } },
         orderBy: [{ startDate: 'desc' }, { createdAt: 'desc' }],
       }),
-      this.prisma.subscriptionPayment.findMany({ where: { businessId }, include: { recordedBy: { select: { name: true } } }, orderBy: [{ paymentDate: 'desc' }, { createdAt: 'desc' }] }),
+      this.prisma.subscriptionPayment.findMany({ where: { businessId }, include: { recordedBy: { select: { name: true } }, invoices: LIVE_INVOICE }, orderBy: [{ paymentDate: 'desc' }, { createdAt: 'desc' }] }),
     ]);
     // A renewal starts the day after the latest period that still runs (so no paid day is lost), or today.
     const runningEnds = subscriptions.filter((s) => s.status !== 'EXPIRED' && dateOnly(s.endDate) >= today).map((s) => dateOnly(s.endDate)).sort();
@@ -171,6 +237,7 @@ export class SubscriptionsService {
         (s): SubscriptionView => ({
           id: s.id,
           plan: s.plan,
+          termYears: s.termYears,
           startDate: dateOnly(s.startDate),
           endDate: dateOnly(s.endDate),
           status: s.status,
@@ -199,6 +266,7 @@ export class SubscriptionsService {
           refundedAt: p.refundedAt?.toISOString() ?? null,
           refundReason: p.refundReason,
           createdAt: p.createdAt.toISOString(),
+          invoice: p.invoices[0] ?? null,
         }),
       ),
     };
@@ -216,6 +284,7 @@ export class SubscriptionsService {
     if (payment.paymentDate > addDays(today, 1)) problems.push('The payment date cannot be in the future.');
     if (subscription.status === 'EXPIRED' && subscription.endDate >= today) problems.push('Only a subscription whose end date has passed can be saved as Expired.');
     if (problems.length > 0) throw new BadRequestException(problems);
+    const termYears = storedTerm(subscription.plan, subscription.termYears);
 
     const result = await this.prisma.$transaction(async (tx) => {
       // The business row is locked, so two saves at once cannot create overlapping periods.
@@ -226,7 +295,8 @@ export class SubscriptionsService {
       const end = toDbDate(subscription.endDate);
       if ((HOLDING_STATUSES as readonly string[]).includes(subscription.status)) {
         const overlap = await tx.businessSubscription.findFirst({
-          where: { businessId, status: { in: [...HOLDING_STATUSES] }, startDate: { lte: end }, endDate: { gte: start } },
+          // Business-wide periods are compared with business-wide ones; location subscriptions have their own (owner request 2026-12-11).
+          where: { businessId, locationId: null, status: { in: [...HOLDING_STATUSES] }, startDate: { lte: end }, endDate: { gte: start } },
           select: { startDate: true, endDate: true },
         });
         if (overlap) {
@@ -235,11 +305,12 @@ export class SubscriptionsService {
           );
         }
       }
-      const previous = await tx.businessSubscription.findFirst({ where: { businessId, startDate: { lt: start } }, orderBy: [{ endDate: 'desc' }, { createdAt: 'desc' }], select: { id: true } });
+      const previous = await tx.businessSubscription.findFirst({ where: { businessId, locationId: null, startDate: { lt: start } }, orderBy: [{ endDate: 'desc' }, { createdAt: 'desc' }], select: { id: true } });
       const created = await tx.businessSubscription.create({
         data: {
           businessId,
           plan: subscription.plan,
+          termYears,
           startDate: start,
           endDate: end,
           status: subscription.status === 'ACTIVE' && subscription.endDate < today ? 'EXPIRED' : subscription.status,
@@ -270,7 +341,7 @@ export class SubscriptionsService {
           action: previous ? 'subscription.renewed' : 'subscription.created',
           entityType: 'BusinessSubscription',
           entityId: created.id,
-          metadata: { plan: created.plan, startDate: subscription.startDate, endDate: subscription.endDate, status: created.status, renewalOfId: previous?.id ?? null, addedBy: subscription.addedBy },
+          metadata: { plan: created.plan, termYears, startDate: subscription.startDate, endDate: subscription.endDate, status: created.status, renewalOfId: previous?.id ?? null, addedBy: subscription.addedBy },
         },
         tx,
       );
@@ -287,6 +358,11 @@ export class SubscriptionsService {
       );
       // A business referred by a reseller earns the reseller a commission (Pending until the Super Admin approves it).
       await this.resellerMoney.onPaymentRecorded(tx, paid, actor);
+      // A referred business: its first eligible payment gets the joining offer and earns the referrer cashback (owner
+      // request 2026-12-12). Only a subscription that gives access (Active or Pending) counts.
+      if (created.status === 'ACTIVE' || created.status === 'PENDING') {
+        await this.referrals.onPaymentRecorded(tx, { payment: paid, subscription: { id: created.id, plan: created.plan, startDate: subscription.startDate, endDate: subscription.endDate, locationId: null } }, actor);
+      }
       return { subscriptionId: created.id, paymentId: paid.id };
     });
     return { ...result, detail: await this.detail(businessId) };
@@ -298,6 +374,7 @@ export class SubscriptionsService {
   // subscription of the business. Payments are not changed.
   async update(subscriptionId: string, dto: UpdateSubscriptionDto, actor: SuperAdminActor): Promise<BusinessSubscriptionDetail> {
     if (dto.endDate < dto.startDate) throw new BadRequestException(['The end date must be on or after the start date.']);
+    const termYears = storedTerm(dto.plan, dto.termYears);
     const found = await this.findLive(subscriptionId);
     const today = subscriptionToday();
     await this.prisma.$transaction(async (tx) => {
@@ -308,14 +385,14 @@ export class SubscriptionsService {
       const end = toDbDate(dto.endDate);
       if ((HOLDING_STATUSES as readonly string[]).includes(status)) {
         const overlap = await tx.businessSubscription.findFirst({
-          where: { businessId: found.businessId, id: { not: found.id }, status: { in: [...HOLDING_STATUSES] }, startDate: { lte: end }, endDate: { gte: start } },
+          where: { businessId: found.businessId, locationId: found.locationId, id: { not: found.id }, status: { in: [...HOLDING_STATUSES] }, startDate: { lte: end }, endDate: { gte: start } },
           select: { startDate: true, endDate: true },
         });
         if (overlap) throw new ConflictException(`These dates overlap the subscription from ${dateOnly(overlap.startDate)} to ${dateOnly(overlap.endDate)}.`);
       }
       const changed = await tx.businessSubscription.updateMany({
         where: { id: found.id, status: found.status, updatedAt: found.updatedAt },
-        data: { plan: dto.plan, startDate: start, endDate: end, status },
+        data: { plan: dto.plan, termYears, startDate: start, endDate: end, status },
       });
       if (changed.count !== 1) throw new ConflictException('The subscription has just changed. Please reload and try again.');
       await this.audit.record(
@@ -326,8 +403,8 @@ export class SubscriptionsService {
           entityType: 'BusinessSubscription',
           entityId: found.id,
           metadata: {
-            before: { plan: found.plan, startDate: dateOnly(found.startDate), endDate: dateOnly(found.endDate), status: found.status },
-            after: { plan: dto.plan, startDate: dto.startDate, endDate: dto.endDate, status },
+            before: { plan: found.plan, termYears: found.termYears, startDate: dateOnly(found.startDate), endDate: dateOnly(found.endDate), status: found.status },
+            after: { plan: dto.plan, termYears, startDate: dto.startDate, endDate: dto.endDate, status },
           },
         },
         tx,
@@ -362,7 +439,7 @@ export class SubscriptionsService {
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "businesses" WHERE "id" = ${found.businessId}::uuid FOR UPDATE`;
       const overlap = await tx.businessSubscription.findFirst({
-        where: { businessId: found.businessId, id: { not: found.id }, status: { in: [...HOLDING_STATUSES] }, startDate: { lte: found.endDate }, endDate: { gte: found.startDate } },
+        where: { businessId: found.businessId, locationId: found.locationId, id: { not: found.id }, status: { in: [...HOLDING_STATUSES] }, startDate: { lte: found.endDate }, endDate: { gte: found.startDate } },
         select: { startDate: true, endDate: true },
       });
       if (overlap) throw new ConflictException(`It overlaps the subscription from ${dateOnly(overlap.startDate)} to ${dateOnly(overlap.endDate)}, so it cannot be reactivated.`);
@@ -421,7 +498,7 @@ export class SubscriptionsService {
       subscription,
       expiringSoon,
       totalPaid: sumByCurrency(payments),
-      subscriptions: subscriptions.map((s) => ({ id: s.id, plan: s.plan, startDate: dateOnly(s.startDate), endDate: dateOnly(s.endDate), status: s.status, renewal: s.renewalOfId !== null, paid: sumByCurrency(s.payments) })),
+      subscriptions: subscriptions.map((s) => ({ id: s.id, plan: s.plan, termYears: s.termYears, startDate: dateOnly(s.startDate), endDate: dateOnly(s.endDate), status: s.status, renewal: s.renewalOfId !== null, paid: sumByCurrency(s.payments) })),
       payments: payments.map((p) => ({
         id: p.id,
         subscriptionId: p.subscriptionId,
@@ -456,13 +533,22 @@ export class SubscriptionsService {
 
   // Marks a payment refunded (owner request 2026-12-07). The payment itself stays in the history; the reseller commission
   // it earned is cancelled (if still pending) or reversed out of the wallet (if already credited), in the same transaction.
-  // The subscription is not changed: suspend it separately if access should stop.
+  // A business-wide subscription is not changed (suspend it separately if access should stop); a location subscription is
+  // suspended, because its access stands on that payment.
   async refundPayment(paymentId: string, reason: string, actor: SuperAdminActor): Promise<BusinessSubscriptionDetail> {
     const found = await this.findPayment(paymentId);
     await this.prisma.$transaction(async (tx) => {
       const changed = await tx.subscriptionPayment.updateMany({ where: { id: found.id, refundedAt: null }, data: { refundedAt: new Date(), refundReason: reason, refundedBySuperAdminId: actor.superAdminId ?? null } });
       if (changed.count !== 1) throw new ConflictException('This payment was already refunded.');
       await this.resellerMoney.onPaymentRefunded(tx, found.id, reason, actor);
+      // The referral this payment made successful is cancelled, and its cashback cancelled or reversed (owner request 2026-12-12).
+      await this.referrals.onPaymentRefunded(tx, found.id, reason, actor);
+      // A location subscription stands on its own payment (owner request 2026-12-11): refunding it suspends that location.
+      const paidFor = await tx.businessSubscription.findUnique({ where: { id: found.subscriptionId }, select: { id: true, locationId: true, status: true } });
+      if (paidFor?.locationId && paidFor.status === 'ACTIVE') {
+        await tx.businessSubscription.update({ where: { id: paidFor.id }, data: { status: 'SUSPENDED', suspendedAt: new Date(), suspensionReason: `Payment refunded: ${reason}`.slice(0, 500) } });
+        await this.audit.record({ ...actor, businessId: found.businessId, locationId: paidFor.locationId, action: 'subscription.suspended', entityType: 'BusinessSubscription', entityId: paidFor.id, metadata: { reason: 'payment_refunded', paymentId: found.id } }, tx);
+      }
       await this.audit.record(
         { ...actor, businessId: found.businessId, action: 'subscription_payment.refunded', entityType: 'SubscriptionPayment', entityId: found.id, metadata: { amount: found.amount.toFixed(2), currency: found.currency, reason } },
         tx,

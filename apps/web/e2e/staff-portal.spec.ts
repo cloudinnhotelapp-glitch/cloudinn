@@ -9,7 +9,7 @@ const runId = randomBytes(3).toString('hex');
 // The Staff account created by these tests.
 // Passwords use their own random text, because the policy refuses passwords that contain the user's name or login.
 const secret = () => randomBytes(4).toString('hex');
-const staff = { name: `Ravi Kumar ${runId}`, employeeCode: `EMP-${runId}`, username: `ravi.${runId}`, temporary: `Temp-${secret()}-Pass-9a`, password: `Mine-${secret()}-Secret-7b` };
+const staff = { name: `Ravi Kumar ${runId}`, employeeCode: `EMP-${runId}`, username: `ravi.${runId}`, temporary: `Temp-${secret()}-Pass-9a` };
 
 // The department and designations added in Staff Settings.
 const positions = { department: `Housekeeping ${runId}`, designation: `Room attendant ${runId}`, extra: `Laundry ${runId}` };
@@ -211,7 +211,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
   });
 
   // Proves an Admin gives the registered employee a Staff login in Staff Registration (owner request 2026-11-27: there is no
-  // separate Add Staff Login page), changes the temporary password, and that the role then stays fixed.
+  // separate Add Staff Login page), replaces the password, and that the role then stays fixed.
   test('Admin adds a Staff login in Staff Registration', async ({ page }, testInfo) => {
     const { staffPortal } = fixture();
     await signIn(page, staffPortal.users.ADMIN);
@@ -224,19 +224,22 @@ test.describe.serial('Staff accounts and Staff login', () => {
     // A username needs a password, and the password needs 12 characters.
     await login.getByLabel('Username').fill(staff.username);
     await page.getByRole('button', { name: 'Update' }).click();
-    await expect(page.getByText('Enter a temporary password to create the login, or clear the username.')).toBeVisible();
-    await login.getByLabel('Temporary password').fill('short');
+    await expect(page.getByText('Enter a password to create the login, or clear the username.')).toBeVisible();
+    await login.getByLabel('Password', { exact: true }).fill('short');
     await page.getByRole('button', { name: 'Update' }).click();
-    await expect(page.getByText('Enter a temporary password of at least 12 characters, or leave it empty.')).toBeVisible();
-    await login.getByLabel('Temporary password').fill(staff.temporary);
+    await expect(page.getByText('Enter a password of at least 12 characters, or leave it empty.')).toBeVisible();
+    await login.getByLabel('Password', { exact: true }).fill(staff.temporary);
     // The eye button shows and hides the typed password (owner request 2026-11-27).
-    await expect(login.getByLabel('Temporary password')).toHaveAttribute('type', 'password');
+    await expect(login.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password');
     await login.getByRole('button', { name: 'Show password' }).click();
-    await expect(login.getByLabel('Temporary password')).toHaveAttribute('type', 'text');
+    await expect(login.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text');
     await login.getByRole('button', { name: 'Hide password' }).click();
-    await expect(login.getByLabel('Temporary password')).toHaveAttribute('type', 'password');
+    await expect(login.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password');
+    // Staff cannot change their own password, and the hint says so (owner request 2026-12-09).
+    await expect(login.getByText('Staff cannot change it themselves.')).toBeVisible();
+    await expect(login.getByText('choose their own')).toHaveCount(0);
     await page.getByRole('button', { name: 'Update' }).click();
-    await expect(page.getByText(`${staff.name} was updated. Give them the temporary password in person.`)).toBeVisible();
+    await expect(page.getByText(`${staff.name} was updated. Give them the password in person.`)).toBeVisible();
     // Passwords are stored as a hash and never shown; the table shows the login name.
     await expect(registered.getByTestId('login-username')).toHaveText(staff.username);
     await expect(registered).not.toContainText(staff.temporary);
@@ -244,15 +247,15 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(page.getByRole('table', { name: 'Registered staff' }).getByRole('columnheader', { name: 'Password', exact: true })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('add-staff-login.png'), fullPage: true });
 
-    // Editing again: the login is there, a new temporary password replaces it, and the role cannot change.
+    // Editing again: the login is there, a new password replaces it, and the role cannot change.
     await page.getByRole('button', { name: `Edit ${staff.name}` }).click();
     await expect(login.getByLabel('Username')).toHaveValue(staff.username);
-    await expect(login.getByTestId('login-help')).toContainText('Has a login (temporary password, changed at first sign-in)');
+    await expect(login.getByTestId('login-help')).toContainText('Has a login. Enter a new password to replace it');
     await expect(page.getByRole('radio', { name: /^Receptionist/ })).toBeDisabled();
     await expect(page.getByText('This employee has a login. Remove the login below to change the role.')).toBeVisible();
-    await login.getByLabel('New temporary password').fill(staff.temporary);
+    await login.getByLabel('New password', { exact: true }).fill(staff.temporary);
     await page.getByRole('button', { name: 'Update' }).click();
-    await expect(page.getByText(`${staff.name} was updated. Give them the temporary password in person.`)).toBeVisible();
+    await expect(page.getByText(`${staff.name} was updated. Give them the password in person.`)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   });
 
@@ -267,9 +270,9 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(page.getByRole('alert').filter({ hasText: 'Invalid email, password, or role.' })).toBeVisible();
   });
 
-  // Proves the first Staff sign-in opens the attendance page at once (owner decision 2026-11-11: changing the temporary
-  // password is optional), that the optional change page still works, and that there is no business navigation.
-  test('signs Staff in without a forced password change', async ({ page }, testInfo) => {
+  // Proves the first Staff sign-in opens the attendance page at once, that Staff have no way to change their password (owner
+  // request 2026-12-09: only their Admin or the Super Admin sets it), and that there is no business navigation.
+  test('signs Staff in with the password their Admin set, with no password change', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const { staffPortal } = fixture();
     await staffSignIn(page, staff.username, staff.temporary);
@@ -278,14 +281,11 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await page.reload();
     await expect(page).toHaveURL(/\/staff\/attendance$/);
 
-    // The header has no "Change password" link (owner request 2026-11-11); the optional page still works at its address.
+    // No "Change password" link, and the old change page is gone.
     await expect(page.getByRole('link', { name: 'Change password' })).toHaveCount(0);
-    await page.goto('/staff/change-password');
-    await expect(page.getByText('You are using the temporary password from your admin.')).toBeVisible();
-    await page.getByLabel('Current password').fill(staff.temporary);
-    await page.locator('#staff-new-password').fill(staff.password);
-    await page.getByLabel('Confirm new password').fill(staff.password);
-    await page.getByRole('button', { name: 'Save password' }).click();
+    expect((await page.goto('/staff/change-password'))!.status()).toBe(404);
+    await expect(page.getByLabel('Current password')).toHaveCount(0);
+    await page.goto('/staff/attendance');
     await expect(page).toHaveURL(/\/staff\/attendance$/);
 
     const employee = page.getByRole('region', { name: 'Employee' });
@@ -346,7 +346,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
 
   // Proves Log out ends the Staff session and opens the sign-in choice on /login (owner request 2026-11-12).
   test('logs Staff out to the sign-in choice', async ({ page }) => {
-    await staffSignIn(page, staff.username, staff.password);
+    await staffSignIn(page, staff.username, staff.temporary);
     await expect(page).toHaveURL(/\/staff\/attendance$/);
     await page.getByRole('button', { name: 'Log out' }).click();
     await expect(page).toHaveURL(/\/login$/);
@@ -360,7 +360,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
   test('Staff punch in with the camera', async ({ browser }, testInfo) => {
     const context = await cameraDevice(browser);
     const page = await context.newPage();
-    await staffSignIn(page, staff.username, staff.password);
+    await staffSignIn(page, staff.username, staff.temporary);
     await expect(page).toHaveURL(/\/staff\/attendance$/);
     await page.getByRole('button', { name: 'PUNCH IN' }).click();
     const video = page.getByLabel('Camera');
@@ -426,7 +426,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
   test('deactivates and reactivates a Staff account', async ({ page, browser }) => {
     const { staffPortal } = fixture();
     const staffPage = await browser.newPage();
-    await staffSignIn(staffPage, staff.username, staff.password);
+    await staffSignIn(staffPage, staff.username, staff.temporary);
     await expect(staffPage).toHaveURL(/\/staff\/attendance$/);
 
     await signIn(page, staffPortal.users.ADMIN);
@@ -439,13 +439,13 @@ test.describe.serial('Staff accounts and Staff login', () => {
 
     await staffPage.reload();
     await expect(staffPage).toHaveURL(/\/login\/staff$/);
-    await staffSignIn(staffPage, staff.username, staff.password);
+    await staffSignIn(staffPage, staff.username, staff.temporary);
     await expect(staffPage.getByRole('alert').filter({ hasText: 'This user account is inactive.' })).toBeVisible();
 
     await page.getByRole('button', { name: `Activate ${staff.name}` }).click();
     await page.getByRole('dialog', { name: 'Activate account' }).getByRole('button', { name: 'Activate' }).click();
     await expect(staffRow).not.toContainText('(inactive)');
-    await staffSignIn(staffPage, staff.username, staff.password);
+    await staffSignIn(staffPage, staff.username, staff.temporary);
     await expect(staffPage).toHaveURL(/\/staff\/attendance$/);
     await staffPage.close();
   });
@@ -454,7 +454,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
   test('removes a login and then the employee', async ({ page, browser }) => {
     const { staffPortal } = fixture();
     const staffPage = await browser.newPage();
-    await staffSignIn(staffPage, staff.username, staff.password);
+    await staffSignIn(staffPage, staff.username, staff.temporary);
     await expect(staffPage).toHaveURL(/\/staff\/attendance$/);
 
     await signIn(page, staffPortal.users.ADMIN);
@@ -467,7 +467,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(page.getByRole('table', { name: 'Registered staff' }).getByRole('row').filter({ hasText: staff.name }).getByTestId('login-username')).toHaveText('No login');
     await staffPage.reload();
     await expect(staffPage).toHaveURL(/\/login\/staff$/);
-    await staffSignIn(staffPage, staff.username, staff.password);
+    await staffSignIn(staffPage, staff.username, staff.temporary);
     await expect(staffPage.getByRole('alert').filter({ hasText: 'Invalid email, password, or role.' })).toBeVisible();
     await staffPage.close();
 

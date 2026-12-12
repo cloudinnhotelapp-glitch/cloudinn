@@ -26,7 +26,9 @@ import { parseRange, subtitlesToWebVtt, verifyVideoFile, type DiskUploadedFile }
 import type { AdminListTutorialsQueryDto, ListTutorialsQueryDto, SaveLanguageDto, SaveTutorialDto } from './video-tutorials.dto.js';
 
 // Who is looking: business users see published tutorials only, through their own addresses.
-export type TutorialAudience = 'business' | 'super-admin';
+// "landing": the feature videos the Super Admin chose for the public reseller landing page (owner request 2026-12-10);
+// published tutorials only, like business users, played from the public feature-video routes.
+export type TutorialAudience = 'business' | 'super-admin' | 'landing';
 
 // A tutorial row with its category and language versions.
 const WITH_DETAILS = {
@@ -363,7 +365,7 @@ export class VideoTutorialsService {
 
 // What each audience may see: business users published tutorials of active categories only.
 function visibleTo(audience: TutorialAudience): Prisma.VideoTutorialWhereInput {
-  return audience === 'business' ? { deletedAt: null, isPublished: true, category: { isActive: true } } : { deletedAt: null };
+  return audience === 'super-admin' ? { deletedAt: null } : { deletedAt: null, isPublished: true, category: { isActive: true } };
 }
 
 // The stored detail fields from a request.
@@ -385,7 +387,7 @@ function sha256(content: Buffer): string {
 
 // The API base for an audience's file addresses.
 function basePath(audience: TutorialAudience, id: string): string {
-  return `/api/v1/${audience === 'business' ? 'video-tutorials' : 'super-admin/video-tutorials'}/${id}`;
+  return `/api/v1/${audience === 'business' ? 'video-tutorials' : audience === 'landing' ? 'public/feature-videos' : 'super-admin/video-tutorials'}/${id}`;
 }
 
 // Converts a row into the API shape; storage keys are never returned.

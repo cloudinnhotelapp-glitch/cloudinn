@@ -9,7 +9,7 @@
 
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
-import { CALENDAR_ROOM_STATUS_LABELS, type CalendarBooking, type CalendarRoom, type CalendarRoomStatus, type ReservationCalendar } from '@hms/shared';
+import { CALENDAR_ROOM_STATUS_LABELS, type CalendarBooking, type CalendarRoom, type CalendarRoomStatus, type ReservationCalendar, formatClock } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { compactInputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
@@ -246,7 +246,7 @@ function Timeline({ cal, canBook }: { cal: ReservationCalendar; canBook: boolean
               const bookings = byRoom.get(room.id) ?? [];
               const lane = lanes(bookings);
               const laneCount = Math.max(1, ...[...lane.values()].map((l) => l + 1));
-              const state = room.operationalStatus !== 'ACTIVE' ? 'Out of service' : room.occupancyStatus === 'OCCUPIED' ? 'Occupied' : room.housekeepingStatus !== 'CLEAN' ? 'Needs cleaning' : null;
+              const state = room.operationalStatus !== 'ACTIVE' ? 'Maintenance' : room.occupancyStatus === 'OCCUPIED' ? 'Occupied' : room.housekeepingStatus !== 'CLEAN' ? 'Needs cleaning' : null;
               return (
                 <div
                   key={room.id}
@@ -349,8 +349,8 @@ function DayList({ title, bookings, rooms }: { title: string; bookings: Calendar
                 <p className="m-0 truncate text-xs text-slate-500">
                   {b.guest.fullName}
                   {b.roomsInReservation > 1 ? ` · ${b.roomsInReservation} rooms` : ''}
-                  {title === 'Arriving' && b.checkInTime ? ` · from ${b.checkInTime}` : ''}
-                  {title === 'Departing' ? ` · by ${b.checkOutTime}` : ''}
+                  {title === 'Arriving' && b.checkInTime ? ` · from ${formatClock(b.checkInTime)}` : ''}
+                  {title === 'Departing' ? ` · by ${formatClock(b.checkOutTime)}` : ''}
                 </p>
               </div>
               <Status booking={b} />

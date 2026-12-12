@@ -87,7 +87,7 @@ test.describe.serial('Room Availability Status', () => {
     for (const room of ['101', '102', '103']) await expect(page.getByTestId(`status-row-${room}`)).toBeVisible();
     await expect(grid.getByRole('rowheader', { name: /^101/ })).toContainText('Deluxe');
     const legend = page.getByRole('list', { name: 'Legend' });
-    for (const text of ['A = Available', 'R = Reserved', 'C = Checked in', 'O = Out of service']) await expect(legend).toContainText(text);
+    for (const text of ['A = Available', 'R = Reserved', 'C = Checked in', 'M = Maintenance']) await expect(legend).toContainText(text);
     // The old detailed search is gone (owner decision 2026-11-11).
     await expect(page.getByRole('table', { name: 'Available rooms' })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('availability-status.png'), fullPage: true });
@@ -133,7 +133,7 @@ test.describe.serial('Room Availability Status', () => {
     const csv = (await readFile((await download.path())!, 'utf8')).replace(/^﻿/, '').split('\r\n');
     expect(csv[0]).toBe(['Room No.', 'Room Type', day(start), day(start + 1), day(start + 2), day(start + 3)].map((d, i) => (i < 2 ? d : shortDay(d))).join(','));
     expect(csv).toContain('101,Deluxe,R,R,A,A');
-    expect(csv).toContain('A = Available,R = Reserved,C = Checked in,O = Out of service');
+    expect(csv).toContain('A = Available,R = Reserved,C = Checked in,M = Maintenance');
   });
 
   // Proves a guest in the room today shows as C.

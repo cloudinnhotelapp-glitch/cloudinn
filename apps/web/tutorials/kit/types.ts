@@ -41,7 +41,7 @@ export interface TutorialScript {
   role: 'ADMIN' | 'MANAGER' | 'RECEPTIONIST';
   /** false: the video starts signed out (the sign-in tutorial). */
   signedIn?: boolean;
-  /** The demo hotel: "empty" (rooms and a few guests; the default) or "busy" (guests in house, an arrival, a departure, an overdue checkout, a room to clean, one out of service, an enquiry due). */
+  /** The demo hotel: "empty" (rooms and a few guests; the default) or "busy" (guests in house, an arrival, a departure, an overdue checkout, a room to clean, one under maintenance, an enquiry due). */
   scene?: 'empty' | 'busy';
   /** First address opened. */
   start: string;

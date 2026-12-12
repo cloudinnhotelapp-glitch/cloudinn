@@ -95,25 +95,27 @@ export class MaintenanceService {
 
   // Registers an issue for a room; the room goes out of service unless told not to (refused while a guest is in it).
   async create(scope: PropertyScope, input: CreateIssueInput, userId: string, actor: AuditActor): Promise<MaintenanceIssueView> {
+    return this.prisma.$transaction((tx) => this.createInTransaction(tx, scope, input, userId, actor));
+  }
+
+  // The same inside a caller's transaction (starting scheduled maintenance registers its issue this way, 2026-12-11).
+  async createInTransaction(tx: Prisma.TransactionClient, scope: PropertyScope, input: CreateIssueInput, userId: string, actor: AuditActor): Promise<MaintenanceIssueView> {
     const blocksRoom = input.blocksRoom ?? true;
-    const issue = await this.prisma.$transaction(async (tx) => {
-      const room = await this.lockRoom(tx, scope, input.roomId);
-      if (blocksRoom && room.occupancyStatus === 'OCCUPIED') {
-        throw new ConflictException(`Room ${room.roomNumber} has a guest in house, so it cannot be taken out of service. Register the issue without taking the room out of service, or move the guest first.`);
-      }
-      const created = await tx.maintenanceIssue.create({
-        data: { ...scope, roomId: room.id, category: input.category, priority: input.priority ?? 'NORMAL', description: input.description, blocksRoom, reportedByUserId: userId },
-        include: ISSUE_INCLUDE,
-      });
-      const tookOut = blocksRoom && room.operationalStatus === 'ACTIVE';
-      if (tookOut) await tx.room.update({ where: { id: room.id }, data: { operationalStatus: 'OUT_OF_SERVICE' } });
-      await this.audit.record(
-        { ...actor, ...scope, action: 'maintenance.issue_created', entityType: 'MaintenanceIssue', entityId: created.id, metadata: { roomNumber: room.roomNumber, category: input.category, priority: created.priority, blocksRoom, roomTakenOutOfService: tookOut } },
-        tx,
-      );
-      return created;
+    const room = await this.lockRoom(tx, scope, input.roomId);
+    if (blocksRoom && room.occupancyStatus === 'OCCUPIED') {
+      throw new ConflictException(`Room ${room.roomNumber} has a guest in house, so it cannot be put under maintenance. Register the issue without putting the room under maintenance, or move the guest first.`);
+    }
+    const created = await tx.maintenanceIssue.create({
+      data: { ...scope, roomId: room.id, category: input.category, priority: input.priority ?? 'NORMAL', description: input.description, blocksRoom, reportedByUserId: userId },
+      include: ISSUE_INCLUDE,
     });
-    return toView(issue);
+    const tookOut = blocksRoom && room.operationalStatus === 'ACTIVE';
+    if (tookOut) await tx.room.update({ where: { id: room.id }, data: { operationalStatus: 'OUT_OF_SERVICE' } });
+    await this.audit.record(
+      { ...actor, ...scope, action: 'maintenance.issue_created', entityType: 'MaintenanceIssue', entityId: created.id, metadata: { roomNumber: room.roomNumber, category: input.category, priority: created.priority, blocksRoom, roomTakenOutOfService: tookOut } },
+      tx,
+    );
+    return toView(created);
   }
 
   // Marks an open issue as in progress.

@@ -12,6 +12,7 @@ import { useApiQuery } from '@/hooks/use-api-query';
 import { useT } from '@/lib/i18n/language';
 import { useBusinessSession } from './business-session';
 import { RoomStatusBoardView } from './room-status-board-view';
+import { formatClock } from '@hms/shared';
 
 // Classes of the small action links in the tables.
 const ACTION = 'ui-btn ui-btn-primary inline-flex items-center rounded bg-brand-500 px-3 py-1 text-xs font-semibold text-white no-underline hover:bg-brand-600';
@@ -23,7 +24,8 @@ export function ClassicDashboard() {
   const location = info?.locations.find((l) => l.id === info.activeLocationId);
   const today = hotelToday(location?.timezone);
   return (
-    <div className="classic-dashboard flex flex-col gap-5">
+    // data-dashboard: the Classic Theme refresh of 2026-12-09 leaves the dashboards as they are (owner: "dont change dashboard style").
+    <div data-dashboard className="classic-dashboard flex flex-col gap-5">
       <div>
         <h1 className="ui-page-title">{t('Dashboard')}</h1>
         <p className="m-0 text-sm text-slate-600">
@@ -55,7 +57,7 @@ function TodaysOperations() {
     { label: t('Occupied'), value: data?.rooms.occupied, href: can('roomStatus.view') ? '/room-status?status=OCCUPIED' : undefined },
     { label: t('Available'), value: data?.rooms.available, href: can('roomStatus.view') ? '/room-status?status=AVAILABLE' : undefined },
     { label: t('Needs cleaning'), value: data?.rooms.needsCleaning, href: can('roomStatus.view') ? '/room-status?status=NEEDS_CLEANING' : undefined },
-    { label: t('Out of service'), value: data?.rooms.outOfService, href: can('roomStatus.view') ? '/room-status?status=OUT_OF_SERVICE' : undefined },
+    { label: t('Maintenance'), value: data?.rooms.outOfService, href: can('roomStatus.view') ? '/room-status?status=OUT_OF_SERVICE' : undefined },
     { label: t('Housekeeping tasks'), value: data?.pendingHousekeepingTasks, href: can('housekeeping.manage') ? '/housekeeping' : undefined },
     { label: t('Current reservations'), value: data?.currentReservations, href: can('reservations.manage') ? '/reservations' : undefined },
   ];
@@ -187,7 +189,7 @@ function TodaysDepartures() {
                   <td>{s.roomNumber}</td>
                   <td>
                     {s.overdue ? `${formatDay(s.expectedCheckOutDate)}, ` : ''}
-                    {s.expectedCheckOutTime}
+                    {formatClock(s.expectedCheckOutTime)}
                   </td>
                   <td>{s.overdue ? <span className="font-semibold text-red-700">{t('Overdue')}</span> : t('Due today')}</td>
                   <td className="text-end">

@@ -13,6 +13,8 @@ import {
   SUBSCRIPTION_PLANS,
   SUBSCRIPTION_RECEIPT_MAX_BYTES,
   SUBSCRIPTION_STATUS_LABELS,
+  subscriptionPlanEndDate,
+  subscriptionPlanLabel,
   type BusinessSubscriptionDetail,
   type SubscriptionPlan,
   type SubscriptionView,
@@ -28,11 +30,20 @@ import { Panel } from '@/components/ui/summary-card';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, apiUpload, errorMessages } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
+import { LocationSubscriptionsPanel } from '@/features/super-admin/resellers/reseller-management-views';
 import { formatDay } from '@/features/reservations/reservation-format';
 import { formatAmounts, formatMoney, stateBadge } from './subscription-format';
+import { YEAR_CHOICES, yearsText } from './subscription-form-view';
 
 // The subscription being edited, with the form's values.
-type Editing = { subscription: SubscriptionView; plan: SubscriptionPlan; startDate: string; endDate: string } | null;
+type Editing = { subscription: SubscriptionView; plan: SubscriptionPlan; years: string; startDate: string; endDate: string } | null;
+
+// The edit form with one field changed; a fixed plan keeps the end date in step with the plan, the years, and the start.
+function editWith(editing: NonNullable<Editing>, change: Partial<Omit<NonNullable<Editing>, 'subscription'>>): NonNullable<Editing> {
+  const next = { ...editing, ...change };
+  if (change.plan !== undefined || change.years !== undefined || change.startDate !== undefined) next.endDate = subscriptionPlanEndDate(next.plan, next.startDate, Number(next.years)) ?? next.endDate;
+  return next;
+}
 
 // The action waiting for confirmation.
 type Pending = { kind: 'suspend' | 'reactivate'; subscription: SubscriptionView } | null;
@@ -96,7 +107,7 @@ export function SubscriptionDetailView() {
   const { business } = data;
   const current = data.subscriptions.find((s) => s.id === data.currentSubscriptionId) ?? data.subscriptions[0];
   const editing: Editing =
-    editState ?? (wantsEdit && !autoEditDone && current ? { subscription: current, plan: current.plan, startDate: current.startDate, endDate: current.endDate } : null);
+    editState ?? (wantsEdit && !autoEditDone && current ? { subscription: current, plan: current.plan, years: String(current.termYears ?? 1), startDate: current.startDate, endDate: current.endDate } : null);
 
   // Opens, changes, or closes the edit form (the first change also drops "?edit=current" from the address).
   function setEditing(next: Editing) {
@@ -111,7 +122,7 @@ export function SubscriptionDetailView() {
   async function saveEdit() {
     if (!editing) return;
     await apiRequest<BusinessSubscriptionDetail>('PATCH', `/super-admin/subscriptions/${editing.subscription.id}`, {
-      body: { plan: editing.plan, startDate: editing.startDate, endDate: editing.endDate },
+      body: { plan: editing.plan, termYears: editing.plan === 'YEARLY' ? Number(editing.years) : null, startDate: editing.startDate, endDate: editing.endDate },
     });
     reload();
     notify('Subscription updated.');
@@ -166,6 +177,9 @@ export function SubscriptionDetailView() {
         </dl>
       </Panel>
 
+      {/* Each location's own subscription (owner request 2026-12-11). */}
+      <LocationSubscriptionsPanel businessId={business.id} onChanged={reload} />
+
       <Panel title="Subscription History" icon="calendar">
         {data.subscriptions.length === 0 ? (
           <EmptyState message="No subscription recorded yet." hint="Add the first payment and subscription to let this business use CloudInn." />
@@ -189,7 +203,7 @@ export function SubscriptionDetailView() {
                 {data.subscriptions.map((subscription) => (
                   <tr key={subscription.id} aria-current={subscription.id === data.currentSubscriptionId ? 'true' : undefined}>
                     <td className="font-medium">
-                      {SUBSCRIPTION_PLAN_LABELS[subscription.plan]}
+                      {subscriptionPlanLabel(subscription.plan, subscription.termYears)}
                       {subscription.id === data.currentSubscriptionId && <span className="ml-2 text-xs font-semibold text-brand-700">Current</span>}
                     </td>
                     <td>{formatDay(subscription.startDate)}</td>
@@ -209,7 +223,7 @@ export function SubscriptionDetailView() {
                       <button
                         type="button"
                         aria-label={`Edit subscription ${formatDay(subscription.startDate)} to ${formatDay(subscription.endDate)}`}
-                        onClick={() => setEditing({ subscription, plan: subscription.plan, startDate: subscription.startDate, endDate: subscription.endDate })}
+                        onClick={() => setEditing({ subscription, plan: subscription.plan, years: String(subscription.termYears ?? 1), startDate: subscription.startDate, endDate: subscription.endDate })}
                         className="rounded-lg px-2 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-slate-800"
                       >
                         Edit
@@ -247,6 +261,7 @@ export function SubscriptionDetailView() {
                   <th>Reference</th>
                   <th>Notes</th>
                   <th>Receipt</th>
+                  <th>Invoice</th>
                   <th>Received By</th>
                   <th>Recorded</th>
                   <th className="text-right">Action</th>
@@ -276,6 +291,23 @@ export function SubscriptionDetailView() {
                         </a>
                       ) : (
                         <UploadReceipt paymentId={payment.id} onUploaded={reload} />
+                      )}
+                    </td>
+                    <td>
+                      {/* Generate or view the payment's invoice (owner request 2026-12-09: "invoice generate from subscription payment"). */}
+                      {payment.invoice ? (
+                        <Link href={`/super-admin/invoices/${payment.invoice.id}`} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline">
+                          <Icon name="receipt" className="h-4 w-4" />
+                          {payment.invoice.invoiceNumber}
+                        </Link>
+                      ) : payment.refundedAt || payment.currency !== 'INR' ? (
+                        '—'
+                      ) : (
+                        <Link href={`/super-admin/invoices/new?paymentId=${payment.id}`} className="no-underline">
+                          <Button size="sm" variant="secondary" aria-label={`Generate invoice for ${formatMoney(payment.currency, payment.amount)} on ${formatDay(payment.paymentDate)}`}>
+                            Generate invoice
+                          </Button>
+                        </Link>
                       )}
                     </td>
                     <td className="font-medium">{payment.receivedBy ?? '—'}</td>
@@ -315,9 +347,9 @@ export function SubscriptionDetailView() {
         onClose={() => setEditing(null)}
       >
         {editing && (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field id="edit-plan" label="Subscription Plan" required>
-              <select id="edit-plan" className={inputClass} value={editing.plan} onChange={(e) => setEditing({ ...editing, plan: e.target.value as SubscriptionPlan })}>
+              <select id="edit-plan" className={inputClass} value={editing.plan} onChange={(e) => setEditing(editWith(editing, { plan: e.target.value as SubscriptionPlan }))}>
                 {SUBSCRIPTION_PLANS.map((plan) => (
                   <option key={plan} value={plan}>
                     {SUBSCRIPTION_PLAN_LABELS[plan]}
@@ -325,8 +357,19 @@ export function SubscriptionDetailView() {
                 ))}
               </select>
             </Field>
+            {editing.plan === 'YEARLY' && (
+              <Field id="edit-years" label="Number of Years" required>
+                <select id="edit-years" className={inputClass} value={editing.years} onChange={(e) => setEditing(editWith(editing, { years: e.target.value }))}>
+                  {YEAR_CHOICES.map((years) => (
+                    <option key={years} value={years}>
+                      {yearsText(years)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <Field id="edit-start" label="Start Date" required>
-              <input id="edit-start" type="date" className={inputClass} value={editing.startDate} onChange={(e) => setEditing({ ...editing, startDate: e.target.value })} />
+              <input id="edit-start" type="date" className={inputClass} value={editing.startDate} onChange={(e) => setEditing(editWith(editing, { startDate: e.target.value }))} />
             </Field>
             <Field id="edit-end" label="End Date" required error={editing.endDate && editing.startDate && editing.endDate < editing.startDate ? 'Must be on or after the start date.' : undefined}>
               <input id="edit-end" type="date" className={inputClass} value={editing.endDate} onChange={(e) => setEditing({ ...editing, endDate: e.target.value })} />
@@ -340,7 +383,7 @@ export function SubscriptionDetailView() {
         title={pending?.kind === 'suspend' ? 'Suspend subscription?' : 'Reactivate subscription?'}
         description={
           pending
-            ? `${SUBSCRIPTION_PLAN_LABELS[pending.subscription.plan]} · ${formatDay(pending.subscription.startDate)} – ${formatDay(pending.subscription.endDate)}. ${
+            ? `${subscriptionPlanLabel(pending.subscription.plan, pending.subscription.termYears)} · ${formatDay(pending.subscription.startDate)} – ${formatDay(pending.subscription.endDate)}. ${
                 pending.kind === 'suspend' ? 'Every user of this business is blocked at once.' : 'The business can use CloudInn again while the dates allow.'
               }`
             : undefined

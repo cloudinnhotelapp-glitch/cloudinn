@@ -1,6 +1,6 @@
 // Display helpers for reservations: money in the location's currency, calendar dates without time-zone shifts, stay
 // ranges, guest counts, and the badge used for the advance status.
-import { ADVANCE_STATUS_LABELS, type AdvanceStatus } from '@hms/shared';
+import { ADVANCE_STATUS_LABELS, type AdvanceStatus, formatClock } from '@hms/shared';
 
 // "₹14,560.00" style money for a decimal string and an ISO currency code.
 export function formatMoney(amount: string, currencyCode: string): string {
@@ -55,10 +55,14 @@ export function hotelToday(timeZone: string | undefined, now: Date = new Date())
   }
 }
 
-// "7 Nov 2026, 14:05" for an instant, shown in the hotel's own time zone (never the browser's).
+// "7 Nov 2026, 2:05 pm" for an instant, shown in the hotel's own time zone (never the browser's), on the 12-hour clock
+// (owner request 2026-12-12: "time use 12hr site wide").
 export function formatDateTimeIn(iso: string, timeZone: string): string {
   try {
-    return new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+    const moment = new Date(iso);
+    const day = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(moment);
+    const time = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(moment);
+    return `${day}, ${formatClock(time)}`;
   } catch {
     return new Date(iso).toISOString().replace('T', ' ').slice(0, 16);
   }

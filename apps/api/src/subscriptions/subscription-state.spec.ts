@@ -1,5 +1,5 @@
 // Unit tests for the shared subscription rules: where a business stands on a given day, and plan end dates.
-import { daysBetween, nextDay, subscriptionPlanEndDate, subscriptionRenewalOf, subscriptionStateOf, subscriptionToday, type SubscriptionPeriod } from '@hms/shared';
+import { daysBetween, nextDay, subscriptionPlanEndDate, subscriptionPlanLabel, subscriptionRenewalOf, subscriptionYears, subscriptionStateOf, subscriptionToday, type SubscriptionPeriod } from '@hms/shared';
 
 // A period with a made-up ID.
 const p = (id: string, status: SubscriptionPeriod['status'], startDate: string, endDate: string): SubscriptionPeriod => ({ id, status, startDate, endDate });
@@ -54,6 +54,7 @@ describe('subscriptionPlanEndDate', () => {
     expect(subscriptionPlanEndDate('MONTHLY', '2028-01-31')).toBe('2028-02-29');
     expect(subscriptionPlanEndDate('MONTHLY', '2027-01-28')).toBe('2027-02-27');
     expect(subscriptionPlanEndDate('CUSTOM', '2026-12-04')).toBeNull();
+    expect(subscriptionPlanEndDate('CUSTOM', '2026-12-04', 3)).toBeNull();
     expect(subscriptionPlanEndDate('MONTHLY', 'not a date')).toBeNull();
   });
 });
@@ -96,5 +97,33 @@ describe('subscriptionRenewalOf', () => {
     expect(renewalOf([p('a', 'ACTIVE', '2026-11-03', '2026-12-03')])).toEqual({ daysLeft: null, renewalDue: false });
     expect(renewalOf([p('a', 'PENDING', TODAY, '2026-12-10')])).toEqual({ daysLeft: null, renewalDue: false });
     expect(renewalOf([])).toEqual({ daysLeft: null, renewalDue: false });
+  });
+});
+
+// Owner request 2026-12-11: Yearly subscriptions for 1 year or more.
+describe('multi-year Yearly terms', () => {
+  it('ends the day before the same date that many years later', () => {
+    expect(subscriptionPlanEndDate('YEARLY', '2026-12-04', 1)).toBe('2027-12-03');
+    expect(subscriptionPlanEndDate('YEARLY', '2026-12-04', 3)).toBe('2029-12-03');
+    expect(subscriptionPlanEndDate('YEARLY', '2026-01-01', 10)).toBe('2035-12-31');
+    // From 29 February, a term ending in a year without one runs to the end of February.
+    expect(subscriptionPlanEndDate('YEARLY', '2028-02-29', 1)).toBe('2029-02-28');
+    expect(subscriptionPlanEndDate('YEARLY', '2028-02-29', 4)).toBe('2032-02-28');
+  });
+
+  it('keeps the years within 1 to 10 and ignores them on other plans', () => {
+    expect(subscriptionPlanEndDate('YEARLY', '2026-12-04', 0)).toBe('2027-12-03');
+    expect(subscriptionPlanEndDate('YEARLY', '2026-12-04', 25)).toBe('2036-12-03');
+    expect(subscriptionPlanEndDate('MONTHLY', '2026-12-04', 3)).toBe('2027-01-03');
+  });
+
+  it('names the term', () => {
+    expect(subscriptionYears('YEARLY', null)).toBe(1);
+    expect(subscriptionYears('YEARLY', 4)).toBe(4);
+    expect(subscriptionYears('MONTHLY', null)).toBeNull();
+    expect(subscriptionPlanLabel('YEARLY', null)).toBe('Yearly');
+    expect(subscriptionPlanLabel('YEARLY', 1)).toBe('Yearly');
+    expect(subscriptionPlanLabel('YEARLY', 3)).toBe('3 Years');
+    expect(subscriptionPlanLabel('QUARTERLY', null)).toBe('Quarterly');
   });
 });

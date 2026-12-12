@@ -2,6 +2,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsUrl, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, Validate, ValidatorConstraint, type ValidatorConstraintInterface } from 'class-validator';
+import { OVERSTAY_LIMITS, STAY_TIMING_POLICIES, type StayTimingPolicy } from '@hms/shared';
 import { trim, trimOrNull } from '../../businesses/dto/business.dto.js';
 import { PaginationQueryDto } from '../../common/http/pagination.js';
 
@@ -100,6 +101,26 @@ export class CreateLocationDto {
   @IsOptional()
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'standardCheckOutTime must be a time (HH:mm)' })
   standardCheckOutTime?: string;
+
+  // Flexible 24-hour check-in (owner request 2026-12-10).
+  @ApiPropertyOptional({ enum: STAY_TIMING_POLICIES, default: 'FIXED_TIMES', description: 'Fixed check-in/check-out times, or 24-hour check-in from the guest’s arrival' })
+  @IsOptional()
+  @IsIn(STAY_TIMING_POLICIES)
+  stayTimingPolicy?: StayTimingPolicy;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: OVERSTAY_LIMITS.maxGraceMinutes, default: 60, description: 'Minutes past the due time not charged (24-hour check-in and hourly stays)' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(OVERSTAY_LIMITS.maxGraceMinutes)
+  overstayGraceMinutes?: number;
+
+  @ApiPropertyOptional({ minimum: OVERSTAY_LIMITS.minFullDayAfterHours, maximum: OVERSTAY_LIMITS.maxFullDayAfterHours, default: 6, description: '24-hour check-in: hours late after which a full extra day is charged instead of extra hours' })
+  @IsOptional()
+  @IsInt()
+  @Min(OVERSTAY_LIMITS.minFullDayAfterHours)
+  @Max(OVERSTAY_LIMITS.maxFullDayAfterHours)
+  overstayFullDayAfterHours?: number;
 
   @ApiPropertyOptional({ default: false, description: 'Require at least one uploaded ID document before check-in' })
   @IsOptional()

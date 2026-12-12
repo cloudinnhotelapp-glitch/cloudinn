@@ -111,7 +111,7 @@ test('the hotel Admin deletes a booking permanently from the Archived list', asy
 
   // Settings has no Archived card (owner request 2026-11-27); the /archived page still lists every kind.
   await admin.goto('/settings');
-  await expect(admin.getByRole('heading', { name: 'Change Password' })).toBeVisible();
+  await expect(admin.getByRole('heading', { name: 'Property Setup' })).toBeVisible();
   await expect(admin.getByRole('link', { name: 'Archived' })).toHaveCount(0);
   await admin.goto('/archived');
   const row = admin.getByTestId('archived-row').filter({ hasText: booking.reservationNumber });
@@ -140,7 +140,7 @@ test('the hotel Admin deletes a booking permanently from the Archived list', asy
   const receptionist = await browser.newPage();
   await signIn(receptionist, archive.users.RECEPTIONIST);
   await receptionist.goto('/settings');
-  await expect(receptionist.getByRole('heading', { name: 'Change Password' })).toBeVisible();
+  await expect(receptionist.getByRole('heading', { name: 'Property Setup' })).toBeVisible();
   await expect(receptionist.getByRole('link', { name: 'Archived' })).toHaveCount(0);
   await receptionist.close();
 });

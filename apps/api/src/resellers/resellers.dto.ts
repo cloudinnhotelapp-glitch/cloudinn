@@ -3,6 +3,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsEmail, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import {
+  CONSOLE_NOTIFICATION_TOPICS,
   RESELLER_APPLICATION_STATUSES,
   RESELLER_COMMISSION_BASES,
   RESELLER_COMMISSION_STATUSES,
@@ -12,7 +13,11 @@ import {
   RESELLER_MAX_LOCATIONS,
   RESELLER_PAYOUT_METHODS,
   RESELLER_PRICING_PERIODS,
+  RESELLER_BULK_PACKAGE_UNITS,
+  type ResellerBulkPackageUnits,
   RESELLER_STATUSES,
+  RESELLER_TYPES,
+  type ResellerType,
   RESELLER_TRANSACTION_TYPES,
   RESELLER_WITHDRAWAL_STATUSES,
   SUBSCRIPTION_CURRENCIES,
@@ -27,11 +32,18 @@ import {
   type ResellerTransactionType,
   type ResellerWithdrawalStatus,
   type SubscriptionCurrency,
+  type ConsoleNotificationTopic,
 } from '@hms/shared';
 import { trim, trimOrNull } from '../businesses/dto/business.dto.js';
 import { PaginationQueryDto } from '../common/http/pagination.js';
 import { moneyInput } from '../common/http/validation.js';
 import { PASSWORD_MAX_LENGTH } from '../auth/password/password-policy.js';
+
+// A money value that may be left empty (sent as null).
+const moneyInputOrNull = ({ value }: { value: unknown }) => {
+  const v = moneyInput({ value });
+  return v === '' ? null : v;
+};
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
@@ -81,6 +93,13 @@ export class SaveCouponDto {
   @IsIn(RESELLER_COMMISSION_BASES)
   commissionBasis!: ResellerCommissionBasis;
 
+  // Owner request 2026-12-10: renewals earn their own value (10% by default); empty means the same as commissionValue.
+  @ApiPropertyOptional({ example: '10', nullable: true, description: 'Value earned on renewal payments (every-payment coupons only); null = the same as commissionValue' })
+  @Transform(moneyInputOrNull)
+  @IsOptional()
+  @Matches(MONEY, { message: 'The renewal commission must be a number with at most two decimals.' })
+  renewalCommissionValue?: string | null;
+
   @ApiProperty({ example: '2026-12-07' })
   @Matches(DATE_PATTERN, { message: 'The start date must be a date (YYYY-MM-DD).' })
   @IsISO8601({ strict: true })
@@ -104,6 +123,12 @@ export class SaveCouponDto {
   @ApiProperty({ enum: RESELLER_COUPON_STATUSES })
   @IsIn(RESELLER_COUPON_STATUSES)
   status!: ResellerCouponStatus;
+
+  // The reseller the coupon belongs to (owner request 2026-12-11); fixed once the coupon has referrals.
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a reseller.' })
+  resellerId?: string | null;
 }
 
 export class CouponListQueryDto extends PaginationQueryDto {
@@ -132,12 +157,14 @@ export class ResellerLocationDto {
   @MaxLength(120)
   name!: string;
 
-  @ApiProperty({ minimum: 1, maximum: RESELLER_MAX_LOCATION_ROOMS })
+  // Optional since pricing is per location (owner request 2026-12-11); kept for information.
+  @ApiPropertyOptional({ minimum: 1, maximum: RESELLER_MAX_LOCATION_ROOMS })
+  @IsOptional()
   @Type(() => Number)
   @IsInt({ message: 'Enter the number of rooms as a whole number.' })
   @Min(1, { message: 'Each location needs at least 1 room.' })
   @Max(RESELLER_MAX_LOCATION_ROOMS, { message: `A location can have at most ${RESELLER_MAX_LOCATION_ROOMS} rooms.` })
-  rooms!: number;
+  rooms?: number;
 }
 
 export class SubmitApplicationDto {
@@ -211,7 +238,13 @@ export class SubmitApplicationDto {
   @Type(() => ResellerLocationDto)
   locations!: ResellerLocationDto[];
 
-  /** The total shown on the form; the referral is refused if the price changed since, so what was shown is what is saved. */
+  // The duration chosen on the form (owner request 2026-12-11); the billing settings' default when not sent.
+  @ApiPropertyOptional({ enum: RESELLER_PRICING_PERIODS })
+  @IsOptional()
+  @IsIn(RESELLER_PRICING_PERIODS, { message: 'Choose the duration.' })
+  plan?: ResellerPricingPeriod;
+
+  /** The total shown on the form (incl. GST); the referral is refused if the price changed since. */
   @ApiProperty({ example: '12000.00' })
   @Transform(moneyInput)
   @Matches(MONEY, { message: 'The quoted amount is not valid.' })
@@ -244,6 +277,34 @@ export class SaveResellerPricingDto {
   @Transform(moneyInput)
   @Matches(MONEY, { message: 'The price per extra room must be a number with at most two decimals.' })
   extraRoomPrice!: string;
+
+  // Owner request 2026-12-10: bulk packages shown on the reseller landing page; a package left out or null has no price.
+  @ApiPropertyOptional({ type: () => [BulkPackagePriceDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(RESELLER_BULK_PACKAGE_UNITS.length)
+  @ValidateNested({ each: true })
+  @Type(() => BulkPackagePriceDto)
+  bulkPackages?: BulkPackagePriceDto[];
+
+  @ApiPropertyOptional({ example: '+91 98470 12345', nullable: true, description: 'Phone for the Call and WhatsApp buttons of the reseller landing page' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @Matches(/^\+?[0-9][0-9\s()-]{5,24}$/, { message: 'Enter a valid contact phone number.' })
+  contactPhone?: string | null;
+}
+
+export class BulkPackagePriceDto {
+  @ApiProperty({ enum: RESELLER_BULK_PACKAGE_UNITS })
+  @IsIn(RESELLER_BULK_PACKAGE_UNITS as unknown as number[], { message: 'Bulk packages are of 5, 10, 20, or 50 units.' })
+  units!: ResellerBulkPackageUnits;
+
+  @ApiPropertyOptional({ example: '50000', nullable: true })
+  @Transform(moneyInputOrNull)
+  @IsOptional()
+  @Matches(MONEY, { message: 'A bulk package price must be a number with at most two decimals.' })
+  price?: string | null;
 }
 
 export class ApplicationListQueryDto extends PaginationQueryDto {
@@ -322,6 +383,11 @@ export class CreateResellerAccountDto {
   @IsIn(RESELLER_STATUSES)
   status!: ResellerStatus;
 
+  @ApiPropertyOptional({ enum: RESELLER_TYPES, description: 'SINGLE: one business; BULK: many businesses (default BULK)' })
+  @IsOptional()
+  @IsIn(RESELLER_TYPES, { message: 'Choose Single business or Bulk.' })
+  type?: ResellerType;
+
   // The password chosen by the Super Admin (owner request 2026-12-07: no temporary password, no forced change); the
   // password policy is checked in the service.
   @ApiProperty({ format: 'password' })
@@ -362,6 +428,11 @@ export class UpdateResellerAccountDto {
   @ApiProperty({ enum: RESELLER_STATUSES })
   @IsIn(RESELLER_STATUSES)
   status!: ResellerStatus;
+
+  @ApiPropertyOptional({ enum: RESELLER_TYPES, description: 'SINGLE: one business; BULK: many businesses (default BULK)' })
+  @IsOptional()
+  @IsIn(RESELLER_TYPES, { message: 'Choose Single business or Bulk.' })
+  type?: ResellerType;
 }
 
 export class AccountListQueryDto extends PaginationQueryDto {
@@ -500,6 +571,27 @@ export class RequestWithdrawalDto {
   remarks?: string | null;
 }
 
+// Payout details when the Super Admin marks a commission paid (owner request 2026-12-11).
+export class MarkCommissionPaidDto {
+  @ApiProperty({ enum: RESELLER_PAYOUT_METHODS })
+  @IsIn(RESELLER_PAYOUT_METHODS, { message: 'Choose how it was paid.' })
+  method!: ResellerPayoutMethod;
+
+  @ApiProperty({ maxLength: 120 })
+  @Transform(trim)
+  @IsString()
+  @MinLength(2, { message: 'Enter the payment reference.' })
+  @MaxLength(120)
+  reference!: string;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  notes?: string | null;
+}
+
 export class RejectWithdrawalDto {
   @ApiProperty()
   @Transform(trim)
@@ -547,4 +639,12 @@ export class RefundPaymentDto {
   @MinLength(3, { message: 'Enter the reason for the refund (at least 3 characters).' })
   @MaxLength(500)
   reason!: string;
+}
+
+// The topic of the console notifications (owner request 2026-12-09: a header button per topic); none means all.
+export class ConsoleNotificationQueryDto {
+  @ApiPropertyOptional({ enum: CONSOLE_NOTIFICATION_TOPICS })
+  @IsOptional()
+  @IsIn(CONSOLE_NOTIFICATION_TOPICS)
+  topic?: ConsoleNotificationTopic;
 }

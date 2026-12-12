@@ -57,12 +57,40 @@ export default defineConfig({
         STORAGE_LOCAL_PATH: path.join(os.tmpdir(), 'cloudinn-e2e-storage'),
         // WhatsApp advertisements go to the local stand-in below, never to Meta.
         WHATSAPP_GRAPH_BASE_URL: 'http://127.0.0.1:4799/v23.0',
+        // Google Business Profile goes to the local stand-in for Google below, never to Google (test-only values, no real
+        // credentials). The redirect address is on the web app, as in production, so the session cookie returns with it.
+        GOOGLE_CLIENT_ID: 'e2e-client.apps.googleusercontent.com',
+        GOOGLE_CLIENT_SECRET: 'e2e-client-secret',
+        GOOGLE_REDIRECT_URI: 'http://localhost:3000/api/v1/public/google-business/oauth/callback',
+        GOOGLE_TOKEN_ENCRYPTION_KEY: 'e2e-only-google-token-key-0123456789abcdef',
+        GOOGLE_API_BASE_URL: 'http://127.0.0.1:4798',
+        GOOGLE_OAUTH_AUTH_URL: 'http://127.0.0.1:4798/oauth/auth',
+        GOOGLE_OAUTH_TOKEN_URL: 'http://127.0.0.1:4798/oauth/token',
+        GOOGLE_OAUTH_REVOKE_URL: 'http://127.0.0.1:4798/oauth/revoke',
+        GOOGLE_OAUTH_CERTS_URL: 'http://127.0.0.1:4798/oauth/certs',
+        // The AI Assistant talks to the local stand-in for Google Gemini below (test-only key), never to Google.
+        GEMINI_API_KEY: 'e2e-gemini-key',
+        GEMINI_BASE_URL: 'http://127.0.0.1:4797/v1beta',
       },
     },
     {
       // Local stand-in for Meta's WhatsApp Cloud API (e2e/fake-whatsapp-server.mjs).
       command: 'node e2e/fake-whatsapp-server.mjs',
       url: 'http://127.0.0.1:4799/health',
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    {
+      // Local stand-in for Google's OAuth and Business Profile APIs (apps/api/test/support/fake-google-server.mjs).
+      command: 'node ../api/test/support/fake-google-server.mjs 4798',
+      url: 'http://127.0.0.1:4798/oauth/certs',
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    {
+      // Local stand-in for the Google Gemini API (e2e/fake-gemini-server.mjs).
+      command: 'node e2e/fake-gemini-server.mjs 4797',
+      url: 'http://127.0.0.1:4797/health',
       reuseExistingServer: false,
       timeout: 30_000,
     },

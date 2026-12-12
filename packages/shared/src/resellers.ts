@@ -1,6 +1,7 @@
 // Reseller Management (owner request 2026-12-07): coupons from the Super Admin, business referrals, reseller accounts,
 // commissions on subscription payments, per-currency wallets with a ledger, and withdrawals. Shared by the API and the web
 // app. Money is a string with two decimals; amounts in different currencies are never added together.
+import type { LocationQuote, ResellerCommissionPayout, ResellerManagementStats, ResellerType } from './reseller-management.js';
 import type { SubscriptionCurrency, SubscriptionPlan } from './subscriptions.js';
 
 export const RESELLER_COMMISSION_TYPES = ['FIXED', 'PERCENTAGE'] as const;
@@ -26,9 +27,9 @@ export type ResellerApplicationSource = 'PUBLIC_FORM' | 'RESELLER_APP';
 export const RESELLER_STATUSES = ['ACTIVE', 'DISABLED'] as const;
 export type ResellerStatus = (typeof RESELLER_STATUSES)[number];
 
-export const RESELLER_COMMISSION_STATUSES = ['PENDING', 'APPROVED', 'CANCELLED', 'REVERSED'] as const;
+export const RESELLER_COMMISSION_STATUSES = ['PENDING', 'APPROVED', 'PAID', 'CANCELLED', 'REVERSED'] as const;
 export type ResellerCommissionStatus = (typeof RESELLER_COMMISSION_STATUSES)[number];
-export const RESELLER_COMMISSION_STATUS_LABELS: Record<ResellerCommissionStatus, string> = { PENDING: 'Pending', APPROVED: 'Credited', CANCELLED: 'Cancelled', REVERSED: 'Reversed' };
+export const RESELLER_COMMISSION_STATUS_LABELS: Record<ResellerCommissionStatus, string> = { PENDING: 'Pending', APPROVED: 'Approved', PAID: 'Paid', CANCELLED: 'Cancelled', REVERSED: 'Reversed' };
 
 export const RESELLER_WITHDRAWAL_STATUSES = ['REQUESTED', 'APPROVED', 'REJECTED', 'PAID'] as const;
 export type ResellerWithdrawalStatus = (typeof RESELLER_WITHDRAWAL_STATUSES)[number];
@@ -48,6 +49,7 @@ export const RESELLER_TRANSACTION_TYPES = [
   'WITHDRAWAL_REJECTED',
   'WITHDRAWAL_PAID',
   'MANUAL_ADJUSTMENT',
+  'COMMISSION_PAID',
 ] as const;
 export type ResellerTransactionType = (typeof RESELLER_TRANSACTION_TYPES)[number];
 export const RESELLER_TRANSACTION_TYPE_LABELS: Record<ResellerTransactionType, string> = {
@@ -60,6 +62,7 @@ export const RESELLER_TRANSACTION_TYPE_LABELS: Record<ResellerTransactionType, s
   WITHDRAWAL_REJECTED: 'Withdrawal rejected',
   WITHDRAWAL_PAID: 'Withdrawal paid',
   MANUAL_ADJUSTMENT: 'Manual adjustment',
+  COMMISSION_PAID: 'Commission paid out',
 };
 
 // Form limits.
@@ -77,12 +80,16 @@ export interface ResellerCouponView {
   commissionValue: string;
   fixedCurrency: SubscriptionCurrency | null;
   commissionBasis: ResellerCommissionBasis;
+  /** Value earned on renewal payments (EVERY_PAYMENT only); null means the same as commissionValue. */
+  renewalCommissionValue: string | null;
   startDate: string;
   expiryDate: string | null;
   maxUsage: number | null;
   status: ResellerCouponStatus;
   /** Referrals made with the coupon (rejected ones not counted), approved ones, and businesses linked. */
   usage: { referrals: number; approved: number; businesses: number };
+  /** The reseller the coupon belongs to (null on older coupons). */
+  reseller: { id: string; name: string } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -99,9 +106,33 @@ export interface ResellerCouponCheck {
 
 export interface ResellerCommissionRule {
   commissionType: ResellerCommissionType;
+  /** The value earned on the first payment (and on renewals when renewalCommissionValue is null). */
   commissionValue: string;
   fixedCurrency: SubscriptionCurrency | null;
   commissionBasis: ResellerCommissionBasis;
+  /** Renewal value (EVERY_PAYMENT only; absent in rules saved before 2026-12-10). */
+  renewalCommissionValue?: string | null;
+}
+
+// The standard reseller commission (owner request 2026-12-10): 20% of the first subscription payment and 10% of every
+// yearly renewal. New coupons start with it; the Super Admin can change it per coupon.
+export const RESELLER_DEFAULT_COMMISSION = { commissionType: 'PERCENTAGE', commissionValue: '20', renewalCommissionValue: '10', commissionBasis: 'EVERY_PAYMENT' } as const satisfies Omit<ResellerCommissionRule, 'fixedCurrency'>;
+
+/** The value a renewal payment earns under a rule, or null when renewals earn nothing (first payment only). */
+export function resellerRenewalValue(rule: Pick<ResellerCommissionRule, 'commissionBasis' | 'commissionValue' | 'renewalCommissionValue'>): string | null {
+  if (rule.commissionBasis === 'FIRST_PAYMENT') return null;
+  return rule.renewalCommissionValue ?? rule.commissionValue;
+}
+
+// ───────────── Bulk packages (owner request 2026-12-10) ─────────────
+// Resellers can buy units in bulk: one unit is one hotel location's CloudInn subscription for one year. The packages and
+// their prices are shown on the reseller landing page; buying is arranged with the CloudInn team (no unit tracking).
+export const RESELLER_BULK_PACKAGE_UNITS = [5, 10, 20, 50] as const;
+export type ResellerBulkPackageUnits = (typeof RESELLER_BULK_PACKAGE_UNITS)[number];
+export interface ResellerBulkPackage {
+  units: ResellerBulkPackageUnits;
+  /** Price of the whole package in the pricing currency; null until the Super Admin sets it. */
+  price: string | null;
 }
 
 // ───────────── Pricing of referred businesses (owner request 2026-12-07) ─────────────
@@ -124,6 +155,10 @@ export interface ResellerPricing {
   packagePrice: string;
   /** Price of each room above packageRooms at a location. */
   extraRoomPrice: string;
+  /** One entry per RESELLER_BULK_PACKAGE_UNITS, in that order (prices may be unset). */
+  bulkPackages: ResellerBulkPackage[];
+  /** Phone for the Call and WhatsApp buttons of the reseller landing page; null hides them. */
+  contactPhone: string | null;
   updatedAt: string;
 }
 
@@ -167,7 +202,7 @@ export function resellerTotalRooms(locations: readonly { rooms: number }[]): num
 
 // Each location: the package price for up to packageRooms rooms, plus extraRoomPrice for each room above it; the business
 // pays the sum (exact, in hundredths).
-export function resellerQuote(pricing: Omit<ResellerPricing, 'updatedAt'>, locations: readonly ResellerLocation[], rule: ResellerCommissionRule | null): ResellerQuote {
+export function resellerQuote(pricing: Pick<ResellerPricing, 'currency' | 'billingPeriod' | 'packageRooms' | 'packagePrice' | 'extraRoomPrice'>, locations: readonly ResellerLocation[], rule: ResellerCommissionRule | null): ResellerQuote {
   const packageCents = cents(pricing.packagePrice);
   const extraRoomCents = cents(pricing.extraRoomPrice);
   const lines = locations.map((location) => {
@@ -211,7 +246,7 @@ export interface ResellerApplicationRow {
   /** Rooms over all locations (null for referrals sent before locations were asked). */
   totalRooms: number | null;
   /** The quoted total (null for referrals sent before pricing). */
-  quote: ResellerQuote | null;
+  quote: ResellerQuote | LocationQuote | null;
   /** The CloudInn business it became, when linked. */
   business: { id: string; name: string } | null;
   /** False once commission was earned under its link (the wallet history depends on it); otherwise it can be deleted. */
@@ -238,7 +273,7 @@ export interface ResellerApplicationDetail extends ResellerApplicationRow {
   /** Whether a reseller account was created from this application. */
   createdReseller: { id: string; name: string; username: string } | null;
   /** The commission rules copied when it was linked to a business. */
-  referral: { id: string; commissionType: ResellerCommissionType; commissionValue: string; fixedCurrency: SubscriptionCurrency | null; commissionBasis: ResellerCommissionBasis; linkedAt: string; /** Commission records under this link; while 0 the link can be removed. */ commissions: number } | null;
+  referral: { id: string; commissionType: ResellerCommissionType; commissionValue: string; fixedCurrency: SubscriptionCurrency | null; commissionBasis: ResellerCommissionBasis; renewalCommissionValue: string | null; linkedAt: string; /** Commission records under this link; while 0 the link can be removed. */ commissions: number } | null;
   history: ResellerApplicationHistoryEntry[];
 }
 
@@ -256,7 +291,7 @@ export interface ResellerOwnReferral {
   rejectionReason: string | null;
   locations: ResellerLocation[];
   totalRooms: number | null;
-  quote: ResellerQuote | null;
+  quote: ResellerQuote | LocationQuote | null;
   /** True once the referral is linked to a CloudInn business (commission can be earned). */
   linked: boolean;
   createdAt: string;
@@ -271,6 +306,7 @@ export interface ResellerAccountRow {
   phone: string | null;
   username: string;
   status: ResellerStatus;
+  type: ResellerType;
   lastLoginAt: string | null;
   referrals: number;
   /** False once the reseller has a linked business, commission, wallet entries, or withdrawals (owner request 2026-12-07). */
@@ -294,6 +330,7 @@ export interface ResellerProfile {
   address: string | null;
   payoutDetails: string | null;
   mustChangePassword: boolean;
+  type: ResellerType;
 }
 
 // ───────────── Money ─────────────
@@ -318,10 +355,15 @@ export interface ResellerCommissionRow {
   paymentCurrency: SubscriptionCurrency;
   commissionType: ResellerCommissionType;
   commissionValue: string;
+  /** True when earned on a renewal payment, at the renewal value. */
+  renewal: boolean;
   amount: string;
   currency: SubscriptionCurrency;
   status: ResellerCommissionStatus;
   cancelReason: string | null;
+  /** The location whose payment earned it (null on business-wide payments). */
+  location: { id: string; name: string } | null;
+  payout: ResellerCommissionPayout | null;
   createdAt: string;
 }
 
@@ -369,6 +411,15 @@ export interface ResellerNotificationView {
   createdAt: string;
 }
 
+/**
+ * The console's notifications are shown by topic, each with its own header button (owner request 2026-12-09: "seperate
+ * notofication for each one"): sales leads (they open the Leads page) and the reseller ones (referrals, withdrawals, …).
+ */
+export const CONSOLE_NOTIFICATION_TOPICS = ['leads', 'reseller'] as const;
+export type ConsoleNotificationTopic = (typeof CONSOLE_NOTIFICATION_TOPICS)[number];
+/** Sales lead notifications link to this page (it tells the two topics apart). */
+export const SALES_LEAD_NOTIFICATION_LINK = '/super-admin/sales-leads';
+
 /** The latest notifications and how many are unread (the console header's bell, owner request 2026-12-07). */
 export interface ResellerNotificationFeed {
   items: ResellerNotificationView[];
@@ -392,6 +443,7 @@ export interface SuperAdminResellerDashboard {
   withdrawals: { requested: number; approved: number };
   /** Per currency: commission pending and credited, wallet balances, and paid out. */
   totals: { currency: SubscriptionCurrency; pendingCommission: string; creditedCommission: string; available: string; reserved: string; withdrawn: string }[];
+  stats: ResellerManagementStats;
   notifications: ResellerNotificationView[];
   unread: number;
 }

@@ -70,16 +70,30 @@ export interface UiFixture {
   payouts: FixtureTenant;
   /** Two rooms; its Admin builds and publishes the hotel website (owner request 2026-11-29). */
   website: FixtureTenant;
+  /** One room; its Admin connects Google Business Profile through the local stand-in (owner request 2026-12-11). */
+  googleBusiness: FixtureTenant;
   /** Two rooms; its Manager gives a group check-in a discount (owner request 2026-11-29). */
   groupDiscount: FixtureTenant;
-  /** Two rooms; its Manager checks a guest in and out without GST (owner request 2026-11-29). */
+  /** Two rooms; its Manager checks a guest in and out, billed with GST (Without GST removed 2026-12-10). */
   withoutGst: FixtureTenant;
   /** Two rooms; its Receptionist registers and resolves a maintenance issue (owner request 2026-11-29). */
   maintenance: FixtureTenant;
+  /** Two rooms; its Receptionist books a room through the AI Assistant (fake Gemini server, owner request 2026-12-12). */
+  assistant: FixtureTenant;
+  /** Two rooms; its Admin schedules maintenance and handles the reminder popup (owner request 2026-12-11). */
+  maintenanceReminders: FixtureTenant;
+  /** One room; its users rate CloudInn from the account menu and the monthly popup (owner request 2026-12-11). */
+  appFeedback: FixtureTenant;
   /** Two rooms; its Manager records assets with warranty and invoice scans (owner request 2026-11-30). */
   assets: FixtureTenant;
   /** Its Receptionist records enquiries and follows one up from the reminder bell (owner request 2026-11-30). */
   enquiries: FixtureTenant;
+  /** The Super Admin switches its Enquiries feature off and on, and invoices it (owner requests 2026-12-09). */
+  featureSwitches: FixtureTenant & { businessName: string };
+  /** Subscribed, with Refer & Earn allowed: it refers a new business through the referral program (owner request 2026-12-12). */
+  referrer: FixtureTenant & { businessName: string };
+  /** Advance bookings checking in tomorrow, in 2 days (both due for an arrival reminder), and in 3 days (owner request 2026-12-09). */
+  arrivalReminders: FixtureTenant & { bookings: Record<'tomorrow' | 'inTwoDays' | 'inThreeDays', { reservationNumber: string; guestName: string }> };
   /** Its Manager issues a credit note, refunds, and reverses payments (owner request 2026-12-02). */
   refunds: FixtureTenant;
   /** Two rooms; its Receptionist is on duty and checks a guest in (Staff Performance, owner request 2026-11-29). */
@@ -100,6 +114,8 @@ export interface UiFixture {
   /** The Super Admin edits its subscription (owner request 2026-12-06). */
   subscriptionEdit: FixtureTenant & { businessName: string };
   subscriptionRenewal: FixtureTenant & { endDate: string };
+  /** Its subscription ends in 3 days with no renewal: in the Super Admin's bell (owner request 2026-12-09). */
+  endingSoon: FixtureTenant & { businessName: string; endDate: string };
   /** Its Receptionist gets and loses permissions from the Super Admin (owner request 2026-12-05). */
   userPermissions: FixtureTenant;
   /** Its Admin sets the Receptionist's permissions in Staff Permissions (owner request 2026-12-05). */

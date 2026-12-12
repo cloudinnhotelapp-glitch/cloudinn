@@ -310,10 +310,10 @@ export function slugifyHotelName(name: string): string {
 // top-level CloudInn path is reserved (a test compares this list with the web app's pages), plus a few for later use.
 export const RESERVED_WEBSITE_SLUGS = new Set([
   // CloudInn pages and redirects
-  'ads', 'api', 'archived', 'attendance', 'availability', 'bills', 'calendar', 'change-password', 'check-in', 'check-out',
+  'ads', 'ai-assistant', 'all-in-one', 'api', 'archived', 'attendance', 'availability', 'bills', 'calendar', 'change-password', 'check-in', 'check-out',
   'conference-hall', 'dashboard', 'favourites', 'floors', 'group-reservation', 'guests', 'housekeeping', 'inventory', 'login', 'maintenance', 'enquiries', 'my-subscription', 'subscription', 'video-tutorials', 'help-center', 'home',
-  'feedback', 'guest-feedback', 'spin', 'spin-wheel', 'offer', 'offers', 'reseller', 'resellers',
-  'payouts', 'property', 'registration-cards', 'reports', 'reservations', 'room-reservation', 'room-status', 'room-types',
+  'feedback', 'guest-feedback', 'spin', 'spin-wheel', 'offer', 'offers', 'reseller', 'resellers', 'google-business',
+  'payouts', 'property', 'refer-earn', 'registration-cards', 'reports', 'reservations', 'room-reservation', 'room-status', 'room-types',
   'rooms', 'salary', 'select-location', 'settings', 'site', 'staff', 'staff-management', 'super-admin', 'walk-ins', 'website',
   // Kept for the platform
   'www', 'app', 'admin', 'cloudinn', 'static', 'assets', 'help', 'support', 'status', 'blog', 'docs', 'demo', 'icon', 'favicon',

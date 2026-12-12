@@ -21,6 +21,7 @@ export function SubscriptionPageView() {
   const [attempt, setAttempt] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
   const [showTransactions, setShowTransactions] = useState(false);
+  const [switching, setSwitching] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,6 +65,20 @@ export function SubscriptionPageView() {
   }
   if (!info) return <LoadingState label="Checking your subscription…" />;
   const canSeeTransactions = info.user.permissions.includes('subscription.view');
+  // Each location has its own subscription, so the user may move to another location that is paid.
+  const otherLocations = info.locations.filter((l) => l.id !== info.activeLocationId);
+  async function switchTo(locationId: string) {
+    setSwitching(locationId);
+    try {
+      const next = await apiRequest<BusinessSessionInfo>('POST', '/auth/active-location', { body: { locationId } });
+      if (next.subscription.access) startFresh('/dashboard');
+      else setInfo(next);
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setSwitching(null);
+    }
+  }
   // "View transaction details" sits between Renew Subscription and Log out (owner request 2026-12-07); the tables open below.
   return (
     <SubscriptionBlocked
@@ -71,6 +86,27 @@ export function SubscriptionPageView() {
       subscription={info.subscription}
       onLogout={() => void logout()}
       loggingOut={loggingOut}
+      locationSwitch={
+        otherLocations.length > 0 ? (
+          <div className="flex flex-col gap-2">
+            <p className="m-0 text-xs font-bold uppercase tracking-wider text-slate-400">Switch location</p>
+            <div className="flex flex-wrap gap-2">
+              {otherLocations.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  disabled={switching !== null}
+                  aria-busy={switching === l.id || undefined}
+                  onClick={() => void switchTo(l.id)}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-brand-300 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  {switching === l.id ? 'Switching…' : l.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : undefined
+      }
       middleAction={
         canSeeTransactions ? (
           <button

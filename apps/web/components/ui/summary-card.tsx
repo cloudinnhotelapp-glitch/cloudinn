@@ -19,6 +19,9 @@ const TONES = {
   orange: { tile: 'bg-orange-100 text-orange-600', corner: 'bg-orange-50/50' },
 } as const;
 
+// Counts are grouped the Indian way used across the app ("1,74,292"), so large platform numbers read at a glance.
+const COUNT = new Intl.NumberFormat('en-IN');
+
 // Props for one card.
 export interface SummaryCardProps {
   label: string;
@@ -41,7 +44,7 @@ export function SummaryCard({ label, value, icon, tone, detail, href }: SummaryC
         </span>
         <dt className="mb-0.5 break-words text-[9px] font-bold uppercase leading-tight tracking-widest text-slate-400 sm:truncate">{label}</dt>
         <dd className="m-0 text-2xl font-black leading-tight text-slate-900 tabular-nums dark:text-white" data-testid="summary-value">
-          {value}
+          {typeof value === 'number' ? COUNT.format(value) : value}
         </dd>
         {detail && <dd className="m-0 mt-2 break-words text-[11px] font-medium text-slate-500 sm:truncate">{detail}</dd>}
       </div>

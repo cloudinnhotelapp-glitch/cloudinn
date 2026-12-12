@@ -1,11 +1,25 @@
 // Super Admin subscription dashboard (/super-admin/subscriptions, owner request 2026-12-04): summary cards, the list of
 // businesses with their current subscription, filters (All, Active, Expired, Upcoming Expiry, Suspended, No Subscription),
-// and search by business name or ID.
+// and search by business name or ID. Expiry management (owner request 2026-12-11): an Expires column (days left, or days
+// since it ended), Upcoming Expiry looks 7, 30, 60, or 90 days ahead with the soonest first, and Expired lists the most
+// recently ended first; Renew is in each row's actions.
 'use client';
 
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
-import { SUBSCRIPTION_FILTER_LABELS, SUBSCRIPTION_FILTERS, SUBSCRIPTION_PLAN_LABELS, type BusinessSubscriptionRow, type Paginated, type SubscriptionFilter, type SubscriptionSummary } from '@hms/shared';
+import {
+  SUBSCRIPTION_EXPIRY_WINDOWS,
+  SUBSCRIPTION_FILTER_LABELS,
+  SUBSCRIPTION_FILTERS,
+  SUBSCRIPTION_URGENT_DAYS,
+  subscriptionPlanLabel,
+  type BusinessSubscriptionRow,
+  type Paginated,
+  type SubscriptionExpiryWindow,
+  type SubscriptionFilter,
+  type SubscriptionState,
+  type SubscriptionSummary,
+} from '@hms/shared';
 import { Icon } from '@/components/ui/icons';
 import { searchInputClass } from '@/components/ui/fields';
 import { Pagination } from '@/components/ui/pagination';
@@ -35,14 +49,27 @@ function SummaryCards() {
   );
 }
 
+// The Expires cell: days left while the subscription runs (red from SUBSCRIPTION_URGENT_DAYS, amber within 30 days), or
+// how long ago it ended. Nothing for a business without a subscription.
+function ExpiryCell({ daysLeft, state }: { daysLeft: number | null; state: SubscriptionState }) {
+  if (daysLeft === null) return <span className="text-slate-400">—</span>;
+  if (daysLeft < 0 || state === 'EXPIRED') {
+    const ago = Math.max(-daysLeft, 0);
+    return <span className="font-semibold text-rose-700 dark:text-rose-300">{ago === 0 ? 'Ended today' : ago === 1 ? 'Ended yesterday' : `Ended ${ago} days ago`}</span>;
+  }
+  const tone = daysLeft <= SUBSCRIPTION_URGENT_DAYS ? 'text-rose-700 dark:text-rose-300' : daysLeft <= 30 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-700 dark:text-slate-200';
+  return <span className={`font-semibold tabular-nums ${tone}`}>{daysLeft === 0 ? 'Last day today' : daysLeft === 1 ? '1 day left' : `${daysLeft} days left`}</span>;
+}
+
 // Loads and shows the subscription list with its filters.
 export function SubscriptionListView() {
   const [filter, setFilter] = useState<SubscriptionFilter>('ALL');
+  const [within, setWithin] = useState<SubscriptionExpiryWindow>(30);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const { data, error, loading, reload } = useApiQuery<Paginated<BusinessSubscriptionRow>>('/super-admin/subscriptions', { filter, search, page, pageSize });
+  const { data, error, loading, reload } = useApiQuery<Paginated<BusinessSubscriptionRow>>('/super-admin/subscriptions', { filter, search, page, pageSize, ...(filter === 'EXPIRING' ? { within } : {}) });
 
   // Applies the search text and returns to the first page.
   function applySearch(event: FormEvent) {
@@ -81,6 +108,30 @@ export function SubscriptionListView() {
           ))}
         </div>
 
+        {filter === 'EXPIRING' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="expiry-window" className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+              Ending within
+            </label>
+            <select
+              id="expiry-window"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+              value={within}
+              onChange={(e) => {
+                setWithin(Number(e.target.value) as SubscriptionExpiryWindow);
+                setPage(1);
+              }}
+            >
+              {SUBSCRIPTION_EXPIRY_WINDOWS.map((days) => (
+                <option key={days} value={days}>
+                  {days} days
+                </option>
+              ))}
+            </select>
+            <span className="text-sm text-slate-500">Soonest first; a business leaves the list once its renewal is recorded.</span>
+          </div>
+        )}
+
         <form onSubmit={applySearch} role="search" aria-label="Find subscriptions" className="flex flex-wrap gap-2">
           <label htmlFor="subscription-search" className="sr-only">
             Search by business name or ID
@@ -99,7 +150,7 @@ export function SubscriptionListView() {
         {data && data.items.length === 0 && <EmptyState message="No businesses match these filters." />}
         {data && data.items.length > 0 && (
           <div className="ui-table-wrap">
-            <table className="ui-table">
+            <table className="ui-table" aria-label="Business subscriptions">
               <thead>
                 <tr>
                   <th>Business</th>
@@ -107,6 +158,7 @@ export function SubscriptionListView() {
                   <th>Payment Amount</th>
                   <th>Start Date</th>
                   <th>End Date</th>
+                  <th>Expires</th>
                   <th>Status</th>
                   <th className="text-right">Action</th>
                 </tr>
@@ -122,10 +174,13 @@ export function SubscriptionListView() {
                         </Link>
                         <p className="m-0 font-mono text-[11px] text-slate-400">{row.businessId.slice(0, 8)}</p>
                       </td>
-                      <td>{row.plan ? SUBSCRIPTION_PLAN_LABELS[row.plan] : '—'}</td>
+                      <td>{row.plan ? subscriptionPlanLabel(row.plan, row.termYears) : '—'}</td>
                       <td className="tabular-nums">{formatAmounts(row.paid)}</td>
                       <td>{row.startDate ? formatDay(row.startDate) : '—'}</td>
                       <td>{row.endDate ? formatDay(row.endDate) : '—'}</td>
+                      <td>
+                        <ExpiryCell daysLeft={row.daysLeft} state={row.state} />
+                      </td>
                       <td>
                         <div className="flex flex-wrap items-center gap-1">
                           <StatusBadge status={badge.status} label={badge.label} />
@@ -140,6 +195,14 @@ export function SubscriptionListView() {
                             // Edit (owner request 2026-12-06): opens the business's page with the current subscription's edit form.
                             ...(row.state === 'NONE' ? [] : [{ label: 'Edit subscription', icon: 'edit' as const, tone: 'amber' as const, href: `/super-admin/subscriptions/${row.businessId}?edit=current` }]),
                             { label: row.state === 'NONE' ? 'Add subscription' : 'Renew subscription', icon: 'plus', tone: 'emerald', href: `/super-admin/subscriptions/${row.businessId}/new` },
+                            // The invoice of the latest payment (owner request 2026-12-09: "invoice generate from subscription payment").
+                            ...(row.latestPayment
+                              ? [
+                                  row.latestPayment.invoice
+                                    ? { label: `View invoice ${row.latestPayment.invoice.invoiceNumber}`, icon: 'receipt' as const, tone: 'blue' as const, href: `/super-admin/invoices/${row.latestPayment.invoice.id}` }
+                                    : { label: 'Generate invoice', icon: 'receipt' as const, tone: 'emerald' as const, href: `/super-admin/invoices/new?paymentId=${row.latestPayment.id}` },
+                                ]
+                              : []),
                           ]}
                         />
                       </td>

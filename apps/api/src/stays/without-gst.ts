@@ -1,14 +1,14 @@
-// "With GST / Without GST" at check-in and checkout (owner request 2026-11-29). A room is billed with GST unless an Admin
-// or Manager ("billing.taxExempt") chooses Without GST and gives a reason; the choice is kept on the booked room and the
-// room's bill then has no tax line. Turning GST back on needs no permission (it is the normal bill).
+// "With GST / Without GST" at check-in and checkout (owner request 2026-11-29) was removed site-wide (owner request
+// 2026-12-10 "remove without gst option from site wide"): every room is billed with GST. A request asking for Without GST
+// is refused. Rooms already checked in without GST before the removal keep it until checkout (check-out.service.ts keeps
+// the stored choice when none is sent), so a guest's agreed bill does not change mid-stay; going back to With GST is
+// still allowed.
 import { BadRequestException } from '@nestjs/common';
-import { requirePermission, type ReservationAccess } from '../reservations/reservations.service.js';
 
-// The room fields to store for the choice sent with a check-in or checkout.
-export function withoutGstChoice(access: ReservationAccess, dto: { withoutGst?: boolean; withoutGstReason?: string | null }): { taxExempt: boolean; taxExemptReason: string | null } {
-  if (!dto.withoutGst) return { taxExempt: false, taxExemptReason: null };
-  requirePermission(access, 'billing.taxExempt', 'You do not have permission to bill without GST.');
-  const reason = dto.withoutGstReason?.trim() ?? '';
-  if (reason.length < 3) throw new BadRequestException(['Enter a reason for billing without GST (at least 3 characters).']);
-  return { taxExempt: true, taxExemptReason: reason };
+export const WITHOUT_GST_REMOVED = 'Billing without GST is no longer available. Every room is billed with GST.';
+
+// The room fields to store for the choice sent with a check-in or checkout: always With GST.
+export function withoutGstChoice(dto: { withoutGst?: boolean; withoutGstReason?: string | null }): { taxExempt: boolean; taxExemptReason: string | null } {
+  if (dto.withoutGst) throw new BadRequestException([WITHOUT_GST_REMOVED]);
+  return { taxExempt: false, taxExemptReason: null };
 }

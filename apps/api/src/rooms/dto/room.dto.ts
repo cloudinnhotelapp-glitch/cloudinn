@@ -5,7 +5,7 @@ import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min
 import { ROOM_BOARD_STATUSES, type RoomBoardStatus } from '@hms/shared';
 import { trimOrNull } from '../../businesses/dto/business.dto.js';
 import { PaginationQueryDto } from '../../common/http/pagination.js';
-import { MONEY_MESSAGE, MONEY_PATTERN, moneyInput } from '../../common/http/validation.js';
+import { MONEY_MESSAGE, MONEY_PATTERN, moneyInput, moneyOrNullInput } from '../../common/http/validation.js';
 
 // Room operational states a user may set (occupancy and housekeeping are changed by check-in, checkout, and housekeeping).
 export const OPERATIONAL_STATUSES = ['ACTIVE', 'OUT_OF_SERVICE', 'INACTIVE'] as const;
@@ -60,6 +60,19 @@ export class CreateRoomDto {
   @IsOptional()
   @Matches(MONEY_PATTERN, { message: `extraBedRate ${MONEY_MESSAGE}` })
   extraBedRate?: string;
+
+  // This room's own hourly prices (owner request 2026-12-10); both empty = the room type's.
+  @ApiPropertyOptional({ example: '800.00', nullable: true, description: 'Price of the first 3 hours; empty = the room type’s' })
+  @Transform(moneyOrNullInput)
+  @IsOptional()
+  @Matches(MONEY_PATTERN, { message: `hourlyBaseRate ${MONEY_MESSAGE}` })
+  hourlyBaseRate?: string | null;
+
+  @ApiPropertyOptional({ example: '200.00', nullable: true, description: 'Price of each hour after the first 3; empty = the room type’s' })
+  @Transform(moneyOrNullInput)
+  @IsOptional()
+  @Matches(MONEY_PATTERN, { message: `hourlyExtraRate ${MONEY_MESSAGE}` })
+  hourlyExtraRate?: string | null;
 
   @ApiPropertyOptional({ maxLength: 500 })
   @Transform(trimOrNull)

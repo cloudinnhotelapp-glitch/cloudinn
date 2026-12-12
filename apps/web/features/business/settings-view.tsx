@@ -1,16 +1,17 @@
 // Business Settings page (/settings), opened from the Settings item at the bottom of the sidebar (owner decision
 // 2026-11-16). It gathers what used to be separate sidebar items: Property Setup (Floors, Room Types, and Rooms, for users
 // who may view the property), Location Details (Admins: the active location's name, address, tax rate, and check-in and
-// check-out times; owner request 2026-11-24), and Change Password (every business user). The Archived card was removed at the
-// owner's request (2026-11-27); deleted bookings are found with the Archived status filter of the booking lists.
+// check-out times; owner request 2026-11-24). The Archived card was removed at the owner's request (2026-11-27); deleted
+// bookings are found with the Archived status filter of the booking lists. The Change Password card was removed at the
+// owner's request (2026-12-11); the password is changed from the account menu (Change password, /change-password).
 'use client';
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { PastelTile, type PastelTone } from '@/components/ui/pastel-tile';
 import type { IconName } from '@/components/ui/icons';
-import { BusinessChangePasswordForm } from './business-change-password-form';
 import { useBusinessSession } from './business-session';
+import { GrcNumberingForm } from './grc-numbering-form';
 import { LocationSettingsForm } from './location-settings-form';
 
 // The Property Setup tabs, each opened from its own tile.
@@ -58,9 +59,12 @@ export function SettingsView() {
           <LocationSettingsForm />
         </SettingsCard>
       )}
-      <SettingsCard id="settings-password" title="Change Password">
-        <BusinessChangePasswordForm embedded />
-      </SettingsCard>
+      {/* The business's GRC number format (owner request 2026-12-11; Admins, permission "grc.manage"). */}
+      {can('grc.manage') && (
+        <SettingsCard id="settings-grc" title="GRC Number Configuration">
+          <GrcNumberingForm apiPath="/grc-numbering" />
+        </SettingsCard>
+      )}
     </div>
   );
 }

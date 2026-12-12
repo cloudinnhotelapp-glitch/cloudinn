@@ -39,7 +39,9 @@ import { formatDateTime } from '@/lib/format';
 import { formatDay } from '@/features/reservations/reservation-format';
 import { ReferralForm } from './referral-form';
 import { money } from './reseller-format';
+import { quoteSize, quoteTotal } from './reseller-quote';
 import { RESELLER_PATHS, useResellerSession } from './reseller-session';
+import { ResellerSummaryPanel, useCanAddBusiness } from './reseller-portfolio-pages';
 
 // Page heading with an optional action on the right.
 function PageTitle({ title, action }: { title: string; action?: ReactNode }) {
@@ -110,6 +112,7 @@ export function ResellerDashboardView() {
         <SummaryCard label="Approved" value={data.referrals.approved} icon="checkCircle" tone="green" />
         <SummaryCard label="Rejected" value={data.referrals.rejected} icon="alertTriangle" tone="rose" />
       </dl>
+      <ResellerSummaryPanel />
       <Panel title="Commission wallet" icon="payments">
         <WalletCards wallets={data.wallets} />
       </Panel>
@@ -156,6 +159,17 @@ function MarkRead({ onDone }: { onDone: () => void }) {
 }
 
 export function ResellerRegisterBusinessView() {
+  const canAdd = useCanAddBusiness();
+  if (canAdd === false)
+    return (
+      <section className="flex max-w-3xl flex-col gap-4">
+        <PageTitle title="Register New Business" />
+        <EmptyState message="As a single-business reseller you already have a business referral. To grow it, add locations from My Businesses." icon="building" />
+        <Link href="/reseller/businesses" className="self-start no-underline">
+          <Button>Go to My Businesses</Button>
+        </Link>
+      </section>
+    );
   return (
     <section className="flex max-w-3xl flex-col gap-4">
       <PageTitle title="Register New Business" />
@@ -240,9 +254,9 @@ export function ResellerReferralsView() {
                     <td className="tabular-nums">
                       {row.quote ? (
                         <>
-                          {money(row.quote.currency, row.quote.amount)}
+                          {money(row.quote.currency, quoteTotal(row.quote))}
                           <p className="m-0 text-xs text-slate-400">
-                            {row.totalRooms} rooms{row.quote.commission ? ` · commission ${money(row.quote.commission.currency, row.quote.commission.amount)}` : ''}
+                            {quoteSize(row.quote, row.totalRooms)}{row.quote.commission ? ` · commission ${money(row.quote.commission.currency, row.quote.commission.amount)}` : ''}
                           </p>
                         </>
                       ) : (
@@ -277,7 +291,7 @@ export function CommissionTable({ rows, showReseller = false, action }: { rows: 
         <thead>
           <tr>
             {showReseller && <th>Reseller</th>}
-            <th>Business</th>
+            <th>Business / location</th>
             <th>Payment</th>
             <th>Rule</th>
             <th className="text-right">Commission</th>
@@ -289,7 +303,10 @@ export function CommissionTable({ rows, showReseller = false, action }: { rows: 
           {rows.map((row) => (
             <tr key={row.id}>
               {showReseller && <td className="font-medium">{row.reseller.name}</td>}
-              <td className="font-medium">{row.business.name}</td>
+              <td className="font-medium">
+                {row.business.name}
+                {row.location && <p className="m-0 text-xs font-normal text-slate-500">{row.location.name}</p>}
+              </td>
               <td className="tabular-nums">
                 {money(row.paymentCurrency, row.paymentAmount)}
                 <p className="m-0 text-xs text-slate-400">
@@ -297,11 +314,20 @@ export function CommissionTable({ rows, showReseller = false, action }: { rows: 
                   {row.paymentReference ? ` · ${row.paymentReference}` : ''}
                 </p>
               </td>
-              <td>{row.commissionType === 'PERCENTAGE' ? `${Number(row.commissionValue)}%` : `Fixed ${money(row.currency, row.commissionValue)}`}</td>
+              <td>
+                {row.commissionType === 'PERCENTAGE' ? `${Number(row.commissionValue)}%` : `Fixed ${money(row.currency, row.commissionValue)}`}
+                {row.renewal && <span className="ms-1 text-xs text-slate-500">· Renewal</span>}
+              </td>
               <td className="text-right font-semibold tabular-nums">{money(row.currency, row.amount)}</td>
               <td>
                 <StatusBadge status={row.status} label={RESELLER_COMMISSION_STATUS_LABELS[row.status]} />
                 {row.cancelReason && <p className="m-0 mt-1 text-xs text-slate-500">{row.cancelReason}</p>}
+                {row.payout && (
+                  <p className="m-0 mt-1 text-xs text-slate-500">
+                    Paid {formatDay(row.payout.paidAt.slice(0, 10))} · {RESELLER_PAYOUT_METHOD_LABELS[row.payout.method]}
+                    {row.payout.reference ? ` · ${row.payout.reference}` : ""}
+                  </p>
+                )}
               </td>
               {action && <td className="text-right">{action(row)}</td>}
             </tr>

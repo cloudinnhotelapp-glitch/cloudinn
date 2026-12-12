@@ -6,6 +6,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import {
   ACCOUNT_KIND_HEADER,
+  daysBetween,
   nextDay,
   SESSION_COOKIES,
   SUBSCRIPTION_BLOCKED_MESSAGES,
@@ -381,7 +382,7 @@ describe('Business subscriptions (e2e)', () => {
     await saGet('?filter=SOMETHING').expect(400);
 
     const row = ((await saGet(`?search=${active}`).expect(200)).body as Paginated<BusinessSubscriptionRow>).items;
-    expect(row).toEqual([{ businessId: active, businessName: `${tag} Active`, businessStatus: 'ACTIVE', state: 'ACTIVE', expiringSoon: false, plan: 'CUSTOM', startDate: day(-10), endDate: day(200), paid: [{ currency: 'USD', amount: '120.00' }] }]);
+    expect(row).toEqual([{ businessId: active, businessName: `${tag} Active`, businessStatus: 'ACTIVE', state: 'ACTIVE', expiringSoon: false, plan: 'CUSTOM', termYears: null, startDate: day(-10), endDate: day(200), daysLeft: 200, paid: [{ currency: 'USD', amount: '120.00' }], latestPayment: null }]);
     expect(((await saGet(`?search=${active.slice(0, 13)}`).expect(200)).body as Paginated<BusinessSubscriptionRow>).items.map((r) => r.businessId)).toContain(active);
 
     const summary = (await saGet('/summary').expect(200)).body as SubscriptionSummary;
@@ -507,5 +508,105 @@ describe('Business subscriptions (e2e)', () => {
     await receiptOf(theirs.paymentId, session).expect(404);
     const { session: receptionist } = await login(tenant, 'RECEPTIONIST');
     await receiptOf(mine.paymentId, receptionist).expect(403);
+  });
+// Owner request 2026-12-11: "flexible customer subscriptions for 1 year or more, with renewal and expiry management".
+  it('records a Yearly subscription for several whole years, keeps the term on renewal and edit, and refuses bad terms', async () => {
+    const tenant = await createTenant(prisma, { subscribed: false });
+    const threeYears = subscriptionPlanEndDate('YEARLY', today(), 3)!;
+    // Three whole years: it ends the day before the same date three years later.
+    if (!today().endsWith('-02-29')) expect(nextDay(threeYears)).toBe(`${Number(today().slice(0, 4)) + 3}${today().slice(4)}`);
+    const body = form(today(), threeYears, { plan: 'YEARLY', currency: 'INR', amount: '30000.00' });
+    const created = (await saPost(`/businesses/${tenant.businessId}`, { ...body, subscription: { ...body.subscription, termYears: 3 } }).expect(201)).body as CreateSubscriptionResult;
+    expect(created.detail.subscriptions[0]).toMatchObject({ plan: 'YEARLY', termYears: 3, startDate: today(), endDate: threeYears, status: 'ACTIVE' });
+    expect(created.detail.state).toBe('ACTIVE');
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { businessId: tenant.businessId, action: 'subscription.created' } });
+    expect(audit.metadata).toMatchObject({ plan: 'YEARLY', termYears: 3 });
+    // The list and the business's own history show the term.
+    const row = ((await saGet(`?search=${tenant.businessId}`).expect(200)).body as Paginated<BusinessSubscriptionRow>).items[0]!;
+    expect(row).toMatchObject({ plan: 'YEARLY', termYears: 3, endDate: threeYears, daysLeft: daysBetween(today(), threeYears), expiringSoon: false });
+    const { session } = await login(tenant, 'ADMIN');
+    const own = (await http().get('/api/v1/business-subscription').set(sessionHeaders(session)).expect(200)).body as OwnSubscriptionHistory;
+    expect(own.subscriptions[0]).toMatchObject({ plan: 'YEARLY', termYears: 3 });
+
+    // A renewal for 2 more years starts the day after; a Yearly plan without a term counts as one year.
+    const renewStart = nextDay(threeYears);
+    const renewal = form(renewStart, subscriptionPlanEndDate('YEARLY', renewStart, 2)!, { plan: 'YEARLY', currency: 'INR', amount: '20000.00' });
+    const renewed = (await saPost(`/businesses/${tenant.businessId}`, { ...renewal, subscription: { ...renewal.subscription, termYears: 2 } }).expect(201)).body as CreateSubscriptionResult;
+    expect(renewed.detail.subscriptions.find((s) => s.id === renewed.subscriptionId)).toMatchObject({ termYears: 2, renewalOfId: created.subscriptionId });
+    const oneYearStart = nextDay(subscriptionPlanEndDate('YEARLY', renewStart, 2)!);
+    const oneYear = (await saPost(`/businesses/${tenant.businessId}`, form(oneYearStart, subscriptionPlanEndDate('YEARLY', oneYearStart)!, { plan: 'YEARLY' })).expect(201)).body as CreateSubscriptionResult;
+    expect(oneYear.detail.subscriptions.find((s) => s.id === oneYear.subscriptionId)).toMatchObject({ plan: 'YEARLY', termYears: 1 });
+
+    // Edit: 3 years becomes 5; changing to a monthly plan drops the term.
+    const fiveYears = subscriptionPlanEndDate('YEARLY', today(), 5)!;
+    await http().patch(`/api/v1/super-admin/subscriptions/${oneYear.subscriptionId}`).set(sessionHeaders(sa, true)).send({ plan: 'MONTHLY', startDate: oneYearStart, endDate: subscriptionPlanEndDate('MONTHLY', oneYearStart) }).expect(200);
+    expect(await prisma.businessSubscription.findUniqueOrThrow({ where: { id: oneYear.subscriptionId } })).toMatchObject({ plan: 'MONTHLY', termYears: null });
+    // The 2-year renewal moves after the monthly one, so the first subscription can grow to 5 years without overlapping it
+    // (overlapping dates are refused).
+    const afterMonthly = nextDay(subscriptionPlanEndDate('MONTHLY', oneYearStart)!);
+    const tooLong = subscriptionPlanEndDate('YEARLY', today(), 5)!;
+    await http().patch(`/api/v1/super-admin/subscriptions/${created.subscriptionId}`).set(sessionHeaders(sa, true)).send({ plan: 'YEARLY', termYears: 5, startDate: today(), endDate: tooLong }).expect(409);
+    await http().patch(`/api/v1/super-admin/subscriptions/${renewed.subscriptionId}`).set(sessionHeaders(sa, true)).send({ plan: 'CUSTOM', startDate: afterMonthly, endDate: afterMonthly }).expect(200);
+    const edited = (await http().patch(`/api/v1/super-admin/subscriptions/${created.subscriptionId}`).set(sessionHeaders(sa, true)).send({ plan: 'YEARLY', termYears: 5, startDate: today(), endDate: fiveYears }).expect(200)).body as BusinessSubscriptionDetail;
+    expect(edited.subscriptions.find((s) => s.id === created.subscriptionId)).toMatchObject({ termYears: 5, endDate: fiveYears });
+    const editAudit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: created.subscriptionId, action: 'subscription.updated' } });
+    expect(editAudit.metadata).toMatchObject({ before: { termYears: 3 }, after: { termYears: 5 } });
+
+    // Bad terms: years on a non-Yearly plan, 0, 11, or not a whole number. Nothing is saved.
+    const other = await createTenant(prisma, { subscribed: false });
+    const bad = (plan: string, termYears: unknown) => {
+      const b = form(today(), day(30), { plan });
+      return saPost(`/businesses/${other.businessId}`, { ...b, subscription: { ...b.subscription, termYears } }).expect(400);
+    };
+    expect(JSON.stringify((await bad('MONTHLY', 2)).body)).toContain('The number of years is only for the Yearly plan.');
+    await bad('YEARLY', 0);
+    await bad('YEARLY', 11);
+    await bad('YEARLY', 1.5);
+    await bad('YEARLY', 'two');
+    expect(await prisma.businessSubscription.count({ where: { businessId: other.businessId } })).toBe(0);
+    await http().patch(`/api/v1/super-admin/subscriptions/${created.subscriptionId}`).set(sessionHeaders(sa, true)).send({ plan: 'QUARTERLY', termYears: 2, startDate: today(), endDate: day(90) }).expect(400);
+    // The database refuses a term on another plan too.
+    await expect(prisma.businessSubscription.update({ where: { id: oneYear.subscriptionId }, data: { termYears: 2 } })).rejects.toThrow();
+  });
+
+  it('shows days left, looks 7 to 90 days ahead for upcoming expiry with the soonest first, and lists the latest expiry first', async () => {
+    const tag = `Exp ${uniqueSuffix()}`;
+    const make = async (label: string, start: string, end: string) => {
+      const tenant = await createTenant(prisma, { subscribed: false });
+      await prisma.business.update({ where: { id: tenant.businessId }, data: { name: `${tag} ${label}` } });
+      await saPost(`/businesses/${tenant.businessId}`, form(start, end)).expect(201);
+      return tenant.businessId;
+    };
+    const in5 = await make('In5', day(-10), day(5));
+    const in45 = await make('In45', day(-10), day(45));
+    const in80 = await make('In80', day(-10), day(80));
+    const in200 = await make('In200', day(-10), day(200));
+    const ended3 = await make('Ended3', day(-40), day(-3));
+    const ended20 = await make('Ended20', day(-60), day(-20));
+    // A renewal recorded after the 45-day one takes it off the upcoming list.
+    const renewed = await make('Renewed', day(-10), day(50));
+    await saPost(`/businesses/${renewed}`, form(day(51), day(400))).expect(201);
+
+    const rows = async (query: string) => ((await saGet(`?${query}&search=${encodeURIComponent(tag)}&pageSize=100`).expect(200)).body as Paginated<BusinessSubscriptionRow>).items;
+    expect((await rows('filter=EXPIRING')).map((r) => r.businessId)).toEqual([in5]);
+    expect((await rows('filter=EXPIRING&within=7')).map((r) => r.businessId)).toEqual([in5]);
+    expect((await rows('filter=EXPIRING&within=60')).map((r) => r.businessId)).toEqual([in5, in45]);
+    expect((await rows('filter=EXPIRING&within=90')).map((r) => r.businessId)).toEqual([in5, in45, in80]);
+    const ninety = await rows('filter=EXPIRING&within=90');
+    expect(ninety.map((r) => r.daysLeft)).toEqual([5, 45, 80]);
+    expect(ninety.every((r) => r.expiringSoon)).toBe(true);
+    await saGet('?filter=EXPIRING&within=45').expect(400);
+    await saGet('?filter=EXPIRING&within=abc').expect(400);
+
+    // Expired: the most recent first, with how long ago it ended.
+    const expired = await rows('filter=EXPIRED');
+    expect(expired.map((r) => [r.businessId, r.daysLeft])).toEqual([
+      [ended3, -3],
+      [ended20, -20],
+    ]);
+    const all = await rows('filter=ALL');
+    expect(all.find((r) => r.businessId === in200)).toMatchObject({ daysLeft: 200, expiringSoon: false });
+    // The 30-day rule elsewhere (the summary card, the business's renewal notice) is unchanged by the list's window.
+    expect(all.find((r) => r.businessId === in45)).toMatchObject({ daysLeft: 45, expiringSoon: false });
   });
 });

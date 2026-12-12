@@ -8,6 +8,7 @@ import { useCallback, type ReactNode } from 'react';
 import { EmptyState } from '@/components/ui/states';
 import { useAppSidebar } from '@/hooks/use-app-sidebar';
 import { BUSINESS_PATHS, BusinessSessionGate, useBusinessSession } from './business-session';
+import { AssistantLauncher } from '@/features/ai-assistant/assistant-launcher';
 import { MobileTabBar } from './layout/mobile-tab-bar';
 import { NotificationDock } from './layout/notification-dock';
 import { Sidebar } from './layout/sidebar';
@@ -58,6 +59,8 @@ export function BusinessShell({ children }: { children: ReactNode }) {
         </main>
         <MobileTabBar onLogout={onLogout} />
         {ready && !noLocations && <NotificationDock />}
+        {/* The AI Assistant's floating button, bottom right (owner request 2026-12-12). */}
+        {ready && !noLocations && <AssistantLauncher />}
       </div>
     </div>
   );

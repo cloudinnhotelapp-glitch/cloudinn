@@ -96,7 +96,7 @@ const ROOM_STATUS_WORDS: Record<string, 'ACTIVE' | 'OUT_OF_SERVICE' | 'INACTIVE'
 // Room state labels written by the export.
 const ROOM_STATUS_LABELS = {
   ACTIVE: 'Active',
-  OUT_OF_SERVICE: 'Out of service',
+  OUT_OF_SERVICE: 'Maintenance',
   INACTIVE: 'Inactive',
 } as const;
 
@@ -377,7 +377,7 @@ export class DataTransferService {
       const extraBedRate = money(values.extraBedRate, '0.00', 'Extra bed rate', messages) ?? '0.00';
       const statusWord = headerKey(values.status ?? '');
       const status = statusWord === '' ? 'ACTIVE' : ROOM_STATUS_WORDS[statusWord];
-      if (!status) messages.push(`Status "${values.status}" must be Active, Out of service, or Inactive.`);
+      if (!status) messages.push(`Status "${values.status}" must be Active, Maintenance, or Inactive.`);
       const notes = (values.notes ?? '').trim() || null;
       if (notes && notes.length > 500) messages.push('Notes must be at most 500 characters.');
       const existingFloor = floorByName.get(floor.toLowerCase());

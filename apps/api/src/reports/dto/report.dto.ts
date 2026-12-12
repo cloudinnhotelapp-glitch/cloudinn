@@ -16,3 +16,11 @@ export class ReportQueryDto {
   @Matches(DATE_PATTERN, { message: 'to must be a date (YYYY-MM-DD)' })
   to?: string;
 }
+
+// Query of a detailed report (owner request 2026-12-12): a range for the range reports, or a month for the monthly ones.
+export class DetailedReportQueryDto extends ReportQueryDto {
+  @ApiPropertyOptional({ example: '2026-11', description: 'Month of a monthly report (YYYY-MM); default: this month at the hotel' })
+  @IsOptional()
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'month must be a month (YYYY-MM)' })
+  month?: string;
+}

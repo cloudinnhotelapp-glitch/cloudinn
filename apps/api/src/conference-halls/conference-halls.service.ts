@@ -18,8 +18,7 @@ import {
   type HallBookingDetail,
   type HallBookingList,
   type HallBookingView,
-  type HallPricing,
-} from '@hms/shared';
+  type HallPricing, formatClock } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { isUniqueViolation } from '../common/database/prisma-errors.js';
@@ -345,7 +344,7 @@ export class ConferenceHallsService {
     });
     if (clash) {
       throw new ConflictException(
-        `${hall.name} is already booked from ${clash.startTime} to ${clash.endTime} on this day (${formatHallBookingNumber(clash.bookingNumber)}). Choose another time or hall.`,
+        `${hall.name} is already booked from ${formatClock(clash.startTime)} to ${formatClock(clash.endTime)} on this day (${formatHallBookingNumber(clash.bookingNumber)}). Choose another time or hall.`,
       );
     }
     const totals = hallBookingTotals(dto.amount, taxRatePercent);

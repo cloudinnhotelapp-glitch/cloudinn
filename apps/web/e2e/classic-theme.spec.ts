@@ -65,7 +65,8 @@ test.describe.serial('Classic Theme', () => {
     // Grouped sidebar with plain headings; every entry keeps its text label.
     const nav = page.getByRole('navigation', { name: 'Main' });
     const frontDesk = nav.getByRole('group', { name: 'Front Desk' });
-    // Enquiries joined the Front Desk group (owner request 2026-11-30).
+    // Enquiries joined the Front Desk group (owner request 2026-11-30). The AI Assistant left the menu for a floating
+    // button (owner request 2026-12-12).
     await expect(frontDesk.getByRole('link')).toHaveCount(5);
     for (const [index, name] of ['Reservations', 'Check-in', 'Check-out', 'Guests', 'Enquiries'].entries()) {
       await expect(frontDesk.getByRole('link').nth(index)).toHaveAccessibleName(name);
@@ -110,6 +111,12 @@ test.describe.serial('Classic Theme', () => {
     for (const label of ['Dashboard', 'Reservations']) expect(await nav.getByRole('link', { name: label, exact: true }).locator('span').last().evaluate((el) => getComputedStyle(el).fontWeight), label).toBe('400');
     // No separation lines between the sidebar groups (owner request 2026-12-02).
     for (const width of await page.locator('[data-sidebar="app"] .sidebar-group').evaluateAll((els) => els.map((el) => getComputedStyle(el).borderTopWidth))) expect(width).toBe('0px');
+    // The Help Center's English / മലയാളം switch keeps round buttons inside its round frame (owner request 2026-12-12), while
+    // other round buttons are squared in Classic.
+    await page.goto('/help-center/tutorials');
+    const switchRadius = await page.getByRole('radiogroup', { name: 'Help Center language' }).getByRole('radio', { name: 'English' }).evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius));
+    expect(switchRadius).toBeGreaterThanOrEqual(16);
+    await page.goto('/dashboard');
     // The sidebar is white (owner request 2026-12-01, was light grey), with no footer: its links are in the account menu
     // (owner request 2026-12-04).
     expect(await page.locator('[data-sidebar="app"]').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
@@ -125,6 +132,8 @@ test.describe.serial('Classic Theme', () => {
     const chip = page.locator('button.profile-chip');
     const chipBackground = await chip.evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(chipBackground).toBe('rgb(255, 255, 255)');
+    // No border or shadow around the account chip (owner request 2026-12-09 "removde border").
+    expect(await chip.evaluate((el) => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).boxShadow])).toEqual(['0px', 'none']);
     await chip.hover();
     await page.waitForTimeout(300);
     expect(await chip.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(chipBackground);
@@ -287,10 +296,11 @@ test.describe.serial('Classic Theme', () => {
     await expect(page).toHaveURL(/\/check-out\/stays\/[0-9a-f-]{36}$/);
     const lines = page.getByRole('table', { name: 'Bill lines' });
     await expect(lines).toBeVisible();
-    // Classic table header: a shaded row with bold, readable headings.
+    // Classic table header: a shaded row with plain-weight grey headings, no column lines, and hairline rows without
+    // zebra stripes (owner screenshot 2026-12-09 "table list sections like this simple and neat"; was bold headings).
     expect(await css(page, '.ui-table thead', 'background-color')).toBe('rgb(241, 244, 248)');
-    expect(await css(page, '.ui-table th', 'font-weight')).toBe('700');
-    const totals = page.getByRole('complementary', { name: 'Totals' });
+    expect(await css(page, '.ui-table th', 'font-weight')).toBe('500');
+    expect(await css(page, '.ui-table th', 'border-right-width')).toBe('0px');    const totals = page.getByRole('complementary', { name: 'Totals' });
     const before = await totals.textContent();
 
     const services = page.getByRole('region', { name: 'Food & Services' });

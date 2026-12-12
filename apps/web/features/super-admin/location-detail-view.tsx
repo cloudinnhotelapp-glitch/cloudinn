@@ -15,6 +15,7 @@ import { apiRequest } from '@/lib/api-client';
 import { formatDateTime, titleCase } from '@/lib/format';
 import { LocationForm, locationFormValues } from './location-form';
 import { LocationPropertySetup } from './location-property-setup';
+import { formatClock } from '@hms/shared';
 
 // Loads the location from the URL and renders its details and actions.
 export function LocationDetailView() {
@@ -83,7 +84,7 @@ export function LocationDetailView() {
           <div>
             <dt className="ui-detail-label">Standard check-in / check-out</dt>
             <dd className="ui-detail-value tabular-nums">
-              {location.standardCheckInTime} / {location.standardCheckOutTime}
+              {formatClock(location.standardCheckInTime)} / {formatClock(location.standardCheckOutTime)}
             </dd>
           </div>
           <div>
@@ -92,7 +93,7 @@ export function LocationDetailView() {
           </div>
           <div>
             <dt className="ui-detail-label">Attendance</dt>
-            <dd className="ui-detail-value">{location.attendanceEnabled ? 'Enabled' : 'Turned off'}{location.attendanceShiftStart ? ` · shift ${location.attendanceShiftStart}, grace ${location.attendanceLateGraceMinutes} min` : ''}{location.attendanceCheckInFrom ? ` · punch-in ${location.attendanceCheckInFrom}–${location.attendanceCheckInUntil}` : ''} · photos {location.attendancePhotoRetentionDays ? `kept ${location.attendancePhotoRetentionDays} days` : 'kept'}</dd>
+            <dd className="ui-detail-value">{location.attendanceEnabled ? 'Enabled' : 'Turned off'}{location.attendanceShiftStart ? ` · shift ${formatClock(location.attendanceShiftStart)}, grace ${location.attendanceLateGraceMinutes} min` : ''}{location.attendanceCheckInFrom ? ` · punch-in ${location.attendanceCheckInFrom}–${location.attendanceCheckInUntil}` : ''} · photos {location.attendancePhotoRetentionDays ? `kept ${location.attendancePhotoRetentionDays} days` : 'kept'}</dd>
           </div>
           <div>
             <dt className="ui-detail-label">Attendance area</dt>

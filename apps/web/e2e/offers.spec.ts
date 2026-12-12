@@ -25,29 +25,33 @@ async function signIn(page: Page, user: FixtureUser, locationName: string) {
   }
 }
 
-test.describe.serial('Offers', () => {
+test.describe.serial('Promotions (formerly Offers)', () => {
   // Proves the Admin adds an offer with an image, title, and description, and sees its counts.
   test('Admin adds an offer', async ({ page }) => {
     const { offers } = fixture();
     await page.setViewportSize({ width: 1440, height: 900 });
     await signIn(page, offers.users.ADMIN, offers.locations[0]!.name);
-    await page.goto('/offers');
-    await expect(page.getByRole('heading', { name: 'Offers', level: 1 })).toBeVisible();
-    await expect(page.getByText('No offers yet.')).toBeVisible();
-    await expect(page.getByText('Add an offer with its photo, title, and description')).toBeVisible();
+    // The menu item is named Promotions (owner request 2026-12-12 "change offer to promotion"); the address stays /offers.
+    const marketing = page.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Marketing' });
+    await expect(marketing.getByRole('link', { name: 'Offers', exact: true })).toHaveCount(0);
+    await marketing.getByRole('link', { name: 'Promotions', exact: true }).click();
+    await expect(page).toHaveURL(/\/offers$/);
+    await expect(page.getByRole('heading', { name: 'Promotions', level: 1 })).toBeVisible();
+    await expect(page.getByText('No promotions yet.')).toBeVisible();
+    await expect(page.getByText('Add a promotion with its photo, title, and description')).toBeVisible();
 
     // The Add offer page (owner request 2026-12-07): picture, title, and description in one box, the guests with radio
     // buttons in the next, and the buttons in a bar fixed at the bottom.
-    await page.getByRole('link', { name: 'Add offer' }).click();
+    await page.getByRole('link', { name: 'Add promotion' }).click();
     await expect(page).toHaveURL(/\/offers\/new$/);
-    await expect(page.getByRole('heading', { name: 'Add offer', level: 1 })).toBeVisible();
-    const details = page.getByRole('group', { name: 'Offer details' });
+    await expect(page.getByRole('heading', { name: 'Add promotion', level: 1 })).toBeVisible();
+    const details = page.getByRole('group', { name: 'Promotion details' });
     await expect(details.getByTestId('offer-dropzone')).toContainText('Drag & drop an image or Browse');
     await expect(details.getByTestId('offer-dropzone')).toContainText('Supported formats: JPG, PNG');
     const guests = page.getByRole('radiogroup', { name: 'Guests' });
     await expect(guests.getByRole('radio')).toHaveCount(2);
     await expect(page.getByTestId('guest-count')).toHaveText('2 guests');
-    const bar = page.getByRole('region', { name: 'Offer actions' });
+    const bar = page.getByRole('region', { name: 'Promotion actions' });
     await expect(bar).toHaveCSS('position', 'sticky');
     await expect(bar.getByRole('button', { name: 'Save & send on WhatsApp' })).toBeDisabled();
     await guests.getByRole('radio', { name: 'Meera Iyer' }).check();
@@ -78,13 +82,13 @@ test.describe.serial('Offers', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signIn(page, offers.users.RECEPTIONIST, offers.locations[0]!.name);
     await page.goto('/offers');
-    await expect(page.getByRole('heading', { name: 'Offers', level: 1 })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Add offer' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Promotions', level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Add promotion' })).toHaveCount(0);
     await page.getByRole('listitem').filter({ hasText: title }).getByRole('link', { name: 'Send to guests' }).click();
     await expect(page).toHaveURL(/\/offers\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
 
-    const tracking = page.getByRole('group', { name: 'Offer tracking' });
+    const tracking = page.getByRole('group', { name: 'Promotion tracking' });
     await expect(tracking.getByRole('button', { name: 'Total guests: 2' })).toBeVisible();
     await expect(tracking.getByRole('button', { name: 'Sent: 0', exact: true })).toBeVisible();
     await expect(tracking.getByRole('button', { name: 'Not sent: 2' })).toBeVisible();
@@ -93,7 +97,7 @@ test.describe.serial('Offers', () => {
     const rowsOf = () => table.locator('label');
     await expect(rowsOf()).toHaveCount(2);
     await expect(table.getByRole('radio', { name: 'Meera Iyer' })).toBeChecked();
-    const bar = page.getByRole('region', { name: 'Offer actions' });
+    const bar = page.getByRole('region', { name: 'Promotion actions' });
     await expect(bar).toHaveCSS('position', 'sticky');
 
     await page.context().route('https://wa.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>WhatsApp</p>' }));
@@ -190,7 +194,7 @@ test.describe.serial('Offers', () => {
     const [tab] = await Promise.all([page.waitForEvent('popup'), whatsapp.getByRole('button', { name: 'Open WhatsApp' }).click()]);
     expect(new URL(tab.url()).searchParams.get('text')).toContain('View the offer: ');
     await tab.close();
-    await expect(page.getByRole('group', { name: 'Offer tracking' }).getByRole('button', { name: 'Not sent: 0' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Promotion tracking' }).getByRole('button', { name: 'Not sent: 0' })).toBeVisible();
     await page.close();
   });
 
@@ -210,8 +214,8 @@ test.describe.serial('Offers', () => {
     await page.keyboard.press('Escape');
     await page.goto('/offers');
     await card.getByRole('button', { name: `Delete ${title}` }).click();
-    await page.getByRole('dialog', { name: 'Delete offer' }).getByRole('button', { name: 'Delete' }).click();
-    await expect(page.getByText('No offers yet.')).toBeVisible();
+    await page.getByRole('dialog', { name: 'Delete promotion' }).getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByText('No promotions yet.')).toBeVisible();
     await page.goto(link);
     await expect(page.getByRole('heading', { name: 'This offer is not available' })).toBeVisible();
   });
@@ -222,7 +226,7 @@ test.describe.serial('Offers', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signIn(page, offers.users.ADMIN, offers.locations[0]!.name);
     await page.goto('/offers/new');
-    const details = page.getByRole('group', { name: 'Offer details' });
+    const details = page.getByRole('group', { name: 'Promotion details' });
     // Offer details narrower and Send to wider, about 1.4 to 1 (owner request 2026-12-08; Send to was a fixed 380px).
     await expect(page.getByRole('complementary', { name: 'Send to' })).toBeVisible();
     const left = (await details.boundingBox())!.width;
@@ -233,7 +237,7 @@ test.describe.serial('Offers', () => {
     await details.getByLabel('Image').setInputFiles({ name: 'diwali.png', mimeType: 'image/png', buffer: PNG });
     await details.getByLabel('Title').fill(`Diwali offer ${runId}`);
     await page.getByRole('radiogroup', { name: 'Guests' }).getByRole('radio', { name: 'Rahul Varma' }).check();
-    await page.getByRole('region', { name: 'Offer actions' }).getByRole('button', { name: 'Save & send on WhatsApp' }).click();
+    await page.getByRole('region', { name: 'Promotion actions' }).getByRole('button', { name: 'Save & send on WhatsApp' }).click();
     await expect(page).toHaveURL(/\/offers\/[0-9a-f-]{36}\?guest=[0-9a-f-]{36}$/);
     const whatsapp = page.getByRole('dialog', { name: 'Send to Rahul Varma on WhatsApp' });
     await expect(whatsapp).toBeVisible();
@@ -242,11 +246,11 @@ test.describe.serial('Offers', () => {
     await expect(whatsapp).toBeHidden();
     await expect(page.getByRole('radio', { name: 'Rahul Varma' })).toBeChecked();
     // Closed without sending: nothing recorded. Then the offer is removed again.
-    await expect(page.getByRole('group', { name: 'Offer tracking' }).getByRole('button', { name: 'Sent: 0', exact: true })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Promotion tracking' }).getByRole('button', { name: 'Sent: 0', exact: true })).toBeVisible();
     await page.goto('/offers');
     await page.getByRole('button', { name: `Delete Diwali offer ${runId}` }).click();
-    await page.getByRole('dialog', { name: 'Delete offer' }).getByRole('button', { name: 'Delete' }).click();
-    await expect(page.getByText('No offers yet.')).toBeVisible();
+    await page.getByRole('dialog', { name: 'Delete promotion' }).getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByText('No promotions yet.')).toBeVisible();
   });
 
   // Proves offers go straight to the guest's WhatsApp, picture included, once the Super Admin sets up WhatsApp Business
@@ -274,26 +278,26 @@ test.describe.serial('Offers', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signIn(page, offersDirect.users.ADMIN, offersDirect.locations[0]!.name);
     await page.goto('/offers/new');
-    const details = page.getByRole('group', { name: 'Offer details' });
+    const details = page.getByRole('group', { name: 'Promotion details' });
     await details.getByLabel('Image').setInputFiles({ name: 'spa.png', mimeType: 'image/png', buffer: PNG });
     await details.getByLabel('Title').fill(directTitle);
     await details.getByLabel('Description (optional)').fill('Free spa session');
     const guests = page.getByRole('radiogroup', { name: 'Guests' });
     await guests.getByRole('radio', { name: 'Nila Thomas' }).check();
-    const bar = page.getByRole('region', { name: 'Offer actions' });
+    const bar = page.getByRole('region', { name: 'Promotion actions' });
     await expect(bar).toContainText('sends it, with the picture, straight to Nila Thomas');
     await bar.getByRole('button', { name: 'Save & send on WhatsApp' }).click();
-    await expect(page.getByText('Offer saved and sent to Nila Thomas on WhatsApp.')).toBeVisible();
+    await expect(page.getByText('Promotion saved and sent to Nila Thomas on WhatsApp.')).toBeVisible();
     await expect(page).toHaveURL((url) => /^\/offers\/[0-9a-f-]{36}$/.test(url.pathname) && !url.search);
     // No click-to-chat popup: it was sent by the server.
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByTestId('offer-direct-note')).toBeVisible();
-    const tracking = page.getByRole('group', { name: 'Offer tracking' });
+    const tracking = page.getByRole('group', { name: 'Promotion tracking' });
     await expect(tracking.getByRole('button', { name: 'Sent: 1', exact: true })).toBeVisible();
     // The next guest not sent yet is chosen; one press sends it to them.
     await expect(guests.getByRole('radio', { name: 'Arjun Menon' })).toBeChecked();
     await bar.getByRole('button', { name: 'Send on WhatsApp to Arjun Menon' }).click();
-    await expect(page.getByText('Offer sent to Arjun Menon on WhatsApp.')).toBeVisible();
+    await expect(page.getByText('Promotion sent to Arjun Menon on WhatsApp.')).toBeVisible();
     await expect(tracking.getByRole('button', { name: 'Sent: 2', exact: true })).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 

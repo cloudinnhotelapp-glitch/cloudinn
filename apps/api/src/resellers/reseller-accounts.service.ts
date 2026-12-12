@@ -64,11 +64,11 @@ export class ResellerAccountsService {
         if (application.resellerId) throw new ConflictException('This referral was submitted by an existing reseller, who already has an account.');
         await this.assertFree(tx, dto.email, dto.username);
         const created = await tx.reseller.create({
-          data: { name: dto.name, email: dto.email, phone: dto.phone ?? null, username: dto.username, passwordHash, status: dto.status, mustChangePassword: false, sourceApplicationId: application.id, createdBySuperAdminId: actor.superAdminId ?? null },
+          data: { name: dto.name, email: dto.email, phone: dto.phone ?? null, username: dto.username, passwordHash, status: dto.status, type: dto.type ?? 'BULK', mustChangePassword: false, sourceApplicationId: application.id, createdBySuperAdminId: actor.superAdminId ?? null },
         });
         // The application becomes the reseller's first referral.
         await tx.resellerApplication.update({ where: { id: application.id }, data: { resellerId: created.id } });
-        await this.audit.record({ ...actor, action: 'reseller.created', entityType: 'Reseller', entityId: created.id, metadata: { username: created.username, email: created.email, status: created.status, applicationId: application.id } }, tx);
+        await this.audit.record({ ...actor, action: 'reseller.created', entityType: 'Reseller', entityId: created.id, metadata: { username: created.username, email: created.email, status: created.status, type: created.type, applicationId: application.id } }, tx);
         await this.audit.record({ ...actor, action: 'reseller_application.account_created', entityType: 'ResellerApplication', entityId: application.id, metadata: { username: created.username } }, tx);
         await notifyReseller(tx, created.id, { title: 'Welcome to CloudInn', body: 'Your reseller account was created. Sign in with the username and password the CloudInn team gave you.', link: '/reseller/dashboard' });
         return created.id;
@@ -86,10 +86,16 @@ export class ResellerAccountsService {
         const current = await tx.reseller.findFirst({ where: { id: resellerId, deletedAt: null } });
         if (!current) throw new NotFoundException('Reseller not found.');
         if (dto.email !== current.email) await this.assertFree(tx, dto.email, null);
-        const updated = await tx.reseller.update({ where: { id: resellerId }, data: { name: dto.name, email: dto.email, phone: dto.phone ?? null, status: dto.status } });
+        const type = dto.type ?? current.type;
+        // A Single business reseller refers one business; one who already has several open referrals cannot become Single.
+        if (type === 'SINGLE' && current.type !== 'SINGLE') {
+          const open = await tx.resellerApplication.count({ where: { resellerId, status: { not: 'REJECTED' } } });
+          if (open > 1) throw new ConflictException(`This reseller already has ${open} business referrals, so they cannot be made a Single business reseller.`);
+        }
+        const updated = await tx.reseller.update({ where: { id: resellerId }, data: { name: dto.name, email: dto.email, phone: dto.phone ?? null, status: dto.status, type } });
         // A disabled account is signed out everywhere.
         if (updated.status === 'DISABLED') await tx.resellerSession.updateMany({ where: { resellerId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'account_disabled' } });
-        const changed = (['name', 'email', 'phone', 'status'] as const).filter((key) => current[key] !== updated[key]);
+        const changed = (['name', 'email', 'phone', 'status', 'type'] as const).filter((key) => current[key] !== updated[key]);
         await this.audit.record({ ...actor, action: current.status !== updated.status ? `reseller.${updated.status === 'ACTIVE' ? 'enabled' : 'disabled'}` : 'reseller.updated', entityType: 'Reseller', entityId: resellerId, metadata: { changedFields: changed } }, tx);
       });
     } catch (error) {
@@ -179,6 +185,7 @@ function rowView(row: Reseller, counts: Counts): ResellerAccountRow {
     phone: row.phone,
     username: row.username,
     status: row.status,
+    type: row.type,
     lastLoginAt: row.lastLoginAt?.toISOString() ?? null,
     referrals: counts.applications,
     canDelete: counts.referrals + counts.commissions + counts.transactions + counts.withdrawals === 0,

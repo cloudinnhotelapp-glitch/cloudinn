@@ -4,25 +4,9 @@
 // returns only published websites of active businesses; no session or cookie is sent, and nothing is cached.
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { cache, Suspense } from 'react';
-import type { PublicWebsite } from '@hms/shared';
+import { Suspense } from 'react';
 import { HotelSite } from '@/features/website/hotel-site';
-import { resolveApiInternalUrl } from '@/lib/api-url';
-
-// The API's address as seen from the web server.
-const API_INTERNAL_URL = resolveApiInternalUrl();
-
-// Loads a published website once per request (shared by the page and its metadata); null when there is none.
-const loadSite = cache(async (slug: string): Promise<PublicWebsite | null> => {
-  if (!/^[a-z0-9-]{1,63}$/i.test(slug)) return null;
-  try {
-    const response = await fetch(`${API_INTERNAL_URL}/api/v1/public/websites/${encodeURIComponent(slug.toLowerCase())}`, { headers: { Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(8000) });
-    if (!response.ok) return null;
-    return (await response.json()) as PublicWebsite;
-  } catch {
-    return null;
-  }
-});
+import { loadSite } from '@/features/website/load-site';
 
 // Title and description for browsers and search engines; published websites may be indexed (unlike CloudInn itself).
 export async function generateMetadata({ params }: PageProps<'/site/[slug]'>): Promise<Metadata> {

@@ -28,6 +28,7 @@ import { useBusinessSession } from '@/features/business/business-session';
 import { formatDateTimeIn } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
+import { ScheduledMaintenance, useSchedulesChanged } from './maintenance-schedules';
 
 // Colours of the priority and status labels.
 const PRIORITY_TONE: Record<MaintenancePriority, string> = {
@@ -53,6 +54,11 @@ export function MaintenanceView() {
   const [resolving, setResolving] = useState<MaintenanceIssueView | null>(null);
   const notify = useNotify();
   const timezone = info?.locations.find((l) => l.id === info.activeLocationId)?.timezone ?? 'UTC';
+  // Starting scheduled work (here or in the reminder popup) registers an issue and may take a room out of service.
+  useSchedulesChanged(() => {
+    list.reload();
+    rooms.reload();
+  });
 
   if (!allowed) return <EmptyState message="You do not have access to maintenance." />;
 
@@ -78,7 +84,7 @@ export function MaintenanceView() {
     <section className="flex flex-col gap-5">
       <div>
         <h1 className="ui-page-title">Maintenance</h1>
-        <p className="m-0 mt-1 text-sm text-slate-500">Register complaints and repairs for a room. A room taken out of service is available again once its issues are resolved.</p>
+        <p className="m-0 mt-1 text-sm text-slate-500">Register complaints and repairs for a room, and schedule regular maintenance with reminders. A room under maintenance is available again once its issues are resolved.</p>
       </div>
 
       <ul aria-label="Maintenance counts" className="m-0 grid list-none grid-cols-2 gap-3 p-0 lg:grid-cols-4">
@@ -89,7 +95,7 @@ export function MaintenanceView() {
           <PastelTile tone="blue" icon="clipboard" value={counts?.inProgress ?? 0} label="In progress" labelInside />
         </li>
         <li>
-          <PastelTile tone="red" icon="alertTriangle" value={counts?.roomsOutOfService ?? 0} label="Rooms out of service" labelInside />
+          <PastelTile tone="red" icon="alertTriangle" value={counts?.roomsOutOfService ?? 0} label="Rooms under maintenance" labelInside />
         </li>
         <li>
           <PastelTile tone="green" icon="checkCircle" value={counts?.resolved ?? 0} label="Resolved" labelInside />
@@ -147,7 +153,7 @@ export function MaintenanceView() {
                     <td>
                       <div className="font-semibold">{MAINTENANCE_CATEGORY_LABELS[issue.category]}</div>
                       <div className="text-sm text-slate-600 dark:text-slate-300">{issue.description}</div>
-                      {issue.blocksRoom && issue.status !== 'RESOLVED' && <div className="mt-1 text-xs font-semibold text-red-600">Room out of service</div>}
+                      {issue.blocksRoom && issue.status !== 'RESOLVED' && <div className="mt-1 text-xs font-semibold text-red-600">Room under maintenance</div>}
                       {issue.resolutionNote && <div className="mt-1 text-xs text-slate-500">Done: {issue.resolutionNote}</div>}
                     </td>
                     <td>
@@ -182,11 +188,14 @@ export function MaintenanceView() {
         )}
       </section>
 
+      {/* Planned work with popup reminders (owner request 2026-12-11). */}
+      <ScheduledMaintenance rooms={rooms.data ?? []} timezone={timezone} onIssueCreated={reload} />
+
       <ResolveDialog
         issue={resolving}
         onClose={() => setResolving(null)}
         onResolved={(result) => {
-          notify(result.roomAvailableAgain ? `Issue resolved. Room ${result.issue.room.roomNumber} is available again.` : `Issue resolved. Room ${result.issue.room.roomNumber} stays out of service for its other open issues.`);
+          notify(result.roomAvailableAgain ? `Issue resolved. Room ${result.issue.room.roomNumber} is available again.` : `Issue resolved. Room ${result.issue.room.roomNumber} stays under maintenance for its other open issues.`);
           reload();
         }}
       />
@@ -219,7 +228,7 @@ function RegisterIssue({ rooms, loading, onSaved }: { rooms: MaintenanceRoomOpti
     setSaving(true);
     try {
       await apiRequest('POST', '/maintenance/issues', { body: { roomId, category, priority, description: description.trim(), blocksRoom: blocksRoom && canBlock } });
-      notify(blocksRoom && canBlock ? `Issue registered. Room ${room?.roomNumber} is out of service until it is fixed.` : `Issue registered for room ${room?.roomNumber}.`);
+      notify(blocksRoom && canBlock ? `Issue registered. Room ${room?.roomNumber} is under maintenance until it is fixed.` : `Issue registered for room ${room?.roomNumber}.`);
       setRoomId('');
       setCategory('');
       setPriority('NORMAL');
@@ -243,7 +252,7 @@ function RegisterIssue({ rooms, loading, onSaved }: { rooms: MaintenanceRoomOpti
             {rooms.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.roomNumber} · {r.roomTypeName}
-                {r.occupied ? ' (guest in house)' : r.outOfService ? ' (out of service)' : ''}
+                {r.occupied ? ' (guest in house)' : r.outOfService ? ' (under maintenance)' : ''}
               </option>
             ))}
           </select>
@@ -277,7 +286,7 @@ function RegisterIssue({ rooms, loading, onSaved }: { rooms: MaintenanceRoomOpti
       <label className={`flex items-start gap-2 text-sm ${canBlock ? '' : 'opacity-60'}`}>
         <input type="checkbox" className="mt-0.5 h-4 w-4 accent-emerald-600" checked={blocksRoom && canBlock} disabled={!canBlock} onChange={(e) => setBlocksRoom(e.target.checked)} />
         <span>
-          <span className="font-semibold">Take the room out of service until it is fixed</span>
+          <span className="font-semibold">Put the room under maintenance until it is fixed</span>
           <span className="block text-xs text-slate-500">
             {canBlock ? 'The room cannot be booked or checked in until the issue is resolved; it is available again after that.' : 'A guest is in this room, so it stays in service. The issue is still recorded.'}
           </span>
@@ -300,7 +309,7 @@ function ResolveDialog({ issue, onClose, onResolved }: { issue: MaintenanceIssue
     <ConfirmDialog
       open={issue !== null}
       title={issue ? `Resolve issue in room ${issue.room.roomNumber}?` : 'Resolve issue?'}
-      description={issue?.blocksRoom ? 'The room becomes available again unless another open issue keeps it out of service.' : 'The issue is marked as resolved.'}
+      description={issue?.blocksRoom ? 'The room becomes available again unless another open issue keeps it under maintenance.' : 'The issue is marked as resolved.'}
       confirmLabel="Mark resolved"
       onClose={() => {
         setNote('');

@@ -12,6 +12,7 @@ import {
   type Paginated,
   type SubscriptionPaymentView,
   type SubscriptionSummary,
+  type SubscriptionsEndingSoon,
 } from '@hms/shared';
 import type { SuperAdminAuthContext } from '../auth/auth-context.js';
 import { CurrentSuperAdmin } from '../auth/decorators/auth.decorators.js';
@@ -36,6 +37,12 @@ export class SuperAdminSubscriptionsController {
   @ApiOperation({ summary: 'Subscription dashboard counts and payments received' })
   summary(): Promise<SubscriptionSummary> {
     return this.subscriptions.summary();
+  }
+
+  @Get('ending-soon')
+  @ApiOperation({ summary: 'Active subscriptions ending within 10 days with no renewal recorded, soonest first (the console bell)' })
+  endingSoon(): Promise<SubscriptionsEndingSoon> {
+    return this.subscriptions.endingSoon();
   }
 
   @Get()

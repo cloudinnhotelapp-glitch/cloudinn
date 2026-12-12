@@ -1,7 +1,7 @@
 // Business-user login (with role verification), session validation, logout, and password change.
 // Protects tenant data: business, role, and active location always come from the database, never from the client.
 import { BadRequestException, ForbiddenException, Injectable, OnModuleInit, UnauthorizedException } from '@nestjs/common';
-import { effectivePermissions, type AccountRole, type AssignedLocation, type BusinessRole, type BusinessSessionInfo, type StaffSessionInfo, type SubscriptionAccess, type ThemePreference, type UiStyle, type AppLanguage } from '@hms/shared';
+import { effectivePermissions, withBusinessFeatures, type AccountRole, type AssignedLocation, type BusinessRole, type BusinessSessionInfo, type StaffSessionInfo, type SubscriptionAccess, type ThemePreference, type UiStyle, type AppLanguage } from '@hms/shared';
 import type { Business, BusinessUser } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import type { ClientMeta } from '../common/http/client-meta.js';
@@ -43,7 +43,7 @@ export class BusinessAuthService implements OnModuleInit {
     const normalized = normalizeEmail(email);
     const user = await this.prisma.businessUser.findUnique({ where: { email: normalized }, include: { business: true } });
     const opened = await this.openSession(user, selectedRole, normalized, password, meta);
-    const subscription = await this.subscriptions.accessFor(opened.user.businessId);
+    const subscription = await this.subscriptions.accessFor(opened.user.businessId, false, new Date(), opened.activeLocationId);
     return { info: toSessionInfo(opened.user, opened.user.business, opened.locations, opened.activeLocationId, subscription), sessionToken: opened.sessionToken };
   }
 
@@ -52,7 +52,7 @@ export class BusinessAuthService implements OnModuleInit {
     const normalized = normalizeEmail(identifier);
     const user = await this.prisma.businessUser.findFirst({ where: normalized.includes('@') ? { email: normalized } : { username: normalized }, include: { business: true } });
     const opened = await this.openSession(user, 'STAFF', normalized, password, meta);
-    const subscription = await this.subscriptions.accessFor(opened.user.businessId);
+    const subscription = await this.subscriptions.accessFor(opened.user.businessId, false, new Date(), opened.activeLocationId);
     return { info: toStaffSessionInfo(opened.user, opened.user.business, opened.locations, opened.activeLocationId, subscription), sessionToken: opened.sessionToken };
   }
 
@@ -101,9 +101,28 @@ export class BusinessAuthService implements OnModuleInit {
       throw new ForbiddenException('This business is suspended.');
     }
 
+    return this.startSession(user, now, meta);
+  }
+
+  // Opens a session on a 1-Day Demo's own Admin (owner request 2026-12-11), after the demo page checked the shared demo login
+  // and the demo's link. The session ends when the demo ends, even if the usual session lifetime is longer.
+  async openDemoSession(userId: string, meta: ClientMeta): Promise<BusinessSessionResult> {
+    const user = await this.prisma.businessUser.findUnique({ where: { id: userId }, include: { business: true } });
+    const now = new Date();
+    if (!user || !user.business.demoExpiresAt || user.business.demoExpiresAt <= now || user.status !== 'ACTIVE' || user.business.status !== 'ACTIVE') {
+      throw new UnauthorizedException('This demo has ended.');
+    }
+    const opened = await this.startSession(user, now, meta, user.business.demoExpiresAt);
+    const subscription = await this.subscriptions.accessFor(user.businessId, false, now, opened.activeLocationId);
+    return { info: toSessionInfo(user, user.business, opened.locations, opened.activeLocationId, subscription), sessionToken: opened.sessionToken };
+  }
+
+  // Records the successful sign-in and creates the session (ending at the given time when it is sooner than usual).
+  private async startSession<U extends BusinessUser & { business: Business }>(user: U, now: Date, meta: ClientMeta, endsBy?: Date) {
     const locations = await this.loadAssignedLocations(user.id, user.businessId);
     const activeLocationId = locations.length === 1 ? locations[0]!.id : null;
     const sessionToken = generateSessionToken();
+    const usualExpiry = this.sessions.newExpiry(now);
 
     await this.prisma.$transaction(async (tx) => {
       await tx.businessUser.update({
@@ -116,7 +135,7 @@ export class BusinessAuthService implements OnModuleInit {
           userId: user.id,
           tokenHash: hashSessionToken(sessionToken),
           activeLocationId,
-          expiresAt: this.sessions.newExpiry(now),
+          expiresAt: endsBy && endsBy < usualExpiry ? endsBy : usualExpiry,
           ...meta,
         },
       });
@@ -152,6 +171,8 @@ export class BusinessAuthService implements OnModuleInit {
       !this.sessions.isUsable(session, now) ||
       session.user.status !== 'ACTIVE' ||
       session.user.business.status !== 'ACTIVE' ||
+      // A 1-Day Demo stops at its end time (owner request 2026-12-11).
+      (session.user.business.demoExpiresAt !== null && session.user.business.demoExpiresAt <= now) ||
       !session.user.loginEnabled ||
       (session.user.role === 'STAFF') !== (kind === 'staff')
     ) {
@@ -189,7 +210,9 @@ export class BusinessAuthService implements OnModuleInit {
       userId: user.id,
       businessId: user.businessId,
       role: user.role,
-      permissions: effectivePermissions(user.role, user),
+      // Minus the features that are off for the business: older ones switched off (owner request 2026-12-09) and new ones
+      // not allowed yet (owner request 2026-12-12).
+      permissions: withBusinessFeatures(effectivePermissions(user.role, user), user.business.disabledFeatures, user.business.enabledFeatures),
       email: user.email,
       name: user.name,
       mustChangePassword: user.role === 'STAFF' && user.mustChangePassword,
@@ -202,13 +225,13 @@ export class BusinessAuthService implements OnModuleInit {
   async getSessionInfo(auth: BusinessAuthContext): Promise<BusinessSessionInfo> {
     const user = await this.prisma.businessUser.findUniqueOrThrow({ where: { id: auth.userId }, include: { business: true } });
     const locations = await this.loadAssignedLocations(user.id, user.businessId);
-    const subscription = await this.subscriptions.accessFor(user.businessId);
+    // The subscription that matters is the active location's (owner request 2026-12-11: each location has its own).
     if (!auth.activeLocationId && locations.length === 1) {
       const only = locations[0]!.id;
       await this.prisma.businessUserSession.updateMany({ where: { id: auth.sessionId, activeLocationId: null }, data: { activeLocationId: only } });
-      return toSessionInfo(user, user.business, locations, only, subscription);
+      return toSessionInfo(user, user.business, locations, only, await this.subscriptions.accessFor(user.businessId, false, new Date(), only));
     }
-    return toSessionInfo(user, user.business, locations, auth.activeLocationId, subscription);
+    return toSessionInfo(user, user.business, locations, auth.activeLocationId, await this.subscriptions.accessFor(user.businessId, false, new Date(), auth.activeLocationId));
   }
 
   // Builds the Staff "me" details; a Staff member with one location has it opened automatically.
@@ -220,7 +243,7 @@ export class BusinessAuthService implements OnModuleInit {
       active = locations[0]!.id;
       await this.prisma.businessUserSession.updateMany({ where: { id: auth.sessionId, activeLocationId: null }, data: { activeLocationId: active } });
     }
-    return toStaffSessionInfo(user, user.business, locations, active, await this.subscriptions.accessFor(user.businessId));
+    return toStaffSessionInfo(user, user.business, locations, active, await this.subscriptions.accessFor(user.businessId, false, new Date(), active));
   }
 
   // Switches the session's active location; only locations the user is assigned to, that are active and belong to the
@@ -354,7 +377,7 @@ export class BusinessAuthService implements OnModuleInit {
       return result;
     });
     const locations = await this.loadAssignedLocations(user.id, user.businessId);
-    return { info: toSessionInfo(updated, user.business, locations, auth.activeLocationId, await this.subscriptions.accessFor(user.businessId)), sessionToken };
+    return { info: toSessionInfo(updated, user.business, locations, auth.activeLocationId, await this.subscriptions.accessFor(user.businessId, false, new Date(), auth.activeLocationId)), sessionToken };
   }
 
   // Lists the active locations the user is assigned to, within the user's own business only.
@@ -370,6 +393,7 @@ export class BusinessAuthService implements OnModuleInit {
             timezone: true,
             standardCheckInTime: true,
             standardCheckOutTime: true,
+            stayTimingPolicy: true,
             requireIdDocumentUpload: true,
             // Conference halls are optional (owner request 2026-11-27): the app shows their menu only where one is active.
             _count: { select: { conferenceHalls: { where: { isActive: true } } } },
@@ -440,7 +464,7 @@ function toSessionInfo(
 ): BusinessSessionInfo {
   return {
     // Only management roles ever reach a business session, and they always have an email.
-    user: { id: user.id, email: user.email ?? '', name: user.name, role: user.role as BusinessRole, theme: user.themePreference, uiStyle: user.uiStyle, language: user.language, permissions: effectivePermissions(user.role, user) },
+    user: { id: user.id, email: user.email ?? '', name: user.name, role: user.role as BusinessRole, theme: user.themePreference, uiStyle: user.uiStyle, language: user.language, permissions: withBusinessFeatures(effectivePermissions(user.role, user), business.disabledFeatures, business.enabledFeatures) },
     business: { id: business.id, name: business.name },
     locations,
     activeLocationId,

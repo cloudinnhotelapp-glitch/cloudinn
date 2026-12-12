@@ -257,7 +257,7 @@ describe('Data import and export (e2e)', () => {
     expect(check.failed[0]!.messages).toEqual([
       'Capacity "30" must be a whole number from 1 to 20.',
       'Rate "abc" must be an amount such as 2500 or 2500.00.',
-      'Status "Haunted" must be Active, Out of service, or Inactive.',
+      'Status "Haunted" must be Active, Maintenance, or Inactive.',
     ]);
     const location = tenant.locations[0]!.id;
     expect(await prisma.room.count({ where: { locationId: location } })).toBe(2);
@@ -298,7 +298,7 @@ describe('Data import and export (e2e)', () => {
       '101,Ground,Deluxe,2,0,3000.00,500.00,Active,',
       '102,Ground,Deluxe,2,0,3000.00,500.00,Active,',
       '201,Second Floor,Suite,3,1,5500.00,800.00,Active,',
-      '202,Second Floor,Deluxe,2,0,3000.00,0.00,Out of service,',
+      '202,Second Floor,Deluxe,2,0,3000.00,0.00,Maintenance,',
     ]);
     // The other business's rooms are untouched.
     expect(

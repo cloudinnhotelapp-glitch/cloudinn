@@ -2,7 +2,7 @@
 // the Add Subscription form with a receipt, history, suspend and reactivate; and what business users see when their
 // subscription has expired, was never activated, or is suspended. Runs against the test database only.
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { SUBSCRIPTION_BLOCKED_MESSAGES, subscriptionPlanEndDate } from '@hms/shared';
+import { SUBSCRIPTION_BLOCKED_MESSAGES, nextDay, subscriptionPlanEndDate } from '@hms/shared';
 import { fixture, type FixtureUser } from './fixture';
 import { rowAction } from './helpers';
 
@@ -358,6 +358,98 @@ test.describe('Business subscriptions', () => {
     await business.goto('/subscription');
     await expect(business).toHaveURL(/\/dashboard$/);
     await business.context().close();
+  });
+
+  // Owner request 2026-12-11: "flexible customer subscriptions for 1 year or more, with renewal and expiry management".
+  test('the Super Admin follows an upcoming expiry, renews a multi-year subscription for 3 years, and sees the term', async ({ page }, testInfo) => {
+    await consoleLogIn(page);
+    const origin = new URL(page.url()).origin;
+    const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'hms_sa_csrf')?.value ?? '';
+    const headers = { 'x-csrf-token': csrf, Origin: origin };
+    const businessName = `Multi Year Hotel ${Date.now().toString(36)}`;
+    const business = (await (await page.request.post('/api/v1/super-admin/businesses', { data: { name: businessName }, headers })).json()) as { id: string };
+    // A 2-year subscription that ends 20 days from now.
+    const target = new Date(Date.now() + 21 * 86_400_000);
+    const start = `${target.getUTCFullYear() - 2}${target.toISOString().slice(4, 10)}`.replace(/-02-29$/, '-02-28');
+    const end = subscriptionPlanEndDate('YEARLY', start, 2)!;
+    const first = await page.request.post(`/api/v1/super-admin/subscriptions/businesses/${business.id}`, {
+      data: { payment: { amount: '24000.00', currency: 'INR', paymentDate: today(), method: 'UPI', receivedBy: 'Tini' }, subscription: { plan: 'YEARLY', termYears: 2, startDate: start, endDate: end, status: 'ACTIVE', addedBy: 'Tini' } },
+      headers,
+    });
+    expect(first.status()).toBe(201);
+    const daysLeft = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${today()}T00:00:00Z`)) / 86_400_000);
+
+    // Upcoming Expiry: the window is chosen, the row shows the term and the days left.
+    await page.goto('/super-admin/subscriptions');
+    await page.getByRole('group', { name: 'Filter subscriptions' }).getByRole('button', { name: 'Upcoming Expiry' }).click();
+    const window = page.getByLabel('Ending within');
+    await expect(window).toHaveValue('30');
+    expect(await window.locator('option').allTextContents()).toEqual(['7 days', '30 days', '60 days', '90 days']);
+    await page.getByLabel('Search by business name or ID').fill(businessName);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    const table = page.getByRole('table', { name: 'Business subscriptions' });
+    await expect(table.getByRole('columnheader', { name: 'Expires', exact: true })).toBeVisible();
+    const row = table.getByRole('row').filter({ hasText: businessName });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByRole('cell').nth(1)).toHaveText('2 Years');
+    await expect(row.getByText(`${daysLeft} days left`, { exact: true })).toBeVisible();
+    await expect(row.getByText('Expiring soon', { exact: true })).toBeVisible();
+    // A 7-day window does not include it.
+    await window.selectOption('7');
+    await expect(table.getByRole('row').filter({ hasText: businessName })).toHaveCount(0);
+    await window.selectOption('30');
+    await expect(row).toHaveCount(1);
+    await page.screenshot({ path: testInfo.outputPath('subscriptions-upcoming-expiry.png'), fullPage: true });
+
+    // Renew starts from the previous plan, term, currency, and amount, the day after the current one ends.
+    await rowAction(page, `Actions for ${businessName}`, 'Renew subscription');
+    await expect(page.getByRole('heading', { name: 'Renew Subscription', level: 1 })).toBeVisible();
+    await expect(page.getByLabel('Subscription Plan')).toHaveValue('YEARLY');
+    await expect(page.getByLabel('Number of Years')).toHaveValue('2');
+    expect(await page.getByLabel('Number of Years').locator('option').count()).toBe(10);
+    await expect(page.getByLabel('Payment Amount')).toHaveValue('24000.00');
+    await expect(page.getByLabel('Currency')).toHaveValue('INR');
+    const renewStart = nextDay(end);
+    await expect(page.getByLabel('Subscription Start Date')).toHaveValue(renewStart);
+    await expect(page.getByLabel('Subscription End Date')).toHaveValue(subscriptionPlanEndDate('YEARLY', renewStart, 2)!);
+    // Three years moves the end date; Monthly hides the years.
+    await page.getByLabel('Number of Years').selectOption('3');
+    const renewEnd = subscriptionPlanEndDate('YEARLY', renewStart, 3)!;
+    await expect(page.getByLabel('Subscription End Date')).toHaveValue(renewEnd);
+    await expect(page.getByTestId('subscription-term')).toHaveText(`3 Years: ${shown(renewStart)} to ${shown(renewEnd)}`);
+    await page.getByLabel('Subscription Plan').selectOption('MONTHLY');
+    await expect(page.getByLabel('Number of Years')).toHaveCount(0);
+    await page.getByLabel('Subscription Plan').selectOption('YEARLY');
+    await page.getByLabel('Number of Years').selectOption('3');
+    await expect(page.getByLabel('Subscription End Date')).toHaveValue(renewEnd);
+    await page.getByLabel('Payment Amount').fill('33000');
+    await page.getByLabel('Payment Received By').fill('Ziyad');
+    await page.getByLabel('Subscription Added By').fill('Ziyad');
+    await page.getByLabel('Upload Payment Receipt').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: PNG });
+    await page.screenshot({ path: testInfo.outputPath('subscriptions-renew-3-years.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Save and Activate Subscription' }).click();
+
+    // The history shows both terms; Edit opens with the years.
+    await expect(page).toHaveURL(new RegExp(`/super-admin/subscriptions/${business.id}$`));
+    const history = page.getByRole('table', { name: 'Subscription history' });
+    const renewed = history.getByRole('row').filter({ hasText: shown(renewEnd) });
+    await expect(renewed.getByRole('cell').first()).toHaveText('3 Years');
+    await expect(renewed.getByText('Renewal', { exact: true })).toBeVisible();
+    await expect(history.getByRole('row').filter({ hasText: shown(end) }).getByRole('cell').first()).toContainText('2 Years');
+    await renewed.getByRole('button', { name: /^Edit subscription/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit subscription' });
+    await expect(dialog.getByLabel('Number of Years')).toHaveValue('3');
+    await dialog.getByLabel('Number of Years').selectOption('4');
+    await expect(dialog.getByLabel('End Date')).toHaveValue(subscriptionPlanEndDate('YEARLY', renewStart, 4)!);
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(history.getByRole('row').filter({ hasText: shown(subscriptionPlanEndDate('YEARLY', renewStart, 4)!) }).getByRole('cell').first()).toHaveText('4 Years');
+
+    // Renewed, so it leaves Upcoming Expiry.
+    await page.goto('/super-admin/subscriptions');
+    await page.getByRole('group', { name: 'Filter subscriptions' }).getByRole('button', { name: 'Upcoming Expiry' }).click();
+    await page.getByLabel('Search by business name or ID').fill(businessName);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('No businesses match these filters.')).toBeVisible();
   });
 
   test('the subscription list fits a phone screen', async ({ page }) => {

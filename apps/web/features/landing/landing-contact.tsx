@@ -1,9 +1,11 @@
 'use client';
 // Pricing and Contact us of the public landing page (/home, owner request 2026-12-08): plan cards with "Price on request"
 // and a Contact us button that fills in that plan in the form below, and the form itself, which saves a lead for the
-// Super Admin (POST /public/sales-leads). No amounts are shown: each hotel is quoted by the CloudInn team.
-import { useRef, useState, type FormEvent } from 'react';
-import { SUBSCRIPTION_PLANS, type SalesLeadInput, type SubscriptionPlan } from '@hms/shared';
+// Super Admin (POST /public/sales-leads). Quarterly, half-yearly, and yearly have fixed prices (owner request 2026-12-09:
+// 4,000 for 3 months, 7,000 for 6 months, 12,000 for 12 months). Only these three plans are offered here (owner request
+// 2026-12-09 "only this": no Monthly or Custom card, and the form lists the same three plans).
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { normalizeReferralCode, REFERRAL_CODE_PATTERN, type PublicReferralInfo, type SalesLeadInput, type SubscriptionPlan } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Field, FormErrors, inputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
@@ -11,15 +13,13 @@ import { PhoneInput } from '@/components/ui/phone-input';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 
 // The plan cards, in display order. Plans differ only in how long they run; every plan has every feature.
-const PLANS: { plan: SubscriptionPlan; name: string; period: string; note: string; highlight?: boolean }[] = [
-  { plan: 'MONTHLY', name: 'Monthly', period: 'Billed every month', note: 'Start small and stay flexible.' },
-  { plan: 'QUARTERLY', name: 'Quarterly', period: 'Billed every 3 months', note: 'A season at a time.' },
-  { plan: 'HALF_YEARLY', name: 'Half-yearly', period: 'Billed every 6 months', note: 'Fewer renewals to think about.' },
-  { plan: 'YEARLY', name: 'Yearly', period: 'Billed once a year', note: 'Renew once and run all year.', highlight: true },
-  { plan: 'CUSTOM', name: 'Custom', period: 'A period that suits you', note: 'For hotel groups and special needs.' },
+// price: the plan's price in rupees; perMonth: what that works out to each month.
+const PLANS: { plan: SubscriptionPlan; name: string; period: string; note: string; price: string; per: string; perMonth: string; highlight?: boolean }[] = [
+  { plan: 'QUARTERLY', name: 'Quarterly', period: 'Billed every 3 months', note: 'A season at a time.', price: '₹4,000', per: '3 months', perMonth: '₹1,333' },
+  { plan: 'HALF_YEARLY', name: 'Half-yearly', period: 'Billed every 6 months', note: 'Fewer renewals to think about.', price: '₹7,000', per: '6 months', perMonth: '₹1,167' },
+  { plan: 'YEARLY', name: 'Yearly', period: 'Billed once a year', note: 'Renew once and run all year.', price: '₹12,000', per: '12 months', perMonth: '₹1,000', highlight: true },
 ];
 
-const PLAN_NAMES = Object.fromEntries(PLANS.map((item) => [item.plan, item.name])) as Record<SubscriptionPlan, string>;
 
 // What every plan includes.
 const INCLUDED = ['Every CloudInn feature', 'Works on phone, tablet, and computer', 'Help Center videos and articles', 'Set-up help from the CloudInn team'];
@@ -36,6 +36,32 @@ interface FormValues {
   website: string;
 }
 
+// The referral code of a Refer & Earn link (/home?ref=CODE) is kept in this browser for 30 days, so an owner who comes
+// back later is still linked to the hotel that invited them (owner request 2026-12-12).
+const REFERRAL_KEY = 'cloudinn.referral';
+const REFERRAL_DAYS = 30;
+
+function rememberedReferral(): string | null {
+  try {
+    const fromLink = new URLSearchParams(window.location.search).get('ref');
+    if (fromLink) return normalizeReferralCode(fromLink);
+    const saved = JSON.parse(window.localStorage.getItem(REFERRAL_KEY) ?? 'null') as { code?: string; at?: number } | null;
+    if (saved?.code && saved.at && Date.now() - saved.at < REFERRAL_DAYS * 86_400_000) return normalizeReferralCode(saved.code);
+  } catch {
+    // No storage (private window): the link in the address bar still works.
+  }
+  return null;
+}
+
+function storeReferral(code: string | null): void {
+  try {
+    if (code) window.localStorage.setItem(REFERRAL_KEY, JSON.stringify({ code, at: Date.now() }));
+    else window.localStorage.removeItem(REFERRAL_KEY);
+  } catch {
+    // Ignored: storage is only a convenience.
+  }
+}
+
 const EMPTY: FormValues = { contactName: '', businessName: '', phone: '', email: '', city: '', rooms: '', interestedPlan: '', message: '', website: '' };
 
 export function LandingPricingAndContact() {
@@ -45,6 +71,24 @@ export function LandingPricingAndContact() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const [referral, setReferral] = useState<PublicReferralInfo | null>(null);
+
+  // A referral link: checks the code and shows who invited the owner and the joining offer.
+  useEffect(() => {
+    const code = rememberedReferral();
+    if (!code || !REFERRAL_CODE_PATTERN.test(code)) return;
+    let cancelled = false;
+    apiRequest<PublicReferralInfo>('GET', `/public/referrals/${encodeURIComponent(code)}`)
+      .then((info) => {
+        if (cancelled) return;
+        setReferral(info.valid ? info : null);
+        storeReferral(info.valid ? info.code : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const set = (key: keyof FormValues) => (value: string) => setValues((current) => ({ ...current, [key]: value }));
 
@@ -82,6 +126,7 @@ export function LandingPricingAndContact() {
         interestedPlan: values.interestedPlan || null,
         message: values.message.trim() || null,
         website: values.website || null,
+        referralCode: referral?.code ?? null,
       };
       await apiRequest('POST', '/public/sales-leads', { body });
       setDone(true);
@@ -113,6 +158,7 @@ export function LandingPricingAndContact() {
 
   return (
     <>
+      {referral && <ReferralBanner referral={referral} />}
       {/* Pricing */}
       <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-20 bg-slate-50 py-16 sm:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
@@ -121,9 +167,9 @@ export function LandingPricingAndContact() {
             <h2 id="pricing-title" className="m-0 text-3xl font-black leading-tight text-slate-900 sm:text-4xl">
               Pick how often you pay. Every plan has every feature.
             </h2>
-            <p className="m-0 mt-3 text-base leading-relaxed text-slate-600">The price depends on the size of your property. Tell us about it and we will send you a quote.</p>
+            <p className="m-0 mt-3 text-base leading-relaxed text-slate-600">Choose 3, 6, or 12 months. The longer the plan, the less you pay each month.</p>
           </div>
-          <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-5">
+          <ul className="m-0 mx-auto grid max-w-4xl list-none gap-4 p-0 sm:grid-cols-3">
             {PLANS.map((item) => (
               <li
                 key={item.plan}
@@ -136,7 +182,11 @@ export function LandingPricingAndContact() {
                 )}
                 <h3 className="m-0 text-lg font-black text-slate-900">{item.name}</h3>
                 <p className="m-0 mt-1 text-xs font-semibold uppercase tracking-wide text-slate-400">{item.period}</p>
-                <p className="m-0 mt-4 text-xl font-black whitespace-nowrap text-slate-900 lg:text-lg xl:text-xl">Price on request</p>
+                <div className="mt-4" data-testid={`price-${item.plan}`}>
+                  <p className="m-0 whitespace-nowrap text-3xl font-black leading-tight text-slate-900">{item.price}</p>
+                  <p className="m-0 text-xs font-semibold text-slate-500">for {item.per}</p>
+                  <p className="m-0 mt-0.5 text-xs font-semibold text-[#2d7d62]">About {item.perMonth} a month</p>
+                </div>
                 <p className="m-0 mt-1 text-sm text-slate-600">{item.note}</p>
                 <ul className="m-0 mt-4 flex flex-1 list-none flex-col gap-2 p-0 text-sm text-slate-700">
                   {INCLUDED.map((line) => (
@@ -164,18 +214,19 @@ export function LandingPricingAndContact() {
 
       {/* Contact us */}
       <section id="contact" aria-labelledby="contact-title" className="scroll-mt-20 py-16 sm:py-20">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_1.3fr]">
+        {/* min-w-0 on both columns: the form never pushes the page wider than a 320px phone (owner request 2026-12-10). */}
+        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_1.3fr] [&>*]:min-w-0">
           <div>
             <p className="m-0 mb-2 text-xs font-bold uppercase tracking-widest text-[#2d7d62]">Contact us</p>
             <h2 id="contact-title" className="m-0 text-3xl font-black leading-tight text-slate-900 sm:text-4xl">
               Get CloudInn for your hotel or resort
             </h2>
             <p className="m-0 mt-3 text-base leading-relaxed text-slate-600">
-              Leave your details and the CloudInn team will call you back with a price for your property, answer your questions, and show you around.
+              Leave your details and the CloudInn team will call you back, answer your questions, help you pick a plan, and show you around.
             </p>
             <ul className="m-0 mt-6 flex list-none flex-col gap-3 p-0 text-sm text-slate-700">
               {[
-                ['payments', 'A quote for your number of rooms and the plan you like'],
+                ['payments', 'Help choosing the plan that suits you: 3, 6, or 12 months'],
                 ['concierge', 'A walk-through of CloudInn for your team'],
                 ['settings', 'Your rooms and rates set up for you'],
               ].map(([icon, line]) => (
@@ -204,7 +255,7 @@ export function LandingPricingAndContact() {
             ) : (
               <form aria-label="Contact us" noValidate onSubmit={submit} className="flex flex-col gap-4">
                 <FormErrors messages={errors} />
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 [&>*]:min-w-0">
                   {text('contactName', 'Your name', { autoComplete: 'name', required: true })}
                   {text('businessName', 'Hotel or resort name', { autoComplete: 'organization', required: true })}
                   <Field id="lead-phone" label="Phone / WhatsApp" required error={fieldErrors.phone}>
@@ -235,9 +286,9 @@ export function LandingPricingAndContact() {
                 <Field id="lead-plan" label="Plan you are interested in">
                   <select id="lead-plan" className={inputClass} value={values.interestedPlan} onChange={(e) => set('interestedPlan')(e.target.value)}>
                     <option value="">Not sure yet</option>
-                    {SUBSCRIPTION_PLANS.map((plan) => (
+                    {PLANS.map(({ plan, name }) => (
                       <option key={plan} value={plan}>
-                        {PLAN_NAMES[plan]}
+                        {name}
                       </option>
                     ))}
                   </select>
@@ -268,5 +319,31 @@ export function LandingPricingAndContact() {
         </div>
       </section>
     </>
+  );
+}
+
+// The banner of a referral link: who invited the owner and the joining offer.
+function ReferralBanner({ referral }: { referral: PublicReferralInfo }) {
+  return (
+    <div role="status" data-testid="referral-banner" className="border-y border-emerald-200 bg-emerald-50">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 text-sm text-emerald-900 sm:px-6">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#2d7d62]">
+          <Icon name="gift" className="h-5 w-5" />
+        </span>
+        <p className="m-0 min-w-0 flex-1">
+          <strong>{referral.referrerName ?? 'A CloudInn hotel'}</strong> invited you to CloudInn
+          {referral.offerText ? (
+            <>
+              {' '}
+              · you get <strong>{referral.offerText}</strong> when you subscribe
+            </>
+          ) : null}
+          . Your referral code <span className="font-mono font-bold">{referral.code}</span> is sent with the form below.
+        </p>
+        <a href="#contact" className="shrink-0 rounded-lg bg-[#2d7d62] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#256a53]">
+          Contact us
+        </a>
+      </div>
+    </div>
   );
 }

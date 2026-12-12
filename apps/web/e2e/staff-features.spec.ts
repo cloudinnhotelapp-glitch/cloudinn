@@ -531,7 +531,7 @@ test.describe('Attendance', () => {
     await page.getByLabel('Keep photos for (days)').fill('180');
     await page.getByRole('button', { name: /^Save/ }).click();
     await expect(page.getByText('9.500000, 76.250000 · 120 m')).toBeVisible();
-    await expect(page.getByText(/shift 09:00, grace 10 min/)).toBeVisible();
+    await expect(page.getByText(/shift 9:00 am, grace 10 min/)).toBeVisible();
     await expect(page.getByText(/kept 180 days/)).toBeVisible();
   });
 

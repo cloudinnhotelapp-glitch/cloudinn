@@ -17,5 +17,7 @@ import { StayRoomShiftController, StayRoomShiftService } from './stay-room-shift
   imports: [GuestsModule, ReservationsModule, AvailabilityModule, BillingModule],
   controllers: [CheckInController, CheckOutController, StayExtraBedsController, StayRoomShiftController],
   providers: [CheckInService, CheckOutService, StayExtraBedsService, StayRoomShiftService],
+  // The AI Assistant lists the guests in house the same way (owner request 2026-12-09).
+  exports: [CheckOutService, CheckInService],
 })
 export class StaysModule {}

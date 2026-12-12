@@ -135,7 +135,7 @@ test.describe.serial('console workflow', () => {
 
     // The business page has the same numbered steps as the setup page (owner request 2026-11-26).
     const sections = page.getByRole('navigation', { name: 'Business sections' });
-    for (const label of ['Business details', 'Locations', 'Floors', 'Room types', 'Rooms', 'Business users', 'WhatsApp']) await expect(sections.getByRole('button', { name: new RegExp(label) }).first()).toBeVisible();
+    for (const label of ['Business details', 'Locations', 'Floors & room types', 'Rooms', 'Business users', 'WhatsApp']) await expect(sections.getByRole('button', { name: new RegExp(label) }).first()).toBeVisible();
     await expect(sections.getByRole('button', { name: /Business details/ })).toHaveAttribute('aria-current', 'step');
     // Business details is the edit form straight away (no separate view or Edit button).
     await expect(page.getByRole('button', { name: 'Edit details' })).toHaveCount(0);

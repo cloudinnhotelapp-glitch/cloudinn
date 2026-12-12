@@ -168,7 +168,7 @@ export const reservations: TutorialScript[] = [
         },
       },
       {
-        en: 'The colours show which days are available, checked in, reserved, or out of service. Use the month buttons to look ahead.',
+        en: 'The colours show which days are available, checked in, reserved, or under maintenance. Use the month buttons to look ahead.',
         ml: 'ഏതൊക്കെ ദിവസങ്ങൾ ഒഴിവാണ്, ചെക്ക്-ഇൻ ആണ്, റിസർവ് ചെയ്തതാണ്, സർവീസിന് പുറത്താണ് എന്ന് നിറങ്ങൾ കാണിക്കുന്നു. മുന്നോട്ട് നോക്കാൻ മാസ ബട്ടണുകൾ ഉപയോഗിക്കുക.',
         run: async (d) => {
           await d.point(main(d.page).getByRole('list', { name: 'Legend' }), 'Legend', 2200);
@@ -300,7 +300,7 @@ export const reservations: TutorialScript[] = [
         },
       },
       {
-        en: 'Look at the Rooms table. For today, some rooms are occupied, one is booked, and one is out of service. Those cannot be ticked.',
+        en: 'Look at the Rooms table. For today, some rooms are occupied, one is booked, and one is under maintenance. Those cannot be ticked.',
         ml: 'Rooms പട്ടിക നോക്കുക. ഇന്നത്തേക്ക് ചില റൂമുകളിൽ ആളുണ്ട്, ഒന്ന് ബുക്ക് ചെയ്തതാണ്, ഒന്ന് സർവീസിന് പുറത്താണ്. അവ ടിക്ക് ചെയ്യാനാകില്ല.',
         run: async (d) => {
           await d.keepThumbnail();

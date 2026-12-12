@@ -1,5 +1,5 @@
 // Help Center → Knowledge Base (/help-center/knowledge-base[?category=], /help-center/knowledge-base/:id; owner request
-// 2026-12-05): the banner's search, the help categories with their article counts on the left, and on the right the
+// 2026-12-05): a search in the left box, the help categories with their article counts on the left, and on the right the
 // matching articles or one article (English or Malayalam, following the Help Center language) with a link to the
 // category's video tutorials. Read-only for Admins, Managers, and Receptionists; the API serves published articles only.
 'use client';
@@ -13,7 +13,7 @@ import { Alert, EmptyState, ErrorState, LoadingState } from '@/components/ui/sta
 import { useBusinessSession } from '@/features/business/business-session';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { ArticleBody } from './article-body';
-import { HelpCenterLayout, SidePanel } from './help-center-layout';
+import { HelpCenterLayout, PanelSearch, SidePanel } from './help-center-layout';
 import { useTutorialLanguage } from './tutorial-language';
 import { useDebounced } from './tutorials-tab';
 
@@ -59,14 +59,13 @@ function KnowledgeBase({ articleId }: { articleId?: string }) {
     <HelpCenterLayout
       tab="knowledge-base"
       title="Knowledge Base"
-      titleIcon="help"
-      subtitle="Step-by-step help articles for every part of CloudInn. Search, or choose a topic."
-      search={searchText}
-      onSearch={setSearchText}
-      searchLabel="Search help articles"
     >
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <SidePanel label="Topics">
+          {/* The search sits in this box, above the topics (owner request 2026-12-12). */}
+          <div className="pb-3">
+            <PanelSearch label="Search help articles" placeholder="Search articles" value={searchText} onChange={setSearchText} />
+          </div>
           {categories.error ? <ErrorState error={categories.error} onRetry={categories.reload} /> : null}
           <ul aria-label="Topics" className="m-0 flex max-h-[70vh] list-none flex-col gap-0.5 overflow-y-auto p-0">
             <TopicItem label="All articles" active={showList && !categoryId} onClick={() => openCategory('')} />

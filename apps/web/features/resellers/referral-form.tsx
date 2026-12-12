@@ -1,18 +1,21 @@
 // Business referral form (owner request 2026-12-07), used by the public page (/reseller/register) and by a signed-in
 // reseller (Register New Business). The coupon is checked as soon as it is entered; the server checks it again, with
 // duplicates, when the form is sent. City, country, and remarks are not asked (owner request 2026-12-07). The business's
-// locations are listed with their room counts (+ adds a location); the total amount, from the Super Admin's package price
-// per location, and the reseller's commission are shown, and only then can the business be sent (owner request
-// 2026-12-07). Sending creates no CloudInn account: the referral waits for the Super Admin's review.
+// locations are listed (+ adds a location; the room count is optional since 2026-12-11). The total amount (locations × the
+// price per location for the chosen duration, plus GST shown separately, owner request 2026-12-11) and the reseller's
+// commission are shown, and only then can the business be sent. Sending creates no CloudInn account: the referral waits
+// for the Super Admin's review; approval creates the business, and each location starts once it is paid.
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
+  locationQuote,
   RESELLER_MAX_LOCATION_ROOMS,
   RESELLER_MAX_LOCATIONS,
-  resellerQuote,
+  SUBSCRIPTION_PLAN_LABELS,
+  type CurrentSubscriptionPricing,
   type ResellerCouponCheck,
-  type ResellerPricing,
+  type ResellerPricingPeriod,
 } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Field, FormErrors, inputClass } from '@/components/ui/fields';
@@ -42,9 +45,11 @@ function roomCount(value: string): number | null {
   return rooms >= 1 && rooms <= RESELLER_MAX_LOCATION_ROOMS ? rooms : null;
 }
 
-function locationError(location: LocationRow): string | null {
+// The rooms are optional (pricing is per location); when entered they must be a valid count.
+function locationError(location: LocationRow, all: LocationRow[]): string | null {
   if (location.name.trim().length < 2) return 'Enter the location name.';
-  if (roomCount(location.rooms) === null) return `Enter the rooms (1–${RESELLER_MAX_LOCATION_ROOMS}).`;
+  if (all.filter((other) => other.name.trim().toLowerCase() === location.name.trim().toLowerCase()).length > 1) return 'Each location needs a different name.';
+  if (location.rooms.trim() && roomCount(location.rooms) === null) return `Enter the rooms (1–${RESELLER_MAX_LOCATION_ROOMS}) or leave it empty.`;
   return null;
 }
 
@@ -57,17 +62,22 @@ export function ReferralForm({ mode, onSubmitted }: { mode: 'public' | 'reseller
   const [locationErrors, setLocationErrors] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-  const pricingState = useApiQuery<{ pricing: ResellerPricing | null }>(mode === 'public' ? '/public/reseller-pricing' : '/reseller/pricing');
-  const pricing = pricingState.data?.pricing ?? null;
+  const pricingState = useApiQuery<CurrentSubscriptionPricing>(mode === 'public' ? '/public/subscription-pricing' : '/reseller/subscription-pricing');
+  const plans = pricingState.data?.plans ?? [];
+  const [chosenPlan, setChosenPlan] = useState<ResellerPricingPeriod | null>(null);
+  // The duration chosen, else the Super Admin's default when it has a price, else the first with a price.
+  const plan = plans.find((p) => p.plan === chosenPlan) ?? plans.find((p) => p.plan === pricingState.data?.settings.defaultPlan) ?? plans[0] ?? null;
+  const pricing = pricingState.data && plan ? { settings: pricingState.data.settings, plan } : null;
   const checkPath = (code: string) => (mode === 'public' ? `/public/reseller-coupons/${encodeURIComponent(code)}` : `/reseller/coupons/${encodeURIComponent(code)}`);
 
   // The quote, once every location has a name and a valid room count; the commission once the coupon is known valid.
   const validCoupon = coupon?.check.valid && coupon.code === values.couponCode.trim().toUpperCase() ? coupon.check : null;
-  const quote = useMemo(() => {
-    if (!pricing || locations.some((location) => locationError(location) !== null)) return null;
-    // Priced per location (owner request 2026-12-07).
-    return resellerQuote(pricing, locations.map((location) => ({ name: location.name.trim(), rooms: roomCount(location.rooms)! })), validCoupon?.commission ?? null);
-  }, [pricing, locations, validCoupon]);
+  // Cheap to work out, so it is computed on each render.
+  const quote = (() => {
+    if (!pricing || locations.some((location) => locationError(location, locations) !== null)) return null;
+    // Locations × price per location, with GST from the settings (owner request 2026-12-11); the server works it out again.
+    return locationQuote({ id: pricing.plan.priceId, currency: pricing.settings.currency, plan: pricing.plan.plan, pricePerLocation: pricing.plan.pricePerLocation }, locations.length, pricing.settings, validCoupon?.commission ?? null);
+  })();
   const canSubmit = quote !== null && quote.commission !== null;
 
   const set = (key: keyof FormValues) => (event: { target: { value: string } }) => {
@@ -118,7 +128,7 @@ export function ReferralForm({ mode, onSubmitted }: { mode: 'public' | 'reseller
     if (values.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) missing.email = 'Enter a valid business email.';
     const badLocations: Record<number, string> = {};
     locations.forEach((location, index) => {
-      const message = locationError(location);
+      const message = locationError(location, locations);
       if (message) badLocations[index] = message;
     });
     if (Object.keys(missing).length > 0 || Object.keys(badLocations).length > 0) {
@@ -139,8 +149,9 @@ export function ReferralForm({ mode, onSubmitted }: { mode: 'public' | 'reseller
       const body = {
         ...values,
         couponCode: values.couponCode.trim().toUpperCase(),
-        locations: locations.map((location) => ({ name: location.name.trim(), rooms: roomCount(location.rooms)! })),
-        quotedAmount: quote.amount,
+        locations: locations.map((location) => ({ name: location.name.trim(), ...(roomCount(location.rooms) ? { rooms: roomCount(location.rooms)! } : {}) })),
+        plan: quote.plan,
+        quotedAmount: quote.total,
       };
       await apiRequest('POST', mode === 'public' ? '/public/reseller-applications' : '/reseller/referrals', { body });
       setDone(true);
@@ -191,8 +202,8 @@ export function ReferralForm({ mode, onSubmitted }: { mode: 'public' | 'reseller
       {/* Two columns on wider screens (owner request 2026-12-07 "make two columns fields"). */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {/* The coupon on its own full line, styled as a coupon ticket (owner request 2026-12-07 "change coupon code to full
-            one line and change style as coupon codes"): a tag stub, a dashed tear line, the code in large spaced letters,
-            and Apply; it turns green once the code is valid. */}
+            one line and change style as coupon codes"): a dashed border, the code in large spaced letters, and Apply; it
+            turns green once the code is valid. No tag icon stub (owner request 2026-12-09 "remove coupon code icon"). */}
         <div className="flex flex-col gap-1.5 sm:col-span-2">
           <label htmlFor="referral-couponCode" className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             {LABELS.couponCode} <span className="text-rose-600">*</span>
@@ -207,15 +218,6 @@ export function ReferralForm({ mode, onSubmitted }: { mode: 'public' | 'reseller
                   : 'border-amber-300 bg-amber-50/60 dark:border-amber-700 dark:bg-amber-950/20'
             }`}
           >
-            <span
-              aria-hidden="true"
-              className={`flex w-16 shrink-0 items-center justify-center border-r-2 border-dashed text-white ${fieldErrors.couponCode ? 'border-rose-300 bg-rose-500' : validCoupon ? 'border-emerald-400 bg-[#2d7d62]' : 'border-amber-300 bg-amber-500'}`}
-            >
-              <Icon name={validCoupon ? 'checkCircle' : 'tag'} className="h-7 w-7" />
-            </span>
-            {/* The ticket's punched notches on the tear line. */}
-            <span aria-hidden="true" className="pointer-events-none absolute -top-2.5 left-[3.35rem] h-5 w-5 rounded-full border-2 border-dashed border-inherit bg-white dark:bg-slate-900" />
-            <span aria-hidden="true" className="pointer-events-none absolute -bottom-2.5 left-[3.35rem] h-5 w-5 rounded-full border-2 border-dashed border-inherit bg-white dark:bg-slate-900" />
             <input
               id="referral-couponCode"
               className="min-w-0 flex-1 border-0 bg-transparent px-4 py-4 font-mono text-xl font-bold uppercase tracking-[0.3em] text-slate-900 outline-none placeholder:text-base placeholder:font-semibold placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 dark:text-white"
@@ -279,10 +281,11 @@ export function ReferralForm({ mode, onSubmitted }: { mode: 'public' | 'reseller
         <div className="sm:col-span-2">{text('address', { autoComplete: 'street-address' })}</div>
       </div>
 
-      <fieldset className="m-0 flex flex-col gap-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-700" aria-label="Locations and rooms">
+      <fieldset className="m-0 flex flex-col gap-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-700" aria-label="Locations">
         <legend className="px-1 text-sm font-bold text-slate-800 dark:text-slate-100">
-          Locations and rooms <span className="text-rose-600">*</span>
+          Locations <span className="text-rose-600">*</span>
         </legend>
+        <p className="m-0 text-xs text-slate-500">Each location has its own subscription; the business is one referral however many locations it has.</p>
         {locations.map((location, index) => (
           <div key={index} className="flex flex-col gap-1">
             <div className="grid grid-cols-[1fr_7rem_auto] items-end gap-2">
@@ -301,7 +304,7 @@ export function ReferralForm({ mode, onSubmitted }: { mode: 'public' | 'reseller
               </div>
               <div className="flex flex-col gap-1">
                 <label htmlFor={`referral-location-${index}-rooms`} className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Rooms
+                  Rooms (optional)
                 </label>
                 <input
                   id={`referral-location-${index}-rooms`}
@@ -331,6 +334,18 @@ export function ReferralForm({ mode, onSubmitted }: { mode: 'public' | 'reseller
         </div>
       </fieldset>
 
+      {plans.length > 1 && (
+        <Field id="referral-plan" label="Subscription duration" required>
+          <select id="referral-plan" className={inputClass} value={plan?.plan ?? ''} onChange={(event) => setChosenPlan(event.target.value as ResellerPricingPeriod)}>
+            {plans.map((p) => (
+              <option key={p.plan} value={p.plan}>
+                {SUBSCRIPTION_PLAN_LABELS[p.plan]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+
       {pricingState.loading && !pricingState.data ? null : !pricing ? (
         <p className="m-0 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100" role="status">
           Pricing has not been set up yet, so a business cannot be registered. Please contact CloudInn.
@@ -338,7 +353,7 @@ export function ReferralForm({ mode, onSubmitted }: { mode: 'public' | 'reseller
       ) : quote ? (
         <QuoteSummary quote={quote} missingCommission="Enter a valid coupon code to see the commission." />
       ) : (
-        <p className="m-0 text-sm text-slate-500">Enter every location with its rooms to see the total amount and the commission.</p>
+        <p className="m-0 text-sm text-slate-500">Enter every location name to see the total amount and the commission.</p>
       )}
 
       <FormErrors messages={errors} />

@@ -11,6 +11,7 @@ import { pageArgs, toPage } from '../common/http/pagination.js';
 import type { AuditActor, PropertyScope } from '../common/tenancy/property-scope.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateRoomDto, ListRoomsQueryDto, UpdateRoomDto } from './dto/room.dto.js';
+import { assertHourlyPair, priceChanged } from '../common/http/hourly-rates.js';
 
 // Floor and room-type names loaded with every room.
 const WITH_NAMES = { floor: { select: { id: true, name: true } }, roomType: { select: { id: true, name: true } } } as const;
@@ -64,6 +65,7 @@ export class RoomsService {
 
   // Creates a room, on an active floor of the same location or on none, with an active room type of the same location.
   async create(scope: PropertyScope, dto: CreateRoomDto, actor: AuditActor): Promise<RoomDetail> {
+    assertHourlyPair(dto.hourlyBaseRate ?? null, dto.hourlyExtraRate ?? null);
     if (dto.floorId) await this.assertFloorUsable(scope, dto.floorId);
     const roomType = await this.findUsableRoomType(scope, dto.roomTypeId);
     try {
@@ -78,6 +80,8 @@ export class RoomsService {
             maxExtraBeds: dto.maxExtraBeds ?? 0,
             standardRate: dto.standardRate ?? roomType.defaultStandardRate,
             extraBedRate: dto.extraBedRate ?? roomType.defaultExtraBedRate,
+            hourlyBaseRate: dto.hourlyBaseRate ?? null,
+            hourlyExtraRate: dto.hourlyExtraRate ?? null,
             notes: dto.notes ?? null,
           },
           include: WITH_NAMES,
@@ -108,16 +112,18 @@ export class RoomsService {
       if (dto[key] === null) throw new BadRequestException([`${key} must not be empty`]);
     }
     const existing = await this.findOrThrow(scope, id);
+    assertHourlyPair(dto.hourlyBaseRate === undefined ? existing.hourlyBaseRate : dto.hourlyBaseRate, dto.hourlyExtraRate === undefined ? existing.hourlyExtraRate : dto.hourlyExtraRate);
     if (dto.floorId && dto.floorId !== existing.floorId) await this.assertFloorUsable(scope, dto.floorId);
     if (dto.roomTypeId && dto.roomTypeId !== existing.roomTypeId) await this.findUsableRoomType(scope, dto.roomTypeId);
     if (dto.operationalStatus && dto.operationalStatus !== 'ACTIVE' && existing.occupancyStatus === 'OCCUPIED') {
-      throw new ConflictException('An occupied room cannot be taken out of service.');
+      throw new ConflictException('An occupied room cannot be put under maintenance.');
     }
 
     const changed = (Object.keys(dto) as (keyof UpdateRoomDto)[]).filter((key) => {
       const value = dto[key];
       if (value === undefined) return false;
       if (key === 'standardRate' || key === 'extraBedRate') return !existing[key].equals(value as string);
+      if (key === 'hourlyBaseRate' || key === 'hourlyExtraRate') return priceChanged(existing[key], value as string | null);
       return value !== existing[key];
     });
     if (changed.length === 0) return toDetail(existing);
@@ -248,6 +254,8 @@ function toDetail(row: RoomWithNames): RoomDetail {
     maxExtraBeds: row.maxExtraBeds,
     standardRate: row.standardRate.toFixed(2),
     extraBedRate: row.extraBedRate.toFixed(2),
+    hourlyBaseRate: row.hourlyBaseRate?.toFixed(2) ?? null,
+    hourlyExtraRate: row.hourlyExtraRate?.toFixed(2) ?? null,
     operationalStatus: row.operationalStatus,
     occupancyStatus: row.occupancyStatus,
     housekeepingStatus: row.housekeepingStatus,

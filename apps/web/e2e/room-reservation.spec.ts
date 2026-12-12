@@ -65,7 +65,7 @@ test.describe.serial('Room reservation grid', () => {
     await expect(page.locator('#room-reservation-year')).toHaveValue(today.slice(0, 4));
     await expect(page.locator('#room-reservation-month')).toHaveValue(String(Number(today.slice(5, 7)) - 1));
     const legend = page.getByRole('list', { name: 'Legend' });
-    for (const label of ['Available', 'Checked in', 'Reserved', 'Out of service', 'Past day']) await expect(legend).toContainText(label);
+    for (const label of ['Available', 'Checked in', 'Reserved', 'Maintenance', 'Past day']) await expect(legend).toContainText(label);
     const grid = page.getByRole('table', { name: /^Rooms for / });
     await expect(grid.getByRole('rowheader')).toHaveCount(3);
     if (today.slice(8) !== '01') await expect(grid.getByLabel(`${cellName('101', `${today.slice(0, 8)}01`)}: past`)).toBeVisible();

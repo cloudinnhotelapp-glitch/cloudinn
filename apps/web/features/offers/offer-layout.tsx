@@ -129,9 +129,11 @@ export function GuestRadioCard({
 }
 
 // The bar fixed to the bottom of the screen with a short note and the page's buttons (like the reference's Save bar).
+// Its right side is kept clear (pe-20 / sm:pe-24) so the floating AI Assistant button never covers its buttons (found
+// 2026-12-12: the launcher sat over "Send on WhatsApp").
 export function OfferActionBar({ note, children }: { note: ReactNode; children: ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-20 -mx-1 mt-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.18)] backdrop-blur dark:border-slate-700 dark:bg-slate-900/95" role="region" aria-label="Offer actions">
+    <div className="sticky bottom-0 z-20 -mx-1 mt-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 py-3 ps-4 pe-20 shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.18)] backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 sm:pe-24" role="region" aria-label="Promotion actions">
       <div className="min-w-0 flex-1 text-sm text-slate-500 dark:text-slate-400">{note}</div>
       <div className="flex flex-wrap items-center gap-2">{children}</div>
     </div>

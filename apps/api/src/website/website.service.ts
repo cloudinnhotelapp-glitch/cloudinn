@@ -271,7 +271,9 @@ export class WebsiteService {
       const candidate = n === 1 ? base : `${base.slice(0, 46)}-${n}`;
       if (RESERVED_WEBSITE_SLUGS.has(candidate)) continue;
       const taken = await this.prisma.website.findUnique({ where: { slug: candidate }, select: { businessId: true } });
-      if (!taken || taken.businessId === ownBusinessId) return candidate;
+      // Not another hotel's All-in-One page address either (owner request 2026-12-10).
+      const page = await this.prisma.allInOnePage.findUnique({ where: { slug: candidate }, select: { businessId: true } });
+      if ((!taken || taken.businessId === ownBusinessId) && (!page || page.businessId === ownBusinessId)) return candidate;
     }
     return `${base.slice(0, 40)}-${randomUUID().slice(0, 8)}`;
   }
@@ -280,7 +282,9 @@ export class WebsiteService {
   private async checkSlugFree(slug: string, businessId: string): Promise<void> {
     if (RESERVED_WEBSITE_SLUGS.has(slug)) throw new BadRequestException(['This website address is reserved. Choose a different one.']);
     const taken = await this.prisma.website.findUnique({ where: { slug }, select: { businessId: true } });
-    if (taken && taken.businessId !== businessId) throw new ConflictException('This website address is already used by another hotel. Choose a different one.');
+    // Another hotel's All-in-One page (<address>/go) counts as taken too (owner request 2026-12-10).
+    const page = await this.prisma.allInOnePage.findUnique({ where: { slug }, select: { businessId: true } });
+    if ((taken && taken.businessId !== businessId) || (page && page.businessId !== businessId)) throw new ConflictException('This website address is already used by another hotel. Choose a different one.');
   }
 
   // Removes images neither the draft nor the published website uses (after a grace period for fresh uploads).

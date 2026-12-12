@@ -18,7 +18,7 @@ describe('availability rules', () => {
   it('refuses rooms that cannot be sold', () => {
     const room = { operationalStatus: 'ACTIVE' as const, floor: { isActive: true }, roomType: { isActive: true } };
     expect(unbookableReason(room)).toBeNull();
-    expect(unbookableReason({ ...room, operationalStatus: 'OUT_OF_SERVICE' })).toBe('Out of service');
+    expect(unbookableReason({ ...room, operationalStatus: 'OUT_OF_SERVICE' })).toBe('Maintenance');
     expect(unbookableReason({ ...room, operationalStatus: 'INACTIVE' })).toBe('Inactive');
     expect(unbookableReason({ ...room, floor: { isActive: false } })).toBe('Floor inactive');
     expect(unbookableReason({ ...room, roomType: { isActive: false } })).toBe('Room type inactive');
@@ -54,15 +54,15 @@ describe('availability rules', () => {
     const guestA = booked({ startDate: '2026-11-08', endDate: '2026-11-10', checkOutTime: '11:00' });
     expect(allocationBlock({ checkInDate: '2026-11-10', checkOutDate: '2026-11-12', checkInTime: '14:00' }, guestA)).toBeNull();
     expect(allocationBlock({ checkInDate: '2026-11-10', checkOutDate: '2026-11-12', checkInTime: '11:00' }, guestA)).toBeNull();
-    expect(allocationBlock({ checkInDate: '2026-11-10', checkOutDate: '2026-11-12', checkInTime: '09:30' }, guestA)).toEqual({ reason: 'Previous guest leaves at 11:00 (KOCHI-R000001)', overlap: false });
+    expect(allocationBlock({ checkInDate: '2026-11-10', checkOutDate: '2026-11-12', checkInTime: '09:30' }, guestA)).toEqual({ reason: 'Previous guest leaves at 11:00 am (KOCHI-R000001)', overlap: false });
     expect(allocationBlock({ checkInDate: '2026-11-10', checkOutDate: '2026-11-12' }, guestA)).toBeNull();
     expect(allocationBlock({ checkInDate: '2026-11-10', checkOutDate: '2026-11-12', checkInTime: '09:30' }, { ...guestA, checkOutTime: null })).toBeNull();
 
     const guestC = booked({ startDate: '2026-11-12', endDate: '2026-11-14', checkInTime: '14:00' });
     expect(allocationBlock({ checkInDate: '2026-11-10', checkOutDate: '2026-11-12', checkOutTime: '11:00' }, guestC)).toBeNull();
-    expect(allocationBlock({ checkInDate: '2026-11-10', checkOutDate: '2026-11-12', checkOutTime: '16:00' }, guestC)?.reason).toBe('Next guest arrives at 14:00 (KOCHI-R000001)');
-    expect(turnoverNotice({ checkInDate: '2026-11-10', checkOutDate: '2026-11-12' }, guestA)).toBe('Previous guest leaves that day at 11:00');
-    expect(turnoverNotice({ checkInDate: '2026-11-10', checkOutDate: '2026-11-12' }, guestC)).toBe('Next guest arrives that day at 14:00');
+    expect(allocationBlock({ checkInDate: '2026-11-10', checkOutDate: '2026-11-12', checkOutTime: '16:00' }, guestC)?.reason).toBe('Next guest arrives at 2:00 pm (KOCHI-R000001)');
+    expect(turnoverNotice({ checkInDate: '2026-11-10', checkOutDate: '2026-11-12' }, guestA)).toBe('Previous guest leaves that day at 11:00 am');
+    expect(turnoverNotice({ checkInDate: '2026-11-10', checkOutDate: '2026-11-12' }, guestC)).toBe('Next guest arrives that day at 2:00 pm');
   });
 
   // Proves the current occupant holds the room until the expected checkout, for tonight when it is overdue, and for

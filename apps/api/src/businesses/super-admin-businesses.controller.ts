@@ -9,7 +9,7 @@ import { getClientMeta } from '../common/http/client-meta.js';
 import { SuperAdminSessionGuard } from '../super-admin/auth/super-admin-session.guard.js';
 import { superAdminActor } from '../super-admin/super-admin-audit.js';
 import { BusinessesService } from './businesses.service.js';
-import { CreateBusinessDto, ListBusinessesQueryDto, SuspendBusinessDto, UpdateBusinessDto } from './dto/business.dto.js';
+import { CreateBusinessWithReferralDto, ListBusinessesQueryDto, SuspendBusinessDto, UpdateBusinessDto } from './dto/business.dto.js';
 
 // Controller for creating, viewing, editing, suspending, reactivating, and deleting (archiving) businesses.
 @ApiTags('super-admin businesses')
@@ -30,7 +30,7 @@ export class SuperAdminBusinessesController {
   @Post()
   @ApiOperation({ summary: 'Create a business' })
   create(
-    @Body() body: CreateBusinessDto,
+    @Body() body: CreateBusinessWithReferralDto,
     @CurrentSuperAdmin() auth: SuperAdminAuthContext,
     @Req() req: Request,
   ): Promise<BusinessDetail> {

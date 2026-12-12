@@ -434,7 +434,7 @@ test('checks in a group of walk-in guests in several rooms', async ({ browser },
   expect(await tile('101').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(220, 20, 60)');
   await expect(tile('103')).toHaveAttribute('data-status', /^(AVAILABLE|NEEDS_CLEANING)$/);
   expect(await tile('103').evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\((0, 100, 0|217, 111, 0)\)$/);
-  await expect(page.getByTestId('room-legend')).toHaveText(/Available.*Needs cleaning.*Occupied.*Reserved.*Out of service/);
+  await expect(page.getByTestId('room-legend')).toHaveText(/Available.*Needs cleaning.*Occupied.*Reserved.*Maintenance/);
   await page.screenshot({ path: testInfo.outputPath('group-room-grid.png') });
   await page.close();
 });

@@ -9,3 +9,9 @@ export const MONEY_MESSAGE = 'must be a non-negative amount with up to 2 decimal
 // Turns numbers into strings and trims strings, so "2500" and 2500 are treated the same before validation.
 export const moneyInput = ({ value }: { value: unknown }) =>
   typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : value;
+
+// Like moneyInput, for an amount that may be cleared: an empty string becomes null.
+export const moneyOrNullInput = ({ value }: { value: unknown }) => {
+  const money = moneyInput({ value });
+  return money === '' ? null : money;
+};

@@ -18,7 +18,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { BOOKING_SOURCES, PAYMENT_METHODS, RESERVATION_LIMITS, RESERVATION_STATUSES, type BookingSource, type PaymentMethod, type ReservationStatus } from '@hms/shared';
+import { BOOKING_SOURCES, HOURLY_MAX_HOURS, HOURLY_MIN_HOURS, PAYMENT_METHODS, RESERVATION_LIMITS, RESERVATION_STATUSES, type BookingSource, type PaymentMethod, type ReservationStatus } from '@hms/shared';
 import { trimOrNull } from '../../businesses/dto/business.dto.js';
 import { PaginationQueryDto } from '../../common/http/pagination.js';
 import { MONEY_MESSAGE, MONEY_PATTERN, moneyInput } from '../../common/http/validation.js';
@@ -86,8 +86,29 @@ export class AdvancePaymentDto {
   notes?: string | null;
 }
 
+// An hourly booking (owner request 2026-12-10): the start time on the check-in date and the hours (3 to 12). The
+// check-out date is then the next day, and the expected times are the start and end of the hours.
+export class HourlyBookingDto {
+  @ApiProperty({ example: '14:00', description: 'Start time (hotel time) on the check-in date' })
+  @Matches(TIME, { message: 'The start time must be a time (HH:mm).' })
+  startTime!: string;
+
+  @ApiProperty({ minimum: HOURLY_MIN_HOURS, maximum: HOURLY_MAX_HOURS })
+  @Type(() => Number)
+  @IsInt()
+  @Min(HOURLY_MIN_HOURS, { message: `An hourly booking is at least ${HOURLY_MIN_HOURS} hours.` })
+  @Max(HOURLY_MAX_HOURS, { message: `An hourly booking is at most ${HOURLY_MAX_HOURS} hours.` })
+  hours!: number;
+}
+
 // Fields shared by create and edit.
 class ReservationFieldsDto {
+  @ApiPropertyOptional({ type: HourlyBookingDto, nullable: true, description: 'Book by the hour instead of by the night' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => HourlyBookingDto)
+  hourly?: HourlyBookingDto | null;
+
   @ApiProperty({ example: '2026-12-01' })
   @Matches(DATE, { message: 'checkInDate must be a date (YYYY-MM-DD)' })
   checkInDate!: string;

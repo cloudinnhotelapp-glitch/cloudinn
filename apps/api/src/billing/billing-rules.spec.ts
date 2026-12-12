@@ -54,7 +54,7 @@ describe('billing rules', () => {
     const bill = draftBill(room({ nights: 1 }), [], D('12.00'), [], { input: { hours: 2, ratePerHour: '300', discount: '100' }, checkOutTime: '11:00' });
     expect(bill.lines.map((l) => [l.type, l.description, l.quantity.toFixed(2), l.unitAmount.toFixed(2), l.amount.toFixed(2)])).toEqual([
       ['ROOM', 'Room 101 · Deluxe (1 night)', '1.00', '3000.00', '3000.00'],
-      ['ADDITIONAL', 'Extra hours × 2 (after 11:00 check-out)', '2.00', '300.00', '600.00'],
+      ['ADDITIONAL', 'Extra hours × 2 (after 11:00 am check-out)', '2.00', '300.00', '600.00'],
       ['DISCOUNT', 'Extra hours discount', '1.00', '-100.00', '-100.00'],
       ['TAX', 'Tax 12.00%', '1.00', '420.00', '420.00'],
     ]);

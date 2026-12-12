@@ -14,6 +14,7 @@ import { useBusinessSession } from '@/features/business/business-session';
 import { formatDay } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { ApiError, apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
+import { formatClock as formatClock12 } from '@hms/shared';
 import { cameraMessage, formatClock, formatDuration, PositionError, readPosition, type LocationStatus } from './attendance-parts';
 
 // Steps of the punch flow.
@@ -250,7 +251,7 @@ export function AttendanceDashboard({ timezone, showManageLink = false, embedded
             {state.shift && (
               <p data-testid="today-shift" className="m-0 mt-1 flex items-center gap-1 text-sm">
                 <Icon name="calendarCheck" className="h-4 w-4" />
-                {state.shift.name} shift · {state.shift.startTime}–{state.shift.endTime}
+                {state.shift.name} shift · {formatClock12(state.shift.startTime)}–{formatClock12(state.shift.endTime)}
               </p>
             )}
           </div>

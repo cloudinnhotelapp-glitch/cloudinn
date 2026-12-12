@@ -32,7 +32,7 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
   await page.getByRole('link', { name: 'Create business' }).click();
   await expect(page).toHaveURL(/\/super-admin\/businesses\/new$/);
   const steps = page.getByRole('navigation', { name: 'Setup steps' });
-  for (const label of ['Business details', 'Locations', 'Floors', 'Room types', 'Rooms', 'Conference halls \\(optional\\)', 'Business users']) await expect(steps.getByRole('button', { name: new RegExp(label) })).toBeVisible();
+  for (const label of ['Business details', 'Locations', 'Floors & room types', 'Rooms', 'Conference halls \\(optional\\)', 'Business users']) await expect(steps.getByRole('button', { name: new RegExp(label) })).toBeVisible();
 
   // 1. Business details.
   await page.getByLabel('Business name').fill(businessName);
@@ -61,8 +61,8 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
   await expect(page.getByRole('list', { name: 'Locations of this business' })).toContainText(locationName);
   await expect(page.getByLabel('Location name')).toHaveValue('');
 
-  // 3. Floors.
-  await page.getByRole('button', { name: 'Next: Floors' }).click();
+  // 3. Floors & room types: one step (owner request 2026-12-11).
+  await page.getByRole('button', { name: 'Next: Floors & room types' }).click();
   await expect(page.getByLabel('Location', { exact: true })).toHaveValue(/.+/);
   await page.getByRole('button', { name: 'Add floor' }).first().click();
   const floorDialog = page.getByRole('dialog', { name: 'Add floor' });
@@ -71,8 +71,7 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
   await expect(floorDialog).toBeHidden();
   await expect(page.getByRole('cell', { name: 'Ground', exact: true })).toBeVisible();
 
-  // 4. Room types.
-  await page.getByRole('button', { name: 'Next: Room types' }).click();
+  // Room types, on the same step below the floors.
   await page.getByRole('button', { name: 'Add room type' }).first().click();
   const typeDialog = page.getByRole('dialog', { name: 'Add room type' });
   await typeDialog.locator('#type-name').fill('Deluxe');
@@ -82,7 +81,7 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
   await expect(typeDialog).toBeHidden();
   await expect(page.getByRole('cell', { name: 'Deluxe', exact: true })).toBeVisible();
 
-  // 5. Rooms.
+  // 4. Rooms.
   await page.getByRole('button', { name: 'Next: Rooms' }).click();
   // Add room sits at the right of the toolbar (owner request 2026-12-01).
   const addRoom = page.getByRole('button', { name: 'Add room', exact: true });
@@ -108,7 +107,7 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
   await expect(roomDialog).toBeHidden();
   await expect(page.getByRole('cell', { name: '101', exact: true })).toBeVisible();
 
-  // 6. Conference halls (owner request 2026-11-27).
+  // 5. Conference halls (owner request 2026-11-27).
   await page.getByRole('button', { name: 'Next: Conference halls' }).click();
   await page.getByRole('button', { name: 'Add hall' }).first().click();
   const hallDialog = page.getByRole('dialog', { name: 'Add conference hall' });
@@ -121,7 +120,7 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
   await expect(hallDialog).toBeHidden();
   await expect(page.getByRole('row').filter({ hasText: 'Banquet Hall' })).toContainText('80');
 
-  // 7. Business users.
+  // 6. Business users.
   await page.getByRole('button', { name: 'Next: Business users' }).click();
   await page.locator('#user-name').fill('Setup Admin');
   await page.locator('#user-email').fill(adminEmail);
@@ -159,7 +158,7 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
   // The floors, room types, and rooms of the location are shown and can be changed there too.
   // (The setup page stays hidden in the document after leaving it, so only the visible step card is used.)
   const property = page.getByTestId('business-step').filter({ visible: true });
-  await openStep(/Room types/);
+  await openStep(/Floors & room types/);
   await expect(property.getByLabel('Location', { exact: true })).toHaveValue(/.+/);
   await expect(property.getByRole('cell', { name: 'Deluxe', exact: true })).toBeVisible();
   await openStep(/Rooms$/);

@@ -97,6 +97,21 @@ export class PurgeService {
     return { outcome: 'DELETED', message: `${ARCHIVED_KIND_LABELS[kind]} ${target.name} was deleted permanently.` };
   }
 
+  // Removes an ended 1-Day Demo business with everything in it (owner request 2026-12-11). Only a business marked as a demo
+  // whose demo ended before the given time is touched; any other business is left alone. Returns false when nothing was
+  // removed.
+  async removeEndedDemo(businessId: string, endedBefore: Date): Promise<boolean> {
+    const files = await this.prisma.$transaction(async (tx) => {
+      const business = await tx.business.findFirst({ where: { id: businessId, demoExpiresAt: { not: null, lte: endedBefore } }, select: { id: true } });
+      if (!business) return null;
+      await tx.$queryRaw`SELECT set_config('hms.purge', 'on', true)`;
+      return this.removeBusiness(tx, business.id);
+    }, PURGE_TRANSACTION);
+    if (!files) return false;
+    await this.removeFiles(files);
+    return true;
+  }
+
   // ───────────── Finding the archived record ─────────────
 
   // Loads an archived record the scope may purge, or throws 404.
@@ -169,6 +184,16 @@ export class PurgeService {
         const b = { businessId: target.id };
         // A business referred by a reseller keeps its referral and commission history (owner request 2026-12-07).
         const referred = (await db.resellerReferral.count({ where: b })) > 0;
+        // A business in the Business Referral program (referred, or referring) keeps that history too (owner request 2026-12-12).
+        const inReferrals = (await db.businessReferral.count({ where: { OR: [{ referrerBusinessId: target.id }, { referredBusinessId: target.id }] } })) > 0;
+        if (inReferrals && !referred) {
+          return decide(
+            ['This business is part of the referral program (it referred, or was referred by, another business). Its referral and cashback history must be kept, so it cannot be deleted permanently.'],
+            { action: 'DELETE', summary: '', blockers: [], linked: [] },
+            [],
+            'This business cannot be deleted permanently.',
+          );
+        }
         if (referred) {
           return decide(
             ['This business was referred by a reseller. Its referral and commission history must be kept, so it cannot be deleted permanently.'],
@@ -193,6 +218,16 @@ export class PurgeService {
       }
       case 'LOCATION': {
         const l = { locationId: target.id };
+        // A location's own subscriptions and payments are business records (owner request 2026-12-11), kept like the
+        // business's subscription history; such a location is deleted only with its business.
+        if ((await db.businessSubscription.count({ where: l })) > 0) {
+          return decide(
+            ['This location has its own subscription and payment history, which must be kept, so it cannot be deleted permanently on its own.'],
+            { action: 'DELETE', summary: '', blockers: [], linked: [] },
+            [],
+            'This location cannot be deleted permanently.',
+          );
+        }
         return allowed(
           "The location and everything in it will be deleted permanently: its floors, room types, rooms, reservations, stays, bills, payments, conference halls, inventory, and attendance. Guests stay with the business. The business's audit entries are kept.",
           [
@@ -281,6 +316,7 @@ export class PurgeService {
       { label: 'hotel assets recorded', count: await db.hotelAsset.count({ where: { createdByUserId: u } }) },
       { label: 'asset documents uploaded', count: await db.hotelAssetDocument.count({ where: { uploadedByUserId: u } }) },
       { label: 'maintenance issues reported or resolved', count: await db.maintenanceIssue.count({ where: { OR: [{ reportedByUserId: u }, { resolvedByUserId: u }] } }) },
+      { label: 'maintenance scheduled or marked done', count: await db.maintenanceSchedule.count({ where: { OR: [{ createdByUserId: u }, { lastDoneByUserId: u }] } }) },
       { label: "other employees' leave days approved", count: await db.staffLeaveDay.count({ where: { approvedByUserId: u, ...others } }) },
       { label: "other employees' salary statements", count: await db.salaryStatement.count({ where: { finalizedByUserId: u, ...others } }) },
       { label: "other employees' salary settings", count: await db.staffSalary.count({ where: { updatedByUserId: u, ...others } }) },
@@ -331,6 +367,7 @@ export class PurgeService {
       case 'ROOM':
         await tx.housekeepingTask.deleteMany({ where: { locationId: target.locationId!, roomId: target.id } });
         await tx.maintenanceIssue.deleteMany({ where: { locationId: target.locationId!, roomId: target.id } });
+        await tx.maintenanceSchedule.deleteMany({ where: { locationId: target.locationId!, roomId: target.id } });
         await tx.room.delete({ where: { id: target.id } });
         return [];
       case 'ADVERTISEMENT': {
@@ -395,6 +432,7 @@ export class PurgeService {
     await tx.guestRegistrationCard.deleteMany({ where: l });
     await tx.housekeepingTask.deleteMany({ where: l });
     await tx.maintenanceIssue.deleteMany({ where: l });
+    await tx.maintenanceSchedule.deleteMany({ where: l });
     await tx.hotelAssetDocument.deleteMany({ where: l });
     await tx.hotelAsset.deleteMany({ where: l });
     // Customer enquiries (owner request 2026-11-30).
@@ -406,6 +444,7 @@ export class PurgeService {
     await tx.conferenceHallBooking.deleteMany({ where: l });
     await tx.conferenceHall.deleteMany({ where: l });
     await tx.inventoryItem.deleteMany({ where: l });
+    await this.unlinkGoogleLocations(tx, { locationId: { in: locationIds } });
     await tx.cleaner.deleteMany({ where: l });
     await tx.attendanceCorrection.deleteMany({ where: l });
     await tx.attendanceRecord.deleteMany({ where: l });
@@ -422,6 +461,22 @@ export class PurgeService {
     // Sessions working in the location and audit entries about it lose the link (ON DELETE SET NULL).
     await tx.location.deleteMany({ where: { id: { in: locationIds } } });
     return files.filter((key): key is string => Boolean(key));
+  }
+
+  // Removes Google Business Profile location links (owner request 2026-12-11): the Google-side mirrors (reviews, photos,
+  // performance) go; reply and post history stay with the business, unlinked from the removed location.
+  private async unlinkGoogleLocations(tx: Tx, where: { businessId: string } | { locationId: { in: string[] } }): Promise<void> {
+    const ids = (await tx.googleBusinessLocation.findMany({ where, select: { id: true } })).map((row) => row.id);
+    if (ids.length === 0) return;
+    const g = { googleLocationId: { in: ids } };
+    const reviews = (await tx.googleBusinessReview.findMany({ where: g, select: { id: true } })).map((row) => row.id);
+    await tx.googleBusinessReviewReplyHistory.updateMany({ where: { reviewId: { in: reviews } }, data: { reviewId: null } });
+    await tx.googleBusinessPost.updateMany({ where: g, data: { googleLocationId: null } });
+    await tx.googleBusinessReview.deleteMany({ where: g });
+    await tx.googleBusinessMedia.deleteMany({ where: g });
+    await tx.googleBusinessPerformance.deleteMany({ where: g });
+    // Sync logs and notifications lose the link (ON DELETE SET NULL).
+    await tx.googleBusinessLocation.deleteMany({ where: { id: { in: ids } } });
   }
 
   // Deletes a business user with their own attendance, leave, salary, and shift records. Links from other records that
@@ -461,7 +516,24 @@ export class PurgeService {
     const b = { businessId };
     await tx.auditLog.deleteMany({ where: b });
     const locations = (await tx.location.findMany({ where: b, select: { id: true } })).map((row) => row.id);
-    const files = await this.removeLocations(tx, locations);
+    // Its invoices (owner request 2026-12-09; their lines go with them), then its subscription history, payments, and
+    // payment receipts (owner request 2026-12-04), before the locations, which location subscriptions point at (2026-12-11).
+    await tx.businessInvoice.deleteMany({ where: b });
+    const receipts = (await tx.subscriptionPayment.findMany({ where: b, select: { receiptStorageKey: true } })).map((row) => row.receiptStorageKey).filter((key): key is string => Boolean(key));
+    await tx.subscriptionPayment.deleteMany({ where: b });
+    await tx.businessSubscription.updateMany({ where: b, data: { renewalOfId: null } });
+    await tx.businessSubscription.deleteMany({ where: b });
+    // Its Google Business Profile connection, mirrors, history, notifications, and sync logs (owner request 2026-12-11).
+    await this.unlinkGoogleLocations(tx, b);
+    await tx.googleBusinessReviewReplyHistory.deleteMany({ where: b });
+    await tx.googleBusinessPost.deleteMany({ where: b });
+    await tx.googleBusinessNotification.deleteMany({ where: b });
+    await tx.googleBusinessSyncLog.deleteMany({ where: b });
+    await tx.googleOAuthState.deleteMany({ where: b });
+    await tx.googleBusinessConnection.deleteMany({ where: b });
+    // CloudInn ratings by its users (owner request 2026-12-11).
+    await tx.appFeedback.deleteMany({ where: b });
+    const files = [...receipts, ...(await this.removeLocations(tx, locations))];
     files.push(...(await tx.advertisement.findMany({ where: b, select: { imageStorageKey: true } })).map((row) => row.imageStorageKey));
     // The hotel website and its images (owner request 2026-11-29).
     files.push(...(await tx.websiteFile.findMany({ where: b, select: { storageKey: true } })).map((row) => row.storageKey));
@@ -490,11 +562,13 @@ export class PurgeService {
     await tx.staffDepartment.deleteMany({ where: b });
     await tx.businessWhatsAppSettings.deleteMany({ where: b });
     await tx.grcSequence.deleteMany({ where: b });
-    // Its subscription history, payments, and payment receipts (owner request 2026-12-04).
-    files.push(...(await tx.subscriptionPayment.findMany({ where: b, select: { receiptStorageKey: true } })).map((row) => row.receiptStorageKey).filter((key): key is string => Boolean(key)));
-    await tx.subscriptionPayment.deleteMany({ where: b });
-    await tx.businessSubscription.updateMany({ where: b, data: { renewalOfId: null } });
-    await tx.businessSubscription.deleteMany({ where: b });
+    // Its GRC number configuration and custom running numbers (owner request 2026-12-11).
+    await tx.grcCustomSequence.deleteMany({ where: b });
+    await tx.grcNumberSetting.deleteMany({ where: b });
+    // Its referral code (a business with referrals or cashback is never purged; see inspect). Wallets are empty here.
+    await tx.referralWalletTransaction.deleteMany({ where: b });
+    await tx.referralWallet.deleteMany({ where: b });
+    await tx.businessReferralCode.deleteMany({ where: b });
     await tx.business.delete({ where: { id: businessId } });
     return files;
   }

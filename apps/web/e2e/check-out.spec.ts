@@ -273,7 +273,7 @@ test.describe.serial('Check-out', () => {
     // 3,000.00 + 2 × 300.00 = 3,600.00 + 12% = 4,032.00.
     await expect(totals).toContainText('₹4,032.00');
     const lines = page.getByRole('table', { name: 'Bill lines' });
-    await expect(lines).toContainText(/Extra hours × 2 \(after \d{2}:\d{2} check-out\)/);
+    await expect(lines).toContainText(/Extra hours × 2 \(after \d{1,2}:\d{2} [ap]m check-out\)/);
     // A discount above the charge is refused; 100.00 off: 3,500.00 + 12% = 3,920.00.
     await extra.getByRole('textbox', { name: /^Discount/ }).fill('700');
     await page.getByRole('button', { name: 'Review checkout' }).click();
@@ -295,7 +295,7 @@ test.describe.serial('Check-out', () => {
     await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1/);
     await page.goto(page.url().replace(/\?.*$/, ''));
     const bill = page.getByRole('article', { name: /Bill/ });
-    await expect(bill).toContainText(/Extra hours × 2 \(after \d{2}:\d{2} check-out\)/);
+    await expect(bill).toContainText(/Extra hours × 2 \(after \d{1,2}:\d{2} [ap]m check-out\)/);
     await expect(bill).toContainText('Extra hours discount');
     await expect(bill).toContainText('₹3,920.00');
     // The discount is printed right under the extra-hours charge.
@@ -314,7 +314,7 @@ test.describe.serial('Check-out', () => {
     await expect(consolePage).toHaveURL(/\/super-admin$/);
     await consolePage.goto(`/super-admin/locations/${fixture().hotel.locations[0]!.id}`);
     await expect(consolePage.getByText('Standard check-in / check-out')).toBeVisible();
-    await expect(consolePage.getByText('14:00 / 11:00')).toBeVisible();
+    await expect(consolePage.getByText('2:00 pm / 11:00 am')).toBeVisible();
     // The "Uploaded ID before check-in" line was removed from the Super Admin location page (owner request 2026-11-26).
     await expect(consolePage.getByText('Uploaded ID before check-in')).toHaveCount(0);
     await consolePage.close();
@@ -330,32 +330,24 @@ test.describe.serial('Check-out', () => {
   });
 });
 
-// With or without GST (owner request 2026-11-29): a Receptionist has no GST choice; a Manager checks a walk-in in
-// "Without GST" with a reason (no tax in the estimate), and at checkout the choice is kept (switching to With GST adds the
-// tax back); the bill and the WhatsApp message say "GST: not charged". Fixture room 101: 3,000.00 a night, tax 12%.
-test('checks a guest in and out without GST', async ({ browser }, testInfo) => {
+// Without GST was removed site-wide (owner request 2026-12-10; it was added 2026-11-29): not even a Manager has a GST
+// choice at check-in or checkout, and the room is billed with tax. (A room checked in without GST before the removal keeps
+// it at checkout: covered by the API test without-gst.e2e-spec.ts.) Fixture room 101: 3,000.00 a night, tax 12%.
+test('bills every guest with GST: no Without GST choice at check-in or checkout', async ({ browser }, testInfo) => {
   const { withoutGst } = fixture();
-  const reception = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await signIn(reception, withoutGst.users.RECEPTIONIST);
-  await reception.goto('/check-in/walk-in');
-  await expect(reception.getByRole('heading', { name: 'Walk-in check-in', level: 1 })).toBeVisible();
-  await expect(reception.getByRole('radiogroup', { name: 'GST' })).toHaveCount(0);
-  await reception.close();
-
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await signIn(page, withoutGst.users.MANAGER);
   await page.goto('/check-in/walk-in');
   await page.getByRole('list', { name: 'Rooms' }).getByRole('radio', { name: 'Room 101' }).check();
   const estimate = page.getByRole('complementary', { name: 'Estimate' });
   await expect(estimate).toContainText('₹3,360.00');
-  const gst = page.getByRole('radiogroup', { name: 'GST' });
-  await expect(gst.getByRole('radio', { name: 'With GST' })).toBeChecked();
-  await gst.getByRole('radio', { name: 'Without GST' }).check();
-  await expect(estimate).toContainText('₹3,000.00');
-  await expect(estimate).toContainText('Without GST');
+  await expect(estimate).toContainText('Tax (12%)');
+  await expect(estimate).not.toContainText('Without GST');
+  await expect(page.getByRole('radiogroup', { name: 'GST' })).toHaveCount(0);
+  await expect(page.getByText('Without GST')).toHaveCount(0);
   await page.getByRole('button', { name: 'New guest' }).click();
   const add = page.getByRole('dialog', { name: 'Add guest' });
-  await add.getByLabel('Full name').fill(`No GST Guest ${testInfo.workerIndex}${Date.now() % 100000}`);
+  await add.getByLabel('Full name').fill(`GST Guest ${testInfo.workerIndex}${Date.now() % 100000}`);
   await add.getByLabel('Mobile number').fill('+91 98470 66666');
   await add.getByLabel('ID type').selectOption('AADHAAR');
   await add.getByLabel('ID files').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PNG });
@@ -363,41 +355,29 @@ test('checks a guest in and out without GST', async ({ browser }, testInfo) => {
   await expect(add).toBeHidden();
   await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
   await page.getByRole('button', { name: 'Review check-in' }).click();
-  await expect(page.getByText('Enter a reason for billing without GST (at least 3 characters).')).toBeVisible();
-  await page.getByLabel('Reason for billing without GST').fill('Government guest, exempt');
-  await page.getByRole('button', { name: 'Review check-in' }).click();
   await page.getByRole('dialog', { name: /Confirm/ }).getByRole('button', { name: 'Confirm check-in' }).click();
   await expect(page).toHaveURL(/\/registration-cards\/[0-9a-f-]{36}$/);
 
-  // Checkout keeps Without GST; switching to With GST shows the tax, switching back removes it.
-  // Checked-in guests are checked out from the Check-in list (owner request 2026-11-29).
+  // Checkout: no GST choice and no kept-Without-GST note; the bill has 12% tax.
   await page.goto('/walk-ins');
   await page.getByRole('link', { name: 'Check out room 101' }).click();
-  const outGst = page.getByRole('radiogroup', { name: 'GST' });
-  await expect(outGst.getByRole('radio', { name: 'Without GST' })).toBeChecked();
-  await expect(page.getByLabel('Reason for billing without GST')).toHaveValue('Government guest, exempt');
   const lines = page.getByRole('table', { name: 'Bill lines' });
-  await expect(lines).toContainText('Without GST');
-  const totals = page.getByRole('complementary', { name: 'Totals' });
-  await expect(totals).toContainText('₹3,000.00');
-  await expect(totals).toContainText('Without GST');
-  await outGst.getByRole('radio', { name: 'With GST' }).check();
   await expect(lines).toContainText('Tax 12%');
+  await expect(page.getByRole('radiogroup', { name: 'GST' })).toHaveCount(0);
+  await expect(page.getByTestId('kept-without-gst')).toHaveCount(0);
+  const totals = page.getByRole('complementary', { name: 'Totals' });
   await expect(totals).toContainText('₹3,360.00');
-  await outGst.getByRole('radio', { name: 'Without GST' }).check();
-  await expect(totals).toContainText('₹3,000.00');
   const payment = page.getByRole('region', { name: 'Payment' });
   await payment.getByText('Payment received', { exact: true }).click();
-  await payment.getByLabel(/^Amount \(INR\)/).fill('3000');
+  await payment.getByLabel(/^Amount \(INR\)/).fill('3360');
   await payment.getByLabel('Method').selectOption('CASH');
-  await page.screenshot({ path: testInfo.outputPath('without-gst-checkout.png'), fullPage: true });
   await page.getByRole('button', { name: 'Review checkout' }).click();
   await page.getByRole('dialog', { name: 'Confirm checkout of room 101' }).getByRole('button', { name: 'Confirm checkout' }).click();
   await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1$/);
   const whatsapp = page.getByRole('dialog', { name: /on WhatsApp/ });
-  await expect(whatsapp.getByTestId('bill-whatsapp-message')).toContainText('GST: not charged');
-  await expect(whatsapp.getByTestId('bill-whatsapp-message')).toContainText('Total: ₹3,000.00');
+  await expect(whatsapp.getByTestId('bill-whatsapp-message')).not.toContainText('GST: not charged');
+  await expect(whatsapp.getByTestId('bill-whatsapp-message')).toContainText('Total: ₹3,360.00');
   await whatsapp.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('article', { name: /Bill/ })).toContainText('GST: not charged');
+  await expect(page.getByRole('article', { name: /Bill/ })).not.toContainText('GST: not charged');
   await page.close();
 });

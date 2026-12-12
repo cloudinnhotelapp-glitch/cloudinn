@@ -63,6 +63,8 @@ export function LanguageSwitch({ value, onChange, available, label = 'Language',
             key={language}
             type="button"
             role="radio"
+            // Round in both themes, to match its round frame (the Classic theme squares other round buttons).
+            data-keep-round
             aria-checked={selected}
             lang={language}
             disabled={disabled || !usable}

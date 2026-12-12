@@ -9,7 +9,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { BOOKING_SOURCE_LABELS, GUEST_DOCUMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS, type RegistrationCard } from '@hms/shared';
+import { BOOKING_SOURCE_LABELS, GUEST_DOCUMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS, type RegistrationCard, formatClock } from '@hms/shared';
 import { BrandMark } from '@/components/brand/cloudinn-brand';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icons';
@@ -99,7 +99,7 @@ function Card({ card }: { card: RegistrationCard }) {
         <Pair label="Checked in">{formatDateTimeIn(card.stay.checkedInAt, tz)}</Pair>
         <Pair label="Expected checkout">
           {formatDay(card.stay.expectedCheckOutDate)}
-          {card.stay.expectedCheckOutTime ? `, ${card.stay.expectedCheckOutTime}` : ''}
+          {card.stay.expectedCheckOutTime ? `, ${formatClock(card.stay.expectedCheckOutTime)}` : ''}
         </Pair>
         <Pair label="Occupants">
           {formatGuests(card.stay.adults, card.stay.children)}

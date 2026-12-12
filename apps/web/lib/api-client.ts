@@ -121,7 +121,13 @@ async function readErrorMessages(response: Response): Promise<string[]> {
   } catch {
     // The body was not JSON; use the generic message below.
   }
-  return [`Request failed with status ${response.status}.`];
+  return [genericFailure(response.status)];
+}
+
+// When the server gave no message of its own: 5xx without a body usually means it was cut off or did not answer in time
+// (owner report 2026-12-12: "Request failed with status 500" told the user nothing).
+function genericFailure(status: number): string {
+  return status >= 500 ? 'The server did not answer in time. Please try again in a moment.' : `Request failed with status ${status}.`;
 }
 
 // Sends one request and returns the typed JSON body (or undefined for "204 No Content").
@@ -190,7 +196,7 @@ export function apiUpload<T>(path: string, form: FormData, onProgress?: (percent
       if (xhr.status === 401) unauthorizedHandler?.(path);
       checkSubscriptionBlocked(xhr.status, body?.code);
       const message = body?.message;
-      const messages = Array.isArray(message) && message.length > 0 ? message : typeof message === 'string' && message ? [message] : [`Request failed with status ${xhr.status}.`];
+      const messages = Array.isArray(message) && message.length > 0 ? message : typeof message === 'string' && message ? [message] : [genericFailure(xhr.status)];
       reject(new ApiError(xhr.status, messages));
     };
     xhr.send(form);
@@ -208,6 +214,22 @@ export async function apiBlob(path: string): Promise<Blob> {
   }
   return response.blob();
 }
+// Sends a JSON POST and returns the answer as a Blob (for example the AI Assistant's spoken reply), with the same
+// session cookie, CSRF and location headers as apiRequest. Errors become ApiError.
+export async function apiPostBlob(path: string, body: unknown, signal?: AbortSignal): Promise<Blob> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...accountHeaders() };
+  const csrf = readCookie(csrfCookieName(path));
+  if (csrf) headers[CSRF_HEADER_NAME] = csrf;
+  if (expectedLocation) headers[ACTIVE_LOCATION_HEADER] = expectedLocation;
+  const response = await fetch(buildUrl(path), { method: 'POST', headers, body: JSON.stringify(body), credentials: 'same-origin', cache: 'no-store', signal });
+  if (!response.ok) {
+    const messages = await readErrorMessages(response);
+    if (response.status === 401) unauthorizedHandler?.(path);
+    throw new ApiError(response.status, messages);
+  }
+  return response.blob();
+}
+
 // Error thrown by a form's own checks before anything is sent to the server.
 export class FormValidationError extends Error {
   // Stores the readable problems found in the form.

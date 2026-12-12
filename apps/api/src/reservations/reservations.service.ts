@@ -47,6 +47,7 @@ import type {
 } from './dto/reservation.dto.js';
 import { assertStayDates, billableRooms, canTransition, estimate, formatReservationNumber, formatTime, nightsBetween, roomAmount, timeValue } from './reservation-rules.js';
 import { refundableOf } from '../billing/refunds.service.js';
+import { assertStartNotPast, hourlyOf, hourlyPlan, hourlyRoomFields, NIGHTLY_FIELDS, type HourlyPlan } from './hourly-booking.js';
 
 // Who is asking: business, active location, role, and the user's own permissions, all from the session.
 export interface ReservationAccess {
@@ -99,6 +100,12 @@ const LIST_INCLUDE = {
       nightlyRate: true,
       extraBedRate: true,
       extraBeds: true,
+      hourly: true,
+      startAt: true,
+      endAt: true,
+      bookedHours: true,
+      hourlyBaseRate: true,
+      hourlyExtraRate: true,
       room: { select: { roomNumber: true, maxExtraBeds: true, extraBedRate: true, roomType: { select: { name: true } } } },
       stay: { select: { id: true, status: true, extraBeds: true, addedExtraBeds: { select: { count: true } }, registrationCard: { select: { grcNumber: true } } } },
     },
@@ -209,7 +216,11 @@ export class ReservationsService {
     }
     const location = await this.location(access);
     const today = todayInTimeZone(location.timezone);
-    const nights = assertStayDates(dto.checkInDate, dto.checkOutDate, today);
+    // An hourly booking (owner request 2026-12-10): that day to the next, at the exact hours.
+    const plan = dto.hourly ? hourlyPlan(dto.checkInDate, dto.hourly.startTime, dto.hourly.hours, location.timezone) : null;
+    if (plan) assertStartNotPast(plan);
+    const checkOutDate = plan ? plan.checkOutDate : dto.checkOutDate;
+    const nights = assertStayDates(dto.checkInDate, checkOutDate, today);
     const chosenNumber = dto.reservationNumber || null;
     // Numbers in the automatic style ("KOCHI-R42") stay reserved for the counter, so a typed one can never block a
     // later automatic number.
@@ -227,9 +238,9 @@ export class ReservationsService {
         const guestId = dto.guestId
           ? await assertGuest(tx, access, dto.guestId)
           : (await this.guests.createWithin(tx, { ...scopeOf(access), canSeeNotes: access.permissions.includes('guests.notes.view') }, dto.guest!, actor)).id;
-        const rooms = await this.rooms.assertBookable(tx, scopeOf(access), windowOf(dto), dto.rooms, today);
+        const rooms = await this.rooms.assertBookable(tx, scopeOf(access), windowOf(dto, plan), dto.rooms, today);
         assertOccupancy(dto.adults, dto.children ?? 0, dto.rooms, rooms);
-        const priced = dto.rooms.map((input) => ({ input, ...priceRoom(access, input, rooms.get(input.roomId)!) }));
+        const priced = dto.rooms.map((input) => ({ input, ...(plan ? hourlyRoomFields(rooms.get(input.roomId)!, plan) : { ...priceRoom(access, input, rooms.get(input.roomId)!), ...NIGHTLY_FIELDS }) }));
         // The number the hotel typed (for example an OTA or register number), or the location's next automatic number.
         const reservationNumber = chosenNumber ?? formatReservationNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'RESERVATION'));
 
@@ -239,9 +250,9 @@ export class ReservationsService {
             reservationNumber,
             guestId,
             checkInDate: dateOnly(dto.checkInDate),
-            checkOutDate: dateOnly(dto.checkOutDate),
-            checkInTime: timeValue(dto.checkInTime ?? null),
-            checkOutTime: timeValue(dto.checkOutTime ?? null),
+            checkOutDate: dateOnly(checkOutDate),
+            checkInTime: timeValue(plan ? plan.startTime : (dto.checkInTime ?? null)),
+            checkOutTime: timeValue(plan ? plan.endTime : (dto.checkOutTime ?? null)),
             adults: dto.adults,
             children: dto.children ?? 0,
             source: dto.source ?? null,
@@ -250,19 +261,17 @@ export class ReservationsService {
           },
         });
         await tx.reservationRoom.createMany({
-          data: priced.map(({ input, nightlyRate, rateOverridden, rateOverrideReason }) => {
+          data: priced.map(({ input, ...price }) => {
             const room = rooms.get(input.roomId)!;
             return {
               ...scopeOf(access),
               reservationId: reservation.id,
               roomId: room.id,
               startDate: dateOnly(dto.checkInDate),
-              endDate: dateOnly(dto.checkOutDate),
+              endDate: dateOnly(checkOutDate),
               extraBeds: input.extraBeds ?? 0,
-              nightlyRate,
               extraBedRate: room.extraBedRate,
-              rateOverridden,
-              rateOverrideReason,
+              ...price,
             };
           }),
         });
@@ -277,8 +286,9 @@ export class ReservationsService {
               reservationNumber,
               ...(chosenNumber ? { numberEnteredManually: true } : {}),
               checkInDate: dto.checkInDate,
-              checkOutDate: dto.checkOutDate,
+              checkOutDate,
               nights,
+              ...(plan ? { hourly: { startTime: plan.startTime, endTime: plan.endTime, hours: plan.hours } } : {}),
               adults: dto.adults,
               children: dto.children ?? 0,
               rooms: dto.rooms.map((input) => rooms.get(input.roomId)!.roomNumber),
@@ -311,19 +321,26 @@ export class ReservationsService {
     if (existing.status !== 'CONFIRMED') throw new ConflictException(`A ${RESERVATION_STATUS_LABELS[existing.status].toLowerCase()} reservation cannot be edited.`);
     const before = { checkInDate: formatDateOnly(existing.checkInDate), checkOutDate: formatDateOnly(existing.checkOutDate) };
     const today = todayInTimeZone(existing.location.timezone);
-    assertStayDates(dto.checkInDate, dto.checkOutDate, today, dto.checkInDate === before.checkInDate);
+    // Hourly (owner request 2026-12-10): the same rules as a new hourly booking; a booking may change between nightly and hourly.
+    const plan = dto.hourly ? hourlyPlan(dto.checkInDate, dto.hourly.startTime, dto.hourly.hours, existing.location.timezone) : null;
+    const wasHourly = existing.rooms.some((row) => row.hourly);
+    const before0 = existing.rooms.find((row) => row.hourly);
+    const hoursChanged = Boolean(plan) !== wasHourly || (plan !== null && (before0?.startAt?.getTime() !== plan.startAt.getTime() || before0?.bookedHours !== plan.hours));
+    if (plan && hoursChanged) assertStartNotPast(plan);
+    const checkOutDate = plan ? plan.checkOutDate : dto.checkOutDate;
+    assertStayDates(dto.checkInDate, checkOutDate, today, dto.checkInDate === before.checkInDate);
     if (new Set(dto.rooms.map((r) => r.roomId)).size !== dto.rooms.length) throw new BadRequestException(['Each room can be chosen only once.']);
 
     try {
       await this.prisma.$transaction(async (tx) => {
         const guestId = dto.guestId && dto.guestId !== existing.guestId ? await assertGuest(tx, access, dto.guestId) : existing.guestId;
-        const rooms = await this.rooms.assertBookable(tx, scopeOf(access), { ...windowOf(dto), excludeReservationId: id }, dto.rooms, today);
+        const rooms = await this.rooms.assertBookable(tx, scopeOf(access), { ...windowOf(dto, plan), excludeReservationId: id }, dto.rooms, today);
         assertOccupancy(dto.adults, dto.children ?? 0, dto.rooms, rooms);
 
         const current = new Map(existing.rooms.map((row) => [row.roomId, row]));
         const wanted = new Set(dto.rooms.map((r) => r.roomId));
         const removed = existing.rooms.filter((row) => !wanted.has(row.roomId));
-        const datesChanged = before.checkInDate !== dto.checkInDate || before.checkOutDate !== dto.checkOutDate;
+        const datesChanged = before.checkInDate !== dto.checkInDate || before.checkOutDate !== checkOutDate || hoursChanged;
         let roomsChanged = removed.length > 0;
         let ratesChanged = false;
 
@@ -333,7 +350,7 @@ export class ReservationsService {
           const room = rooms.get(input.roomId)!;
           const kept = current.get(input.roomId);
           if (kept) {
-            const rate = input.nightlyRate !== undefined && !kept.nightlyRate.equals(input.nightlyRate) ? priceRoom(access, input, room) : null;
+            const rate = plan ? null : input.nightlyRate !== undefined && !kept.nightlyRate.equals(input.nightlyRate) ? priceRoom(access, input, room) : null;
             if (rate) ratesChanged = true;
             if ((input.extraBeds ?? 0) !== kept.extraBeds) roomsChanged = true;
             if (datesChanged || rate || (input.extraBeds ?? 0) !== kept.extraBeds) {
@@ -341,15 +358,18 @@ export class ReservationsService {
                 where: { id: kept.id },
                 data: {
                   startDate: dateOnly(dto.checkInDate),
-                  endDate: dateOnly(dto.checkOutDate),
+                  endDate: dateOnly(checkOutDate),
                   extraBeds: input.extraBeds ?? 0,
+                  // Hourly: the hours and their price again; back to nightly: the room's standard rate unless one is agreed.
+                  ...(plan ? hourlyRoomFields(room, plan) : NIGHTLY_FIELDS),
+                  ...(!plan && wasHourly ? priceRoom(access, input, room) : {}),
                   ...(rate ? { nightlyRate: rate.nightlyRate, rateOverridden: rate.rateOverridden, rateOverrideReason: rate.rateOverrideReason } : {}),
                 },
               });
             }
           } else {
             roomsChanged = true;
-            const rate = priceRoom(access, input, room);
+            const rate = plan ? hourlyRoomFields(room, plan) : { ...priceRoom(access, input, room), ...NIGHTLY_FIELDS };
             if (rate.rateOverridden) ratesChanged = true;
             await tx.reservationRoom.create({
               data: {
@@ -357,12 +377,10 @@ export class ReservationsService {
                 reservationId: id,
                 roomId: room.id,
                 startDate: dateOnly(dto.checkInDate),
-                endDate: dateOnly(dto.checkOutDate),
+                endDate: dateOnly(checkOutDate),
                 extraBeds: input.extraBeds ?? 0,
-                nightlyRate: rate.nightlyRate,
                 extraBedRate: room.extraBedRate,
-                rateOverridden: rate.rateOverridden,
-                rateOverrideReason: rate.rateOverrideReason,
+                ...rate,
               },
             });
           }
@@ -371,9 +389,9 @@ export class ReservationsService {
         const next = {
           guestId,
           checkInDate: dto.checkInDate,
-          checkOutDate: dto.checkOutDate,
-          checkInTime: dto.checkInTime ?? null,
-          checkOutTime: dto.checkOutTime ?? null,
+          checkOutDate,
+          checkInTime: plan ? plan.startTime : (dto.checkInTime ?? null),
+          checkOutTime: plan ? plan.endTime : (dto.checkOutTime ?? null),
           adults: dto.adults,
           children: dto.children ?? 0,
           source: dto.source ?? null,
@@ -390,7 +408,7 @@ export class ReservationsService {
           notes: existing.notes,
         };
         const fields = (Object.keys(next) as (keyof typeof next)[]).filter((key) => next[key] !== prior[key]);
-        const all = [...fields, ...(roomsChanged ? ['rooms'] : []), ...(ratesChanged ? ['rates'] : [])];
+        const all = [...fields, ...(roomsChanged ? ['rooms'] : []), ...(ratesChanged ? ['rates'] : []), ...(hoursChanged ? ['hours'] : [])];
         if (all.length === 0) return all;
 
         await tx.reservation.update({
@@ -398,7 +416,7 @@ export class ReservationsService {
           data: {
             guestId,
             checkInDate: dateOnly(dto.checkInDate),
-            checkOutDate: dateOnly(dto.checkOutDate),
+            checkOutDate: dateOnly(checkOutDate),
             checkInTime: timeValue(next.checkInTime),
             checkOutTime: timeValue(next.checkOutTime),
             adults: next.adults,
@@ -417,7 +435,8 @@ export class ReservationsService {
             metadata: {
               reservationNumber: existing.reservationNumber,
               changedFields: all.map((field) => (field === 'guestId' ? 'guest' : field)),
-              ...(datesChanged ? { dates: { from: before, to: { checkInDate: dto.checkInDate, checkOutDate: dto.checkOutDate } } } : {}),
+              ...(datesChanged ? { dates: { from: before, to: { checkInDate: dto.checkInDate, checkOutDate } } } : {}),
+              ...(plan && hoursChanged ? { hourly: { startTime: plan.startTime, endTime: plan.endTime, hours: plan.hours } } : {}),
               ...(roomsChanged
                 ? { rooms: { from: existing.rooms.map((row) => row.room.roomNumber).sort(), to: dto.rooms.map((r) => rooms.get(r.roomId)!.roomNumber).sort() } }
                 : {}),
@@ -457,6 +476,8 @@ export class ReservationsService {
       checkInTime: formatTime(existing.checkInTime),
       checkOutTime: formatTime(existing.checkOutTime),
       excludeReservationId: id,
+      // An hourly booking moves to a room free for the same hours.
+      hourly: current.hourly ? { startAt: current.startAt!, endAt: current.endAt! } : null,
     };
 
     try {
@@ -471,11 +492,13 @@ export class ReservationsService {
         if (existing.adults + existing.children > sleeps) {
           throw new BadRequestException([`The rooms would sleep at most ${sleeps} guest${sleeps === 1 ? '' : 's'} (including extra beds). Add extra beds or choose a larger room.`]);
         }
-        const rate = priceRoom(access, { roomId: dto.roomId, extraBeds, nightlyRate: dto.nightlyRate, rateOverrideReason: dto.rateOverrideReason }, target);
+        const rate = current.hourly
+          ? hourlyRoomFields(target, { startAt: current.startAt!, endAt: current.endAt!, hours: current.bookedHours!, checkInDate: '', checkOutDate: '', startTime: '', endTime: '' })
+          : priceRoom(access, { roomId: dto.roomId, extraBeds, nightlyRate: dto.nightlyRate, rateOverrideReason: dto.rateOverrideReason }, target);
         // Updated in place: the exclusion constraint checks the new room, so a lost race still fails with 23P01.
         const { count } = await tx.reservationRoom.updateMany({
           where: { id: current.id, reservationId: id, status: 'RESERVED' },
-          data: { roomId: target.id, extraBeds, nightlyRate: rate.nightlyRate, extraBedRate: target.extraBedRate, rateOverridden: rate.rateOverridden, rateOverrideReason: rate.rateOverrideReason },
+          data: { roomId: target.id, extraBeds, extraBedRate: target.extraBedRate, ...rate },
         });
         if (count === 0) throw new ConflictException('The reservation changed in the meantime. Reload it and try again.');
         await this.audit.record(
@@ -704,7 +727,8 @@ export class ReservationsService {
 }
 
 // The stay part of a create or edit request, for the availability checks.
-function windowOf(dto: { checkInDate: string; checkOutDate: string; checkInTime?: string | null; checkOutTime?: string | null }): BookingWindow {
+function windowOf(dto: { checkInDate: string; checkOutDate: string; checkInTime?: string | null; checkOutTime?: string | null }, plan: HourlyPlan | null = null): BookingWindow {
+  if (plan) return { checkInDate: plan.checkInDate, checkOutDate: plan.checkOutDate, checkInTime: plan.startTime, checkOutTime: plan.endTime, hourly: { startAt: plan.startAt, endAt: plan.endAt } };
   return { checkInDate: dto.checkInDate, checkOutDate: dto.checkOutDate, checkInTime: dto.checkInTime ?? null, checkOutTime: dto.checkOutTime ?? null };
 }
 
@@ -809,6 +833,7 @@ function toListItem(row: ListRow): ReservationListItem {
     source: row.source as BookingSource | null,
     estimate: estimate(billableRooms(row.rooms), nightsBetween(checkInDate, checkOutDate), row.location.taxRatePercent, paidOf(row.payments), row.location.currencyCode),
     createdAt: row.createdAt.toISOString(),
+    hourly: hourlyOf(row.rooms),
   };
 }
 
@@ -866,6 +891,7 @@ function toDetail(row: DetailRow, access: ReservationAccess, history: Reservatio
     children: row.children,
     source: row.source as BookingSource | null,
     notes: row.notes,
+    hourly: hourlyOf(row.rooms),
     estimate: estimate(billableRooms(row.rooms), nights, row.location.taxRatePercent, paidOf(row.payments), row.location.currencyCode),
     payments: row.payments.map((p) => ({
       id: p.id,

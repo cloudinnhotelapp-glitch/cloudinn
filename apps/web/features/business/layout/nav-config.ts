@@ -38,6 +38,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Check-in', href: '/walk-ins', icon: 'key', permission: 'reservations.manage', available: true },
       // Check-out with its list of guests in house (owner decision 2026-11-12, replacing "no Check-out menu item" of 2026-11-10).
       { label: 'Check-out', href: '/check-out', icon: 'departures', permission: 'stays.checkInOut', available: true },
+      // The AI Assistant is not in the menu: it opens from the floating button at the bottom right of every page (owner request 2026-12-12).
       // Room Status left the menu (owner request 2026-11-27); the room board is on the Dashboard, and /room-status still opens.
     ],
   },
@@ -96,7 +97,13 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Reports',
     items: [
-      { label: 'Reports', href: '/reports', icon: 'reports', permission: 'reports.view', available: true },
+      { label: 'Reports', href: '/reports', icon: 'reports', permission: 'reports.view', available: true, exact: true },
+      // Separate detailed reports, each on its own page (owner request 2026-12-12); the Payout Report is for the payouts role.
+      { label: 'Revenue', href: '/reports/revenue', icon: 'insights', permission: 'reports.view', available: true },
+      { label: 'Monthly GST Statement', href: '/reports/gst-statement', icon: 'receipt', permission: 'reports.view', available: true },
+      { label: 'Monthly Non-GST Statement', href: '/reports/non-gst-statement', icon: 'file', permission: 'reports.view', available: true },
+      { label: 'Guest Rate Report', href: '/reports/guest-rates', icon: 'tag', permission: 'reports.view', available: true },
+      { label: 'Payout Report', href: '/reports/payouts', icon: 'wallet', permission: 'payouts.manage', available: true },
       { label: 'Subscription', href: '/my-subscription', icon: 'payments', permission: 'subscription.view', available: true },
     ],
   },
@@ -129,10 +136,34 @@ export const NAV_GROUPS: NavGroup[] = [
     title: 'Marketing',
     items: [
       { label: 'Ads', href: '/ads', icon: 'campaign', permission: 'ads.view', available: true },
-      // Offers sent one by one on WhatsApp with click to chat, with a sent / not sent list (owner request 2026-12-07).
-      { label: 'Offers', href: '/offers', icon: 'offer', permission: 'offers.view', available: true },
+      // Promotions (named Offers until owner request 2026-12-12 "change offer to promotion"; the address stays /offers) sent one
+      // by one on WhatsApp with click to chat, with a sent / not sent list (owner request 2026-12-07).
+      { label: 'Promotions', href: '/offers', icon: 'offer', permission: 'offers.view', available: true },
       // The hotel's public website, for Admins only (owner request 2026-11-29).
       { label: 'Create Website', href: '/website', icon: 'globe', permission: 'website.manage', available: true },
+      // The All-in-One QR page builder, beside Create Website (owner request 2026-12-10).
+      { label: 'All-in-One QR', href: '/all-in-one', icon: 'qrCode', permission: 'website.manage', available: true },
+      // Refer & Earn (owner request 2026-12-12): the business's referral code, link, cashback wallet and referrals.
+      { label: 'Refer & Earn', href: '/refer-earn', icon: 'gift', permission: 'referrals.view', available: true },
+    ],
+  },
+  // Google Business Profile (owner request 2026-12-11): the official Google APIs through the business's own Google
+  // account. Admins and Managers view; only Admins connect, map, and change anything on Google (the API checks it).
+  // Its own section that opens and closes like the others (owner request 2026-12-11, it was a sub-menu in Marketing).
+  {
+    title: 'Google Business Profile',
+    items: [
+      { label: 'Overview', href: '/google-business', icon: 'dashboard', permission: 'googleBusiness.view', available: true, exact: true },
+      { label: 'Business Profile', href: '/google-business/profile', icon: 'storefront', permission: 'googleBusiness.view', available: true },
+      { label: 'Google Maps', href: '/google-business/maps', icon: 'mapPin', permission: 'googleBusiness.view', available: true },
+      { label: 'Reviews', href: '/google-business/reviews', icon: 'reviews', permission: 'googleBusiness.view', available: true },
+      { label: 'Photos & Videos', href: '/google-business/media', icon: 'image', permission: 'googleBusiness.view', available: true },
+      { label: 'Google Posts', href: '/google-business/posts', icon: 'campaign', permission: 'googleBusiness.view', available: true },
+      { label: 'Opening Hours', href: '/google-business/hours', icon: 'schedule', permission: 'googleBusiness.view', available: true },
+      { label: 'Hotel Information', href: '/google-business/hotel-information', icon: 'hotel', permission: 'googleBusiness.view', available: true },
+      { label: 'Performance & Analytics', href: '/google-business/performance', icon: 'insights', permission: 'googleBusiness.view', available: true },
+      { label: 'Notifications', href: '/google-business/notifications', icon: 'bell', permission: 'googleBusiness.view', available: true },
+      { label: 'Settings', href: '/google-business/settings', icon: 'settings', permission: 'googleBusiness.view', available: true },
     ],
   },
   // The Help Center (video tutorials and help articles, English and Malayalam) for Admins, Managers, and Receptionists (owner request 2026-12-05).
@@ -150,11 +181,12 @@ const CLASSIC_LAYOUT: { title: string; hrefs: string[] }[] = [
   { title: 'Front Desk', hrefs: ['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries'] },
   { title: 'Rooms', hrefs: ['/room-reservation', '/group-reservation', '/availability', '/conference-hall'] },
   { title: 'Housekeeping & Inventory', hrefs: ['/housekeeping', '/inventory', '/maintenance', '/assets'] },
-  { title: 'Reports', hrefs: ['/reports', '/payouts', '/my-subscription'] },
+  { title: 'Reports', hrefs: ['/reports', '/reports/revenue', '/reports/gst-statement', '/reports/non-gst-statement', '/reports/guest-rates', '/reports/payouts', '/payouts', '/my-subscription'] },
   { title: 'Staff', hrefs: ['/attendance', '/attendance/history'] },
   { title: 'Staff Management', hrefs: ['/staff-management', '/staff-management/settings', '/staff-management/permissions', '/attendance/manage', '/attendance/report', '/salary', '/salary/report'] },
   { title: 'Guest Engagement', hrefs: ['/spin-wheel'] },
-  { title: 'Marketing', hrefs: ['/ads', '/offers', '/website'] },
+  { title: 'Marketing', hrefs: ['/ads', '/offers', '/website', '/all-in-one', '/refer-earn'] },
+  { title: 'Google Business Profile', hrefs: ['/google-business', '/google-business/profile', '/google-business/maps', '/google-business/reviews', '/google-business/media', '/google-business/posts', '/google-business/hours', '/google-business/hotel-information', '/google-business/performance', '/google-business/notifications', '/google-business/settings'] },
   { title: 'Help', hrefs: ['/help-center'] },
 ];
 
@@ -188,6 +220,7 @@ const EXTRA_TITLES: Record<string, string> = {
   '/archived': 'Archived',
   '/room-status': 'Room Status',
   '/select-location': 'Choose a Location',
+  '/ai-assistant': 'AI Assistant',
 };
 
 // Returns the header title for the current path.

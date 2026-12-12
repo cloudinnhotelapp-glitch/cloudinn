@@ -4,7 +4,7 @@
 // message; staff check the number and send it themselves from WhatsApp (nothing is sent or stored by CloudInn).
 'use client';
 
-import { PAYMENT_METHOD_LABELS, type RegistrationCard } from '@hms/shared';
+import { PAYMENT_METHOD_LABELS, type RegistrationCard, formatClock } from '@hms/shared';
 import { SendOnWhatsApp } from '@/components/whatsapp/send-on-whatsapp';
 import { formatDateTimeIn, formatDay, formatGuests, formatMoney } from '@/features/reservations/reservation-format';
 
@@ -14,7 +14,7 @@ export function buildCheckInBillMessage(card: RegistrationCard): string {
   // Headings and amounts in bold: WhatsApp shows *text* in bold (owner request 2026-12-02).
   const money = (amount: string) => `*${plain(amount)}*`;
   const tax = Number(card.estimate.taxRatePercent);
-  const checkout = `${formatDay(card.stay.expectedCheckOutDate)}${card.stay.expectedCheckOutTime ? `, ${card.stay.expectedCheckOutTime}` : ''}`;
+  const checkout = `${formatDay(card.stay.expectedCheckOutDate)}${card.stay.expectedCheckOutTime ? `, ${formatClock(card.stay.expectedCheckOutTime)}` : ''}`;
   const extraBeds = card.stay.extraBeds > 0 ? ` + extra bed ${plain(card.roomCharges.extraBedRate)} / night` : '';
   const paidBy = card.payments.length > 0 ? ` (${card.payments.map((p) => `${PAYMENT_METHOD_LABELS[p.method]} ${plain(p.amount)}`).join(', ')})` : '';
   const lines = [

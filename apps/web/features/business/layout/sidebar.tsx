@@ -35,6 +35,9 @@ function isActive(pathname: string, href: string, exact = false): boolean {
 // Shown above the sections (the Dashboard) or not in the sidebar at all (the Favourites page, on the phone bar).
 const TOP_HREFS = new Set(['/dashboard', '/favourites']);
 
+// The section kept at the bottom of the sidebar (owner request 2026-12-12 "help center fixed at the bottom").
+const PINNED_GROUP = 'Help';
+
 // Pages that can be favourites, by address.
 const FAVOURITE_BY_HREF = new Map(FAVOURITE_ITEMS.map((item) => [item.href, item]));
 // Every sidebar address (before the user's permissions), to tell a sidebar page from one that only the Favourites page lists.
@@ -126,7 +129,10 @@ export function Sidebar({ collapsed, isDesktop, mobileOpen, onCloseMobile, onTog
 
   // Shown in the user's language (owner request 2026-12-08); the English names stay the keys.
   const translateItem = (item: ShellNavItem): ShellNavItem => ({ ...item, label: t(item.label), children: item.children?.map(translateItem) });
-  const translated = groups.map((group) => ({ ...group, heading: group.title ? t(group.title) : '', items: group.items.map(translateItem) }));
+  const translatedAll = groups.map((group) => ({ ...group, heading: group.title ? t(group.title) : '', items: group.items.map(translateItem) }));
+  // The Help section is pinned to the bottom of the sidebar instead of scrolling with the rest (owner request 2026-12-12).
+  const translated = translatedAll.filter((group) => group.title !== PINNED_GROUP);
+  const pinnedGroup = translatedAll.find((group) => group.title === PINNED_GROUP);
 
   const starFor: ShellStarFor = (item) => {
     const favourite = FAVOURITE_BY_HREF.get(item.href);
@@ -140,6 +146,7 @@ export function Sidebar({ collapsed, isDesktop, mobileOpen, onCloseMobile, onTog
       navLabel="Main"
       homeHref="/dashboard"
       groups={translated}
+      pinnedGroup={pinnedGroup}
       groupTitles
       starFor={favourites.data || pending ? starFor : undefined}
       showNav={ready}

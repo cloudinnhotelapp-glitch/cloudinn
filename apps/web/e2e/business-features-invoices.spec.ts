@@ -1,0 +1,134 @@
+// Browser tests for per-business feature switches and invoices (owner request 2026-12-09: "Enable or disable individual
+// features for each business through Super Admin. Generate and manage invoices for each business through Super Admin.")
+// against the "featureSwitches" fixture business: the Super Admin switches Enquiries off on the business page, after a
+// confirmation naming the change; the business's Admin no longer sees Enquiries in the menu. Invoices (owner request
+// 2026-12-09: "no need seperate invoice menu invoice generate from subscription payment"): no Invoices menu; from the
+// business's row on Subscriptions the Super Admin generates the invoice of its latest payment (GST inside the amount
+// received), sees it paid at a paper-like width, finds it in the payment history, cancels it and generates it again.
+import { expect, test, type Page } from '@playwright/test';
+import { fixture } from './fixture';
+import { rowAction } from './helpers';
+
+// Logs the ready-to-use console Super Admin in.
+async function consoleLogin(page: Page) {
+  const { consoleAdmin } = fixture();
+  await page.goto('/super-admin/login');
+  await page.getByLabel('Email').fill(consoleAdmin.email);
+  await page.getByLabel('Password', { exact: true }).fill(consoleAdmin.password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page).toHaveURL(/\/super-admin$/);
+}
+
+test('Super Admin switches a feature off for one business and invoices it', async ({ page, browser }, testInfo) => {
+  const { featureSwitches } = fixture();
+  const businessPage = `/super-admin/businesses/${featureSwitches.businessId}`;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await consoleLogin(page);
+
+  // Features step: every older feature starts on and the new Refer & Earn starts hidden; Enquiries is switched off and
+  // saved after the confirmation.
+  await page.goto(`${businessPage}?step=features`);
+  const features = page.getByRole('list', { name: 'Features' });
+  const enquiries = features.getByRole('switch', { name: 'Enquiries' });
+  await expect(enquiries).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('features-summary')).toHaveText('1 feature switched off (1 new, not allowed yet).');
+  // New features start hidden until allowed per business (owner request 2026-12-12): Refer & Earn is the first one.
+  await expect(page.getByText('New features are hidden from every business until you switch them on here for that business.')).toBeVisible();
+  await expect(features.getByText('New', { exact: true })).toHaveCount(1);
+  await expect(features.getByRole('switch', { name: 'Refer & Earn' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('button', { name: 'Save features' })).toBeDisabled();
+  await enquiries.click();
+  await expect(enquiries).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByTestId('features-summary')).toHaveText('2 features switched off (1 new, not allowed yet).');
+  await page.getByRole('button', { name: 'Save features' }).click();
+  const confirm = page.getByRole('dialog', { name: `Save features for ${featureSwitches.businessName}?` });
+  await expect(confirm.getByRole('list', { name: 'Changes' })).toHaveText('Switch off: Enquiries');
+  await page.screenshot({ path: testInfo.outputPath('features-confirm.png') });
+  await confirm.getByRole('button', { name: 'Save features' }).click();
+  await expect(page.getByText('Features saved.')).toBeVisible();
+  // Saved: still off after a reload.
+  await page.reload();
+  await expect(page.getByRole('list', { name: 'Features' }).getByRole('switch', { name: 'Enquiries' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByTestId('features-summary')).toHaveText('2 features switched off (1 new, not allowed yet).');
+
+  // The business's Admin no longer has Enquiries in the menu; Guests (not switchable) is still there.
+  const admin = featureSwitches.users.ADMIN;
+  const adminContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const adminPage = await adminContext.newPage();
+  await adminPage.goto('/login/admin');
+  await adminPage.getByLabel('Email address').fill(admin.email);
+  await adminPage.getByLabel('Password', { exact: true }).fill(admin.password);
+  await adminPage.getByRole('button', { name: 'Sign in' }).click();
+  await expect(adminPage).toHaveURL(/\/dashboard$/);
+  const menu = adminPage.getByRole('navigation');
+  await expect(menu.getByRole('link', { name: 'Guests' }).first()).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Enquiries' })).toHaveCount(0);
+  await adminContext.close();
+
+  // Invoices are generated from the subscription payment (owner request 2026-12-09: "no need seperate invoice menu invoice
+  // generate from subscription payment"): no Invoices menu; the business's row on Subscriptions offers Generate invoice
+  // for its latest payment (the fixture's ₹1,000.00).
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Invoices' })).toHaveCount(0);
+  await page.goto('/super-admin/subscriptions');
+  await page.getByLabel('Search by business name or ID').fill(featureSwitches.businessName);
+  await page.getByRole('search', { name: 'Find subscriptions' }).getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByRole('row').filter({ hasText: featureSwitches.businessName })).toHaveCount(1);
+  await rowAction(page, `Actions for ${featureSwitches.businessName}`, 'Generate invoice');
+  await expect(page).toHaveURL(/\/super-admin\/invoices\/new\?paymentId=/);
+  await expect(page.getByRole('heading', { name: `Invoice for ${featureSwitches.businessName}` })).toBeVisible();
+  await expect(page.getByTestId('payment-amount')).toHaveText('₹1,000.00');
+  await expect(page.getByRole('group', { name: 'Bill to' }).getByLabel('Name')).toHaveValue(featureSwitches.businessName);
+  // The GST is inside the amount received: 1000 × 18 ÷ 118 = 152.54, so ₹847.46 before GST; the total stays ₹1,000.00.
+  await expect(page.getByTestId('invoice-form-subtotal')).toHaveText('₹847.46');
+  await expect(page.getByTestId('invoice-form-total')).toHaveText('₹1,000.00');
+  await page.getByLabel('Description').fill('CloudInn subscription – Custom plan');
+  await page.screenshot({ path: testInfo.outputPath('invoice-form.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Generate invoice' }).click();
+
+  // The invoice: numbered INV-<year>-NNNN, already paid, the amount in words, kept to a paper-like width.
+  await expect(page).toHaveURL(/\/super-admin\/invoices\/[^/?]+$/);
+  const number = page.getByTestId('invoice-number');
+  await expect(number).toHaveText(/^INV-\d{4}-\d{4}$/);
+  const invoiceNumber = (await number.textContent())!.trim();
+  await expect(page.getByText(`Invoice ${invoiceNumber} generated.`)).toBeVisible();
+  const invoice = page.getByRole('article', { name: `Invoice ${invoiceNumber}` });
+  await expect(invoice.getByRole('heading', { name: 'TAX INVOICE' })).toBeVisible();
+  await expect(invoice.getByRole('table', { name: 'Invoice lines' })).toContainText('CloudInn subscription – Custom plan');
+  await expect(invoice.getByLabel('Totals')).toContainText('₹76.27');
+  await expect(page.getByTestId('invoice-total')).toHaveText('₹1,000.00');
+  await expect(page.getByTestId('invoice-words')).toHaveText('Rupees One Thousand Only');
+  await expect(invoice).toContainText('Paid');
+  await expect(page.getByRole('button', { name: 'Mark paid' })).toHaveCount(0);
+  const width = (await page.getByTestId('invoice-page').boundingBox())!.width;
+  expect(width).toBeLessThanOrEqual(896);
+  await page.screenshot({ path: testInfo.outputPath('invoice-detail.png'), fullPage: true });
+
+  // The row now offers View invoice, and the payment history shows it.
+  await page.goto('/super-admin/subscriptions');
+  await page.getByLabel('Search by business name or ID').fill(featureSwitches.businessName);
+  await page.getByRole('search', { name: 'Find subscriptions' }).getByRole('button', { name: 'Search' }).click();
+  await rowAction(page, `Actions for ${featureSwitches.businessName}`, `View invoice ${invoiceNumber}`);
+  await expect(page.getByTestId('invoice-number')).toHaveText(invoiceNumber);
+  await page.goto(`/super-admin/subscriptions/${featureSwitches.businessId}`);
+  await expect(page.getByRole('table', { name: 'Payment history' }).getByRole('link', { name: invoiceNumber })).toBeVisible();
+
+  // Cancelled with a reason, it can be generated again for the same payment.
+  await page.getByRole('table', { name: 'Payment history' }).getByRole('link', { name: invoiceNumber }).click();
+  await page.getByRole('button', { name: 'Cancel invoice' }).click();
+  const cancel = page.getByRole('dialog', { name: `Cancel ${invoiceNumber}?` });
+  await cancel.getByLabel('Reason (recorded in the audit log)').fill('Wrong GST type');
+  await cancel.getByRole('button', { name: 'Cancel invoice' }).click();
+  await expect(page.getByText(`Invoice ${invoiceNumber} cancelled.`)).toBeVisible();
+  await page.getByRole('link', { name: 'Generate again' }).click();
+  await expect(page.getByTestId('payment-amount')).toHaveText('₹1,000.00');
+  await page.getByLabel('GST', { exact: true }).selectOption('IGST');
+  await page.getByRole('button', { name: 'Generate invoice' }).click();
+  // The new invoice page (the previous one may stay in the page, hidden, so only visible elements count).
+  const newNumber = page.locator('[data-testid="invoice-number"]:visible');
+  await expect(newNumber).toHaveText(/^INV-\d{4}-\d{4}$/);
+  await expect(newNumber).not.toHaveText(invoiceNumber);
+  const newInvoice = page.getByRole('article', { name: `Invoice ${(await newNumber.textContent())!.trim()}` });
+  await expect(newInvoice.getByTestId('invoice-total')).toHaveText('₹1,000.00');
+  await expect(newInvoice).toContainText('IGST (18%)');
+  await expect(newInvoice).toContainText('Paid');
+});

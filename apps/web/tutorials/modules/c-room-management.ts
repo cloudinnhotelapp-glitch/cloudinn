@@ -452,16 +452,16 @@ export const roomManagement: TutorialScript[] = [
     module: MODULE,
     category: CATEGORY,
     order: 6,
-    title: 'How to Take a Room Out of Service for Maintenance',
+    title: 'How to Put a Room Under Maintenance',
     titleMl: 'അറ്റകുറ്റപ്പണിക്കായി ഒരു റൂം സർവീസിൽ നിന്ന് മാറ്റുന്ന വിധം',
-    description: 'Mark a room out of service with a reason, so that nobody books it or checks a guest into it.',
-    descriptionMl: 'ഒരു കാരണം സഹിതം റൂം Out of service ആക്കുക, അങ്ങനെ ആരും അത് ബുക്ക് ചെയ്യുകയോ അതിൽ അതിഥിയെ ചെക്ക് ഇൻ ചെയ്യുകയോ ഇല്ല.',
+    description: 'Put a room under maintenance with a reason, so that nobody books it or checks a guest into it.',
+    descriptionMl: 'ഒരു കാരണം സഹിതം റൂം Maintenance ആക്കുക, അങ്ങനെ ആരും അത് ബുക്ക് ചെയ്യുകയോ അതിൽ അതിഥിയെ ചെക്ക് ഇൻ ചെയ്യുകയോ ഇല്ല.',
     role: 'ADMIN',
     scene: 'busy',
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to take a room out of service, for example for a repair.',
+        en: 'Welcome to CloudInn. In this video, you will learn how to put a room under maintenance, for example for a repair.',
         ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു റൂം സർവീസിൽ നിന്ന് എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം, ഉദാഹരണത്തിന് ഒരു അറ്റകുറ്റപ്പണിക്കായി.',
         run: (d) => d.wait(1500),
       },
@@ -483,9 +483,9 @@ export const roomManagement: TutorialScript[] = [
         },
       },
       {
-        en: 'Set Operational status to Out of service.',
-        ml: 'Operational status, Out of service ആക്കുക.',
-        run: (d) => d.choose(field(dialog(d.page, 'Edit room 202'), 'Operational status'), 'Out of service'),
+        en: 'Set Operational status to Maintenance.',
+        ml: 'Operational status, Maintenance ആക്കുക.',
+        run: (d) => d.choose(field(dialog(d.page, 'Edit room 202'), 'Operational status'), 'Maintenance'),
       },
       {
         en: 'In Notes, write why, so your team knows. For example: air conditioner repair.',
@@ -501,25 +501,25 @@ export const roomManagement: TutorialScript[] = [
         },
       },
       {
-        en: 'The list now shows room 202 as out of service.',
-        ml: 'ലിസ്റ്റിൽ ഇപ്പോൾ റൂം 202 Out of service ആയി കാണിക്കുന്നു.',
-        run: (d) => d.point(roomRow(d.page, '202'), 'Out of service', 2400),
+        en: 'The list now shows room 202 as under maintenance.',
+        ml: 'ലിസ്റ്റിൽ ഇപ്പോൾ റൂം 202 Maintenance ആയി കാണിക്കുന്നു.',
+        run: (d) => d.point(roomRow(d.page, '202'), 'Maintenance', 2400),
       },
       {
         en: 'On the dashboard, the room is red, and its details show your note. It cannot be booked or checked in until you make it active again.',
         ml: 'ഡാഷ്‌ബോർഡിൽ റൂം ചുവപ്പാണ്, അതിന്റെ വിവരങ്ങളിൽ നിങ്ങളുടെ കുറിപ്പ് കാണാം. വീണ്ടും Active ആക്കുന്നതുവരെ ഇത് ബുക്ക് ചെയ്യാനോ ചെക്ക് ഇൻ ചെയ്യാനോ കഴിയില്ല.',
         run: async (d) => {
           await d.click(nav(d.page).getByRole('link', { name: 'Dashboard', exact: true }));
-          await d.point(tile(d.page, '202'), 'Out of service', 2600);
+          await d.point(tile(d.page, '202'), 'Maintenance', 2600);
         },
       },
       {
-        en: 'Note: a room with a guest in it cannot be taken out of service. Check the guest out, or move them to another room, first.',
+        en: 'Note: a room with a guest in it cannot be put under maintenance. Check the guest out, or move them to another room, first.',
         ml: 'ശ്രദ്ധിക്കുക: അതിഥി താമസിക്കുന്ന റൂം സർവീസിൽ നിന്ന് മാറ്റാൻ കഴിയില്ല. ആദ്യം അതിഥിയെ ചെക്ക്-ഔട്ട് ചെയ്യുക, അല്ലെങ്കിൽ മറ്റൊരു റൂമിലേക്ക് മാറ്റുക.',
         run: (d) => d.wait(800),
       },
       {
-        en: 'You can now take a room out of service while it is being repaired. Thank you for watching.',
+        en: 'You can now put a room under maintenance while it is being repaired. Thank you for watching.',
         ml: 'ഇനി അറ്റകുറ്റപ്പണി നടക്കുമ്പോൾ ഒരു റൂം സർവീസിൽ നിന്ന് മാറ്റാം. കണ്ടതിന് നന്ദി.',
       },
     ],
@@ -531,8 +531,8 @@ export const roomManagement: TutorialScript[] = [
     order: 7,
     title: 'How to Make a Room Available Again',
     titleMl: 'ഒരു റൂം വീണ്ടും ലഭ്യമാക്കുന്ന വിധം',
-    description: 'Put a room that was out of service back in service, so it can be booked and checked in again.',
-    descriptionMl: 'Out of service ആയിരുന്ന റൂം വീണ്ടും സർവീസിലാക്കുക, അങ്ങനെ അത് വീണ്ടും ബുക്ക് ചെയ്യാനും ചെക്ക് ഇൻ ചെയ്യാനും കഴിയും.',
+    description: 'Put a room that was under maintenance back in service, so it can be booked and checked in again.',
+    descriptionMl: 'Maintenance ആയിരുന്ന റൂം വീണ്ടും സർവീസിലാക്കുക, അങ്ങനെ അത് വീണ്ടും ബുക്ക് ചെയ്യാനും ചെക്ക് ഇൻ ചെയ്യാനും കഴിയും.',
     role: 'ADMIN',
     scene: 'busy',
     start: '/dashboard',
@@ -543,11 +543,11 @@ export const roomManagement: TutorialScript[] = [
         run: (d) => d.wait(1500),
       },
       {
-        en: 'Room 203 is out of service for a bathroom renovation. The work is finished, so we put it back in service.',
-        ml: 'ബാത്ത്റൂം നവീകരണത്തിനായി റൂം 203 Out of service ആണ്. പണി കഴിഞ്ഞു, അതിനാൽ നമ്മൾ അത് വീണ്ടും സർവീസിലാക്കുന്നു.',
+        en: 'Room 203 is under maintenance for a bathroom renovation. The work is finished, so we put it back in service.',
+        ml: 'ബാത്ത്റൂം നവീകരണത്തിനായി റൂം 203 Maintenance ആണ്. പണി കഴിഞ്ഞു, അതിനാൽ നമ്മൾ അത് വീണ്ടും സർവീസിലാക്കുന്നു.',
         run: async (d) => {
           await d.keepThumbnail();
-          await d.point(tile(d.page, '203'), 'Out of service', 2600);
+          await d.point(tile(d.page, '203'), 'Maintenance', 2600);
         },
       },
       {
@@ -606,7 +606,7 @@ export const roomManagement: TutorialScript[] = [
     order: 8,
     title: 'How to Check Room Availability for Dates',
     titleMl: 'തീയതികൾക്ക് റൂം ലഭ്യത പരിശോധിക്കുന്ന വിധം',
-    description: 'See which rooms are free, reserved, checked in, or out of service on each day, for the next 31 days or between two dates, and download it.',
+    description: 'See which rooms are free, reserved, checked in, or under maintenance on each day, for the next 31 days or between two dates, and download it.',
     descriptionMl: 'അടുത്ത 31 ദിവസത്തേക്കോ രണ്ട് തീയതികൾക്കിടയിലോ ഓരോ ദിവസവും ഏതൊക്കെ റൂമുകൾ ഒഴിവാണ്, റിസർവ് ചെയ്തു, ചെക്ക് ഇൻ ചെയ്തു, സർവീസിലില്ല എന്ന് കാണുക, ഡൗൺലോഡ് ചെയ്യുക.',
     role: 'RECEPTIONIST',
     scene: 'busy',
@@ -634,12 +634,12 @@ export const roomManagement: TutorialScript[] = [
         },
       },
       {
-        en: 'Each letter is that room’s status on that day: A is available, R is reserved, C is checked in, and O is out of service.',
+        en: 'Each letter is that room’s status on that day: A is available, R is reserved, C is checked in, and M is under maintenance.',
         ml: 'ഓരോ അക്ഷരവും ആ ദിവസത്തെ റൂമിന്റെ സ്റ്റാറ്റസാണ്: A ലഭ്യം, R റിസർവ് ചെയ്തത്, C ചെക്ക് ഇൻ ചെയ്തത്, O സർവീസിലില്ല.',
         run: (d) => d.point(main(d.page).getByRole('list', { name: 'Legend' }), undefined, 3600),
       },
       {
-        en: 'For example, room 103 is reserved for today and tomorrow, and room 203 is out of service.',
+        en: 'For example, room 103 is reserved for today and tomorrow, and room 203 is under maintenance.',
         ml: 'ഉദാഹരണത്തിന്, റൂം 103 ഇന്നും നാളെയും റിസർവ് ചെയ്തിരിക്കുന്നു, റൂം 203 സർവീസിലില്ല.',
         run: async (d) => {
           await d.point(main(d.page).getByRole('row').filter({ has: d.page.getByRole('rowheader', { name: /^103 / }) }), 'Room 103', 2000);

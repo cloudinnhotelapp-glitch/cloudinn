@@ -6,7 +6,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, type FormEvent } from 'react';
-import { HALL_BOOKING_STATUS_LABELS, HALL_BOOKING_STATUSES, HALL_RATE_TYPE_LABELS, type ConferenceHallView, type HallBookingList, type HallBookingView } from '@hms/shared';
+import { HALL_BOOKING_STATUS_LABELS, HALL_BOOKING_STATUSES, HALL_RATE_TYPE_LABELS, type ConferenceHallView, type HallBookingList, type HallBookingView, formatClock } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { compactInputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
@@ -209,7 +209,7 @@ function BookingsList({ halls, today, actions }: ViewProps) {
                   <td className="whitespace-nowrap">
                     {formatDay(b.date)}
                     <span className="block text-xs text-slate-500">
-                      {b.startTime}–{b.endTime} · {HALL_RATE_TYPE_LABELS[b.rateType]}
+                      {formatClock(b.startTime)}–{formatClock(b.endTime)} · {HALL_RATE_TYPE_LABELS[b.rateType]}
                     </span>
                   </td>
                   <td>{b.hallName}</td>
@@ -292,7 +292,7 @@ function DayView({ halls, today, actions }: ViewProps) {
                       <li key={b.id} className={`flex items-start gap-2 rounded-lg bg-slate-50 p-2 text-sm dark:bg-slate-800 ${b.status === 'CANCELLED' ? 'opacity-60' : ''}`}>
                         <button type="button" className="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-left" onClick={() => router.push(`/conference-hall/${b.id}`)}>
                           <span className="block font-semibold tabular-nums text-slate-800 dark:text-white">
-                            {b.startTime}–{b.endTime}
+                            {formatClock(b.startTime)}–{formatClock(b.endTime)}
                           </span>
                           <span className="block truncate text-slate-600 dark:text-slate-300">
                             {b.guestName}

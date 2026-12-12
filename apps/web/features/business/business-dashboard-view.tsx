@@ -114,7 +114,18 @@ function TodayOverview() {
               <p className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">{data.departuresToday}</p>
             </div>
           </div>
-          <FutureList icon="users" message={t('Guest-by-guest arrival and departure lists will appear here once reservations are enabled.')} />
+          {/* The guest-by-guest lists are on the Check-in and Check-out pages (the old "once reservations are enabled"
+              placeholder was left over from before reservations existed). */}
+          {can('stays.checkInOut') ? (
+            <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2">
+              <Link href="/check-in" className="text-sm font-semibold text-brand-600 no-underline hover:underline dark:text-brand-300">
+                {t('All arrivals')}
+              </Link>
+              <Link href="/check-out" className="text-sm font-semibold text-brand-600 no-underline hover:underline dark:text-brand-300">
+                {t('All departures')}
+              </Link>
+            </div>
+          ) : null}
         </Panel>
         <Panel title={t('Housekeeping')} icon="sparkles">
           <p className="text-sm text-slate-600 dark:text-slate-300">

@@ -3,11 +3,12 @@
 // review link (owner request 2026-11-28). The ID upload rule (2026-11-27) and the guest feedback link (2026-11-28) left this
 // form at the owner's request; the form no longer sends them, so each location's saved values are unchanged (the Super
 // Admin still sets the feedback link on the location form). The
+// 24-hour check-in setting with its grace minutes and full-day limit (owner request 2026-12-10) is here too. The
 // code, time zone, and currency are shown for reference; they stay with the Super Admin, like the attendance area.
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import type { BusinessLocationSettings, BusinessSessionInfo } from '@hms/shared';
+import { OVERSTAY_LIMITS, STAY_TIMING_LABELS, STAY_TIMING_POLICIES, type BusinessLocationSettings, type BusinessSessionInfo, type StayTimingPolicy } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Field, FormErrors, inputClass } from '@/components/ui/fields';
 import { useNotify } from '@/components/ui/notifications';
@@ -27,6 +28,9 @@ interface Values {
   standardCheckInTime: string;
   standardCheckOutTime: string;
   googleReviewUrl: string;
+  stayTimingPolicy: StayTimingPolicy;
+  overstayGraceMinutes: string;
+  overstayFullDayAfterHours: string;
 }
 
 // Fills the form from the saved details.
@@ -40,6 +44,9 @@ function valuesOf(location: BusinessLocationSettings): Values {
     standardCheckInTime: location.standardCheckInTime,
     standardCheckOutTime: location.standardCheckOutTime,
     googleReviewUrl: location.googleReviewUrl ?? '',
+    stayTimingPolicy: location.stayTimingPolicy,
+    overstayGraceMinutes: String(location.overstayGraceMinutes),
+    overstayFullDayAfterHours: String(location.overstayFullDayAfterHours),
   };
 }
 
@@ -55,6 +62,12 @@ function problemsOf(values: Values): string[] {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(values.standardCheckOutTime)) problems.push('Enter the standard check-out time.');
   const review = values.googleReviewUrl.trim();
   if (review && !/^https:\/\/\S+$/i.test(review)) problems.push('Google review link: enter a link starting with https://, or leave it empty.');
+  const grace = values.overstayGraceMinutes.trim();
+  if (!/^\d{1,3}$/.test(grace) || Number(grace) > OVERSTAY_LIMITS.maxGraceMinutes) problems.push(`Grace minutes: enter 0 to ${OVERSTAY_LIMITS.maxGraceMinutes}.`);
+  const fullDay = values.overstayFullDayAfterHours.trim();
+  if (!/^\d{1,2}$/.test(fullDay) || Number(fullDay) < OVERSTAY_LIMITS.minFullDayAfterHours || Number(fullDay) > OVERSTAY_LIMITS.maxFullDayAfterHours) {
+    problems.push(`Full extra day after: enter ${OVERSTAY_LIMITS.minFullDayAfterHours} to ${OVERSTAY_LIMITS.maxFullDayAfterHours} hours.`);
+  }
   return problems;
 }
 
@@ -97,6 +110,9 @@ export function LocationSettingsForm() {
           standardCheckInTime: values.standardCheckInTime,
           standardCheckOutTime: values.standardCheckOutTime,
           googleReviewUrl: values.googleReviewUrl.trim(),
+          stayTimingPolicy: values.stayTimingPolicy,
+          overstayGraceMinutes: Number(values.overstayGraceMinutes.trim()),
+          overstayFullDayAfterHours: Number(values.overstayFullDayAfterHours.trim()),
         },
       });
       setValues(valuesOf(saved));
@@ -155,6 +171,32 @@ export function LocationSettingsForm() {
         </Field>
         <Field id="location-check-out" label="Standard Check-out Time" required>
           <input id="location-check-out" type="time" className={inputClass} value={values.standardCheckOutTime} onChange={(e) => set('standardCheckOutTime', e.target.value)} />
+        </Field>
+        <div className="md:col-span-2">
+          <Field
+            id="location-stay-timing"
+            label="Check-in Type"
+            hint={
+              values.stayTimingPolicy === 'TWENTY_FOUR_HOURS'
+                ? 'Each day runs 24 hours from the guest’s actual arrival. Guests checked in from now on are counted this way; guests already in keep their type.'
+                : 'Nights run from the standard check-in time to the standard check-out time.'
+            }
+            required
+          >
+            <select id="location-stay-timing" className={inputClass} value={values.stayTimingPolicy} onChange={(e) => set('stayTimingPolicy', e.target.value as StayTimingPolicy)}>
+              {STAY_TIMING_POLICIES.map((policy) => (
+                <option key={policy} value={policy}>
+                  {STAY_TIMING_LABELS[policy]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <Field id="location-grace" label="Grace Minutes" hint="Free time after a 24-hour day, or after an hourly guest’s booked hours, before extra hours are charged." required>
+          <input id="location-grace" inputMode="numeric" className={inputClass} value={values.overstayGraceMinutes} maxLength={3} onChange={(e) => set('overstayGraceMinutes', e.target.value)} />
+        </Field>
+        <Field id="location-full-day" label="Full Extra Day After (hours)" hint="With the 24-hour check-in, staying longer than this past a day charges one more full day instead of extra hours." required>
+          <input id="location-full-day" inputMode="numeric" className={inputClass} value={values.overstayFullDayAfterHours} maxLength={2} onChange={(e) => set('overstayFullDayAfterHours', e.target.value)} />
         </Field>
       </div>
 

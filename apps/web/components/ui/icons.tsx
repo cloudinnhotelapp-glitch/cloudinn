@@ -84,6 +84,7 @@ const SYMBOLS = {
   send: 'send',
   pending: 'schedule_send',
   globe: 'language',
+  qrCode: 'qr_code_2',
   build: 'build',
   payments: 'payments',
   darkMode: 'dark_mode',
@@ -106,11 +107,34 @@ const SYMBOLS = {
   menuBook: 'menu_book',
   // Guest Engagement (owner request 2026-12-06).
   reviews: 'reviews',
+  storefront: 'storefront',
+  insights: 'insights',
+  schedule: 'schedule',
+  sync: 'sync',
+  link: 'link',
+  linkOff: 'link_off',
   gift: 'redeem',
   copy: 'content_copy',
+  // AI Assistant (owner request 2026-12-12).
+  assistant: 'smart_toy',
+  mic: 'mic',
+  stop: 'stop_circle',
+  volumeUp: 'volume_up',
+  volumeOff: 'volume_off',
+  chat: 'chat',
   // Subscription popup (owner request 2026-12-08 "change popup like this").
   rocket: 'rocket_launch',
   award: 'workspace_premium',
+  // Partner expenses (owner request 2026-12-09).
+  wallet: 'account_balance_wallet',
+  receipt: 'receipt_long',
+  // Reseller landing page (owner request 2026-12-10).
+  phone: 'call',
+  percent: 'percent',
+  renew: 'autorenew',
+  package: 'package_2',
+  currencies: 'currency_exchange',
+  chevronUp: 'expand_less',
 } as const;
 
 // Every available icon name.

@@ -91,6 +91,27 @@ test.describe('Sign-in pages', () => {
     await page.screenshot({ path: testInfo.outputPath('role-popup-tablet.png') });
   });
 
+  // Proves the arrow at the foot of the role-selection screen (owner request 2026-12-09 "add landing page at the bottom
+  // like this") sits below the popup card, on the green, and opens the landing page; also on a phone.
+  test('the arrow below the role popup opens the landing page', async ({ page }, testInfo) => {
+    for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await page.goto('/login');
+      const popup = page.getByRole('dialog', { name: 'Welcome to CloudInn' });
+      const arrow = popup.getByRole('link', { name: 'Learn more about CloudInn' });
+      await expect(arrow).toBeVisible();
+      const card = (await popup.boundingBox())!;
+      const arrowBox = (await arrow.boundingBox())!;
+      expect(arrowBox.y).toBeGreaterThanOrEqual(card.y + card.height);
+      expect(arrowBox.y + arrowBox.height).toBeLessThanOrEqual(size.height);
+      expect(Math.abs(arrowBox.x + arrowBox.width / 2 - size.width / 2)).toBeLessThan(4);
+      await page.screenshot({ path: testInfo.outputPath(`role-popup-arrow-${size.width}.png`) });
+      await arrow.click();
+      await expect(page).toHaveURL((url) => url.pathname === '/home');
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    }
+  });
+
   // Proves links and clickable controls show the pointer cursor site-wide, and disabled controls show "not allowed".
   test('links and buttons use the pointer cursor', async ({ page }) => {
     await page.goto('/login');

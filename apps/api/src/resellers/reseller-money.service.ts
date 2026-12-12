@@ -26,7 +26,7 @@ import type { SuperAdminActor } from '../super-admin/super-admin-audit.js';
 import { dateOnly } from '../subscriptions/subscription-access.service.js';
 import { lockWallet, money, post, TRANSACTION_INCLUDE, transactionView, walletView, type Tx } from './reseller-ledger.js';
 import { notifyReseller, notifySuperAdmins } from './reseller-notifications.js';
-import type { CommissionListQueryDto, ManualAdjustmentDto, PayWithdrawalDto, RejectWithdrawalDto, RequestWithdrawalDto, TransactionListQueryDto, WithdrawalListQueryDto } from './resellers.dto.js';
+import type { CommissionListQueryDto, ManualAdjustmentDto, MarkCommissionPaidDto, PayWithdrawalDto, RejectWithdrawalDto, RequestWithdrawalDto, TransactionListQueryDto, WithdrawalListQueryDto } from './resellers.dto.js';
 
 // The payment fields a commission needs.
 export interface RecordedPayment {
@@ -34,6 +34,8 @@ export interface RecordedPayment {
   businessId: string;
   amount: Prisma.Decimal;
   currency: SubscriptionCurrency;
+  /** The location the payment is for (owner request 2026-12-11: commission per paid location); null for business-wide. */
+  locationId?: string | null;
 }
 
 type Actor = Pick<AuditEntry, 'actorType' | 'superAdminId' | 'ipAddress' | 'userAgent'>;
@@ -42,6 +44,8 @@ const COMMISSION_INCLUDE = {
   reseller: { select: { id: true, name: true } },
   business: { select: { id: true, name: true } },
   subscriptionPayment: { select: { id: true, referenceNumber: true, paymentDate: true } },
+  location: { select: { id: true, name: true } },
+  paidBy: { select: { name: true } },
 } satisfies Prisma.ResellerCommissionInclude;
 
 const WITHDRAWAL_INCLUDE = { reseller: { select: { id: true, name: true } } } satisfies Prisma.ResellerWithdrawalInclude;
@@ -64,12 +68,17 @@ export class ResellerMoneyService {
     const [link] = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "reseller_referrals" WHERE "businessId" = ${payment.businessId}::uuid FOR SHARE`;
     if (!link) return;
     const referral = await tx.resellerReferral.findUniqueOrThrow({ where: { id: link.id }, include: { business: { select: { name: true } } } });
-    if (referral.commissionBasis === 'FIRST_PAYMENT') {
-      // Only the first successful payment earns: a payment that was refunded (commission cancelled or reversed) does not count.
-      const earned = await tx.resellerCommission.count({ where: { referralId: referral.id, status: { in: ['PENDING', 'APPROVED'] } } });
-      if (earned > 0) return;
-    }
-    const amount = new Prisma.Decimal(resellerCommissionAmount(referral.commissionType, referral.commissionValue.toFixed(2), payment.amount.toFixed(2)));
+    // The first successful payment earns commissionValue; later payments are renewals (owner request 2026-12-10: 20% the
+    // first time, 10% on yearly renewals), which earn the renewal value, or nothing on a first-payment-only rule. A payment
+    // that was refunded (commission cancelled or reversed) does not count as the first.
+    // Per location (owner request 2026-12-11): a location's first paid subscription earns the first-payment value, its later
+    // ones the renewal value. Business-wide payments (older subscriptions) count over the whole referral, as before.
+    const locationId = payment.locationId ?? null;
+    const earned = await tx.resellerCommission.count({ where: { referralId: referral.id, status: { in: ['PENDING', 'APPROVED', 'PAID'] }, ...(locationId ? { locationId } : {}) } });
+    const renewal = earned > 0;
+    if (renewal && referral.commissionBasis === 'FIRST_PAYMENT') return;
+    const value = renewal ? (referral.renewalCommissionValue ?? referral.commissionValue) : referral.commissionValue;
+    const amount = new Prisma.Decimal(resellerCommissionAmount(referral.commissionType, value.toFixed(2), payment.amount.toFixed(2)));
     if (amount.lte(0)) return;
     const currency = referral.commissionType === 'FIXED' ? referral.fixedCurrency! : payment.currency;
     const commission = await tx.resellerCommission.create({
@@ -78,18 +87,22 @@ export class ResellerMoneyService {
         referralId: referral.id,
         businessId: payment.businessId,
         subscriptionPaymentId: payment.id,
+        locationId,
         paymentAmount: payment.amount,
         paymentCurrency: payment.currency,
         commissionType: referral.commissionType,
-        commissionValue: referral.commissionValue,
+        commissionValue: value,
+        renewal,
         amount,
         currency,
       },
     });
+    const place = locationId ? await tx.location.findUnique({ where: { id: locationId }, select: { name: true } }) : null;
+    const whose = place ? `${referral.business.name} (${place.name})` : referral.business.name;
     const wallet = await lockWallet(tx, referral.resellerId, currency);
-    await post(tx, wallet, { type: 'COMMISSION_PENDING', pending: amount, commissionId: commission.id, description: `Commission on ${referral.business.name}'s subscription payment (${fmt(payment.amount, payment.currency)}), waiting for approval.`, superAdminId: actor.superAdminId });
-    await this.audit.record({ ...actor, businessId: payment.businessId, action: 'reseller_commission.created', entityType: 'ResellerCommission', entityId: commission.id, metadata: { resellerId: referral.resellerId, paymentId: payment.id, amount: amount.toFixed(2), currency } }, tx);
-    await notifyReseller(tx, referral.resellerId, { title: 'Commission earned', body: `${fmt(amount, currency)} on ${referral.business.name}'s subscription payment is waiting for approval.`, link: '/reseller/wallet' });
+    await post(tx, wallet, { type: 'COMMISSION_PENDING', pending: amount, commissionId: commission.id, description: `${renewal ? 'Renewal commission' : 'Commission'} on ${whose}'s subscription payment (${fmt(payment.amount, payment.currency)}), waiting for approval.`, superAdminId: actor.superAdminId });
+    await this.audit.record({ ...actor, businessId: payment.businessId, action: 'reseller_commission.created', entityType: 'ResellerCommission', entityId: commission.id, metadata: { resellerId: referral.resellerId, paymentId: payment.id, locationId, amount: amount.toFixed(2), currency, renewal } }, tx);
+    await notifyReseller(tx, referral.resellerId, { title: 'Commission earned', body: `${fmt(amount, currency)} on ${whose}'s subscription payment is waiting for approval.`, link: '/reseller/wallet' });
   }
 
   // Called by SubscriptionsService inside the transaction that marks the payment refunded.
@@ -136,10 +149,13 @@ export class ResellerMoneyService {
         paymentCurrency: row.paymentCurrency,
         commissionType: row.commissionType,
         commissionValue: money(row.commissionValue),
+        renewal: row.renewal,
         amount: money(row.amount),
         currency: row.currency,
         status: row.status,
         cancelReason: row.cancelReason,
+        location: row.location,
+        payout: row.paidAt && row.payoutMethod ? { paidAt: row.paidAt.toISOString(), method: row.payoutMethod, reference: row.payoutReference, notes: row.payoutNotes, paidByName: row.paidBy?.name ?? null } : null,
         createdAt: row.createdAt.toISOString(),
       })),
       total,
@@ -160,6 +176,26 @@ export class ResellerMoneyService {
       await post(tx, wallet, { type: 'COMMISSION_CREDITED', available: commission.amount, pending: commission.amount.neg(), earned: commission.amount, commissionId: commission.id, description: `Commission credited for ${commission.business.name}.`, superAdminId: actor.superAdminId });
       await this.audit.record({ ...actor, businessId: commission.businessId, action: 'reseller_commission.approved', entityType: 'ResellerCommission', entityId: commission.id, metadata: { amount: money(commission.amount), currency: commission.currency } }, tx);
       await notifyReseller(tx, commission.resellerId, { title: 'Commission credited', body: `${fmt(commission.amount, commission.currency)} for ${commission.business.name} was added to your wallet.`, link: '/reseller/wallet' });
+    });
+  }
+
+  // Records that an approved commission was paid out to the reseller (owner request 2026-12-11: Mark as paid, with the
+  // payout details). The amount leaves the wallet's available balance and counts as paid out; refused while that money
+  // is held by a withdrawal request (pay the withdrawal instead), and for a refunded payment.
+  async markCommissionPaid(commissionId: string, dto: MarkCommissionPaidDto, actor: SuperAdminActor): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "reseller_commissions" WHERE "id" = ${commissionId}::uuid FOR UPDATE`;
+      if (!locked) throw new NotFoundException('Commission not found.');
+      const commission = await tx.resellerCommission.findUniqueOrThrow({ where: { id: commissionId }, include: { business: { select: { name: true } }, subscriptionPayment: { select: { refundedAt: true } } } });
+      if (commission.status === 'PAID') throw new ConflictException('This commission was already paid.');
+      if (commission.status !== 'APPROVED') throw new ConflictException('Approve the commission before marking it paid.');
+      if (commission.subscriptionPayment.refundedAt) throw new ConflictException('The subscription payment was refunded.');
+      const wallet = await lockWallet(tx, commission.resellerId, commission.currency);
+      if (wallet.available.lt(commission.amount)) throw new ConflictException(`The reseller's available ${commission.currency} balance (${money(wallet.available)}) is less than this commission, because a withdrawal request holds part of it. Pay the withdrawal request instead.`);
+      await tx.resellerCommission.update({ where: { id: commission.id }, data: { status: 'PAID', paidAt: new Date(), paidBySuperAdminId: actor.superAdminId ?? null, payoutMethod: dto.method, payoutReference: dto.reference, payoutNotes: dto.notes ?? null } });
+      await post(tx, wallet, { type: 'COMMISSION_PAID', available: commission.amount.neg(), withdrawn: commission.amount, commissionId: commission.id, description: `Commission for ${commission.business.name} paid by ${RESELLER_PAYOUT_METHOD_LABELS[dto.method]} (ref. ${dto.reference}).`, superAdminId: actor.superAdminId });
+      await this.audit.record({ ...actor, businessId: commission.businessId, action: 'reseller_commission.paid', entityType: 'ResellerCommission', entityId: commission.id, metadata: { amount: money(commission.amount), currency: commission.currency, method: dto.method, reference: dto.reference } }, tx);
+      await notifyReseller(tx, commission.resellerId, { title: 'Commission paid', body: `${fmt(commission.amount, commission.currency)} for ${commission.business.name} was paid to you (ref. ${dto.reference}).`, link: '/reseller/transactions' });
     });
   }
 

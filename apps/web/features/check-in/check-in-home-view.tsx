@@ -17,6 +17,7 @@ import { useBusinessSession } from '@/features/business/business-session';
 import { advanceBadge, formatGuests, formatMoney, formatStay } from '@/features/reservations/reservation-format';
 import { DeleteBookingDialog, type DeleteTarget } from '@/features/reservations/reservation-dialogs';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { formatClock } from '@hms/shared';
 
 // Renders the two options and the arrivals list.
 export function CheckInHomeView() {
@@ -128,7 +129,7 @@ export function CheckInHomeView() {
                           </td>
                           <td className="whitespace-nowrap">
                             {formatStay(a.checkInDate, a.checkOutDate)}
-                            {a.checkInTime && <div className="text-xs text-slate-500">Arriving {a.checkInTime}</div>}
+                            {a.checkInTime && <div className="text-xs text-slate-500">Arriving {formatClock(a.checkInTime)}</div>}
                           </td>
                           <td>{formatGuests(a.adults, a.children)}</td>
                           <td>

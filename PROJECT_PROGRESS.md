@@ -2734,6 +2734,1028 @@ Nothing committed, pushed or deployed by Claude.
 
 ---
 
+## 353. Reseller form tweaks, landing arrow, fixed prices, Partner Expenses (2026-12-09)
+
+Owner requests: "remove coupon code icon", "on mobile view box full width", "add landing page at the bottom like this" (role screen with an arrow, from a reference screenshot), "Subscription pricing: 4,000 for 3 months, 7,000 for 6 months, and 12,000 for 12 months" then "only this" (three plans), "Partner-wise expense management in Super Admin", then "remove category no need" and "change to expenses".
+
+**Reseller referral form**
+- Coupon box without the tag icon stub and the ticket notches (`features/resellers/referral-form.tsx`).
+- `AuthLayout` without the brand panel (reseller login and referral pages): on a phone the card fills the screen, no margin, no rounded corners; from `sm` up the rounded card on the green stays.
+
+**Role screen → landing page**
+- `/login` role popup: a bouncing thin chevron with "Learn more about CloudInn" at the foot of the screen (inside the dialog, fixed, hidden below 560px height), linking to `/home`. Malayalam and Arabic texts added.
+
+**Landing page prices**
+- Only Quarterly ₹4,000 / 3 months (about ₹1,333 a month), Half-yearly ₹7,000 / 6 months (about ₹1,167), Yearly ₹12,000 / 12 months (about ₹1,000, highlighted). Monthly and Custom cards removed; the contact form's plan list has the same three. Intro, FAQ, "How it works", contact text, and the page description no longer speak of quotes. GST not mentioned (owner to decide).
+- Leads page no longer says "Prices are given on request".
+
+**Partner Expenses (Super Admin)**
+- Migration `20261209120000_partner_expenses` (additive: enum `PartnerExpenseCategory`, table `partner_expenses` with FKs to super_admins ON DELETE SET NULL, CHECK amount > 0). Applied to hotel_management_dev and hotel_management_test only. **Not applied to Neon** (needs owner approval).
+- API `super-admin/partner-expenses`: list (period, partner ignoring capitals/extra spaces, search; totals of all matches per currency), `summary` (per partner: expenses paid, subscription payments received with refunds left out, balance = received − paid, per currency; payments with no "received by" shown separately), `partners` (names from expenses, payments, subscriptions), POST, PUT, DELETE (soft delete, `deletedAt`). Every change audited (`partner_expense.created/updated/deleted`). Amount > 0 and date not in the future.
+- Console page **Expenses** (menu after Leads; first called Partner Expenses, renamed on request; address stays /super-admin/partner-expenses): period filter, three summary cards, partner-wise table (View filters the list), expense list with Paid by filter and search, total row, add/edit dialog (date, partner name with suggestions, description, amount, currency, paid with, reference, notes), delete confirmation.
+- No category (owner request "remove category no need"): not asked, shown, filtered, or accepted by the API (400 if sent). The `category` column of the first migration stays (no new migration) and is always OTHER.
+
+Verification for 353 (all run): web `tsc` and eslint clean; API `tsc` and oxlint clean; API and web builds succeed; API unit tests 214 passed; API integration `test/partner-expenses.e2e-spec.ts` 4 passed; browser tests: resellers + subscriptions 17 passed; listing-ui, business-ui, language, ssr 32 passed (plus branding and landing earlier, 36); landing 1 passed; partner-expenses + super-admin + landing 14 passed; after removing the category: API integration 4 passed, partner-expenses browser test 1 passed. Screenshots checked: role arrow (desktop, phone), pricing, Partner Expenses page.
+Nothing committed, pushed or deployed by Claude.
+354. **Classic Theme refresh: friendlier, more professional look (owner request 2026-12-09, "change classic theme more userfriendly and software professional look"; "dont change dashboard style").**
+    - `apps/web/app/globals.css`: a new Classic-only block. It applies inside `main` and skips anything inside `[data-dashboard]`.
+      - Secondary and dark buttons are outlined on white and turn blue on hover.
+      - The chosen filter pill is solid blue.
+      - Summary cards are flat: 1px border, 4px corners, faint shadow, a small neutral icon tile, a sentence-case label and a 20px value. The decorative corner is hidden.
+      - Panels get a faint shadow.
+      - Table cells have 8px row padding and are centred vertically. Headings are muted but stay bold, because the existing test locks weight 700.
+    - Both dashboards are unchanged. `data-dashboard` was added to `features/super-admin/dashboard-view.tsx` and `features/business/classic-dashboard.tsx` so the new rules skip them. Before and after screenshots confirm this.
+    - **Verified:**
+      - web `pnpm build` compiled.
+      - Playwright passed 29 of 29: classic-theme, appearance-menu, partner-expenses, super-admin, reports and check-in.
+      - The temporary screenshot spec was deleted.
+    - Nothing was committed, pushed or deployed.
+
+---
+
+## 355. Classic tables simple and neat (owner screenshot 2026-12-09, "table list sections like this simple and neat")
+
+- **What:** Classic Theme list tables (inside the page area, never the dashboards) now follow the owner's reference: a light header row with plain-weight grey headings (500, no column dividers), white rows separated by a single hairline (no zebra stripes), roomier cells (13px × 16px, 14px text), a soft hover, 6px corners, and status badges as rounded pills with a coloured dot. Colours come from the `--classic-*` variables, so dark mode follows. Modern is unchanged. File: `apps/web/app/globals.css` (Classic Theme refresh block).
+- **Test:** `e2e/classic-theme.spec.ts` now expects heading weight 500 (was 700, the owner's earlier bold choice superseded by this screenshot) and no column lines (`border-right-width` 0px); the shaded header colour check is unchanged.
+- **Verified:** `pnpm --filter web build` compiled; `playwright test` classic-theme, appearance-menu, partner-expenses, super-admin, reports, listing-ui: **35 passed**. Inventory screenshot checked against the reference.
+- Not committed, pushed, or deployed.
+
+---
+
+## 356. Neon: partner expenses migration applied (owner approval 2026-12-09, "yes")
+
+- Ran `prisma migrate status` against Neon (neondb): only `20261209120000_partner_expenses` was pending. Checked the SQL is additive only (new enum, new `partner_expenses` table, indexes, foreign keys ON DELETE SET NULL, amount > 0 check; no DROP/DELETE/UPDATE).
+- Ran `prisma migrate deploy` (no reset); status now reports "Database schema is up to date!" (57 migrations).
+- The Neon URL was passed only as an environment variable for these two commands; `.env` was not changed and no secret was printed.
+- The live site needs the latest code deployed on Railway before the Expenses page appears there. Not committed, pushed, or deployed.
+
+---
+
+## 357. Classic header controls as matching boxes (owner screenshot 2026-12-09, "classic theme header like this style")
+
+- **What:** in the Classic Theme header (business, Super Admin, reseller), the zoom control, plan notice, location, and account chip are each a 36px box (account chip 40px) with 8px corners, a light border, and a faint shadow. The account chip shows a round avatar (was squared by the old 3px rule) beside the name and role, and the thin divider before it is hidden. The plan notice keeps its colours (green; amber/red when the plan is ending, as before). Header height stays 48px; no hover colour on the account chip, as before. Modern unchanged. File: `apps/web/app/globals.css` (Classic header block).
+- **Verified:** `pnpm --filter web build` compiled; `playwright test` classic-theme, subscriptions, business-ui, appearance-menu: **29 passed**. Dashboard screenshot checked against the reference.
+- Not committed, pushed, or deployed.
+
+---
+
+## 358. Classic header: no border around the account chip (owner request 2026-12-09, "removde border")
+
+- The account chip (avatar, name, role, arrow) has no border or shadow in Classic; the zoom, plan, and location boxes keep theirs. File: `apps/web/app/globals.css`. `e2e/classic-theme.spec.ts` now checks the chip border is 0px with no shadow.
+- **Verified:** web build compiled; `playwright test` classic-theme + appearance-menu: **7 passed**.
+- Not committed, pushed, or deployed.
+
+---
+
+## 359. Staff cannot choose or change their own password (owner request 2026-12-09, "staff cant choose password only admin and super admin can sett password")
+
+- **API:** removed `POST /staff-auth/change-password` (now 404). Staff Registration (create, add login, reset) no longer marks a Staff password as temporary (`mustChangePassword` false). Messages say "password" instead of "temporary password"; the request field name `temporaryPassword` is unchanged. No schema change, no migration.
+- **Web:** removed the `/staff/change-password` page and its form. Staff Registration's field is "Password" / "New password" with the hint "At least 12 characters. Give it to them in person; Staff cannot change it themselves." (Receptionists: "Give it to them in person."); help text and messages no longer mention temporary passwords.
+- **Help video script** (`tutorials/modules/k-staff.ts`, "How to Manage Staff Sign-ins"): English and Malayalam narration and the field locator updated; the published video still has the old narration until it is re-recorded.
+- **Tests updated to the new rule:** `apps/api/test/staff-accounts.e2e-spec.ts` (change-password route 404, password and session unchanged, `mustChangePassword` false), `staff-settings.e2e-spec.ts` (no change step); `apps/web/e2e/staff-portal.spec.ts` (new labels and hint, change page 404, later sign-ins with the Admin-set password).
+- **Verified:** API type-check; API e2e staff-accounts, staff-settings, staff-permissions, business-auth, subscriptions: **60 passed**; `pnpm build`; Playwright staff-portal + staff-features: **48 passed**.
+- **Open:** Managers also have `staff.manage` and can set Staff passwords; owner to confirm whether to limit that to Admins.
+- Not committed, pushed, or deployed.
+
+---
+
+## 360. Arrival reminders 2 days before check-in, sent on WhatsApp (owner request 2026-12-09, "for advance booking popup notifications 2 days before check-in and click to send WhatsApp reminders to that guest whatsapp")
+
+- **Migration** `20261209180000_arrival_reminders` (additive): `reservations.arrivalReminderSentAt TIMESTAMPTZ(3)`. Applied to the local dev DB and the test DB; **not applied to Neon** (needs owner approval).
+- **Shared:** `ARRIVAL_REMINDER_DAYS = 2`, `ArrivalReminder` types, `arrivalReminderMessage()` (the prepared WhatsApp text).
+- **API** (`src/arrival-reminders/`, permission `reservations.manage`): `GET /arrival-reminders` lists confirmed advance bookings checking in tomorrow or in 2 days that have not had a reminder; `POST /arrival-reminders/:reservationId/sent` records it (204; 409 when not due; 404 for another business); audit `reservation.arrival_reminder_sent`.
+- **Web:** "Arrival reminders" tab in the notification dock with a count; on the Dashboard it pops open by itself once a day per location; each booking has a WhatsApp button opening the prepared message for the guest's number; sent bookings leave the list.
+- **Tests:** `apps/api/test/arrival-reminders.e2e-spec.ts` (2 passed); `apps/web/e2e/arrival-reminders.spec.ts` (1 passed). Fixture business `arrivalReminders` (bookings tomorrow, in 2 days, in 3 days).
+- **Full Playwright run:** 325 passed, 3 failed (stale tests: data-transfer floor filter, super-admin-ui menu labels, and room-reservation as a knock-on), 3 skipped, 13 did not run. The stale tests were updated and re-run in item 361: passed.
+- Not committed, pushed, or deployed.
+
+---
+
+## 361. Per-business feature switches and business invoices in Super Admin (owner request 2026-12-09, "Enable or disable individual features for each business through Super Admin. Generate and manage invoices for each business through Super Admin.")
+
+- **Migration** `20261209200000_business_features_and_invoices` (additive): `businesses.disabledFeatures TEXT[]` (default empty), enums `InvoiceStatus` / `InvoiceTaxMode`, tables `business_invoices` and `business_invoice_lines`. Applied to the local dev DB and the test DB; **not applied to Neon** (needs owner approval).
+- **Feature switches:** 15 switchable features (Enquiries, Spin Wheel Offers, Housekeeping, Inventory, Maintenance, Assets, Payouts, Reports, Attendance, Salary, Ads, Offers, Website, Export/Import, Help Center), each mapped to its permissions in `packages/shared/src/business-features.ts`. Switched-off features are removed from the business users' permissions at sign-in and on every session check, so menus hide them and the API refuses them (403). Nothing is deleted. Conference Hall has no permission of its own and is not switchable; the public website and Staff portal tabs are not hidden by the switches.
+  - API `GET/PUT /super-admin/businesses/:businessId/features`; audit `business.features_changed` (turned off / on).
+  - Web: "Features" step on the business page, one switch per feature, a confirmation naming the changes.
+- **Invoices:** per-year numbers `INV-YYYY-NNNN`; issuer (CloudInn) and bill-to details stored on each invoice; lines (up to 20), GST none / CGST+SGST / IGST at a set rate (default 18%), totals computed by the server in paise; amount in words; status Unpaid / Paid / Cancelled. Only unpaid invoices can be edited, marked paid, or cancelled (with a reason). Issuer details default to the last invoice's.
+  - API under `/super-admin`: list (filters, search, counters), get, draft for a business (bill-to, subscriptions with list prices), create, update, mark paid, cancel; audit `business_invoice.created/updated/paid/cancelled`.
+  - Web: "Invoices" console menu and page, "Invoices" step on the business page, new/edit form (subscription prefill, lines, GST, live totals), printable invoice page with Print / PDF, Edit, Cancel invoice, Mark paid.
+- **Tests:** `apps/api/test/business-features-invoices.e2e-spec.ts` (4 passed); `apps/web/e2e/business-features-invoices.spec.ts` (switch Enquiries off, the Admin's menu no longer has it, create a 2-line GST invoice ₹1,771.18, mark paid, lists). Playwright run of the new spec + super-admin-ui + data-transfer + room-reservation + arrival-reminders: **24 passed**. Web type-check and lint, API type-check, oxlint, 214 unit tests, 88 security/permission integration tests passed.
+- Not committed, pushed, or deployed.
+
+---
+
+## 362. Invoices generated from subscription payments; no separate Invoices menu (owner request 2026-12-09, "no need seperate invoice menu invoice generate from subscription payment"; then "box strech on screen reduce right side box width")
+
+- **Migration** `20261209220000_invoice_from_payment` (additive): `business_invoices.paymentId` (FK to `subscription_payments`), index, and a partial unique index: one invoice per payment that is not cancelled. Applied to the local dev DB and the test DB; **not applied to Neon** (needs owner approval).
+- **Rule:** an invoice is generated from a recorded rupee payment that was not refunded. It is **paid on creation** (paid on the payment date, with its reference); its **total is the amount received** and the GST is the part inside it (total × rate ÷ (100 + rate)), CGST + SGST / IGST / no GST. One per payment (two clicks at once give one; the payment row is locked); it can be cancelled with a reason and then generated again.
+- **API:** `GET /super-admin/subscription-payments/:paymentId/invoice-draft`, `POST /super-admin/subscription-payments/:paymentId/invoice` (409 refunded / non-INR / already invoiced; 404 unknown). Cancel now also accepts a payment's paid invoice. Subscription list rows carry `latestPayment` (with its invoice) and payment history rows carry `invoice`. Purge of an archived business now also removes its invoices (it would otherwise have been blocked).
+- **Web:** Invoices menu, invoices list page, free-form/edit invoice form, and the business page's Invoices step removed (`/super-admin/invoices` redirects to Subscriptions). Subscriptions row Actions: **Generate invoice** / **View invoice INV-…**; payment history has an Invoice column (Generate invoice or the invoice number). Generate page shows the payment and live GST breakdown. Invoice page: Print / PDF, Cancel invoice, Generate again (after cancelling); limited to a paper-like width (max 56rem), centred.
+- **Shared:** `inclusiveInvoiceTotals`, `gstSplit`, `PaymentInvoiceDraft` / `PaymentInvoiceInput`.
+- **Tests:** API `business-features-invoices` (6, incl. 2 new for payment invoices) + `subscriptions` + archive/payouts/staff-features: **89 passed**; API unit **214 passed**; API/web type-check and lint clean. Playwright business-features-invoices (rewritten for the new flow), subscriptions, super-admin-ui (menu now 8 links, no Invoices), super-admin: **32 passed**.
+- Not committed, pushed, or deployed.
+
+---
+
+## 363. Subscriptions ending within 10 days in the Super Admin's bell (owner request 2026-12-09, "expiring soon customer (10 days before) also need to show notification")
+
+- **Rule:** an Active subscription ending within 10 days (today included) with no renewal recorded (no later Active/Pending subscription) is listed; suspended and archived businesses are not. Live: a business leaves the list once renewed. The "Expiring soon" badge and the Upcoming Expirations card on Subscriptions still use 30 days.
+- **Shared:** `SUBSCRIPTION_ENDING_NOTIFY_DAYS = 10`, `SubscriptionsEndingSoon`.
+- **API:** `GET /super-admin/subscriptions/ending-soon` (Super Admin only), soonest first; it looks only at subscriptions ending in the window (not every business). No schema change, no migration.
+- **Web:** the console bell lists them at the top under "Subscriptions ending soon" ("Subscription ends in 3 days (12 Dec 2026). Renew it or follow up for payment."; red icon from 3 days), counted in the badge, each opening the business's subscription page. "Mark all read" clears reseller notifications only; ending-soon items stay until renewed.
+- **Tests:** new `apps/api/test/subscriptions-ending-soon.e2e-spec.ts` (2) + subscriptions: **23 passed**; new `apps/web/e2e/subscription-ending-notifications.spec.ts`; fixture business `endingSoon` (ends in 3 days); `resellers.spec.ts` bell check updated (after Mark all read the badge shows the ending-soon count, "99+" above 99). Playwright ending-notifications + subscriptions + super-admin-ui + business-features-invoices: 29 passed in one run, resellers 9 passed on rerun.
+- Note: the test database holds ~47,500 businesses from repeated runs; Subscriptions page requests take 1.3–1.8 s each there.
+- Not committed, pushed, or deployed.
+
+---
+
+## 364. Separate header notification buttons per topic in the Super Admin console (owner request 2026-12-09, "seperate notofication for each one"; owner chose "one icon per type")
+
+- **Header:** three buttons, each with its own count and panel (one open at a time): **Subscriptions ending soon** (clock icon, amber count; live list, no read state; footer "Open Subscriptions"), **Sales leads** (enquiry icon; Mark all read), **Reseller notifications** (bell; Mark all read; footer "Open the Reseller Dashboard").
+- **API:** `GET /super-admin/resellers/notifications` and `POST …/notifications/read` take an optional `topic=leads|reseller` (none = all, as before; other values 400). Sales leads are the notifications linking to `/super-admin/sales-leads`; reseller ones are all others. The Reseller Dashboard lists and marks read reseller notifications only. Shared: `CONSOLE_NOTIFICATION_TOPICS`, `SALES_LEAD_NOTIFICATION_LINK`. No schema change, no migration.
+- **Tests:** new `apps/api/test/console-notification-topics.e2e-spec.ts`; with resellers + sales-leads: **17 passed**. Browser: `resellers.spec.ts` (Reseller notifications button; no sales leads in it; Mark all read clears its count) and `subscription-ending-notifications.spec.ts` updated; with super-admin-ui, super-admin-theme, mobile-layout, landing: **28 passed**.
+- Not committed, pushed, or deployed.
+
+---
+
+## 365. New sales leads as a red count on the Leads menu entry, not in the header (owner request 2026-12-09, "remove this from header and display notification red count to left menu")
+
+- **Header:** the Sales leads button is removed; the header keeps Subscriptions ending soon and Reseller notifications.
+- **Sidebar:** `ShellNavItem.badge` (shared sidebar component): a red count pill beside the entry (on the icon when the sidebar is collapsed; "99+" above 99; announced as `aria-description` "N new", the link keeps its name; tooltip "Leads (N new)"). The console sets it on Leads from the unread sales lead notifications (`topic=leads`), refreshed on page change, every minute, and on focus.
+- **Read:** opening the Leads page marks the sales lead notifications read, so the count clears.
+- **Tests:** `landing.spec.ts` (after a lead is sent, the Leads entry shows the red count, no Sales leads header button, opening Leads clears it); `subscription-ending-notifications.spec.ts` updated. Playwright landing, subscription-ending-notifications, resellers, super-admin-ui, super-admin-theme, mobile-layout, business-ui, classic-theme: **46 passed**. Web type-check and lint clean. No API or schema change.
+- Not committed, pushed, or deployed.
+
+---
+
+## 366. Today's migrations applied to Neon (owner approval 2026-12-09, "yes")
+
+- `prisma migrate status` on Neon first showed exactly three pending: `20261209180000_arrival_reminders`, `20261209200000_business_features_and_invoices`, `20261209220000_invoice_from_payment`. Applied with `prisma migrate deploy` (additive only; no reset, drop, or truncate). Status afterwards: 60 migrations, "Database schema is up to date!".
+- The connection string was passed only as an environment variable, with output redacted; `.env` unchanged.
+- Expiry email notifications: owner decided not needed (2026-12-09); nothing built.
+- Code still not committed, pushed, or deployed: the live site needs the new code deployed to use these features.### 367. Console menu: Reseller Management section heading; Leads renamed Enquiry (2026-12-10)
+
+- Owner requests 2026-12-10: "reseller management section like this" (the Guest Engagement heading of the business menu) and "change to enquiry" (the Leads menu item).
+- `features/super-admin/console-nav.ts`: the console menu is now three groups: the untitled main list, a titled **Reseller Management** group with its eight pages listed directly under it (no sub-menu button), and an untitled group with Audit Logs. Leads is now **Enquiry** (menu label and breadcrumb).
+- `features/super-admin/console-shell.tsx`: passes `groupTitles`, so the heading opens and closes its pages like the business menu (remembered per browser until log out).
+- `components/layout/sidebar-shell.tsx`: untitled groups are keyed by position (`top-<index>`), so two untitled groups no longer share a React key or list id.
+- `features/super-admin/sales-leads-view.tsx`: page title "Enquiry"; table "Enquiries"; filter "Filter enquiries"; empty text "No enquiries match these filters."
+- Tests updated: `super-admin-ui.spec.ts` (16 links, 3 groups, one heading, Reseller Management open with 8 links; Enquiry in the list), `resellers.spec.ts` (the heading closes and opens its pages), `landing.spec.ts` (Enquiry link and table names).
+- Ran: web tsc clean; Playwright super-admin-ui + resellers + business-ui (34 passed), then super-admin-ui + landing after the rename (12 passed).### 368. Reseller commission 20% first time / 10% yearly renewal; bulk packages; new reseller landing page (2026-12-10)
+
+- Owner request 2026-12-10: "Reseller commission system for individual business and bulk packages. landing pages for resellers": (1) a banner like techaddax.com/connektic, (2) tabs "Reseller Commission" (20% first time, 10% yearly renewal) and "Reseller package" (5, 10, 20, 50 units), (3) a third section like storifyacademy.com (its counting figures), and on phones a fixed Call (left) / WhatsApp (right) bar like addaxmedia.techaddax.com.
+- Owner decisions: packages are shown on the page only (bought by contacting CloudInn, no unit tracking); 1 unit = one hotel location for one year; 20%/10% is the default for new coupons, editable per coupon; the phone is set by the Super Admin.
+- **Migration `20261210120000_reseller_renewal_commission`** (additive): `reseller_coupons.renewalCommissionValue` and `reseller_referrals.renewalCommissionValue` (nullable DECIMAL(12,2)), `reseller_commissions.renewal` (BOOLEAN NOT NULL DEFAULT false). Applied to local `hotel_management_dev` and `hotel_management_test` only. **Not applied to Neon (needs the owner's approval).**
+- Commission earning (`reseller-money.service.ts`): the first successful payment earns `commissionValue`; later payments are renewals and earn `renewalCommissionValue ?? commissionValue` (EVERY_PAYMENT), or nothing (FIRST_PAYMENT). Refunded payments still do not count as the first. Rows store the applied value and `renewal`.
+- Coupons: optional `renewalCommissionValue` (kept only for EVERY_PAYMENT; empty = same as the first value), copied to the referral when linked. Shared `RESELLER_DEFAULT_COMMISSION` (PERCENTAGE 20 / renewal 10 / EVERY_PAYMENT), `resellerRenewalValue()`. Console coupon form: "First payment commission (%)" and "Renewal commission (%)", new coupons start at 20/10; rules read "20% first payment · 10% renewals"; commission tables mark "· Renewal".
+- Pricing (`platform_settings.reseller_pricing` JSON, no migration): `bulkPackages` (5/10/20/50 units, price or null) and `contactPhone`; Pricing page has a "Bulk packages for resellers" block and "Contact phone (Call and WhatsApp)". Public `GET /public/reseller-pricing` returns them.
+- Landing `/reseller` (`reseller-landing.tsx`, new `reseller-landing-offer.tsx`): full-screen light-tint banner (light tagline, bold title, text, one 14px-radius button, phone mock-up of the wallet on the right; stacked on phones); tabs (WAI-ARIA, arrow keys) with 20%/10% cards and a worked example from the package price, and package cards with price, per-unit price or "Contact us for price", WhatsApp "Enquire"; three counting figures (20%, 10%, 50 units; respects reduced motion); fixed Call Now (white) / WhatsApp (#25d366) bar below md when a phone is set. FAQ and benefits updated. New icons: phone, percent, renew, package, currencies.
+- Tests: API `resellers.e2e-spec.ts` +2 (20%/10% with refund, renewal value rules; bulk packages and phone) and the coupon-check shape now includes `renewalCommissionValue` — 14 passed. Playwright `resellers.spec.ts` +2 (landing page desktop and phone; coupon defaults) and pricing test extended — 11 passed. Web tsc and eslint clean; API tsc clean.### 369. Reseller landing page: main features with their videos (third section) (2026-12-10)
+
+- Owner request 2026-12-10 (screenshot of a numbered two-column module list): "third section like this click on one box display video in this section show main features of this web and their video". Replaces the counting figures of item 368 (the storifyacademy.com reference was its module list); the dark "What you offer hotels" section was removed as it repeated the features.
+- Landing (`reseller-landing-offer.tsx` `ResellerFeatureVideos`, section `#features`): numbered boxes in two columns (one on phones) with title and length ("4:38 min"); the first is open; clicking a box opens a full-width panel under its row with the video (native player, thumbnail poster, subtitles when present) and the tutorial's description lines as points; clicking again closes. With no videos chosen it lists six main features (Front desk, Billing & payments, Housekeeping & maintenance, Staff management, Guests & marketing, Reports) with points only.
+- Videos are published Help Center tutorials chosen by the Super Admin, in order (max 12), kept in `platform_settings.landing_feature_videos` (no migration). New API (`video-tutorials/feature-videos.ts`): `GET/PUT /super-admin/feature-videos` (audited `feature_videos.updated`; only published tutorials), public `GET /public/feature-videos` (throttled) and `/public/feature-videos/:id/thumbnail|languages/:lang/video|subtitles` (only chosen and still published tutorials; 404 otherwise). New tutorial audience `landing` (published only, public addresses). Other tutorials stay behind business sign-in.
+- Console: Reseller Management → Pricing has a "Feature videos on the reseller landing page" panel (add a published tutorial, move up/down, remove, save). New icon `chevronUp`.
+- Tests: API `feature-videos.e2e-spec.ts` (new; restores the earlier choice) + `video-tutorials.e2e-spec.ts` — 6 passed. Playwright `resellers.spec.ts` (new features test: fallback, panel under its row, choosing a video on the Pricing page, video and points on the page; figures assertions removed) + `help-center.spec.ts` — 19 passed. Web tsc and eslint clean; API tsc clean.### 370. "Without GST" removed from check-in and checkout (2026-12-10)
+
+- Owner request 2026-12-10: "remove without gst option from site wide". Owner chose **check-in/checkout only**: payouts keep their With/Without GST choice (many payouts have no GST).
+- API: `stays/without-gst.ts` now refuses `withoutGst: true` (400 "Billing without GST is no longer available. Every room is billed with GST.") for every role at walk-in, reservation check-in, and checkout. Rooms already checked in without GST before the removal keep it at checkout when nothing is sent (no surprise change mid-stay) and can still go back to With GST. DTO fields kept for compatibility (described as removed). No migration; stored `taxExempt` data untouched; old bills unchanged.
+- Permission `billing.taxExempt` ("Bill without GST") removed from `@hms/shared` PERMISSIONS, the matrix, and the Super Admin's permission groups (stored overrides naming it are ignored, as designed). `docs/permissions.md` row removed; tutorial catalog row struck.
+- Web: the GST radio choice and reason field are gone from walk-in check-in, reservation check-in, and checkout; estimates always show "Tax (n%)". Checkout shows a read-only amber note (`KeptWithoutGstNote`) only for a room checked in without GST before the removal. Landing page and reseller features text: "GST bills" instead of "Bills with or without GST".
+- Tests: API `without-gst.e2e-spec.ts` rewritten (refused for Admin/Manager/Receptionist at walk-in, reservation check-in, checkout; normal bill 12%; pre-removal room keeps 0% at checkout or goes back to 12%) with `check-out`, `staff-accounts`, `users`, `user-permissions`, `staff-permissions`, `check-in` and reservation specs — 27 + 22 passed; unit `user-permissions.spec.ts` 6 passed. Playwright `check-out.spec.ts` test rewritten (no GST choice even for a Manager; bill with 12%) with `payouts`, `check-in`, `staff-permissions`, `user-permissions` — 14 passed. Web tsc and eslint clean; API tsc clean.### 371. Call Now / WhatsApp bar fixed at the bottom on phones, also on /home (2026-12-10)
+
+- Owner request 2026-12-10 (screenshot of a white "Call Now" and green "WhatsApp" bar): "on mobile view add these two at bottom fixed".
+- The bar of item 368 (`ResellerMobileContact` in `reseller-landing-offer.tsx`: below md, fixed to the bottom, Call Now white on the left, WhatsApp #25d366 on the right, half each) now takes a `message` and is also on the hotel landing page `/home` (`landing-page.tsx`), with the greeting "Hello CloudInn, I would like to know more about CloudInn for my hotel.".
+- Both pages use the contact phone saved on Super Admin → Reseller Management → Pricing ("Contact phone (Call and WhatsApp)"; hint updated to name both pages). The bar is hidden until a phone is saved (none is saved on the local dev DB).
+- Tests: Playwright `landing.spec.ts` + new test (no phone → no bar; phone saved → fixed bar at 390px, tel/wa.me links, colours, equal halves, stays at the bottom when scrolling, hidden on wide screens) with `resellers.spec.ts` — 14 passed. Web tsc and eslint clean.### 372. Landing pages fit every phone width (2026-12-10)
+
+- Owner request 2026-12-10 (screenshot of /reseller on a narrow phone with the header button and text cut off on the right): "fix mobile responsiveness and fix display".
+- Measured /reseller, /home, /reseller/register, /reseller/login at 320, 350, 375, 390, 414px in phone mode and narrow desktop mode. Found: headers wrapped onto two lines ("Log in", "Refer a business"), and on /home at 320px the Contact us form's grid was wider than the screen (grid items default to their content's minimum width).
+- Fixes: both landing roots `overflow-x-clip` (nothing can widen the page; sticky header still works); headers on one line (smaller logo/padding below 640px, `whitespace-nowrap`, reseller button shows "Refer" below 640px with `aria-label="Refer a business"`); reseller hero title 2rem and body 16px on phones; `/home` contact grid and form grid `grid-cols-1 … [&>*]:min-w-0`.
+- After: no element past the right edge and header 61px at every width on all four pages (both modes).
+- Tests: Playwright `landing.spec.ts` phone test extended (320 and 360px on /home and /reseller: nothing past the edge, scroll width = screen width, header under 70px, "Refer" label) with `resellers.spec.ts` — 14 passed. Web tsc and eslint clean.
+- Note: the round "N" button seen over Call Now locally is the Next.js development badge (dev only, not on the live site).### 373. A video for each of the six main features on the reseller landing page (2026-12-10)
+
+Owner request: "based on these add videos for that" (the six feature boxes: Front desk, Billing & payments, Housekeeping & maintenance, Staff management, Guests & marketing, Reports).
+
+- The six features (title and points) now live in `@hms/shared` as `LANDING_FEATURES`. Each feature plays one published Help Center tutorial beside its own points. The boxes and points stay the same whether or not a video is set.
+- Until the Super Admin saves a choice, each feature plays the published tutorial with its default English title:
+  - Front desk: "How to Create a New Room Reservation". The walk-in check-in video is not used because it still shows the removed "With GST" choice.
+  - Billing & payments: "How to Open and Read a Guest Bill".
+  - Housekeeping & maintenance: "How to Manage Housekeeping (Clean and Dirty Rooms)".
+  - Staff management: "How to View and Manage Staff Attendance".
+  - Guests & marketing: "How to Message a Customer on WhatsApp".
+  - Reports: "How to View the Occupancy Report".
+- Super Admin → Reseller Management → Pricing → "Feature videos on the reseller landing page" is now one tutorial picker per feature ("No video" means points only), with "Save feature videos". The choice is stored in platform_settings `landing_feature_videos` as `{features:[{feature,tutorialId}]}`. No migration. An older stored shape counts as "nothing saved".
+- API:
+  - `PUT /super-admin/feature-videos` takes `{features:[{feature,tutorialId|null}]}`. It accepts only the six feature keys, each once, and only published tutorials. Changes are audited as `feature_videos.updated`.
+  - `GET` returns all six features in page order.
+  - `GET /public/feature-videos` returns `[{feature, tutorial}]` for the features that have a video.
+  - Only the tutorials in use can be streamed publicly.
+- Tests run:
+  - API `feature-videos.e2e-spec.ts` (rewritten, including the defaults) and `video-tutorials.e2e-spec.ts`: 7 passed.
+  - Playwright `resellers.spec.ts` and `landing.spec.ts`: 14 passed. The features test was rewritten so the video is chosen per feature and the six boxes and their points stay.
+- Checked on the local dev site: all six features play their default videos (for example, Front desk 1:43 min), as shown in a screenshot.
+- Production: the same defaults apply once this is deployed, as long as the live site has these tutorials published under the same titles.### 374. Feature boxes on the reseller landing page start closed (2026-12-10)
+
+Owner request: "default close all box".
+
+- `ResellerFeatureVideos` (apps/web/features/resellers/reseller-landing-offer.tsx) now starts with no box open. Before, the first box (Front desk) opened with its video. Clicking a box opens its panel, and clicking it again closes it.
+- Playwright `resellers.spec.ts` features test now checks that all six boxes are closed with no panel, both without and with videos, and then opens them by clicking.
+- Tests run: Playwright `resellers.spec.ts` and `landing.spec.ts`, 14 passed (after `pnpm build`).
+- Checked on the local dev site: all six boxes are closed, with their video lengths shown, and no panel is open (screenshot).### 375. "Why partner with us" and FAQ removed from the reseller landing page (2026-12-10)
+
+Owner request: "remove faq and why partner with us section".
+
+- `/reseller` (apps/web/features/resellers/reseller-landing.tsx): removed the "Why partner with us" section (#benefits, the six benefit cards) and the FAQ section (#faq), with their texts, and the "Benefits" and "FAQ" links in the header. The hotel landing page /home keeps its own FAQ.
+- Playwright `resellers.spec.ts` now checks that neither section nor its header link is on the page.
+- Tests run: Playwright `resellers.spec.ts` and `landing.spec.ts`, 14 passed (after `pnpm build`).
+- Checked on the local dev site: the header shows Commission, How it works, Log in, and Refer a business; neither section is on the page.### 376. Space above the final green box on the reseller landing page (2026-12-10)
+
+Owner request: "fix padding" (screenshot: the green "Know a hotel that needs CloudInn?" box touched the grey How it works band after the FAQ section was removed).
+
+- The final call-to-action section in reseller-landing.tsx now has the same top padding as bottom padding (`py-16 sm:py-20`; was bottom only).
+- Playwright `resellers.spec.ts` checks the green box starts at least 48px below the How it works band.
+- Tests run: Playwright `resellers.spec.ts` and `landing.spec.ts`, 14 passed (after `pnpm build`). Screenshot checked on the local dev site.### 377. Soft scroll animation on the reseller landing page (2026-12-10)
+
+Owner request: "https://storifyacademy.com/ use soft animation like this website". That site uses its own small script, not a library: a block fades in from 16px lower and out of a 6px blur over 0.6s when it scrolls into view; cards lift a little on hover; off for reduced motion.
+
+- New `features/resellers/reveal.ts`: `reveal(delayMs, fromX)` marks a block (`data-reveal`, with optional stagger delay and side offset). It is a plain module so server components can use it.
+- New `features/resellers/scroll-reveal.tsx`: `<ScrollReveal />` marks the page root (`data-reveal-on`). Each block is shown once (`data-revealed`) when it scrolls into view (IntersectionObserver, threshold 0.08). Blocks added later, such as loaded content, are watched too (MutationObserver). It does nothing with reduced motion or without IntersectionObserver.
+- `app/globals.css`: the reveal styles, only under `prefers-reduced-motion: no-preference` and only while the page is marked. Nothing is hidden without JavaScript. The hidden state applies at once; only the way in is animated (0.6s opacity, blur, transform, with the stagger delay). The hover lift (translate, shadow, border) eases without the delay.
+- `/reseller` marked blocks:
+  - banner text, then the phone picture (+150ms);
+  - section titles;
+  - offer tabs (+80ms);
+  - the two rate cards (second +120ms);
+  - package cards (staggered by 90ms, with a hover lift);
+  - feature boxes (second column +90ms);
+  - How it works steps (staggered by 90ms, with a hover lift);
+  - the final green box.
+- The phone picture first slid in from the side. At 320px that put it past the screen edge while hidden, which the phone test caught, so it fades up like the rest.
+- New Playwright test in `resellers.spec.ts`:
+  - a step card below the fold is see-through until scrolled to;
+  - once scrolled to, it settles fully opaque and sharp;
+  - the banner is shown from the start;
+  - with reduced motion nothing is hidden.
+  The first run of this test caught blocks fading out when the effect switched on; that is fixed (the hidden state applies at once).
+- Tests run: Playwright `resellers.spec.ts` and `landing.spec.ts`, 15 passed (after `pnpm build`). Checked on the local dev site with screenshots taken during and after the reveal.
+- The hotel landing page /home is not animated yet.### 378. No prices on the reseller landing page (2026-12-10)
+
+Owner request: "dont display prices in reseller landing page" (screenshot of the commission cards with "INR 12,000.00 yearly plan → you earn INR 2,400.00").
+
+- `/reseller` (reseller-landing-offer.tsx):
+  - The worked examples under the 20% and 10% cards are removed. The cards show the rates only.
+  - Every bulk package card (5, 10, 20, 50 units) shows "Contact us for price" with its WhatsApp "Enquire" button. Saved package prices and the price per unit are no longer shown.
+  - Unused imports (`money`, `resellerCommissionAmount`) are removed.
+- Super Admin → Reseller Management → Pricing: the "Bulk packages for resellers" hint now says the prices are for the CloudInn team only, and that the landing page shows no prices.
+- Unchanged:
+  - The referral form (/reseller/register) still shows the quote for the referred business.
+  - The public pricing API still returns the pricing, which the form and the contact phone need.
+- Playwright `resellers.spec.ts`: with a package price and two bulk package prices saved, it checks:
+  - neither example line is on the page;
+  - every package shows "Contact us for price";
+  - the page shows no INR/₹/per-unit text and contains none of the saved amounts.
+- Tests run: Playwright `resellers.spec.ts` and `landing.spec.ts`, 15 passed (after `pnpm build`). Checked on the local dev site: no currency amounts anywhere on /reseller (screenshot of the commission cards).### 379. All-in-One QR page for business users (2026-12-10)
+
+Owner requests:
+- "all in one Qr (https://all.bloomaxresidency.com/) like our website creation — Website: abc.cloudinn.com, All-in-One: abc.cloudinn.com/go — for business users"
+- "i need to create this page like we did on create website adding links and preview after publishing link generate"
+
+**Builder (business app):**
+- Marketing → **All-in-One QR** (`/all-in-one`), next to Create Website, for Admins (`website.manage`; under the "Create Website" business feature).
+- Built like Create Website, with numbered sections and a live phone preview:
+  1. Hotel details (name, tagline, address, city, logo upload, page colour).
+  2. Page address (`<address>/go`).
+  3. Contact buttons (phone, WhatsApp, Google Maps, Google review, website, email).
+  4. Social media.
+  5. More links (own links, up to 8).
+  6. UPI ID.
+  7. Save contact on/off.
+- Save Draft and Publish Page. Once published, a box shows the link, its QR code with "Download QR code" (PNG), View Page, Copy Link, and Unpublish.
+- Filled in before the first save from the business details and its website (tagline, phones, email, maps, review and social links). The website link is used when the website is published, and the address is the website's address when it has one.
+
+**Public page:** `<CloudInn address>/<address>/go`, shown only while published.
+- Logo, name, tagline, and place.
+- Buttons: Call, WhatsApp, Directions, Google Review, Website, Email, with only the filled-in ones shown.
+- Own links, and "Follow us" social marks.
+- Pay by UPI: the UPI ID with Copy, "Pay with a UPI app" (a `upi://pay` link), and "Show QR code" with "Download QR".
+- "Save contact", which downloads a vCard.
+- In the chosen colour, fitted to a phone, not indexed by search engines. When there is no published page it shows "This page is not available".
+
+**API:**
+- New `AllInOneModule`.
+- Business routes `/all-in-one` (GET, PUT, publish, unpublish, files):
+  - draft and published content;
+  - the logo stored privately as WebP;
+  - unused images cleaned up;
+  - every change audited (`all_in_one.*`).
+- Public routes `/public/all-in-one/:slug` (the page, its logo only while used, and `contact.vcf`, throttled).
+- Validation: https links (the website link may also be http), phone numbers, email, the UPI ID as name@bank, the colour, and extra links (each needs a name and an https link).
+- An address is never shared between two hotels: the All-in-One builder and the website builder each refuse an address another hotel uses for its website or its All-in-One page.
+
+**Database:** additive migration `20261210180000_all_in_one_pages` (new tables `all_in_one_pages` and `all_in_one_files`). Applied to the local dev and test databases only. **Neon needs owner approval.** No drift between the schema and the migrations.
+
+**Shared:** `packages/shared/src/all-in-one.ts`, containing:
+- the content and view types;
+- `resolveAllInOne`, `allInOneUrl`, `upiPayUrl`, `allInOneVCard`;
+- `UPI_ID_PATTERN`.
+
+**New dependency:** `qrcode` (with `@types/qrcode`), web app only, to draw the QR codes in the browser.
+
+**Other files:**
+- New `next.config.ts` rewrite `/<address>/go` → `/site/<address>/go`.
+- The shared page loader moved to `features/website/load-site.ts`.
+- New icon `qrCode`.
+- A pinnable favourites entry.
+- Proxy protection for `/all-in-one`.
+- An earlier draft of this feature inside Create Website was removed before finishing; Create Website is unchanged.
+
+**Tests run:**
+- API `all-in-one.e2e-spec.ts` (new, 5 tests) and `website.e2e-spec.ts`: 16 passed. The new tests caught the prefilled local website link (http://localhost) being refused; the website link now accepts http and an address without a domain ending.
+- Playwright `all-in-one.spec.ts` (new, 2 tests) and `website.spec.ts`: 4 passed.
+- Playwright `business-ui.spec.ts` and `classic-theme.spec.ts` (menus): 18 passed.
+- API oxlint, web eslint, and both typechecks are clean.
+- Screenshots of the builder after publishing and of the public page on a phone, taken with a temporary test that was then deleted.
+
+## 380. Neon: reseller renewal commission and All-in-One QR migrations applied (owner approval 2026-12-10, "yes")
+
+- `prisma migrate status` on Neon (neondb) first showed exactly two pending: `20261210120000_reseller_renewal_commission` and `20261210180000_all_in_one_pages`. Both SQL files checked as additive only (new columns, new tables, indexes, foreign keys; no DROP, DELETE, TRUNCATE, or UPDATE of data).
+- Applied with `prisma migrate deploy` (no reset). Status afterwards: 62 migrations, "Database schema is up to date!".
+- The connection string was passed only as an environment variable, with output redacted; `.env` unchanged.
+- Code still not committed, pushed, or deployed: the live site needs the new code deployed to use renewal commissions and the All-in-One QR page.
+
+## 381. All-in-One QR page restyled like all.bloomaxresidency.com (2026-12-10)
+
+- Owner request: "http://localhost:3000/city-central-inns/go this page same exactly style like https://all.bloomaxresidency.com/".
+- `features/website/all-in-one.tsx` / `all-in-one.css` rebuilt on the reference's layout and measurements: light grey page (#ecf0f1), Roboto (new `linksFont` in `site-font.ts`), the hotel's round 60px logo in the middle with the theme-colour and white rings, and the contact links as 60px white rounded tiles in brand colours evenly round a ring (280px for up to eight tiles, wider for more). Order clockwise from the left as the reference (Instagram, Facebook, WhatsApp, Call, Google Review, Website, YouTube, Directions, then Email, X, Tripadvisor). Google Review is the wide "G Google Review" card at 3 o'clock (pulled in on screens under 380px so it stays on screen).
+- Opening animation as the reference: the logo turns once and the tiles grow out of it one after another (off with reduced motion). Hover/focus: theme-colour and white rings.
+- Under the ring: the hotel's extra links as white buttons, and a white "UPI Pay" button that opens a "Scan to pay" window (QR code, Download QR, UPI ID with Copy, Close, Pay with a UPI app).
+- Fixed footer as the reference: a white Share button on the left (phone share sheet, or copies the link) and the orange "Add to Contact" pill with the round "+" on the right (downloads the contact card). In the builder's live preview the footer stays inside the preview, and the page fills the preview box.
+- The hotel name, tagline, and place are kept on the page for screen readers and search engines but not shown, as the reference shows only the logo.
+- Tests: `e2e/all-in-one.spec.ts` updated for the new layout (ring positions: Google Review right of the logo and level with it, WhatsApp above, Instagram left, all within a 390px screen; Pay window contents; Share; Add to Contact contact card). `tsc`, `eslint`, `pnpm build` passed; Playwright all-in-one + website: **4 passed**. Screenshots checked at 390px, 320px (no sideways scroll), 1366px, the Pay window, and the builder preview.
+- Not committed, pushed, or deployed.
+
+## 382. All-in-One QR: larger ring, icons no longer cut off (2026-12-10)
+
+- Owner request (screenshot with nine tiles, the WhatsApp icon partly drawn): "make it round larger and fix icons cutoff issue".
+- Larger ring: radius 135px (was 110px, the reference's), and wider when there are many tiles (84px of circle per tile) so they never touch. On screens under 380px it drops to 104px (66px per tile) so it stays on screen. The logo in the middle is 76px (was 60px). The radius is now set in `all-in-one.css` (`--radius` from `--n` tiles); `all-in-one.tsx` gives each tile only its direction.
+- Cut-off icons: the opening animation held its last frame (`animation-fill-mode: both`), so the browser could keep showing the shrunken animated layer, which left part of an icon undrawn. The tiles and logo now use `backwards`: once grown, each tile goes back to its own identical position and is drawn afresh at full size. Tile icons also have `overflow: visible` and do not shrink.
+- Google Review card re-centred on its spot (`right: 22px`) so it stays inside a 390px screen with the larger ring.
+- Verified: `tsc`, `eslint`, `pnpm build` passed; Playwright all-in-one + website: **4 passed** (includes the ring-position checks within a 390px screen). Screenshots of City Central Inns (nine tiles) at 905px, 390px, and 320px: all icons whole, no sideways scroll.
+- Not committed, pushed, or deployed.
+
+## 383. All-in-One QR: outer ring a little larger (2026-12-10)
+
+- Owner request: "outer rounds little large".
+- `all-in-one.css`: the ring's radius is now 160px (was 135px) with 92px of circle per tile on wider screens; 135px on phones (screens up to 440px wide) and 104px on narrow phones (under 380px), so the ring and the Google Review card stay on screen.
+- Fixed the phone breakpoints: container queries measure the page's content box (20px less than the screen), so a 390px phone was getting the narrow-phone ring. The breakpoints are now 419px / 359px of content (440px / 380px screens).
+- Verified: `pnpm build` passed; Playwright all-in-one + website: **4 passed**. Screenshots of City Central Inns (nine tiles): ring 380px at 905px, 330px on a 390px phone, 268px at 320px; no sideways scroll.
+- Not committed, pushed, or deployed.
+
+## 384. All-in-One QR: thinner white band round the logo (2026-12-10)
+
+- Owner request (screenshot of the logo): "reduce space btw circles".
+- `all-in-one.css`: the white band outside the logo's theme-colour ring is now 3px (`0 0 0 5px #fff` outside the 2px ring; was 6px, `0 0 0 8px`).
+- Verified: `pnpm build` passed; Playwright all-in-one: **2 passed**; close-up screenshot of the City Central Inns logo checked.
+- Not committed, pushed, or deployed.
+
+## 385. All-in-One QR: outer ring radius reduced (2026-12-10)
+
+- Owner request (screenshot of the 160px ring): "reduce outer circle radius".
+- `all-in-one.css`: on wider screens the ring's radius is now 145px (was 160px; 88px of circle per tile, was 92px). Phones unchanged (135px up to 440px screens, 104px under 380px).
+- Verified: `pnpm build` passed; Playwright all-in-one: **2 passed**; screenshot of City Central Inns at 905px (ring 350px wide, was 380px).
+- Not committed, pushed, or deployed.
+
+## 386. Flexible 24-hour check-in and hourly room booking (2026-12-10)
+
+- Owner request: "Flexible 24-hour check-in based on actual guest arrival time. Hourly room booking with a minimum 3-hour duration and configurable charges." Owner choices: a per-property setting; overstay = grace minutes free, then extra hours, then a full extra day; hourly price = first 3 hours + each extra hour, per room type with an optional room override; hourly booking for walk-ins and reservations.
+- **24-hour check-in** (Settings → Location Details → Check-in Type, Admin only): each day runs 24 hours from the actual arrival. The walk-in's departure time is the arrival time. At checkout, time past a full day is free within the **Grace Minutes** (default 60), then suggested as extra hours, then charged as one more day after **Full Extra Day After (hours)** (default 6). The extra-hour rate is prefilled from the room's hourly extra price. Each stay keeps its type if the setting changes later.
+- **Hourly booking**: 3 to 12 hours, one room, no extra beds, no given rate or discount. Prices are set on room types and rooms ("Hourly: first 3 hours" / "each extra hour", both or neither). A room type without them shows "Not sold by the hour". Walk-in and New Reservation have **Stay by: Nights / Hours**. The hours of a reservation start at the guest's actual arrival. Availability is checked to the minute against hourly and nightly bookings, so one room can take several hourly guests on one day. At checkout the booked hours are charged (even when leaving early), plus each hour or part past the grace minutes, as bill lines "hourly, first 3 hours" + "N more hours". Lists, reservation details and checkout show the hours.
+- Shared rules `packages/shared/src/stay-timing.ts`; API: `reservations/hourly-booking.ts`, availability, reservations, check-in, check-out, billing, locations, room types, rooms; web: location settings, room types/rooms forms, walk-in, reservation form, reservation list/detail, checkout.
+- Migration `20261211090000_hourly_and_24_hour_stays` (additive columns and checks). With the owner's approval (2026-12-10, local dev and test databases only), the `reservation_rooms_no_overlap` exclusion constraint was replaced: it now covers nightly rows, and a new `reservation_rooms_hourly_no_overlap` covers hourly rows by exact times. Applied to dev and test. **Neon needs separate owner approval for this migration.**
+- Verified: API tsc and oxlint clean; unit tests **222 passed** (new `hourly-booking.spec.ts`); API e2e **501 passed** (67 files, new `hourly-and-24-hour.e2e-spec.ts` with 5 tests); web tsc and eslint clean; `pnpm build` passed; Playwright new `hourly-stays.spec.ts` **4 passed** and check-in, check-out, reservations, location settings, property setup, room reservation and availability specs **44 passed**.
+- Not committed, pushed, or deployed.
+
+## 387. Super Admin setup: Floors and Room types in one step (2026-12-11)
+
+- Owner request (screenshot of the "3 Floors" and "4 Room types" step pills): "make floor and room type in one tab with useful name".
+- New business setup page and the business page: one step **"Floors & room types"**, with the location picker, the floors list, then the room types list. The steps are now Business details, Locations, Floors & room types, Rooms, Conference halls (optional), Business users (plus WhatsApp and Features on the business page). Old `?step=room-types` links open the new step. The Business users card on the business page now shows its real step number.
+- Step pills slightly tighter (2px row gap, 5px side padding) so the 8 business page steps fit on one line at desktop width without sideways scrolling.
+- Tests: `business-setup.spec.ts` updated for the merged step. The shared `rowAction` helper now scrolls the row's button to the middle of the screen first (the menu closes when the page scrolls).
+- Verified: web tsc and eslint clean; `pnpm build` passed; Playwright business-setup, property-setup, business and hourly-stays **26 passed**; screenshots of the step row and the merged step.
+- Not committed, pushed, or deployed.
+
+## 388. Configurable GRC numbering per business; Change Password off Settings (2026-12-11)
+
+- Owner request: "Implement configurable GRC numbering for each CloudInn business" (prefix, starting number, number of digits; set by the Super Admin and each business Admin; automatic, atomic, never reused; per business; existing cards unchanged; on the printed card; tests).
+- Reused: the existing check-in number step (now `issueGrcNumber`), the unique `(businessId, grcNumber)` constraint on cards, and the printable card (it already prints `grcNumber`). Without a saved custom format a business keeps the **standard** numbers (`CCBLR-2026-2027/12`, financial-year series in `grc_sequences`).
+- **Custom format**: prefix (capitals, digits, - / _ . ; up to 20; may be empty) + number zero-padded to 1–9 digits, for example `GRC-00045`. One continuous series per business and prefix in the new `grc_custom_sequences`, taken with one atomic statement that never goes below the starting number and never goes back. Saving refuses a starting number below the next unused number of the prefix (also counting numbers already on cards), and moves the counter past them. Switching the prefix and back, purging cards, or lowering the start never issues a number twice. Issued cards never change.
+- Who can change it: new permission `grc.manage` (Admins; listed in the Super Admin's permission editor and docs/permissions.md) at `GET`/`PUT /api/v1/grc-numbering` (business from the session only), and the Super Admin at `/api/v1/super-admin/businesses/:businessId/grc-numbering`. Audited as `grc_numbering.updated` with before/after.
+- Web: Settings → **GRC Number Configuration** (Admins) and the Super Admin business page → Business details, with a "Next GRC number" preview. The business purge deletes the two new tables too.
+- Migration `20261211120000_grc_number_settings` (additive: enum, `grc_number_settings`, `grc_custom_sequences`, CHECKs on prefix, start 1–999,999,999, digits 1–9, next ≥ 1). Applied to local dev and test only; **Neon needs owner approval**.
+- Owner request (during this work, screenshot of Settings): "remove change password from setting in business users". The Change Password card is gone from Settings; the password is still changed from the account menu and the dashboard tile (`/change-password`). Tests updated (archived, business-ui, location-settings).
+- Verified: API tsc and oxlint clean; unit tests **222 passed**; API e2e **507 passed** (68 files, new `grc-numbering-config.e2e-spec.ts` with 6 tests, including 6 simultaneous check-ins and database constraints); web tsc and eslint clean; `pnpm build` passed; Playwright new `grc-numbering.spec.ts` plus location-settings, archived, business-ui, check-in, business-setup **28 passed** (GRC spec re-run after a hint wording change: 3 passed).
+- Not committed, pushed, or deployed.
+
+## 389. CloudInn Reseller Management System: per-location subscriptions, Single/Bulk resellers, owned coupons, payouts, packages (2026-12-11)
+
+- Owner request: the pasted "CloudInn – Reseller Management System" (Single and Bulk resellers; one business = one referral; a subscription per location; commission per paid location; coupons owned by a reseller with no customer discount; commission approve / mark paid / refund reversal; Subscription Pricing with history; Reseller Packages; dashboards; GST shown separately; no activation before payment). Owner's choices: per-location access with legacy businesses not locked out; Super Admin approval auto-creates the business and locations; price per location (room pricing kept only for old referrals); the Super Admin records payments manually.
+- **Database** (migration `20261211150000_reseller_management`, additive): `ResellerType` + `resellers.type` (default BULK); `reseller_coupons.resellerId`; `subscription_prices` (history, unique per currency/plan/effective date, CHECKs); per-location columns on `business_subscriptions` (locationId, priceId, amount, GST, total; all-or-none CHECK); `reseller_location_requests` (one open request per business); commission `PAID` status and payout fields, `COMMISSION_PAID` wallet entry; `reseller_packages`, `reseller_package_purchases` (CHECK allocated ≤ units), `reseller_package_allocations` (one per subscription); `subscription_payments.packagePurchaseId`. Applied to local dev and test only; **Neon needs owner approval** (with 20261211090000 and 20261211120000).
+- **API**: Subscription Pricing (`/super-admin/subscription-pricing`, public and reseller read-only); location subscriptions (create pending at today's or renewal price, record payment → activates and creates commission on the pre-GST amount); approval with reseller auto-creates business, locations, pending subscriptions; Add Location requests (same referral); Mark commission paid (approved only, refuses refunded payments); refund of a paid commission → Reversed; packages (create, assign, cancel, allocate with row locks; no over-allocation; no unit for an already-paid location; commission only when the package allows); reseller summary and businesses (own data only); access is per location (the guard checks the active location; switching location allowed while blocked); Single resellers limited to one open business referral (advisory lock); coupon owner fixed once used.
+- **Web**: Super Admin — reseller type on accounts, approve dialog (time zone, currency), Accounts Type column, dashboard statistics, Commission Location column + Mark paid with payout shown, Applications tab "Add Location requests", new **Subscription Pricing** and **Reseller Packages** pages (menu), Location Subscriptions panel on the business subscription page (record payment, new/renew). Reseller — dashboard summary (type, coupons, locations, commissions, package units), **My Businesses** (expandable locations with commissions, Add location with quote), **My Packages** (use a unit); Register blocked for a Single reseller with a business. Referral form quotes per location (rooms optional, GST separate). Blocked subscription popup offers "Switch location".
+- Tests: API unit **226 passed** (new location-quote spec); API e2e **513 passed** (69 files; new `reseller-management.e2e-spec.ts` 6 tests, `resellers.e2e-spec.ts` reworked to the per-location flow); API tsc and oxlint clean; web tsc and eslint clean; `pnpm build` passed; Playwright new `reseller-management.spec.ts` (full flow) and `resellers.spec.ts` **14 passed**; full Playwright suite 350 passed, 3 failed — `hourly-stays` and `staff-portal` camera passed on re-run (flaky), `super-admin-theme` had stale locators from 2026-12-10 (fixed, 4 passed); `super-admin.spec` and `mobile-layout` stale labels fixed and re-run green.
+- Open: legacy business-wide subscriptions still cover every location; approval does not create business admin users; a public referral with an unowned coupon keeps the old approve-and-link flow; refunding a paid-out commission can leave a negative wallet balance.
+- Not committed, pushed, or deployed.
+
+## 390. Google Business Profile integration (official Google APIs) (2026-12-11)
+
+- Owner request: the pasted "CloudInn – Complete Google Business Profile Integration (Google My Business API)". Official Google APIs only, per-business OAuth 2.0 (`business.manage`), encrypted tokens never sent to the browser, nothing posted without the Admin's confirmation, no invented data, graceful handling when Google has not approved API access.
+- **Database** (additive; applied to local dev and test only, **Neon needs owner approval**):
+  - `20261211180000_google_business_profile`: connections (encrypted tokens), OAuth states (hashed), location links with a profile snapshot, reviews, reply history, media, posts, daily performance, sync logs, Pub/Sub notifications (unique per message id).
+  - `20261211181000_google_business_history_links`: reply and post history keeps the Google names, so it survives unlinking (ADD COLUMN, DROP NOT NULL, indexes only).
+  - Permanent business deletion removes the Google rows.
+- **API** (`apps/api/src/google-business/`):
+  - Permissions: `googleBusiness.view` (Admin, Manager) and `googleBusiness.manage` (Admin).
+  - OAuth: connect → Google → public callback, which answers with a same-site page rather than a 302, because session cookies are SameSite=Strict. The connection is then completed by the same business and user, with a refresh token and the scope required.
+  - Accounts and locations: listing and linking. Ownership is proved with the business's own token, and a Google location can belong to one business only.
+  - Profile: read and patch with updateMask and validateOnly, with a stale fallback when Google refuses.
+  - Maps (Embed URL), hours (regular, special, temporary closure), and lodging (check-in and check-out times editable).
+  - Reviews: copied, with filters and search; reply, update and delete with the 4096-byte check and history.
+  - Photos: startUpload → bytes → create, with type, size and dimension checks.
+  - Posts: STANDARD, OFFER and EVENT, with create, patch and delete.
+  - Performance: Google's daily metrics, previous period, and monthly totals.
+  - Notifications: Pub/Sub push with OIDC verification, de-duplication, and a review sync on new reviews; list, read and preferences; registration of the topic.
+  - Scheduled sync: every 5 minutes up to 5 due locations, atomic lease, per-step logs, backoff, quota 0 → "API access not approved". "Sync now" has a 2-minute cool-down.
+  - Super Admin monitoring (`/super-admin/google-business/overview`), with no tokens.
+  - Env vars: GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI/TOKEN_ENCRYPTION_KEY (all or none), GOOGLE_PUBSUB_TOPIC/AUDIENCE/SERVICE_ACCOUNT, GOOGLE_MAPS_API_KEY, GOOGLE_SYNC_INTERVAL_MINUTES. Test-only GOOGLE_API_BASE_URL is refused in production.
+- **Web**:
+  - Sidebar "Google Business Profile" (Marketing; Classic layout too) with Overview, Business Profile, Google Maps, Reviews, Photos & Videos, Google Posts, Opening Hours, Hotel Information, Performance & Analytics, Notifications, and Settings.
+  - Every change to Google asks for confirmation; posts have a live preview.
+  - Super Admin console page "Google Business".
+  - The proxy protects `/google-business/*`, and `google-business` is reserved as a website address.
+- **Docs**: `docs/google-business-profile.md` (deployment checklist, Google Cloud setup, settings, data, what is unverified); `.env.example` documented.
+- **Tests**:
+  - Local stand-in for Google: `apps/api/test/support/fake-google-server.mjs` (OAuth, all APIs, JWKS signing, "unapproved", revocation).
+  - API unit **240 passed** (new `google-business.spec.ts` with 13 tests, plus an env validation test).
+  - API e2e **527 passed** (70 files; new `google-business.e2e-spec.ts` with 14 tests).
+  - API tsc and oxlint clean; web tsc and eslint clean; `pnpm build` passed; no schema drift.
+  - Playwright: new `google-business.spec.ts` **2 passed** (real-browser OAuth round trip, link, reply, post, performance; Manager read-only; no Receptionist menu).
+  - Full suite: 344 passed and 5 failed.
+    - `ssr.spec` (Google routes missing from the proxy) and `super-admin-ui` (link count 18 → 19): fixed, re-run green.
+    - `hourly-stays` and `staff-features` (camera): passed on re-run.
+    - `spin-wheel` "redeemed once": passes when its file runs alone (6/6) but fails inside the full or combined run (reward row alignment). Pre-existing and unrelated.
+- **Manual Google configuration still needed**:
+  - Business Profile API access approval (quota is 0 until then).
+  - Enable the 7 APIs.
+  - OAuth consent screen and verification for the sensitive scope.
+  - OAuth client with the web-app redirect URI.
+  - Maps Embed key restricted by referrer.
+  - Pub/Sub topic in the OAuth client's project (required from 2026-12-15), with the publisher role for `mybusiness-api-pubsub@system.gserviceaccount.com` and an authenticated push subscription.
+- Not verified against live Google: the Pub/Sub payload format (parsed defensively).
+- Not committed, pushed, or deployed.
+
+## 391. Google Business Profile as its own sidebar section (2026-12-11)
+
+**Request:** "make this section as section toggle like other menu". Google Business Profile was one expandable menu inside Marketing; it is now its own section, whose heading opens and closes it like Staff Management.
+
+- `apps/web/features/business/layout/nav-config.ts`: the eleven pages (Overview, Business Profile, Google Maps, Reviews, Photos & Videos, Google Posts, Opening Hours, Hotel Information, Performance & Analytics, Notifications, Settings) are a `Google Business Profile` group after Marketing. The Classic Theme has the same section after Marketing. Permissions are unchanged (Admin and Manager see it; a Receptionist does not).
+- `apps/web/e2e/google-business.spec.ts`: checks the section has 11 links, that the heading closes and reopens it, then opens Settings from inside it.
+- `apps/web/e2e/business-ui.spec.ts`: the "no Settings in the sidebar" check now checks for no link to the app's `/settings` page; the only "Settings" left in the sidebar is the Google section's own page (`/google-business/settings`).
+
+**Verified (run):** web `tsc` and eslint clean; root `pnpm build` OK; Playwright `google-business`, `classic-theme`, `business-ui`, `ssr` (26 tests: 25 passed first run, the 1 failure was the old Settings assertion, fixed) and then `business-ui`, `staff-permissions`, `staff-features`, `staff-portal` (63 passed).
+
+**Also on 2026-12-11:** the local `.env` got the four `GOOGLE_*` settings from the owner's local OAuth client (secrets not displayed; previous `.env` backed up in the session scratchpad); the API starts with them. Nothing committed, pushed, or deployed.
+
+## 392. Google "quota 0" answer shown as "not approved", not as a rate limit (2026-12-11)
+
+**Seen by the owner:** after connecting a real Google account (local OAuth client, app in Testing), Settings → Locations said "Google is limiting requests right now". Before Google approves Business Profile API access every quota is 0, and Google answers 429 with a message that reads like an ordinary per-minute limit; the 0 is only in the ErrorInfo detail (`metadata.quota_limit_value: "0"`).
+
+- `apps/api/src/google-business/google-api.client.ts`: `googleError` also treats a 429 whose details carry `quota_limit_value` "0" as `GOOGLE_ACCESS_NOT_APPROVED` (no retries; the page explains that Google must approve API access). Other 429s stay `GOOGLE_RATE_LIMITED`.
+- `src/google-business/google-business.spec.ts`: the real-shaped answer with quota 0 maps to not approved; the same answer with quota 300 maps to rate limited.
+
+**Verified (run):** Google unit tests 13 passed; Google API integration tests 14 passed; API `tsc` and oxlint clean. Not verified against live Google's exact body (CloudInn does not log Google response bodies).
+
+Not committed, pushed, or deployed.
+
+## 393. Popup reminders for scheduled room maintenance (2026-12-11)
+
+**Request:** "Popup reminders for scheduled room maintenance business users". Maintenance only had reported issues, nothing planned; now a room's regular work can be scheduled, and a popup reminds staff when it is due.
+
+- **Schedule** (Maintenance page → *Scheduled maintenance* → *Schedule maintenance*): room, kind of work, work name, notes, hotel date and time, reminder lead time (at the due time, 15 min, 1 h, 3 h, 1 day, 2 days, 1 week before), and repeat (none, weekly, monthly, every 3, 6, or 12 months). Upcoming list (overdue in red) with Start, Mark done, Edit, Cancel; History tab with completed and cancelled ones.
+- **Popup** (`features/maintenance/maintenance-reminder-popup.tsx`, in the notification dock on every business page) for users with `maintenance.manage` (Admin, Manager, Receptionist) at the active location: once a schedule's reminder time has come it lists it with **Start work**, **Mark done**, **In 1 hour**, **Tomorrow** (09:00 hotel time), *Open Maintenance*, *Remind me later*. Closing or Escape snoozes for an hour. Snoozes are per user on that browser and end early when the due time changes. Refreshes on every page change, every minute, on window focus, and when schedules change.
+- **Start work** registers a maintenance issue ("Scheduled: …"), taking the room out of service unless unticked (refused while a guest is in; the popup then offers "Start without taking the room out"), in the same transaction as moving the schedule on. **Mark done** moves it on without an issue. A one-off schedule is completed; a repeating one gets its next date after now at the same hotel time (missed dates skipped; months keep the day or use the month's last day; hotel calendar, also across daylight saving). Only the due date the user saw can be moved, so two presses cannot move it twice.
+- **API** (`maintenance-schedule.service.ts`, `maintenance-schedule.controller.ts`): `GET /maintenance/schedules?view=scheduled|history`, `GET /maintenance/reminders`, `POST /maintenance/schedules`, `PATCH /maintenance/schedules/:id`, `POST …/:id/cancel`, `POST …/:id/start {blocksRoom}`, `POST …/:id/done`. Past times refused; audited (`maintenance.schedule_*`). `MaintenanceService.createInTransaction` lets the start share the transaction.
+- **Database:** migration `20261211200000_maintenance_schedules`, additive only (enums `MaintenanceRepeat`, `MaintenanceScheduleStatus`; table `maintenance_schedules` with a 0–10080 check on the lead time). Applied with `prisma migrate deploy` to local `hotel_management_dev` and `hotel_management_test` (no reset); no drift. **Not applied to Neon** (needs owner approval with the other pending migrations).
+- Purge: permanently deleting a room or location removes its schedules; deleting a user is blocked while they created or completed schedules (as for issues).
+- Shared: `MAINTENANCE_REPEATS`, `MAINTENANCE_REMIND_OPTIONS`, `nextMaintenanceDate`, schedule view types.
+
+**Tests (run):** API unit 243 passed (new `maintenance-schedule.spec.ts`: month/quarter/year steps, hotel date vs UTC, daylight saving, skipping missed dates); API integration 532 passed in 71 files (new `maintenance-schedules.e2e-spec.ts`, 5 tests: lead time, start with issue and next month, one-off done, missed weekly dates, occupied room refused with nothing changed, edit/cancel, input checks, roles, other business). API `tsc` and oxlint clean; web `tsc` and eslint clean; `pnpm build` OK. Playwright: new `maintenance-reminders.spec.ts` (popup appears, snooze survives reload and page change, Start work from the popup updates the issue list, one-off marked done from the dashboard, fits a phone) plus maintenance, ssr, business-ui, staff-permissions, classic-theme: 27 passed. The first browser run found that starting from the popup did not refresh the Maintenance page's issue list; fixed (the page listens for schedule changes).
+
+Not committed, pushed, or deployed.
+
+## 394. Monthly CloudInn rating popup (from the 15th) and "Rate CloudInn" in the account menu (2026-12-11)
+
+**Request:** "Need a popup in every month 15th review about our cloud app. How's your experience? 😔😐🙂😍 Anything we can improve? (Optional) also need this on side menu dropdown right side". "Side menu dropdown right side" was read as the account menu at the top right (the business sidebar has no dropdown).
+
+- **Form** (`apps/web/features/app-feedback/app-feedback-dialog.tsx`): "How's your experience?" with four faces 😔 Not happy, 😐 Okay, 🙂 Good, 😍 Love it (a face is required), "Anything we can improve? (Optional)" (up to 1000 characters), Not now / Submit; a thank-you message after submitting. Fits a phone.
+- **Monthly popup:** for Admins, Managers, and Receptionists (not Staff), once per hotel month from the 15th (the active location's date) until they submit or press Not now / close; then again next month. Accounts younger than 7 days are not asked. It appears 3 seconds after a page opens and never on top of another popup (such as a maintenance reminder). If the 15th is missed, it asks on the next sign-in that month.
+- **Account menu:** "Rate CloudInn" (between Change password and Log out, also in the phone Account tab) opens the same form any time.
+- **Super Admin → App Feedback** (`/super-admin/app-feedback`): month (or all time) and rating filters; ratings count (with how many have a suggestion), the average out of 4, each face's count and share; the list with date, face, suggestion, business, user and role, and where it was given. Deleted users show as "Deleted user"; the rating is kept.
+- **API** (`apps/api/src/app-feedback/`): `GET /app-feedback/prompt`, `POST /app-feedback/prompt/dismiss`, `POST /app-feedback {rating 1–4, comment?, source MONTHLY_POPUP|ACCOUNT_MENU}` (business session; one rating a minute per user; the popup once a month), `GET /super-admin/app-feedback?period=YYYY-MM&rating=` (Super Admin session).
+- **Database:** migration `20261211220000_app_feedback`, additive only (enums `AppFeedbackSource`, `AppFeedbackPromptOutcome`; tables `app_feedback` with a 1–4 check, and `app_feedback_prompts` keyed by user and month). Applied with `prisma migrate deploy` to local `hotel_management_dev` and `hotel_management_test` (no reset); no drift. **Not applied to Neon.** Permanently deleting a business removes its ratings.
+
+**Tests (run):** API unit 243 passed; API integration 535 passed in 72 files (new `app-feedback.e2e-spec.ts`, 3 tests: the 15th rule on the hotel date, once a month, answered/dismissed, next month again, week-old accounts, Staff never; submit from popup and menu, input checks, one a minute, popup once a month, sign-in required; Super Admin totals, filters, and access). API `tsc`, oxlint clean; web `tsc` and eslint clean; `pnpm build` OK; no drift. Playwright: new `app-feedback.spec.ts` (menu rating with the face required, monthly popup with the server's answer stubbed and Not now sent, Super Admin list, phone) plus super-admin-ui (20 console links), business-ui (account menu entries), maintenance-reminders, ssr: 35 passed; the feedback spec passed again after a spacing and selected-face styling tweak.
+
+Not committed, pushed, or deployed.
+
+## 395. CloudInn rating: a text box for the experience next to the smileys (2026-12-11)
+
+**Request:** "How's your experience? add textbox to enter experience also smileys for rating". The form now has, in order: the four smileys (required), **Tell us about your experience (Optional)**, and **Anything we can improve? (Optional)**, each up to 1000 characters. Same form for the monthly popup and the account menu's Rate CloudInn.
+
+- Migration `20261211230000_app_feedback_experience`: one nullable column `app_feedback.experience VARCHAR(1000)` (additive only). Applied with `prisma migrate deploy` to local `hotel_management_dev` and `hotel_management_test` (no reset); no drift. **Not applied to Neon.**
+- API: `POST /app-feedback` accepts `experience` (trimmed, empty → none, max 1000); the Super Admin overview returns it, and "with written feedback" counts ratings with an experience or a suggestion.
+- Super Admin → App Feedback: new Experience column before Suggestion.
+
+**Tests (run):** `app-feedback.e2e-spec.ts` 3 passed (experience saved trimmed, over 1000 refused, shown to the Super Admin, written-feedback count); API `tsc`, oxlint clean; web `tsc`, eslint clean; `pnpm build` OK; Playwright `app-feedback` and `business-ui` 17 passed (the Admin fills both boxes; the Super Admin row shows the experience).
+
+Not committed, pushed, or deployed.
+
+## 396. Red count of new ratings on the Super Admin's App Feedback menu (2026-12-11)
+
+**Request:** "if anything new comes red count with numbers for feedback" (on the Super Admin sidebar's App Feedback entry). It works like the Enquiry count: a red number beside App Feedback (99+ above 99) with the ratings that arrived since this Super Admin last opened App Feedback; opening the page clears it. It refreshes on every page change, every minute, and when the window regains focus. Each Super Admin has their own count; before a first visit every rating counts as new.
+
+- Migration `20261211235000_app_feedback_seen_at`: one nullable column `super_admins.appFeedbackSeenAt` (additive only). Applied with `prisma migrate deploy` to local `hotel_management_dev` and `hotel_management_test` (no reset); no drift. **Not applied to Neon.**
+- API: `GET /super-admin/app-feedback/unseen` → `{ count }`, `POST /super-admin/app-feedback/seen` (Super Admin session; business users refused).
+- Web: `useNewAppFeedback` in `console-notifications.tsx` (same reload rules as the Enquiry count), badge wired in `console-shell.tsx` through the sidebar's existing `badge`.
+
+**Tests (run):** `app-feedback.e2e-spec.ts` 3 passed (count = all ratings before the first visit, 0 after opening, 1 after a new rating, separate per Super Admin, business user refused); API `tsc`, oxlint clean; web `tsc`, eslint clean; `pnpm build` OK; Playwright `app-feedback` (badge shows a number, disappears after opening the page), `super-admin-ui`, `landing`: 15 passed and the one failure (an ambiguous "Rating" locator in the new test) fixed, then `app-feedback` 3 passed.
+
+Not committed, pushed, or deployed.
+
+## 397. 1-Day Demo from the home and reseller pages (2026-12-11)
+
+Owner request: "http://localhost:3000/home add request demo then 1-Day Demo: Generate a unique demo URL, same username, and password for customers, with automatic access expiry after 24 hours. do same request demo for reseller landing page". Choices: instant and automatic, a sample hotel, the hotel app demo on the reseller page, one shared demo login.
+
+- **Request demo** section on `/home` (header, hero and footer links) and on `/reseller` (header and hero links, reseller wording). It asks for name, hotel, phone, and optional email and city, and has a hidden bot trap. Success shows the demo link, username `demo`, password `Demo@123` (each with Copy), the end time, and **Open demo**.
+- **Demo hotel** is created at once: `<hotel> (Demo)` with one location (Asia/Kolkata, INR, 12%), 2 floors, 3 room types, 12 rooms, the visitor as its Admin, 8 guests, 4 upcoming bookings and 2 in-house stays (made through the normal reservation and walk-in services).
+- **`/demo/<token>`** shows the hotel and end time, with the shared login filled in, and signs in to the dashboard. An ended or unknown link points back to Request demo.
+- **Rules:**
+  - Only the SHA-256 of the link token is stored.
+  - The shared login opens only the demo its link belongs to.
+  - One running demo per phone number; asking again gives a fresh link to the same demo, and the old link stops working.
+  - At most 3 demos per network in 24 hours (429).
+  - At most 200 running demos (503).
+- **Expiry:**
+  - The session ends at the demo's end time.
+  - `BusinessAuthService.authenticate` refuses ended demos.
+  - The demo page answers 410.
+  - Demo businesses get access without a subscription row, so no subscription or revenue is recorded.
+  - `DemoCleanupService` (every 15 minutes, off in tests) removes demo businesses 1 hour after their end, through `PurgeService.removeEndedDemo`. It touches only businesses with `demoExpiresAt` set and passed. The request stays as history in `demo_accesses` (`purgedAt`).
+- **Super Admin:**
+  - Every request is a lead (source Demo (home page) or Demo (reseller page)) with a notification.
+  - Enquiry has a Source filter and column showing "Running until …" or "Demo ended".
+  - Demo hotels are left out of the Businesses list and the dashboard totals.
+- **Schema:** additive migration `20261212000000_demo_access`:
+  - enum `SalesLeadSource`
+  - `businesses.demoExpiresAt`
+  - `sales_leads.source` (default CONTACT_FORM)
+  - table `demo_accesses`
+  - Applied to local dev and test only; **not Neon**.
+- **Tests:**
+  - `apps/api/test/demos.e2e-spec.ts`: 3 tests.
+  - `apps/web/e2e/demo.spec.ts`: 2 tests.
+  - The UI fixture clears test-DB demo IPs so reruns don't hit the per-network limit.
+- **Verified:**
+  - API unit: 243 passed.
+  - API e2e: 538 passed (73 files).
+  - Playwright: demo, landing and mobile-layout (6 passed); super-admin-ui, resellers and business-ui (38 passed).
+  - tsc, oxlint, eslint, web build and Prisma drift are clean.
+
+## 398. Neon: 10 pending migrations applied (owner approval 2026-12-11, "yes")
+
+- Before: `prisma migrate status` on Neon (neondb) listed exactly 10 pending migrations: `20261211090000_hourly_and_24_hour_stays`, `20261211120000_grc_number_settings`, `20261211150000_reseller_management`, `20261211180000_google_business_profile`, `20261211181000_google_business_history_links`, `20261211200000_maintenance_schedules`, `20261211220000_app_feedback`, `20261211230000_app_feedback_experience`, `20261211235000_app_feedback_seen_at`, `20261212000000_demo_access`.
+- Checked the SQL first. Apart from the owner-approved replacement of the `reservation_rooms_no_overlap` constraint (re-added for nightly rows, plus the new `reservation_rooms_hourly_no_overlap`), the only DROP statements were two `DROP NOT NULL` changes in the Google history links migration, which only make columns optional. No DELETE, TRUNCATE or reset.
+- Applied with `prisma migrate deploy`. After: 72 migrations, "Database schema is up to date!". Drift check from Neon to `schema.prisma`: empty.
+- The connection string was passed only as an environment variable, with output redacted; `.env` was not changed.
+- Code is still not committed, pushed or deployed. The live site needs the latest code deployed (Vercel and Railway) to use these features.
+
+## 399. Super Admin sidebar divided into sections like the business menu (2026-12-11)
+
+- Owner request: "super admin left side bar like business users section wise divide". This replaces the plain list of 2026-11-27.
+- `apps/web/features/super-admin/console-nav.ts`: the Dashboard is alone at the top with no heading. Every other page sits in a titled section whose heading opens and closes it, like the business menu:
+  - **Business Management**: Businesses, Subscriptions, Rooms
+  - **Sales & Expenses**: Enquiry, Expenses
+  - **Reseller Management**: unchanged (10 pages)
+  - **Monitoring**: Google Business, App Feedback, Audit Logs
+  - **Help**: Help Center
+- The pages, links, red counts and highlighting are unchanged. Closed sections are remembered in the browser until log out (the existing sidebar behaviour).
+- Test: `e2e/super-admin-ui.spec.ts` now checks the 6 groups, the 5 headings in order, that each section is open by default, and the exact pages in each section.
+- Verified (run): web tsc and eslint clean; web build OK; Playwright super-admin-ui, property-setup, resellers, help-center, branding: 44 passed. Screenshot checked.
+
+## 400. Rooms removed from the Super Admin sidebar (2026-12-11)
+
+- Owner request: "remove room menu from left sidebar" (screenshot of Business Management > Rooms).
+- `apps/web/features/super-admin/console-nav.ts`: the Rooms entry is gone. Business Management now holds Businesses and Subscriptions. Rooms are still set up on each business's page (its Rooms step), and the `/super-admin/property-setup/rooms` page still opens by its address.
+- Tests updated:
+  - `super-admin-ui.spec.ts`: 19 menu links, no Rooms link.
+  - `property-setup.spec.ts`: no Rooms, Floors or Room Types menu links. The Rooms page is opened by its address, and the "keeps the selection and loads cleanly" regression reopens it by address between other pages.
+  - `super-admin-theme.spec.ts`: it still expected the old plain list. It now checks the Business Management section and 6 groups in both Modern and Classic. This test was missed in item 399.
+- Verified (run): web tsc, eslint and build clean. Playwright super-admin-ui, property-setup, super-admin-theme, super-admin, visual-tour, resellers, help-center and branding: 63 passed.
+
+## 401. Subscriptions for 1 year or more, with renewal and expiry management (2026-12-11)
+
+- Owner request: "Subscription Management: Support flexible customer subscriptions for 1 year or more, with renewal and expiry management in super admin".
+- Already in place before this item: Monthly, Quarterly, Half-Yearly, Yearly and Custom plans; Renew (starts the day after the current end); Edit, Suspend and Reactivate; automatic expiry; the Upcoming Expiry filter; the 10-day bell.
+- **Multi-year terms:** the Yearly plan now runs for 1 to 10 whole years.
+  - The Add/Renew form and the Edit dialog show a "Number of Years" select (only for Yearly), and the end date follows the plan, the years and the start date.
+  - A line under the fields sums up the term, e.g. "3 Years: 1 Jan 2027 to 31 Dec 2029".
+  - It shows as "Yearly" for one year and "3 Years" for longer terms, in the list, the history, the business's own subscription page and the invoice line.
+  - Shared: `SUBSCRIPTION_MAX_YEARS`, `subscriptionYears`, `subscriptionPlanLabel`, and `subscriptionPlanEndDate(plan, start, years)`. 29 February rolls to 28 February.
+- **Renewal:** Renew now starts from the previous subscription's plan, years, currency and amount (from its latest payment that was not refunded). Everything can be changed. The start date is still the day after the current one ends.
+- **Expiry management (Subscriptions list):**
+  - A new Expires column: "N days left" (amber within 30 days, red within 7), "Last day today", or "Ended N days ago".
+  - Upcoming Expiry has an "Ending within" choice of 7, 30, 60 or 90 days, soonest first. A business leaves the list once its renewal is recorded.
+  - Expired lists the most recently ended first.
+  - The summary card, the business's renewal notice and the bell keep their 30-day and 10-day rules.
+- **API:**
+  - `termYears` (1–10) on create and edit. It is refused on other plans: "The number of years is only for the Yearly plan."
+  - List query `within` (7/30/60/90). Rows gain `termYears` and `daysLeft`; views gain `termYears`.
+  - The audit log keeps the term before and after.
+- **Database:** migration `20261212010000_subscription_term_years` (additive): `business_subscriptions.termYears SMALLINT NULL` and a CHECK that only Yearly rows hold a term, 1 to 10. Older rows count as one year. Applied to local dev and test only; **Neon needs owner approval**.
+- **Verified (run):**
+  - Shared build; API tsc and oxlint; web tsc and eslint; full build all clean. Prisma drift empty.
+  - API unit tests: 246 passed (new multi-year cases).
+  - API subscription e2e: 23 passed, including 2 new tests (multi-year create/renew/edit/refusals; expiry windows and ordering).
+  - Full API e2e: 539 passed, 1 failed: `staff-performance` "hours on duty > 0.99". It fails because the test punches staff in "an hour ago" and the hotel's local time had just passed midnight (00:35 IST). It is unrelated to this change and not modified.
+  - Playwright subscriptions, business-features-invoices, business-setup and resellers: 24 passed, including the new browser test (upcoming expiry window, Expires column, Renew prefilled, 3 years, history and Edit show the term). Screenshots checked.
+
+## 402. "Out of service" renamed "Maintenance" throughout the website (2026-12-11)
+
+- Owner request: "change out of service to Maintenance through out website" (screenshot of the red Out of service counter).
+- Only the wording changed. The stored value `OUT_OF_SERVICE`, the filters (`?status=OUT_OF_SERVICE`) and the colours are unchanged, so no data or migration is involved.
+- **Status labels:** room status counters and cards (Modern and Classic dashboards, Room Status), the room lists and the Edit room "Operational status" choice, walk-in room legend, Room Reservation legend, Calendar and Availability. Availability's letter is now **M = Maintenance** (was O = Out of service), in the legend and the downloaded file.
+- **Maintenance page:**
+  - The checkbox reads "Put the room under maintenance until it is fixed", and the counter reads "Rooms under maintenance".
+  - Rows show "Room under maintenance", the room list says "(under maintenance)", and the messages say "is under maintenance until…".
+  - The same wording is used in the scheduled-maintenance "Start work" popup.
+- **API messages:**
+  - Availability reason "Maintenance"; "Room 103 cannot be booked: under maintenance."
+  - "An occupied room cannot be put under maintenance."
+  - The maintenance conflict message is reworded the same way.
+- **Import and export:** the export writes "Maintenance". The import already accepted "maintenance" and still accepts "Out of service" in older files.
+- **Other text:** the public home page's two feature lines. The Arabic and Malayalam "Out of service" entries are removed; the existing "Maintenance" translations are used instead.
+- **Tutorial scripts:** the narration, titles and menu picks are updated, including "How to Put a Room Under Maintenance". The videos and captions already recorded or published still say "Out of service" until they are re-recorded (publishing needs owner approval). The help-center titles stored in the database are unchanged.
+- **Verified (run):**
+  - API tsc and oxlint clean; API unit 246 passed.
+  - API e2e for room-availability, data-transfer, maintenance, maintenance-schedules, business-property, room-dashboard and check-in: 57 passed.
+  - Web tsc, eslint and build clean.
+  - Playwright availability, check-in, maintenance, maintenance-reminders, property-setup, room-reservation, business-ui, classic-theme and landing: 50 passed (3 skipped by the specs themselves).
+
+## 403. Modern theme: 5 room cards in a row (2026-12-12)
+
+- Owner request: "for modern theme make it 5 in one row" (screenshot of the dashboard room board with 6 cards per row).
+- `apps/web/features/business/room-status-board-view.tsx`: the Modern room grid stops at 5 columns (was 6 on wide screens). This applies to the Dashboard and Room Status, which share it. Smaller screens are unchanged (2, 3 and 4 columns). The Classic theme already used 5.
+- Test: `business-ui.spec.ts` "dashboard shows the room board first…" now checks 5 columns at 1920 px wide.
+- Verified (run): web tsc, eslint and build clean. Playwright business-ui, classic-theme and mobile-layout: 20 passed.
+
+## 404. 12-hour time everywhere a time is shown (2026-12-12)
+
+- Owner request: "time use 12hr site wide where time displays" (screenshot "Cleaning needed since 24 Nov 2026, 16:02").
+- **Shared helper** `packages/shared/src/time-format.ts`:
+  - `formatClock("16:02")` gives "4:02 pm"; midnight is "12:00 am" and noon "12:00 pm". `formatClockRange` gives "1:00 pm–5:30 pm".
+  - It is built by hand, not with Intl, so the server and the browser print the same text.
+  - Times are still stored and sent as "HH:mm"; time inputs and data exports are unchanged.
+- **Website:**
+  - `formatDateTimeIn` (used by about 50 screens, including "Cleaning needed since…", maintenance due dates, payments and audit times) now prints "24 Nov 2026, 4:02 pm".
+  - Room cards and details (check-out, arrival, "Arriving today · …"), Classic dashboard and check-out alerts ("Due by 11:00 am").
+  - Calendar, check-in home, reservation check-in, walk-in check-in ("now (4:02 pm)", hourly "4 hours, 2:00 pm–6:00 pm", 24-hour departure).
+  - GRC card and its WhatsApp text, check-out ("Check-out time 11:00 am", extra hours).
+  - Reservation detail, form and list (hourly), conference hall bookings, detail and bill.
+  - Attendance shift, Super Admin location details (standard check-in/out, attendance shift), and Google event times.
+  - Pages that already used 12-hour time (console timestamps, attendance punches, staff shifts, hotel website, staff clock, arrival reminder messages) are unchanged.
+- **API text:**
+  - Availability reasons ("Previous guest leaves at 11:00 am…", "Next guest arrives at 2:00 pm…"), hourly "Booked 2:00 pm–5:00 pm".
+  - The extra-hours bill line ("after 11:00 am check-out"; only new bills, saved bills keep their text) and the conference-hall clash message.
+- **Tests:**
+  - New unit test `src/common/time/format-clock.spec.ts`.
+  - API unit and e2e expectations updated (availability rules, billing, room availability, check-out, conference halls, hourly booking).
+  - Browser tests updated: check-out, checkout alerts, conference hall, hourly stays, maintenance reminders, staff features.
+- **Verified (run):**
+  - Shared build; API tsc and oxlint; web tsc, eslint and build all clean.
+  - API unit: 250 passed. API e2e for room-availability, check-out, conference-halls, hourly-and-24-hour and reservation-conflicts: 43 passed.
+  - Playwright, 15 specs (business-ui, check-in, check-out, checkout-alerts, conference-hall, hourly-stays, maintenance, maintenance-reminders, staff-features, reservations, room-reservation, calendar, classic-theme, super-admin, registration-cards): 110 passed and 2 failed (old 24-hour patterns in check-out and hourly-stays). After the fix, hourly-stays and check-out: 9 passed.
+  - 13 more specs (room-dashboard, arrival-reminders, google-business, location-settings, staff-portal, staff-settings, room-shift, booking-deletion, grc-numbering, availability, mobile-layout, ssr, language): 47 passed, 3 skipped by the specs, 1 failed and 2 did not run. The failure was grc-numbering's "custom GRC format" test in the parallel run; grc-numbering alone: 3 passed.
+
+## 405. New features start hidden until the Super Admin allows them per business (2026-12-12)
+
+- Owner request: "when ever new features added for business users default hide from them when ever super admin allow permission for features to business users only visible to them".
+- Owner decision: future features only. Every feature businesses see today stays as it is.
+- **Rule** (`packages/shared/src/business-features.ts`):
+  - The 16 existing switchable features are marked `shownByDefault: true`: on until switched off (businesses.disabledFeatures), as before.
+  - Any feature added from now on leaves that mark out. It is off for every business until the Super Admin switches it on in the business's Features step (businesses.enabledFeatures).
+  - While off, nobody in that business holds its permissions, so its menu is hidden and its API refuses (403).
+  - New helpers: `businessFeatureOn`, `storedBusinessFeatures`; `withBusinessFeatures(permissions, disabled, enabled)`.
+  - How to add a feature for business users (in the file's header): give it its own permission, gate its menu and endpoints with it, and list it without `shownByDefault`.
+- **API:**
+  - Business sessions (sign-in, every request, `/auth/me`) apply both lists.
+  - The Super Admin save request is unchanged: it lists every feature to have off, and the server stores each in the right list. The audit log keeps turned on/off as before.
+  - GET adds `shownByDefault` per feature.
+- **Super Admin Features step:**
+  - A new line: "New features are hidden from every business until you switch them on here for that business."
+  - A new feature shows a "New" label and "Hidden from this business until you switch it on." The summary counts new features not yet allowed.
+- **Database:** migration `20261212020000_business_enabled_features` (additive): `businesses.enabledFeatures TEXT[]` default empty, so nothing changes for any business today. Applied to local dev and test only; **Neon needs owner approval**.
+- **Tests:**
+  - New unit test `src/business-features/business-features.spec.ts`. It includes a guard that fails if a feature added later is marked shown by default, and checks a stand-in new feature that is hidden until allowed.
+  - Feature e2e: `shownByDefault`, the stored lists, and an older key in enabledFeatures changing nothing.
+  - Browser: the new line is shown and no "New" label appears yet.
+- **Verified (run):**
+  - Shared build; API tsc and oxlint; web tsc, eslint and build all clean. Prisma drift empty.
+  - API unit: 254 passed. Full API e2e: 540 passed (73 files).
+  - Playwright business-features-invoices, business-ui, staff-permissions, user-permissions and super-admin: 29 passed.
+
+## 406. Site-wide check: GRC numbering bug fixed, friendlier dashboards and walk-in (2026-12-12)
+
+- Owner request: "check everything logic functionality user interface and fix any errors and make this more user friendly with current functionality".
+- **Checked (run):**
+  - API and web type checks; oxlint and eslint: clean.
+  - API unit tests: 254 passed.
+  - Full API integration suite: 540 passed (73 files).
+  - Full browser suite, twice. First run: 362 passed, 2 failed, 3 skipped, 3 did not run (later tests in the failed files). Both failures are explained below.
+  - Visual-tour screenshots of the main pages reviewed.
+- **Bug fixed: wrong "next GRC number" for prefixes containing digits** (`apps/api/src/grc-numbering/grc-numbering.ts`, `minimumStart`):
+  - The query used `SUBSTRING("grcNumber" FROM ${prefix.length + 1})`. The driver sends the number as text, and `SUBSTRING(text FROM text)` is the regular-expression form.
+  - So the prefix "GD83927-" (8 characters) searched for "9", found the 9 in the prefix, and Settings offered GRC 10 when the next was 8.
+  - Prefix "GRC-" with card GRC-00045 would have been read as 5.
+  - Fix: the positions are cast to `::int`. This was the "flaky" grc-numbering browser test: it failed whenever its random prefix held the digit being searched for.
+  - New API test "reads the used numbers correctly for a prefix that contains digits" (prefix "Q4-"). It fails on the old query (minimumStart 5 instead of 2) and passes with the fix.
+- **More user-friendly:**
+  - **Business dashboard:** "Today's Arrivals & Departures" no longer says "lists will appear here once reservations are enabled", a leftover from before reservations existed. It now links to "All arrivals" (/check-in) and "All departures" (/check-out) for users with check-in permission. Malayalam and Arabic texts updated.
+  - **Walk-in check-in:** with "Stay by: Hours", the line above the rooms shows the price for the hours ("Room 101 · ₹1,150.00 for 4 hours") instead of the nightly rate.
+  - **Super Admin dashboard:**
+    - Counts are grouped the Indian way ("1,74,292" instead of "174292"); this applies to every console summary card.
+    - Recent Activity reads in words ("Room type updated") instead of codes (`room_type.updated`). The code stays as the tooltip.
+  - **Audit Logs:** each action shows the readable label with the code below it.
+  - **Web build:** the "Failed to find font override values for font Google Sans" warning printed on every compile is gone (`adjustFontFallback: false` with a system-font fallback).
+- **Tests:**
+  - `hourly-stays.spec.ts` picks a room type that has a free room now, instead of the first type, and checks the new hourly line.
+  - business-ui checks the new links. super-admin-ui checks the grouped counts and the readable activity label.
+- **Known, not changed:**
+  - The shared browser-test hotel has 3 rooms per location. Late in a full run, hourly-stays or location-confirm can find no free room; both pass on their own. Giving it more rooms needs a check of the specs that count rooms.
+  - The pg warning "client.query() when the client is already executing a query" comes from Prisma's Postgres adapter, not this app's code.
+- **Verified (run):**
+  - API tsc and oxlint; web tsc and eslint: clean.
+  - grc-numbering API e2e files: 8 passed.
+  - Second full browser run: 362 passed, 2 failed (the room-capacity cases above), 3 skipped, 3 did not run.
+  - hourly-stays, location-confirm, business-ui, super-admin-ui and grc-numbering on their own: 37 passed.
+  - grc-numbering plus hourly-stays three times in a row: 7 passed each time.
+
+## 407. Business Referral & Cashback Program ("Refer & Earn") (2026-12-12)
+
+- Owner request: "CloudInn – Business Referral & Cashback Program". A complete feature: referral code and link per business, two-sided rewards, Super Admin control, tenant isolation and tests.
+- **How it works:**
+  - A business with an Active subscription covering today (not a demo) gets one unique 8-character code (no 0/O/1/I/L). Its link is `/home?ref=CODE`.
+  - A new business is linked to the referrer in three ways:
+    - its owner sends the landing-page enquiry from the link;
+    - the Super Admin types the code on New business, or clicks "Create business" from the enquiry;
+    - the Super Admin enters the code on the first Add Subscription form.
+  - Registration alone earns nothing. The referred business's **first eligible subscription payment** makes the referral Successful. Then:
+    - **Joining offer** for the new business: fixed amount, percentage, or free days.
+      - A discount appears on that payment's invoice as the list price plus a negative "Referral joining offer (code X)" line, so the total stays the amount received.
+      - Free days are added to the subscription's end date, with an overlap check.
+    - **Cashback** for the referrer: a fixed amount, or a % of the payment with an optional cap, in the wallet currency. It is credited at once, or waits for Super Admin approval.
+  - Refusals:
+    - self-referral, or a business with the same email or phone;
+    - a business that is already referred or already has payments;
+    - an unknown or inactive code;
+    - a referrer over its referral limit;
+    - the program switched off.
+  - "Only once": database unique keys (one referral per referred business, one qualifying payment, one cashback per referral and per payment) plus row locks.
+  - Refunds: refunding the qualifying payment cancels the referral and reverses the cashback, from pending or from the available balance.
+  - Expiry: a referral past its validity window expires on its next payment or on the 30-minute sweep. Credited cashback can expire after N days.
+- **Super Admin → Referral Program** (Business Management menu), three tabs:
+  - **Referrals:** totals; filter pills (to approve, pending, successful, rejected, expired, cancelled); search. Each row has the offer given and the cashback. Actions: approve or reject cashback, reject referral; a reason is required and audited.
+  - **Wallets:** each business's balances, a history panel, and manual adjustments (add, deduct, used for a subscription) with a reason. A deduction can't exceed the available balance.
+  - **Settings:** program on/off, cashback, offer, minimum term, eligible plans, minimum payment, approval, cashback expiry, referral limit, referral validity. Previews read like "Referrer earns: INR 500.00 cashback".
+- **Business → Marketing → Refer & Earn** (Admin only; `referrals.view`):
+  - code and link with Copy (with a fallback for browsers without clipboard access) and Share on WhatsApp;
+  - totals: referrals, pending, successful, cashback earned, available balance;
+  - referred businesses with their subscription status and cashback; wallet history; "How it works";
+  - a clear message when the program is off or the business has no active subscription.
+  - The feature is **hidden by default** (new-feature rule). The Super Admin allows it per business on the business's Features step.
+- **Other screens:**
+  - The landing page shows "X invited you to CloudInn · you get 10% off…" and sends the code with the Contact form (kept in the browser for 30 days).
+  - Enquiries show "Referred by …" and a "Create business" link that pre-fills the New business page.
+  - The Add Subscription form shows the referral and the offer to give.
+  - "refer-earn" is a reserved hotel-website address.
+- **Database:** additive migration `20261212030000_business_referral_program`. It adds 6 tables and 5 enums, plus `sales_leads.referralCodeId`. CHECK constraints cover the code format, not-self, offer values, positive cashback and non-negative wallet totals. A single settings row is created with the program **off**.
+  - Applied to the local dev and test databases; drift check empty.
+  - **Not applied to Neon** (needs the owner's approval).
+  - A business with referrals can't be permanently deleted; its wallet and code are removed with it otherwise.
+- **Tests:**
+  - New API unit tests `referral-rules.spec.ts` (5) and integration tests `business-referrals.e2e-spec.ts` (14). They cover the full lifecycle, refusals, once-only, invoice lines, approval, adjustments, tenant isolation, refunds, free days, limits, expiry, DB guards and program off.
+  - New browser test `referrals.spec.ts`:
+    1. Settings, including an API refusal.
+    2. Refer & Earn: code, link, Copy, WhatsApp.
+    3. Landing banner.
+    4. New business with the code; referral shown on Add Subscription; first payment.
+    5. Successful with "INR 400.00 off given" and INR 500 to approve; approve; wallet and the referrer's page updated; no sideways scroll at phone width.
+  - Updated for the first hidden-by-default feature:
+    - `business-features-invoices` (API and browser): older features on, Refer & Earn off until allowed; allowing it gives the Admin `referrals.view`.
+    - `super-admin-ui`: menu has "Referral Program" (20 links).
+- **Verified (run):**
+  - Shared package builds; API and web type checks, oxlint and eslint: clean.
+  - API unit tests: 259 passed (46 files).
+  - Full API integration suite: 554 passed, 1 failed (555). The failure is `reseller-management` "keeps a price history…": its random future price date (one of 3,000 days) collided with a row left by an earlier run in the shared test database (409). Unrelated to this item; the file passed on rerun (6/6). The previous full run had all 554 others passing; its only failure was the feature-switch test, since updated and passing.
+  - Browser tests: referrals, landing, demo, subscriptions, business-setup, business-features-invoices, super-admin-ui, classic-theme: 31 passed.
+  - Screenshots of Refer & Earn and Referral Program reviewed.
+- **Waiting for the owner:** apply migration `20261212030000_business_referral_program` to Neon (with `20261212010000_subscription_term_years` and `20261212020000_business_enabled_features`, still pending). Then switch the program on in Referral Program → Settings and allow Refer & Earn per business.
+
+## 408. Enquiry filters on one aligned toolbar (2026-12-12)
+
+- Owner request: "fix the filteration alignment remove duplicate filteration". The Enquiry page had two rows of pills, each with its own "All"; the second row was cut off at the panel edge.
+- Now a single toolbar (`features/super-admin/sales-leads-view.tsx`): the status pills (All, New, Contacted, Became a customer, Closed) on the left; a **Source** dropdown ("All sources", Contact us, Demo (home page), Demo (reseller page)) and the search on the right. On tablets and phones the right part wraps below the pills.
+- `demo.spec.ts` picks the source from the dropdown instead of the old pill.
+- **Verified (run):** web type check and eslint clean; demo and landing browser tests: 4 passed; screenshots at 1600, 1024 and 390 px reviewed.
+
+## 409. AI Assistant: Malayalam and English chatbot with voice (2026-12-12)
+
+- Owner request: "Implement a complete AI-powered Malayalam and English Chatbot Assistant inside the existing CloudInn hotel management SaaS". The unfinished assistant stub from 2026-12-09 (Gemini settings, shared types) is replaced. It still uses the existing `assistant.use` permission (Admin, Manager, Receptionist) and the `aiAssistant` business feature (shown by default).
+- **Page** `/ai-assistant` (sidebar: Overview, after Check-out; Classic theme: Front Desk):
+  - Chat in Malayalam, English or Manglish; the reply comes in the same language and script.
+  - Conversation history per user and location, with remove; suggested questions filtered by what the user may do.
+  - Action cards with Confirm and Cancel; once done, a link to the reservation or bill.
+  - Text and Voice modes. The mic records and the server writes it down; without server voice, the browser's speech recognition is used. Voice mode sends what was heard at once and reads replies aloud (server voice, or the browser's voice as a fallback). Every reply has a Listen button; there is a voice language choice (Auto, Malayalam, English).
+- **API** `/api/v1/assistant` (`apps/api/src/ai-assistant/`):
+  - Endpoints: `status`, `conversations` (list, get, delete), `chat`, `actions/:id/confirm`, `actions/:id/cancel`, `transcribe` (audio up to 10 MB), `speech` (MP3).
+  - Chat, voice and speech have per-IP rate limits.
+- **OpenAI** (`openai.client.ts`): chat with function calling, speech to text, and text to speech, set by environment variables:
+  - `OPENAI_API_KEY` (no key: the page says the assistant is not set up).
+  - `OPENAI_MODEL` (gpt-4.1-mini), `OPENAI_TRANSCRIBE_MODEL` (gpt-4o-transcribe), `OPENAI_TTS_MODEL` (gpt-4o-mini-tts), `OPENAI_TTS_VOICE`, `OPENAI_BASE_URL`, `OPENAI_TIMEOUT_SECONDS`. `off` turns voice input or speech off.
+  - Errors become a plain 503 and only the HTTP status is logged.
+- **Tools** (`assistant-tools.service.ts`) call the existing services only (ReservationsService, GuestsService, CheckIn/CheckOutService, BillingService, dashboard, reports, room board, housekeeping), with the user's own scope and permissions, and validated by the real DTOs. There is no second booking or billing system.
+  - Look-ups: today overview, availability, find/get reservation, guest search, arrivals, in-house guests, room status, bills and pending payments, occupancy and revenue summary, housekeeping.
+  - Changes: prepare create, edit or cancel reservation, check in, check out.
+  - Each tool is offered only when the user has its permissions, and checked again when called.
+- **Confirmation:** a prepared change is saved as a pending action (`assistant_actions`). Only the same user at the same location can confirm it, within 15 minutes, once (one conditional update). On confirm it is validated again and made through the normal service, which returns the real reservation or bill number.
+  - A newer proposal replaces the older one in the same conversation.
+  - A change that became impossible is marked Failed with the service's reason.
+  - Deleting a conversation cancels its pending change.
+- **Never invents:** the system prompt and tool results allow only facts from tools; history tells the model each action's real status and result.
+- **Audit:** `ai_assistant.chat` (tools used), `action_prepared`, `action_confirmed`, `action_cancelled`, `action_failed`, `conversation_archived`; the change itself is logged by the normal service under the same user.
+- **Database:** additive migration `20261212040000_ai_assistant` (conversations, messages, actions; tenant composite keys; CHECKs). Applied to local dev and test only, **not to Neon** (needs owner approval).
+- **Microphone:** the site's `Permissions-Policy` had `microphone=()`, which blocked voice input. It is now `microphone=(self)` (own pages only, like the camera).
+- **Tests:** `test/ai-assistant.e2e-spec.ts` (9, fake OpenAI server), `src/ai-assistant/assistant.spec.ts` (5), and `e2e/ai-assistant.spec.ts`. The browser test books by chat in Malayalam, confirms, opens the reservation, reopens History, and runs Voice mode with the simulated mic. Playwright starts `e2e/fake-openai-server.mjs` on port 4797. `classic-theme.spec.ts` now expects AI Assistant in Front Desk.
+- **Verified (run):** API and web type check and lint clean; API unit 264 passed; full API integration 564 passed; browser tests (assistant, business-ui, classic and mobile themes, business features, user permissions, language, location switcher, staff portal, help center) all passed; screenshots at 1440 and 390 px reviewed.
+- **Not verified:** real OpenAI replies, Malayalam speech quality and transcription. No real key is configured, so all tests use the fake server.
+
+## 410. AI Assistant: OpenAI key in the Super Admin console (2026-12-12)
+
+- Owner request: "add option to sett apikey in super admin". New page **Settings → AI Assistant** (`/super-admin/ai-assistant`):
+  - **OpenAI API key:** paste and save. It is stored encrypted and afterwards shown only as `sk-…abcd`, with who saved it and when.
+  - **Test** checks a key with OpenAI (it lists the models, which costs nothing) before or after saving. **Remove saved key** goes back to the server's `OPENAI_API_KEY`.
+  - **Chat model** (gpt-4.1-mini, gpt-4.1, gpt-4o-mini, gpt-4o), **voice input** on/off, **spoken replies** on/off, and the **voice**.
+- A key saved in the console is used before `OPENAI_API_KEY`. Without one, the server's environment settings apply as before. Changes reach the hotels within about 15 seconds, with no restart.
+- **Storage:** the existing `platform_settings` table, key `ai_assistant`, so **no migration** is needed. The key is encrypted with AES-256-GCM using a key derived from `SESSION_SECRET` with its own label; the WhatsApp token helper now takes a label (its own use is unchanged).
+  - If `SESSION_SECRET` changes, the page warns that the saved key cannot be read, and the server key (if any) is used.
+- **Security:** Super Admins only. The key is never returned, logged or audited. The audit entry `ai_assistant.settings_updated` records only "replaced/removed/unchanged", the last four characters, and the model and voice changes. Key tests are rate-limited.
+- The hotel's "not available" message now says to add the key in the Super Admin console. `.env.example` mentions the console option.
+- **Tests:**
+  - Integration test (in `test/ai-assistant.e2e-spec.ts`): a malformed key is refused; the test reports a refused key and an accepted key; save; the hotel chat uses the saved key and model; voice input off gives 503; an empty key keeps the saved one; removing it goes back to the server key. The key appears in neither the response, the database row nor the audit entry.
+  - 3 unit tests: saved key first and never shown; unreadable key falls back.
+  - Browser test: the Super Admin tests a bad and a good key, saves, the hotel's chat uses the saved key and model, then the key is removed.
+  - `super-admin-ui.spec.ts` now expects the Settings section (21 links). The UI fixture and the integration test reset the setting to "server settings" because the test database is shared.
+- **Verified (run):** API and web type check and lint clean; API unit 266 passed; full API integration 565 passed; browser tests ai-assistant (2) and super-admin-ui passed; screenshot at 1440 px reviewed, no sideways scroll at 390 px.
+- **Follow-up (owner report, HTTP 429):** chat failed with "AI service not available" while the key test had passed, because listing models works without credit. The key test now makes a one-token chat with the chosen model. OpenAI's short error code (only that, never the body) is logged and mapped: `insufficient_quota` → "the OpenAI account has no credit" (Super Admin: add credit under Billing), rate limit → "busy, try again in a minute", `model_not_found` → choose another model. Integration test covers no-credit (key test and chat) and rate limit; ai-assistant integration + WhatsApp 15 passed, unit 7 passed, browser 2 passed.
+
+## 411. AI Assistant: Google Gemini instead of OpenAI (2026-12-12)
+
+- Owner request: "use Google Gemini API instead of other api" (replacing the earlier "use Claude API" idea; the briefly added `@anthropic-ai/sdk` was removed again). Gemini now does all three jobs: **chat with tools, speech to text and spoken replies**. There is **no new dependency**: it uses plain `fetch` to `generateContent`, all in `apps/api/src/ai-assistant/gemini.client.ts`, which replaces `openai.client.ts`.
+  - **Chat:** the tools become Gemini function declarations. The schema is reduced to what Gemini accepts: `type`, `description`, `properties`, `required`, `items` and `enum`. Each model turn is sent back unchanged, so Gemini 3 keeps its thought signatures, and all function results go back in one turn, matched by call id. The last of the 6 rounds uses tool mode `NONE`, so the model must answer in words. Saved history is merged so it starts with the user and the turns alternate.
+  - **Speech to text:** the recording is sent inline (webm, ogg, mp4, wav) with a transcript prompt and a Malayalam or English hint.
+  - **Spoken replies:** a Gemini TTS model with the chosen voice. Raw PCM gets a WAV header, so `/assistant/speech` now returns `audio/wav`.
+  - **generateContent vs Interactions:** Google calls generateContent "legacy but supported" and recommends the newer Interactions API. That API's function-call step format is not fully documented yet, so the change is kept to the one adapter file.
+- **Env:** `GEMINI_API_KEY`, `GEMINI_BASE_URL`, `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `GEMINI_TRANSCRIBE_MODEL` (default `gemini-3.5-flash-lite`, or "off"), `GEMINI_TTS_MODEL` (default `gemini-3.8-flash-lite-tts`, or "off"), `GEMINI_TTS_VOICE` (`Kore`) and `GEMINI_TIMEOUT_SECONDS`. These replace the `OPENAI_*` variables; `.env.example` is updated. The real `.env` was not touched.
+- **Super Admin → AI Assistant:**
+  - **Key:** a "Google Gemini API Key" panel that links to aistudio.google.com/apikey and shows the key as `AIza…abcd`. Keys are checked loosely (30–200 letters, digits, `-` or `_`). **Test** sends a tiny request to the chosen model.
+  - **Models and voices:** gemini-3.5-flash-lite, gemini-3.6-flash and gemini-3.8-flash; 16 Gemini voices.
+  - **Old settings:** an OpenAI key, model or voice saved earlier is ignored (rows now carry `provider: "gemini"`, and the key has a new encryption label), so the page simply shows "no key".
+  - No migration (same `platform_settings` row).
+- **Errors:** only the HTTP status and Google's short codes are logged, never the key.
+  - A bad key gives "Google did not accept this key".
+  - HTTP 429 gives a quota or rate-limit message for the admin and for hotel users.
+  - 403 and 404 have their own messages.
+  - Free tier not available (`FAILED_PRECONDITION`) asks the admin to turn on billing.
+- **Tests:**
+  - **Fake servers:** `test/support/fake-gemini.ts` and `apps/web/e2e/fake-gemini-server.mjs` replace the OpenAI fakes. Like Gemini, they refuse a returned function call that has no thought signature, and they refuse bad keys.
+  - **Integration (11 tests):** a new test checks that the model must answer in words after 5 tool rounds. Existing checks are updated for function results by id, the schema cleaning, the alternating history, the inline audio, WAV speech, and the Gemini key messages.
+  - **Unit (9 tests):** two new tests cover ignoring old OpenAI settings, and the schema cleaning plus the WAV header.
+- **Verified (run):**
+  - API and web type check and lint: clean.
+  - API unit: 268 passed.
+  - Full API integration: 566 passed.
+  - Browser tests `ai-assistant` (2) and `super-admin-ui` (11): passed.
+- Not verified against the real Google service; only local fakes were used. The owner's real key test in the Super Admin page is the first live check.
+- **Follow-up (owner report):** a real new AI Studio key was refused as "does not look like a Gemini API key". Google now also issues keys in a newer, longer form starting with `AQ.` and containing dots. The check now allows 20–300 characters with no spaces (letters, digits and `. _ - ~ + / =`), and spaces or line breaks copied with the key are removed. The hint says "starts with AIza or AQ.". The integration test now covers an `AQ.` key with a trailing line break; the ai-assistant integration tests (11) passed, and type check and lint are clean.
+
+## 412. AI Assistant: hands-free voice call screen (2026-12-12)
+
+- Owner request: "i need chatbot and speaking like this", with a photo of a dark call screen: a round assistant badge with a sound meter, a hint line, the conversation as bubbles, and Mute and End buttons. A new **Voice call** button in the AI Assistant header opens this screen full-size (`features/ai-assistant/voice-call.tsx`).
+- **How it works:**
+  - The microphone stays open. A short pause (about 1.3 s) after speaking ends the sentence. It is then written down (Gemini speech to text, or the browser's own recognition), sent, and the answer is read aloud. After that it listens again.
+  - **Tapping the circle** sends what was said at once (useful in a noisy lobby), or interrupts while it is speaking.
+  - **Mute** pauses listening; **End** (or Esc) closes the call and frees the microphone.
+  - Very long speech is sent after 30 s, and silence never builds up a large recording.
+- **Screen and safety:**
+  - The meter follows the voice level while listening, waves while speaking or thinking, and stays flat when muted (it is still when the system asks for reduced motion).
+  - The last 8 messages show as bubbles. A prepared change shows its card with Confirm and Cancel: **nothing is changed by voice alone**, and the result is read aloud.
+  - Messages from the call stay in the normal chat and history.
+- `useSpeaker` now also has `speakAndWait`, which resolves when reading ends or is stopped. `send` and `decide` return the assistant's message and take a "read it here" flag, so the call reads each answer only once.
+- **Tests:** new browser test "talks hands-free in a voice call": the fake microphone is heard, the transcript and answer bubbles appear, transcribe, chat and speech requests are made, Mute shows "Muted", and End closes the call with the messages kept in the chat.
+- **Verified (run):** web type check and lint clean; browser tests `ai-assistant` (3) passed; screenshots of the call screen at 1440 and 390 px reviewed, no sideways scroll.
+- **Follow-up (owner request):** "when click this button this layout inside like chat bot". The voice call now opens **inside the chat box**, like a chatbot widget, instead of covering the whole screen. The conversation area fills the space, and Mute and End stay at the bottom of the box. The browser test now finds it as the "Voice conversation" region; `ai-assistant` (3) passed after a web build, and screenshots at 1440 and 390 px were reviewed with no sideways scroll.
+- **Follow-up (owner request):** "make it white background". The voice call now has a white background: a light sky-blue circle and sound bars, light grey conversation area, white answer bubbles, blue question bubbles, and a white Mute button. It turns dark when the app is in dark mode. `ai-assistant` (3) passed after a web build; screenshots at 1440 and 390 px reviewed.
+- **Follow-up (owner report):** "if am not asking anything automatically send message". Background noise no longer sends messages.
+  - **In the browser:** speech starts only after 0.3 s of sustained voice above a higher level, and short scattered sounds fade away. A sentence is sent only if it holds at least 0.7 s of voice; otherwise it is thrown away and listening starts again.
+  - **After speaking:** the assistant waits 0.6 s before listening again, so the end of its own voice is not picked up.
+  - **Gemini:** speech to text is told to answer `NO_SPEECH` for silence, noise, music, a TV or distant people. The API then returns empty text, and nothing is sent.
+  - **Verified (run):** integration test checks the prompt and that a noise recording returns empty text; `ai-assistant` integration (11) and browser (3) passed; API and web type check and lint clean.
+- **Follow-up (owner request):** "keep this tab for speech and based on selected language speech work". The Text / Voice switch and the language menu stay, and the chosen language now drives the whole voice.
+  - **Menu:** relabelled "Auto language", മലയാളം or English; its screen-reader name is "Language for replies and voice".
+  - **Replies:** with മലയാളം they are always in Malayalam script, even when you speak English or Manglish. With English they are always in simple English. Auto keeps the old rule (the language of each message). The chat request carries `language`, which picks the rule in the instructions for Gemini.
+  - **Speaking:** `/assistant/speech` takes `language` and asks Gemini to speak Malayalam (`languageCode ml-IN`, Kerala pronunciation) or English (`en-IN`).
+  - **Listening:** speech to text gets a stronger hint (Malayalam script, or English letters).
+  - The voice call uses the same language.
+  - **Verified (run):** unit 9 and integration 12 passed (new tests for the reply rule, a refused unknown language, and `ml-IN` / `en-IN` speech); browser `ai-assistant` 3 passed; type check and lint clean.
+- **Follow-up (owner report):** "tab is missing". The voice call covered the whole chat box, including the header. It now covers only the area below the header, so the Text / Voice switch and the language menu stay visible and usable during a call. While a call is open, the header button becomes a red **End call**. Choosing Text ends the call, and a language change applies to the call at once. Browser test checks the header controls during a call; `ai-assistant` (3) passed after a web build; screenshots at 1440 and 390 px reviewed.
+- **Follow-up (owner report, "not getting response", toast "Request failed with status 500"):** the web proxy log showed `socket hang up` on `/assistant/transcribe`, with no Gemini error in the API log. The web proxy stops waiting for the API after 30 seconds by default, and a slow Gemini answer was most likely cut off.
+  - **Proxy:** `experimental.proxyTimeout` is now 120 s (`apps/web/next.config.ts`).
+  - **Faster answers:** Gemini 3+ models are asked to think little: thinking level `LOW` for chat, `MINIMAL` for speech to text, none for speech. A model that refuses the setting (HTTP 400) is asked once more without it.
+  - **Logging:** every Gemini call logs its purpose, model, HTTP status and time (never the content), so a slow or failing call can be seen.
+  - **Message:** a 5xx without a message now says "The server did not answer in time. Please try again in a moment." instead of "Request failed with status 500."
+  - **Verified (run):** a new integration test checks the thinking levels and the retry without them; unit 9, integration 13 and browser `ai-assistant` 3 passed; API and web type check and lint clean. Not yet checked against real Gemini response times.
+
+## 413. AI Assistant: floating button instead of a menu item (2026-12-12)
+
+- Owner request: "remove ai assistant from left menu and use right side bottom with attractive icon and color".
+  - **Menus:** AI Assistant is gone from the sidebar (Overview) and from the Classic theme's Front Desk group (back to 5 links).
+  - **The button:** a round button at the bottom right of every business page opens `/ai-assistant` (`features/ai-assistant/assistant-launcher.tsx`). It has an emerald→teal→sky gradient, a soft pulsing glow, a white ring and a small amber "✦ AI" badge. On wide screens an "AI Assistant" label slides out on hover.
+  - **Placement:** on phones it sits above the bottom bar, and it doesn't cover the right-edge notification tabs.
+  - **Who sees it:** only users with `assistant.use`, so it follows the business's "AI Assistant" feature. It is hidden on the assistant page itself and when printing. The page header title stays "AI Assistant".
+- **Tests:** the `ai-assistant` browser test now checks the menu has no AI Assistant link, opens the page from the floating button, and checks the button is hidden there. `classic-theme.spec.ts` expects 5 Front Desk links (in two places).
+- **Verified (run):**
+  - Web type check and lint: clean.
+  - Browser tests passed: `ai-assistant`, `classic-theme`, `business-ui`, `mobile-theme`, `user-permissions` and `checkout-alerts` (29 tests; one Classic count was missed at first, then fixed and re-run).
+  - Screenshots at 1440 and 390 px reviewed.
+
+## 414. Help Center pinned to the bottom of the sidebar (2026-12-12)
+
+- Owner request: "make help center menu as fixed on left side bar bottom".
+- `SidebarShell` takes an optional `pinnedGroup`. It renders below the scrolling list (a top border, does not scroll) inside the same "Main" navigation landmark, as a group named by its title. It works on the collapsed rail (icon with tooltip) and in the phone drawer.
+- The business sidebar moves its "Help" section (Help Center) into `pinnedGroup` in both the Modern and Classic themes. Permissions, translation, the active state and the favourite star are unchanged. The Super Admin console is not changed.
+- Tests: `help-center.spec.ts` checks that Help Center sits in the pinned area near the bottom of the window and is not in the scrolling list. Playwright help-center, classic-theme and business-ui: 25 passed. Screenshots checked at 1440 px (open and collapsed) and 390 px (drawer). Web tsc and eslint are clean.
+
+## 415. Separate detailed reports with Excel download (2026-12-12)
+
+- Owner requests: "need reports for this on report section" (Revenue, Monthly GST Statement, Monthly NonGST Statement, Guest Rate Report, Payout Report), "need seperate report", "excel download".
+- Each report has its own page and its own menu item under Reports: `/reports/revenue`, `/reports/gst-statement`, `/reports/non-gst-statement`, `/reports/guest-rates`, `/reports/payouts`. The Classic theme has them too. The original Reports page stays (its menu item now matches only `/reports` exactly). The labels have Malayalam translations.
+- API: `GET /api/v1/reports/detailed/:kind`, plus `/excel` for an .xlsx workbook. It needs `reports.view`; the Payout Report also needs `payouts.manage`, so it is for Admins only. Periods: range reports take from/to (up to 92 days, default this month); monthly reports take `month=YYYY-MM` (default this month). Everything is scoped to the active location, deleted reservations and archived payouts are left out, and dates follow the hotel's time zone.
+  - **Revenue:** day by day, by the day each bill was finalized. Columns: bills, room charges (with extra beds), discounts, food & services, other charges, tax, total billed, credit notes, net revenue, and payments collected.
+  - **Monthly GST Statement:** each bill with GST, showing taxable and non-taxable value, GST %, and CGST/SGST (split equally because hotel supply is intra-state; an odd paisa goes to SGST). Also lists credit notes on GST bills and totals by GST rate. The key figures are net of credit notes, and the GSTIN is shown.
+  - **Monthly Non-GST Statement:** bills without GST, with the reason (exempt with its reason, no GST rate set, or no taxable charges), credit notes, net total, paid, and balance.
+  - **Guest Rate Report:** bookings arriving in the range, showing standard rate, rate given, difference, discount, room value, source, status, and notes (rate changed and why, without GST, extra beds). Hourly bookings are shown in hours.
+  - **Payout Report:** payouts with GST, then totals by expense type and by payment method.
+- Web: one shared page component shows the key figures and tables with totals rows, a month picker (with previous/next) or date range with quick ranges, and **Excel** (built by the API with the existing no-library .xlsx writer, now with a multi-row report sheet: bold titles, shaded headers, numbers stored as numbers, text never a formula), **Download CSV**, and **Print / PDF**.
+- Tests:
+  - API unit: `detailed-report-rules.spec.ts` (GST split, months and leap years, nights, workbook). The full unit suite passes.
+  - API integration: `detailed-reports.e2e-spec.ts`, 7 passed. Covers every figure of all five reports, hotel-time month edges, credit notes, archived payouts, the Excel download, 404/400/403 checks, Managers refused the Payout Report, and business isolation. The existing reports and data-transfer integration specs also pass.
+  - Playwright: `reports.spec.ts` gained 3 tests (sidebar links and active state, each page, Excel/CSV downloads, roles, phone fit). Reports, classic-theme, business-ui, user/staff-permissions and ssr: 33 passed. Screenshots checked.
+
+## 416. "Offers" renamed to "Promotions" (2026-12-12)
+
+- Owner request: "change offer to promotion" (the Marketing menu item).
+- The menu item is now **Promotions** (Malayalam: പ്രമോഷനുകൾ). The address stays `/offers`, so saved links still work.
+- The promotion pages use the new name in their titles, browser tab titles, "Add promotion", the details/tracking/actions areas, empty states, the delete dialog, and messages ("Promotion saved/sent/deleted"). Kept on purpose: the guest consent wording ("agreed to receive offers", the consent recorded on the guest form), the "Spin Wheel Offers" page, and the text sent to guests on WhatsApp.
+- Bug found by the tests and fixed: the floating AI Assistant button (item 413) covered the buttons on the right of the promotion pages' bottom action bar ("Send on WhatsApp", "Send again"), because its hidden hover label still took up space and caught clicks over about 160 px. The label now sits outside the button's box, so only the round button takes clicks. The promotion action bar also keeps its right side clear (`pe-20`/`sm:pe-24`).
+- Tests: `offers.spec.ts` updated to the new names, plus a check that the menu shows Promotions (and not Offers) and opens `/offers`.
+  - The first runs hung on the click covered by the AI button (trace showed "assistant-launcher intercepts pointer events"); they pass after the fix.
+  - Playwright offers and ai-assistant: 9 passed. Check-out, spin-wheel, mobile-theme and ad-whatsapp: 17 passed. Classic-theme and business-ui passed earlier in this item.
+  - Web tsc and eslint are clean.
+
+## 417. Help Center: Tutorials search in the left box, compact tabs with the language switch (2026-12-12)
+
+- Owner requests: "make search inside left box"; "this tab width reduce and align left and language selection right of the tab".
+- Tutorials: the search box moved from the banner into the "All Videos" box, above the category and language filters (placeholder "Search videos", label "Search tutorials"). In `HelpCenterLayout` the banner search is now optional; the Knowledge Base tab keeps its banner search.
+- Both tabs: the Knowledge Base / Tutorials tab bar fits its content on the left (full width on phones), with the English / മലയാളം switch right beside it in a white pill instead of inside the banner.
+- Tests: `help-center.spec.ts` checks that the search sits in the "Filter tutorials" group and is the page's only search box. Help-center: 7 passed after the search move and 7 passed again after the tab change. Screenshots checked at 1440 and 390 px (no sideways scroll on the phone). Web tsc and eslint are clean.
+- Follow-up (owner request "remove this blue section and language selection align right"):
+  - The coloured banner is gone from both tabs. Each tab title stays as a hidden heading for screen readers, and the language switch now sits at the right end of the tabs row.
+  - The Knowledge Base search moved into its "Topics" box ("Search articles"), using the same shared `PanelSearch` as Tutorials.
+  - Tests: `help-center.spec.ts` now checks that the banner text is gone, that the switch is on the tabs row well to the right of the tabs, and that the Knowledge Base search is visible. Help-center: 7 passed. Screenshot checked; web tsc and eslint are clean.
+- Follow-up (owner request "fix style add border radius"): in the Classic theme the English / മലയാളം buttons were squared (Classic gives every `rounded-full` button 3 px corners) inside their round frame. The Classic rule now skips buttons marked `data-keep-round`, and the language switch marks its buttons with it, so they stay round in both themes. `classic-theme.spec.ts` checks the selected button's corner radius is at least 16 px. Classic-theme and help-center: 11 passed.
+
+---
+
 ## 15. Exact next task
 
 **Item 41 of §14a (walk-in shows only the dashboard room) is done and awaiting owner review.** **Item 40 of §14a (Check-in and Check-out out of the menu) is done and awaiting owner review.** **Item 39 of §14a (Super Admin Light and Dark theme) is done and awaiting owner review.** **Item 38 of §14a (one Property Setup menu) is done and awaiting owner review.** **Item 37 of §14a (Staff Salary Details like the reference) is done and awaiting owner review.** **Item 36 of §14a (Basic Salary percentages) is done and awaiting owner review.** **Item 35 of §14a (Add Staff Login like the reference) is done and awaiting owner review.** **Item 34 of §14a (no attendance for Admins) is done and awaiting owner review.** **Item 33 of §14a (room board on the dashboard) is done and awaiting owner review.** **Item 32 of §14a (role in Staff Registration) is done and awaiting owner review.** **Item 31 of §14a (Staff Settings tabs: shifts, basic salary, leave settings) is done and awaiting owner review.** **Item 30 of §14a (Staff Management menu, registration, settings, logins, reports) is done and awaiting owner review.** **Item 29 of §14a (Staff accounts and Staff login) is done and awaiting owner review.** **Item 28 of §14a (salary and attendance review) is done and awaiting owner review.** **Item 27 of §14a (owner decisions on attendance and salary) is done and awaiting owner review.** **Item 26 of §14a (staff attendance system) is done and awaiting owner review.** **Item 25 of §14a (theme, mobile dashboards, attendance, favourites, ads, salary) is done and awaiting owner review.** **The location switcher and Phase 6.7 are done and awaiting owner review** (§14a item 24). **The Room Reservation grid (§14 item 23), the owner changes (§14 item 22) and the Room Dashboard (§14 item 21) are also awaiting review.**

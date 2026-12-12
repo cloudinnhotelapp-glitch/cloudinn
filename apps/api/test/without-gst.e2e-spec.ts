@@ -1,7 +1,7 @@
-// Integration tests for "With GST / Without GST" at check-in and checkout (owner request 2026-11-29): a room checked in
-// without GST has no tax in its estimate or on its bill; the choice needs an Admin or Manager ("billing.taxExempt") and a
-// reason, at check-in (walk-in or reservation) or at checkout; going back to With GST needs nothing; and every choice is
-// audited. Fixture rooms: 3000.00 a night, tax 12%. Runs only against hotel_management_test.
+// Integration tests for the removal of "Without GST" (added 2026-11-29, removed site-wide at the owner's request
+// 2026-12-10): every room is billed with GST; asking for Without GST at a walk-in, a reservation check-in, or a checkout is
+// refused for every role; a room checked in without GST before the removal keeps it at checkout (and can go back to With
+// GST). Fixture rooms: 3000.00 a night, tax 12%. Runs only against hotel_management_test.
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { SESSION_COOKIES, type BusinessRole, type CheckOutPreview } from '@hms/shared';
@@ -14,7 +14,7 @@ import { createTestApp } from './support/test-app.js';
 
 const d = (offset: number) => addDays(todayInTimeZone('Asia/Kolkata'), offset);
 
-describe('With or without GST (e2e)', () => {
+describe('Without GST removed (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
 
@@ -47,70 +47,49 @@ describe('With or without GST (e2e)', () => {
   type Done = { reservationId: string; estimate: Record<string, string>; stays: { stayId: string }[] };
   type Preview = CheckOutPreview & { lines: { type: string; amount: string }[] };
 
-  // Proves a walk-in without GST: no tax in the estimate, at checkout, or on the bill; the choice is stored and audited.
-  it('checks in and out without GST', async () => {
-    const { tenant, manager, rooms, walkIn } = await setup();
-    const done = (await post(manager, '/check-in/walk-in', walkIn(rooms[0]!, { withoutGst: true, withoutGstReason: 'Government guest, exempt' })).expect(201)).body as Done;
-    expect(done.estimate).toMatchObject({ subtotal: '3000.00', tax: '0.00', total: '3000.00' });
-    const room = await prisma.reservationRoom.findFirstOrThrow({ where: { reservationId: done.reservationId } });
-    expect([room.taxExempt, room.taxExemptReason]).toEqual([true, 'Government guest, exempt']);
+  const REMOVED = 'Billing without GST is no longer available';
 
-    const preview = (await get(manager, `/check-out/stays/${done.stays[0]!.stayId}`).expect(200)).body as Preview;
-    expect([preview.withoutGst, preview.withoutGstReason, preview.taxRatePercent]).toEqual([true, 'Government guest, exempt', '12.00']);
-    expect(preview.lines.map((line) => line.type)).toEqual(['ROOM']);
-    expect([preview.tax, preview.total]).toEqual(['0.00', '3000.00']);
-    // Checked out by anyone allowed to check out: the choice made at check-in is kept without asking again.
-    const receptionist = await login(tenant, 'RECEPTIONIST');
-    const out = (await post(receptionist, `/check-out/stays/${done.stays[0]!.stayId}`, { payments: [{ amount: '3000', method: 'CASH' }] }).expect(201)).body as { billId: string };
-    const bill = await prisma.bill.findUniqueOrThrow({ where: { id: out.billId }, include: { charges: true } });
-    expect([bill.taxRatePercent.toFixed(2), bill.taxTotal.toFixed(2), bill.grandTotal.toFixed(2)]).toEqual(['0.00', '0.00', '3000.00']);
-    expect(bill.charges.some((charge) => charge.type === 'TAX')).toBe(false);
-
-    const actions = await prisma.auditLog.findMany({ where: { businessId: tenant.businessId, action: { in: ['reservation.checked_in', 'reservation.checked_out'] }, entityId: done.reservationId } });
-    for (const entry of actions) expect(entry.metadata).toMatchObject({ withoutGst: true, withoutGstReason: 'Government guest, exempt' });
-    expect(actions).toHaveLength(2);
-  });
-
-  // Proves only Admins and Managers may choose Without GST, and only with a reason.
-  it('needs an Admin or Manager and a reason', async () => {
-    const { manager, receptionist, guest, rooms, walkIn } = await setup();
-    const refused = await post(receptionist, '/check-in/walk-in', walkIn(rooms[0]!, { withoutGst: true, withoutGstReason: 'Asked for it' })).expect(403);
-    expect(JSON.stringify(refused.body)).toContain('permission to bill without GST');
-    const noReason = await post(manager, '/check-in/walk-in', walkIn(rooms[0]!, { withoutGst: true })).expect(400);
-    expect(noReason.body.message.join(' ')).toContain('reason for billing without GST');
+  // Proves no one can choose Without GST any more, at check-in or checkout, and the normal bill has GST.
+  it('refuses Without GST at check-in and checkout for every role, and bills with GST', async () => {
+    const { tenant, manager, receptionist, guest, rooms, walkIn } = await setup();
+    const admin = await login(tenant, 'ADMIN');
+    for (const session of [admin, manager, receptionist]) {
+      const refused = await post(session, '/check-in/walk-in', walkIn(rooms[0]!, { withoutGst: true, withoutGstReason: 'Government guest, exempt' })).expect(400);
+      expect(refused.body.message.join(' ')).toContain(REMOVED);
+    }
     expect(await prisma.reservation.count({ where: { guestId: guest.id } })).toBe(0);
-    // With GST (the normal check-in) is open to the Receptionist.
-    const normal = (await post(receptionist, '/check-in/walk-in', walkIn(rooms[0]!, { withoutGst: false })).expect(201)).body as Done;
-    expect(normal.estimate).toMatchObject({ tax: '360.00', total: '3360.00' });
-  });
-
-  // Proves the choice can be made or undone at checkout.
-  it('changes GST at checkout', async () => {
-    const { manager, receptionist, rooms, walkIn } = await setup();
-    // Checked in with GST; the Manager checks out without GST, with a reason.
-    const withGst = (await post(manager, '/check-in/walk-in', walkIn(rooms[0]!)).expect(201)).body as Done;
-    const stayA = withGst.stays[0]!.stayId;
-    expect(((await get(manager, `/check-out/stays/${stayA}`).expect(200)).body as Preview).tax).toBe('360.00');
-    await post(receptionist, `/check-out/stays/${stayA}`, { withoutGst: true, withoutGstReason: 'Exempt', payments: [{ amount: '3000', method: 'CASH' }] }).expect(403);
-    await post(manager, `/check-out/stays/${stayA}`, { withoutGst: true, payments: [{ amount: '3000', method: 'CASH' }] }).expect(400);
-    const outA = (await post(manager, `/check-out/stays/${stayA}`, { withoutGst: true, withoutGstReason: 'Diplomatic guest', payments: [{ amount: '3000', method: 'CASH' }] }).expect(201)).body as { billId: string };
-    expect((await prisma.bill.findUniqueOrThrow({ where: { id: outA.billId } })).grandTotal.toFixed(2)).toBe('3000.00');
-    expect((await prisma.reservationRoom.findFirstOrThrow({ where: { reservationId: withGst.reservationId } })).taxExemptReason).toBe('Diplomatic guest');
-
-    // Checked in without GST; the Receptionist checks out with GST again (no permission needed for the normal bill).
-    const without = (await post(manager, '/check-in/walk-in', walkIn(rooms[1]!, { withoutGst: true, withoutGstReason: 'Exempt at check-in' })).expect(201)).body as Done;
-    const outB = (await post(receptionist, `/check-out/stays/${without.stays[0]!.stayId}`, { withoutGst: false, payments: [{ amount: '3360', method: 'CASH' }] }).expect(201)).body as { billId: string };
-    const billB = await prisma.bill.findUniqueOrThrow({ where: { id: outB.billId } });
-    expect([billB.taxRatePercent.toFixed(2), billB.grandTotal.toFixed(2)]).toEqual(['12.00', '3360.00']);
-    expect((await prisma.reservationRoom.findFirstOrThrow({ where: { reservationId: without.reservationId } })).taxExempt).toBe(false);
-  });
-
-  // Proves a reservation checked in without GST keeps the choice on its rooms and the reservation's estimate.
-  it('checks in a reservation without GST', async () => {
-    const { manager, guest, rooms } = await setup();
     const made = (await post(manager, '/reservations', { guestId: guest.id, checkInDate: d(0), checkOutDate: d(1), adults: 1, rooms: [{ roomId: rooms[2] }] }).expect(201)).body as { id: string };
-    const done = (await post(manager, `/check-in/reservations/${made.id}`, { noPaymentReceived: true, withoutGst: true, withoutGstReason: 'SEZ unit' }).expect(201)).body as Done;
-    expect(done.estimate).toMatchObject({ tax: '0.00', total: '3000.00' });
-    expect((await prisma.reservationRoom.findFirstOrThrow({ where: { reservationId: made.id } })).taxExempt).toBe(true);
+    await post(admin, `/check-in/reservations/${made.id}`, { noPaymentReceived: true, withoutGst: true, withoutGstReason: 'SEZ unit' }).expect(400);
+
+    const done = (await post(receptionist, '/check-in/walk-in', walkIn(rooms[0]!)).expect(201)).body as Done;
+    expect(done.estimate).toMatchObject({ subtotal: '3000.00', tax: '360.00', total: '3360.00' });
+    const stayId = done.stays[0]!.stayId;
+    const preview = (await get(manager, `/check-out/stays/${stayId}`).expect(200)).body as Preview;
+    expect([preview.withoutGst, preview.tax]).toEqual([false, '360.00']);
+    await post(admin, `/check-out/stays/${stayId}`, { withoutGst: true, withoutGstReason: 'Diplomatic guest', payments: [{ amount: '3000', method: 'CASH' }] }).expect(400);
+    const out = (await post(receptionist, `/check-out/stays/${stayId}`, { payments: [{ amount: '3360', method: 'CASH' }] }).expect(201)).body as { billId: string };
+    const bill = await prisma.bill.findUniqueOrThrow({ where: { id: out.billId } });
+    expect([bill.taxRatePercent.toFixed(2), bill.taxTotal.toFixed(2), bill.grandTotal.toFixed(2)]).toEqual(['12.00', '360.00', '3360.00']);
+  });
+
+  // Proves a room checked in without GST before the removal keeps it at checkout, or goes back to With GST.
+  it('keeps Without GST on rooms checked in before the removal', async () => {
+    const { manager, receptionist, rooms, walkIn } = await setup();
+    // Two rooms checked in, then marked as they would be from before the removal.
+    const first = (await post(manager, '/check-in/walk-in', walkIn(rooms[0]!)).expect(201)).body as Done;
+    const second = (await post(manager, '/check-in/walk-in', walkIn(rooms[1]!)).expect(201)).body as Done;
+    for (const done of [first, second]) await prisma.reservationRoom.updateMany({ where: { reservationId: done.reservationId }, data: { taxExempt: true, taxExemptReason: 'Exempt at check-in' } });
+
+    const preview = (await get(receptionist, `/check-out/stays/${first.stays[0]!.stayId}`).expect(200)).body as Preview;
+    expect([preview.withoutGst, preview.withoutGstReason, preview.tax, preview.total]).toEqual([true, 'Exempt at check-in', '0.00', '3000.00']);
+    // Nothing sent about GST (what the checkout page does now): the stored choice is kept.
+    const outA = (await post(receptionist, `/check-out/stays/${first.stays[0]!.stayId}`, { payments: [{ amount: '3000', method: 'CASH' }] }).expect(201)).body as { billId: string };
+    const billA = await prisma.bill.findUniqueOrThrow({ where: { id: outA.billId }, include: { charges: true } });
+    expect([billA.taxRatePercent.toFixed(2), billA.grandTotal.toFixed(2)]).toEqual(['0.00', '3000.00']);
+    expect(billA.charges.some((charge) => charge.type === 'TAX')).toBe(false);
+    // Going back to With GST is still allowed.
+    const outB = (await post(receptionist, `/check-out/stays/${second.stays[0]!.stayId}`, { withoutGst: false, payments: [{ amount: '3360', method: 'CASH' }] }).expect(201)).body as { billId: string };
+    expect((await prisma.bill.findUniqueOrThrow({ where: { id: outB.billId } })).grandTotal.toFixed(2)).toBe('3360.00');
+    expect((await prisma.reservationRoom.findFirstOrThrow({ where: { reservationId: second.reservationId } })).taxExempt).toBe(false);
   });
 });

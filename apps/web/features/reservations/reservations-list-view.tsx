@@ -22,6 +22,7 @@ import {
   type Paginated,
   type ReservationListItem,
   type RoomTypeDetail,
+  formatClock,
 } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { compactInputClass, searchInputClass } from '@/components/ui/fields';
@@ -299,7 +300,13 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
                       <td className="whitespace-nowrap">
                         <div>{formatDay(r.checkInDate)}</div>
                         <div className="text-xs text-slate-500">
-                          to {formatDay(r.checkOutDate)} · {nightsBetween(r.checkInDate, r.checkOutDate)} night{nightsBetween(r.checkInDate, r.checkOutDate) === 1 ? '' : 's'}
+                          {r.hourly ? (
+                            `${formatClock(r.checkInTime)}–${formatClock(r.checkOutTime)} · ${r.hourly.hours} hours (hourly)`
+                          ) : (
+                            <>
+                              to {formatDay(r.checkOutDate)} · {nightsBetween(r.checkInDate, r.checkOutDate)} night{nightsBetween(r.checkInDate, r.checkOutDate) === 1 ? '' : 's'}
+                            </>
+                          )}
                         </div>
                       </td>
                       <td className="whitespace-nowrap">{formatGuests(r.adults, r.children)}</td>

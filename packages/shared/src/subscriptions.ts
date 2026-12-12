@@ -25,6 +25,23 @@ export const SUBSCRIPTION_PLAN_LABELS: Record<SubscriptionPlan, string> = {
   CUSTOM: 'Custom',
 };
 
+/**
+ * Terms of one year or more (owner request 2026-12-11 "flexible customer subscriptions for 1 year or more"): a Yearly
+ * subscription runs for 1 to SUBSCRIPTION_MAX_YEARS whole years. Older rows have no term stored and count as one year.
+ */
+export const SUBSCRIPTION_MAX_YEARS = 10;
+
+/** Whole years a subscription covers: its stored term for a Yearly plan (1 when none is stored), otherwise null. */
+export function subscriptionYears(plan: SubscriptionPlan, termYears: number | null | undefined): number | null {
+  return plan === 'YEARLY' ? (termYears ?? 1) : null;
+}
+
+/** The plan as shown: "Yearly" for one year, "3 Years" for a longer Yearly term, otherwise the plan's own name. */
+export function subscriptionPlanLabel(plan: SubscriptionPlan, termYears?: number | null): string {
+  const years = subscriptionYears(plan, termYears);
+  return years && years > 1 ? `${years} Years` : SUBSCRIPTION_PLAN_LABELS[plan];
+}
+
 export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = {
   ACTIVE: 'Active',
   PENDING: 'Pending',
@@ -106,6 +123,20 @@ export interface SubscriptionAccess {
   renewalDue: boolean;
 }
 
+/**
+ * Days before the end date from which the Super Admin's bell lists an Active subscription that has no renewal yet
+ * (owner request 2026-12-09: "expiring soon customer (10 days before) also need to show notification").
+ */
+export const SUBSCRIPTION_ENDING_NOTIFY_DAYS = 10;
+
+/** The subscriptions ending soon, for the Super Admin's bell (live: a business leaves the list once renewed). */
+export interface SubscriptionsEndingSoon {
+  days: number;
+  today: string;
+  /** Soonest first. */
+  items: { businessId: string; businessName: string; plan: SubscriptionPlan; termYears: number | null; endDate: string; daysLeft: number }[];
+}
+
 /** From this many days left, the renewal notice turns red. */
 export const SUBSCRIPTION_URGENT_DAYS = 7;
 
@@ -115,11 +146,17 @@ export function daysBetween(from: string, to: string): number {
 }
 
 /** Days left and whether a renewal is due, for the current Active subscription (see SubscriptionAccess). */
-export function subscriptionRenewalOf(periods: readonly SubscriptionPeriod[], state: SubscriptionState, current: SubscriptionPeriod | null, today: string): { daysLeft: number | null; renewalDue: boolean } {
+export function subscriptionRenewalOf(
+  periods: readonly SubscriptionPeriod[],
+  state: SubscriptionState,
+  current: SubscriptionPeriod | null,
+  today: string,
+  warningDays: number = SUBSCRIPTION_EXPIRY_WARNING_DAYS,
+): { daysLeft: number | null; renewalDue: boolean } {
   if (state !== 'ACTIVE' || !current) return { daysLeft: null, renewalDue: false };
   const daysLeft = daysBetween(today, current.endDate);
   const renewed = periods.some((p) => p.id !== current.id && (p.status === 'ACTIVE' || p.status === 'PENDING') && p.startDate > current.endDate);
-  return { daysLeft, renewalDue: daysLeft <= SUBSCRIPTION_EXPIRY_WARNING_DAYS && !renewed };
+  return { daysLeft, renewalDue: daysLeft <= warningDays && !renewed };
 }
 
 /** The fields of a subscription that decide the state (dates as YYYY-MM-DD). */
@@ -169,11 +206,13 @@ const PLAN_MONTHS: Partial<Record<SubscriptionPlan, number>> = { MONTHLY: 1, QUA
 
 /**
  * The end date a plan gives for a start date (YYYY-MM-DD): the day before the same date that many months later, kept
- * the end of short months (a monthly plan from 31 January ends on 28 or 29 February). Null for Custom.
+ * the end of short months (a monthly plan from 31 January ends on 28 or 29 February). A Yearly plan runs for the given
+ * number of whole years (1 by default). Null for Custom.
  */
-export function subscriptionPlanEndDate(plan: SubscriptionPlan, startDate: string): string | null {
-  const months = PLAN_MONTHS[plan];
-  if (!months || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return null;
+export function subscriptionPlanEndDate(plan: SubscriptionPlan, startDate: string, years = 1): string | null {
+  const planMonths = PLAN_MONTHS[plan];
+  if (!planMonths || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return null;
+  const months = plan === 'YEARLY' ? planMonths * Math.min(Math.max(Math.trunc(years) || 1, 1), SUBSCRIPTION_MAX_YEARS) : planMonths;
   const [y, m, d] = startDate.split('-').map(Number) as [number, number, number];
   const targetMonth = m - 1 + months;
   const lastDay = new Date(Date.UTC(y, targetMonth + 1, 0)).getUTCDate();
@@ -197,6 +236,8 @@ export function nextDay(date: string): string {
 export interface SubscriptionView {
   id: string;
   plan: SubscriptionPlan;
+  /** Whole years of a Yearly subscription (1 or more); null for other plans. */
+  termYears: number | null;
   startDate: string;
   endDate: string;
   status: SubscriptionStatus;
@@ -230,6 +271,8 @@ export interface SubscriptionPaymentView {
   refundedAt: string | null;
   refundReason: string | null;
   createdAt: string;
+  /** Its invoice (not cancelled), if one was generated (owner request 2026-12-09). */
+  invoice: { id: string; invoiceNumber: string } | null;
 }
 
 /** One business in the subscription list. */
@@ -242,14 +285,30 @@ export interface BusinessSubscriptionRow {
   expiringSoon: boolean;
   /** The subscription shown in the row: the current one, else the next, else the latest. */
   plan: SubscriptionPlan | null;
+  /** Whole years of a Yearly subscription; null for other plans. */
+  termYears: number | null;
   startDate: string | null;
   endDate: string | null;
+  /**
+   * Days from today to the shown subscription's end date (0 on its last day, negative once it has ended), for the
+   * expiry column (owner request 2026-12-11); null when there is no subscription.
+   */
+  daysLeft: number | null;
   paid: { currency: SubscriptionCurrency; amount: string }[];
+  /**
+   * The latest rupee payment (not refunded) of the subscription shown, with its invoice if one was generated, for the
+   * row's Generate invoice / View invoice action (owner request 2026-12-09). Null when there is none.
+   */
+  latestPayment: { id: string; invoice: { id: string; invoiceNumber: string } | null } | null;
 }
 
 /** The list filters (owner request: All, Active, Expired, Upcoming Expiry, Suspended, No Subscription). */
 export const SUBSCRIPTION_FILTERS = ['ALL', 'ACTIVE', 'EXPIRED', 'EXPIRING', 'SUSPENDED', 'NONE'] as const;
 export type SubscriptionFilter = (typeof SUBSCRIPTION_FILTERS)[number];
+
+/** How far ahead the Upcoming Expiry filter looks (owner request 2026-12-11: expiry management); 30 days by default. */
+export const SUBSCRIPTION_EXPIRY_WINDOWS = [7, 30, 60, 90] as const;
+export type SubscriptionExpiryWindow = (typeof SUBSCRIPTION_EXPIRY_WINDOWS)[number];
 
 export const SUBSCRIPTION_FILTER_LABELS: Record<SubscriptionFilter, string> = {
   ALL: 'All',
@@ -308,6 +367,8 @@ export interface CreateSubscriptionRequest {
   };
   subscription: {
     plan: SubscriptionPlan;
+    /** Whole years for a Yearly plan (1 to SUBSCRIPTION_MAX_YEARS; 1 when left out); must be left out for other plans. */
+    termYears?: number | null;
     startDate: string;
     endDate: string;
     status: SubscriptionStatus;
@@ -329,6 +390,8 @@ export const SUBSCRIPTION_RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
 export interface OwnSubscriptionView {
   id: string;
   plan: SubscriptionPlan;
+  /** Whole years of a Yearly subscription; null for other plans. */
+  termYears: number | null;
   startDate: string;
   endDate: string;
   status: SubscriptionStatus;

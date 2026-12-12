@@ -1,6 +1,7 @@
 // Display helpers for Reseller Management (owner request 2026-12-07), shared by the console and the reseller app.
 import {
   RESELLER_COMMISSION_BASIS_LABELS,
+  resellerRenewalValue,
   type ResellerCommissionBasis,
   type ResellerCommissionType,
   type SubscriptionCurrency,
@@ -12,10 +13,13 @@ export function money(currency: SubscriptionCurrency, amount: string): string {
   return `${value < 0 ? '−' : ''}${currency} ${Math.abs(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-// "10% of every payment" or "INR 500.00 on the first payment".
-export function commissionRule(rule: { commissionType: ResellerCommissionType; commissionValue: string; fixedCurrency: SubscriptionCurrency | null; commissionBasis: ResellerCommissionBasis }): string {
-  const value = rule.commissionType === 'PERCENTAGE' ? `${Number(rule.commissionValue)}%` : money(rule.fixedCurrency ?? 'INR', rule.commissionValue);
-  return `${value} · ${RESELLER_COMMISSION_BASIS_LABELS[rule.commissionBasis]}`;
+// "10% · Every successful subscription payment", "INR 500.00 · First successful subscription payment", or, with its own
+// renewal value (owner request 2026-12-10), "20% first payment · 10% renewals".
+export function commissionRule(rule: { commissionType: ResellerCommissionType; commissionValue: string; fixedCurrency: SubscriptionCurrency | null; commissionBasis: ResellerCommissionBasis; renewalCommissionValue?: string | null }): string {
+  const show = (v: string) => (rule.commissionType === 'PERCENTAGE' ? `${Number(v)}%` : money(rule.fixedCurrency ?? 'INR', v));
+  const renewal = resellerRenewalValue(rule);
+  if (renewal !== null && Number(renewal) !== Number(rule.commissionValue)) return `${show(rule.commissionValue)} first payment · ${show(renewal)} renewals`;
+  return `${show(rule.commissionValue)} · ${RESELLER_COMMISSION_BASIS_LABELS[rule.commissionBasis]}`;
 }
 
 // Today in the browser, YYYY-MM-DD.

@@ -8,7 +8,7 @@ import { compactInputClass, searchInputClass } from '@/components/ui/fields';
 import { Pagination } from '@/components/ui/pagination';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useApiQuery } from '@/hooks/use-api-query';
-import { formatDateTime, titleCase } from '@/lib/format';
+import { auditActionLabel, formatDateTime, titleCase } from '@/lib/format';
 
 // Loads and shows one page of audit entries with the chosen filters.
 export function AuditLogView() {
@@ -93,7 +93,10 @@ export function AuditLogView() {
                 {data.items.map((entry) => (
                   <tr key={entry.id} className="align-top">
                     <td className="whitespace-nowrap">{formatDateTime(entry.createdAt)}</td>
-                    <td className="font-mono text-xs">{entry.action}</td>
+                    <td>
+                      <span className="block text-sm font-medium">{auditActionLabel(entry.action)}</span>
+                      <span className="block font-mono text-xs text-slate-500">{entry.action}</span>
+                    </td>
                     <td>
                       {titleCase(entry.actorType)}
                       {entry.actorLabel && <span className="block text-xs text-slate-500">{entry.actorLabel}</span>}

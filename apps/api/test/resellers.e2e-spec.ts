@@ -6,6 +6,8 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import {
+  type BusinessLocationSubscriptions,
+  type CurrentSubscriptionPricing,
   resellerCommissionAmount,
   SESSION_COOKIES,
   type Paginated,
@@ -28,6 +30,7 @@ import {
 import type { PrismaService } from '../src/prisma/prisma.service.js';
 import { createSuperAdmin, createTenant, randomPassword, uniqueSuffix, type TestTenant } from './support/fixtures.js';
 import { captureSession, sessionHeaders, type SessionCookies } from './support/http.js';
+import { useLocationPricing } from './support/location-pricing.js';
 import { createTestApp } from './support/test-app.js';
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
@@ -48,8 +51,9 @@ describe('Reseller Management (e2e)', () => {
     const admin = await createSuperAdmin(prisma, false);
     const response = await request(app.getHttpServer()).post('/api/v1/super-admin/auth/login').send({ email: admin.email, password: admin.password }).expect(200);
     sa = captureSession(response, SESSION_COOKIES.superAdmin);
-    // Referrals are quoted from the Super Admin's package price (owner request 2026-12-07).
+    // The landing page pricing (owner request 2026-12-07), and the price per location referrals are quoted from (2026-12-11).
     await saPatch('/pricing', PRICING).expect(200);
+    await useLocationPricing(prisma);
   });
 
   afterAll(async () => {
@@ -95,11 +99,13 @@ describe('Reseller Management (e2e)', () => {
     return { id: (created.body as ResellerAccountDetail).id, username, password, session, applicationId };
   }
 
-  // Links a fresh approved referral of the reseller to a business, so its payments earn commission.
-  async function referBusiness(session: SessionCookies, couponCode: string, tenant: TestTenant): Promise<void> {
-    const submitted = await rPost(session, '/referrals', application(couponCode)).expect(201);
-    await saPost(`/applications/${submitted.body.id}/approve`).expect(200);
-    await saPost(`/applications/${submitted.body.id}/link`, { businessId: tenant.businessId }).expect(200);
+  // Links a fresh approved public referral to an existing business for the reseller, so its business-wide payments earn
+  // commission. (A referral sent from the reseller app now creates its own business when approved, owner request
+  // 2026-12-11; linking an existing business stays for public referrals whose reseller is chosen at link time.)
+  async function referBusiness(reseller: { id: string }, couponCode: string, tenant: TestTenant): Promise<void> {
+    const id = await submit(couponCode);
+    await saPost(`/applications/${id}/approve`).expect(200);
+    await saPost(`/applications/${id}/link`, { businessId: tenant.businessId, resellerId: reseller.id }).expect(200);
   }
 
   // Records a subscription payment through the existing Super Admin flow; returns the payment ID.
@@ -115,6 +121,14 @@ describe('Reseller Management (e2e)', () => {
       })
       .expect(201);
     return response.body.paymentId as string;
+  }
+
+  // Records the payment of every location of a business that waits for payment (amounts from the server).
+  async function payLocations(businessId: string): Promise<string[]> {
+    const view = (await http().get(`/api/v1/super-admin/subscriptions/${businessId}/locations`).set(sessionHeaders(sa)).expect(200)).body as BusinessLocationSubscriptions;
+    const subscriptionIds = view.locations.filter((l) => l.current?.status === 'PENDING').map((l) => l.current!.id);
+    const paid = await http().post(`/api/v1/super-admin/subscriptions/${businessId}/locations/payments`).set(sessionHeaders(sa, true)).send({ subscriptionIds, paymentDate: day(0), method: 'UPI', referenceNumber: `UPI-${uniqueSuffix()}`, receivedBy: 'Tini' }).expect(201);
+    return paid.body.paymentIds as string[];
   }
 
   const refund = (paymentId: string, reason = 'Customer cancelled') => http().post(`/api/v1/super-admin/subscriptions/payments/${paymentId}/refund`).set(sessionHeaders(sa, true)).send({ reason });
@@ -180,74 +194,67 @@ describe('Reseller Management (e2e)', () => {
     expect(listed.items.map((c) => c.id)).toEqual([coupon.id]);
   });
 
-  it('quotes the rooms of all locations from the package price, shows the commission, and refuses a total that is out of date', async () => {
-    // Everyone who fills the form can read the pricing; only the Super Admin can change it.
-    const pricing = (await http().get('/api/v1/public/reseller-pricing').expect(200)).body as { pricing: ResellerPricing };
-    expect(pricing.pricing).toMatchObject({ currency: 'INR', billingPeriod: 'YEARLY', packageRooms: 12, packagePrice: '12000.00', extraRoomPrice: '900.00' });
+  it('quotes locations × the price per location in force, shows the commission, and refuses a total that is out of date', async () => {
+    // The landing page settings (bulk package prices, contact phone) keep their own pricing record; only the Super Admin changes it.
     await http().patch('/api/v1/super-admin/resellers/pricing').send(PRICING).expect(401);
     await saPatch('/pricing', { ...PRICING, packagePrice: '0' }).expect(400);
     await saPatch('/pricing', { ...PRICING, packageRooms: 0 }).expect(400);
     await saPatch('/pricing', { ...PRICING, billingPeriod: 'CUSTOM' }).expect(400);
+    await saPatch('/pricing', { ...PRICING, packagePrice: '13000' }).expect(200);
+    await saPatch('/pricing', PRICING).expect(200);
+    const audits = await prisma.auditLog.findMany({ where: { action: 'reseller_pricing.updated' }, orderBy: { createdAt: 'desc' }, take: 2 });
+    expect(audits[1]!.metadata).toMatchObject({ after: { packagePrice: '13000.00' } });
 
-    // The coupon check now tells the commission rule, so the form can show the commission.
+    // Everyone who fills the form can read the prices in force (owner request 2026-12-11: price per location).
+    const current = (await http().get('/api/v1/public/subscription-pricing').expect(200)).body as CurrentSubscriptionPricing;
+    expect(current.settings).toMatchObject({ currency: 'INR', defaultPlan: 'YEARLY', taxMode: 'NONE', taxPercent: '0.00' });
+    expect(current.plans.find((p) => p.plan === 'YEARLY')).toMatchObject({ pricePerLocation: '12000.00', renewalPricePerLocation: '10000.00' });
+
+    // The coupon check tells the commission rule, so the form can show the commission.
     const percent = await createCoupon({ commissionType: 'PERCENTAGE', commissionValue: '10' });
     const check = (await http().get(`/api/v1/public/reseller-coupons/${percent.code}`).expect(200)).body as ResellerCouponCheck;
-    expect(check.commission).toEqual({ commissionType: 'PERCENTAGE', commissionValue: '10.00', fixedCurrency: null, commissionBasis: 'EVERY_PAYMENT' });
+    expect(check.commission).toEqual({ commissionType: 'PERCENTAGE', commissionValue: '10.00', fixedCurrency: null, commissionBasis: 'EVERY_PAYMENT', renewalCommissionValue: null });
 
-    // Priced per location (owner request 2026-12-07): Kochi 14 rooms = 12,000 + 2 × 900 = 13,800; Munnar 6 rooms = 12,000;
-    // total 25,800; commission 10% = 2,580.
+    // Two locations × 12,000 = 24,000; commission 10% = 2,400. Room counts no longer change the price.
     const locations = [{ name: 'Kochi', rooms: 14 }, { name: 'Munnar', rooms: 6 }];
-    // A total worked out over all rooms together (12,000 + 8 × 900 = 19,200) is not the price.
-    await http().post('/api/v1/public/reseller-applications').send(application(percent.code, { locations, quotedAmount: '19200.00' })).expect(409);
-    const id = (await http().post('/api/v1/public/reseller-applications').send(application(percent.code, { locations, quotedAmount: '25800' })).expect(201)).body.id as string;
+    // A room-based total (13,800 + 12,000 = 25,800) is not the price.
+    await http().post('/api/v1/public/reseller-applications').send(application(percent.code, { locations, quotedAmount: '25800.00' })).expect(409);
+    const id = (await http().post('/api/v1/public/reseller-applications').send(application(percent.code, { locations, quotedAmount: '24000' })).expect(201)).body.id as string;
     const detail = (await saGet(`/applications/${id}`).expect(200)).body as ResellerApplicationDetail;
     expect(detail.locations).toEqual(locations);
     expect(detail.totalRooms).toBe(20);
-    expect(detail.quote).toMatchObject({
-      currency: 'INR',
-      billingPeriod: 'YEARLY',
-      totalRooms: 20,
-      lines: [
-        { name: 'Kochi', rooms: 14, extraRooms: 2, amount: '13800.00' },
-        { name: 'Munnar', rooms: 6, extraRooms: 0, amount: '12000.00' },
-      ],
-      extraRooms: 2,
-      extraAmount: '1800.00',
-      amount: '25800.00',
-      commission: { amount: '2580.00', currency: 'INR' },
-    });
-    // Two small locations each pay the package price: 10 + 6 rooms = 24,000.
-    await http().post('/api/v1/public/reseller-applications').send(application(percent.code, { locations: [{ name: 'Kovalam', rooms: 10 }, { name: 'Varkala', rooms: 6 }], quotedAmount: '24000.00' })).expect(201);
+    expect(detail.quote).toMatchObject({ basis: 'PER_LOCATION', currency: 'INR', plan: 'YEARLY', locations: 2, pricePerLocation: '12000.00', subtotal: '24000.00', taxAmount: '0.00', total: '24000.00', commission: { amount: '2400.00', currency: 'INR' } });
     expect(detail.history.find((h) => h.action === 'reseller_application.submitted')).toBeDefined();
+    // Room counts are optional now.
+    await http().post('/api/v1/public/reseller-applications').send(application(percent.code, { locations: [{ name: 'Kovalam' }, { name: 'Varkala' }], quotedAmount: '24000.00' })).expect(201);
 
-    // 12 rooms or fewer pay the package price; a fixed commission is its own amount and currency.
+    // A fixed commission is its own amount and currency, per location.
     const fixed = await createCoupon({ commissionType: 'FIXED', commissionValue: '2500', fixedCurrency: 'INR', commissionBasis: 'FIRST_PAYMENT' });
     const small = (await http().post('/api/v1/public/reseller-applications').send(application(fixed.code, { locations: [{ name: 'Alleppey', rooms: 12 }], quotedAmount: '12000' })).expect(201)).body.id as string;
-    expect(((await saGet(`/applications/${small}`).expect(200)).body as ResellerApplicationDetail).quote).toMatchObject({ amount: '12000.00', extraRooms: 0, commission: { amount: '2500.00', currency: 'INR' } });
+    expect(((await saGet(`/applications/${small}`).expect(200)).body as ResellerApplicationDetail).quote).toMatchObject({ total: '12000.00', commission: { amount: '2500.00', currency: 'INR' } });
 
-    // Locations are required, with whole room counts of at least 1.
+    // Locations are required, with different names; a room count, when given, is a whole number of at least 1.
     await http().post('/api/v1/public/reseller-applications').send(application(percent.code, { locations: [] })).expect(400);
     await http().post('/api/v1/public/reseller-applications').send(application(percent.code, { locations: [{ name: 'Kochi', rooms: 0 }] })).expect(400);
     await http().post('/api/v1/public/reseller-applications').send(application(percent.code, { locations: [{ name: 'Kochi', rooms: 2.5 }] })).expect(400);
     await http().post('/api/v1/public/reseller-applications').send(application(percent.code, { locations: undefined })).expect(400);
+    await http().post('/api/v1/public/reseller-applications').send(application(percent.code, { locations: [{ name: 'Kochi' }, { name: 'kochi' }], quotedAmount: '24000' })).expect(400);
 
-    // A price change is audited; a total shown before the change is refused, so what was shown is what is saved.
-    await saPatch('/pricing', { ...PRICING, packagePrice: '13000' }).expect(200);
+    // A price change: a total shown before it is refused, so what was shown is what is saved.
+    await useLocationPricing(prisma, { price: '13000.00' });
     try {
       await http().post('/api/v1/public/reseller-applications').send(application(percent.code)).expect(409);
       await http().post('/api/v1/public/reseller-applications').send(application(percent.code, { quotedAmount: '13000.00' })).expect(201);
     } finally {
-      await saPatch('/pricing', PRICING).expect(200);
+      await useLocationPricing(prisma);
     }
-    const audits = await prisma.auditLog.findMany({ where: { action: 'reseller_pricing.updated' }, orderBy: { createdAt: 'desc' }, take: 2 });
-    expect(audits[1]!.metadata).toMatchObject({ after: { packagePrice: '13000.00' } });
 
-    // The reseller app sees the pricing too, and its own referral lists the quote.
+    // The reseller app sees the prices too, and its own referral lists the quote.
     const reseller = await createReseller(percent.code);
-    expect(((await rGet(reseller.session, '/pricing').expect(200)).body as { pricing: ResellerPricing }).pricing.packageRooms).toBe(12);
-    await rPost(reseller.session, '/referrals', application(percent.code, { locations: [{ name: 'Fort Kochi', rooms: 20 }], quotedAmount: '19200' })).expect(201);
+    expect(((await rGet(reseller.session, '/subscription-pricing').expect(200)).body as CurrentSubscriptionPricing).plans.find((p) => p.plan === 'YEARLY')?.pricePerLocation).toBe('12000.00');
+    await rPost(reseller.session, '/referrals', application(percent.code, { locations: [{ name: 'Fort Kochi', rooms: 20 }], quotedAmount: '12000' })).expect(201);
     const own = ((await rGet(reseller.session, '/referrals').expect(200)).body as Paginated<ResellerOwnReferral>).items[0]!;
-    expect(own).toMatchObject({ totalRooms: 20, locations: [{ name: 'Fort Kochi', rooms: 20 }], quote: { amount: '19200.00', commission: { amount: '1920.00' } } });
+    expect(own).toMatchObject({ totalRooms: 20, locations: [{ name: 'Fort Kochi', rooms: 20 }], quote: { total: '12000.00', commission: { amount: '1200.00' } } });
   });
 
   it('saves a public referral as Pending Review without creating any account, refuses duplicates, and records the review', async () => {
@@ -397,7 +404,7 @@ describe('Reseller Management (e2e)', () => {
     const tenant = await createTenant(prisma, { locationCount: 1, roomsPerLocation: 1 });
     // A payment before the business was linked earns nothing.
     await pay(tenant.businessId, '1000.00', 'AED');
-    await referBusiness(reseller.session, coupon.code, tenant);
+    await referBusiness(reseller, coupon.code, tenant);
     // The rules were copied: changing the coupon later does not change this referral.
     await saPatch(`/coupons/${coupon.id}`, couponBody({ code: coupon.code, commissionValue: '50' })).expect(200);
 
@@ -446,7 +453,7 @@ describe('Reseller Management (e2e)', () => {
     const percent = await createCoupon({ commissionType: 'PERCENTAGE', commissionValue: '5', commissionBasis: 'EVERY_PAYMENT' });
     const reseller = await createReseller(coupon.code);
     const fixedTenant = await createTenant(prisma, { locationCount: 1, roomsPerLocation: 1 });
-    await referBusiness(reseller.session, coupon.code, fixedTenant);
+    await referBusiness(reseller, coupon.code, fixedTenant);
     const firstPayment = await pay(fixedTenant.businessId, '300.00', 'USD');
     await pay(fixedTenant.businessId, '300.00', 'USD');
     let rows = await commissionsOf(reseller.id);
@@ -460,15 +467,15 @@ describe('Reseller Management (e2e)', () => {
 
     // A second business on a percentage coupon in USD: wallets stay per currency.
     const usdTenant = await createTenant(prisma, { locationCount: 1, roomsPerLocation: 1 });
-    await referBusiness(reseller.session, percent.code, usdTenant);
+    await referBusiness(reseller, percent.code, usdTenant);
     await pay(usdTenant.businessId, '1000.00', 'USD');
     expect(await wallet(reseller.session, 'INR')).toMatchObject({ pending: '500.00' });
     expect(await wallet(reseller.session, 'USD')).toMatchObject({ pending: '50.00' });
 
     // A business can be linked only once.
-    const again = await rPost(reseller.session, '/referrals', application(percent.code)).expect(201);
-    await saPost(`/applications/${again.body.id}/approve`).expect(200);
-    await saPost(`/applications/${again.body.id}/link`, { businessId: usdTenant.businessId }).expect(409);
+    const again = await submit(percent.code);
+    await saPost(`/applications/${again}/approve`).expect(200);
+    await saPost(`/applications/${again}/link`, { businessId: usdTenant.businessId, resellerId: reseller.id }).expect(409);
 
     // The commission row is unique per payment, so a payment can never earn twice.
     const one = rows.find((r) => r.paymentId === third)!;
@@ -483,11 +490,69 @@ describe('Reseller Management (e2e)', () => {
     expect(consoleDashboard.totals.map((t) => t.currency)).toEqual(expect.arrayContaining(['INR', 'USD']));
   });
 
+  it('earns 20% on the first payment and 10% on each renewal, with the renewal value copied when the business is linked', async () => {
+    // Owner request 2026-12-10: "20% commission (first time), yearly renewal 10%".
+    const coupon = await createCoupon({ commissionType: 'PERCENTAGE', commissionValue: '20', renewalCommissionValue: '10', commissionBasis: 'EVERY_PAYMENT' });
+    expect(coupon).toMatchObject({ commissionValue: '20.00', renewalCommissionValue: '10.00' });
+    const check = (await http().get(`/api/v1/public/reseller-coupons/${coupon.code}`).expect(200)).body as ResellerCouponCheck;
+    expect(check.commission).toEqual({ commissionType: 'PERCENTAGE', commissionValue: '20.00', fixedCurrency: null, commissionBasis: 'EVERY_PAYMENT', renewalCommissionValue: '10.00' });
+    const reseller = await createReseller(coupon.code);
+    const tenant = await createTenant(prisma, { locationCount: 1, roomsPerLocation: 1 });
+    await referBusiness(reseller, coupon.code, tenant);
+    // Changing the coupon later does not change the linked referral's rates.
+    await saPatch(`/coupons/${coupon.id}`, couponBody({ code: coupon.code, commissionValue: '20', renewalCommissionValue: '2' })).expect(200);
+
+    const first = await pay(tenant.businessId, '12000.00', 'INR');
+    const renewal = await pay(tenant.businessId, '12000.00', 'INR');
+    let rows = await commissionsOf(reseller.id);
+    expect(rows.map((r) => [r.paymentId, r.commissionValue, r.renewal, r.amount]).sort()).toEqual(
+      [
+        [first, '20.00', false, '2400.00'],
+        [renewal, '10.00', true, '1200.00'],
+      ].sort(),
+    );
+
+    // A refunded first payment does not count: the next payment is the first successful one again and earns 20%.
+    await refund(first).expect(200);
+    await refund(renewal).expect(200);
+    const again = await pay(tenant.businessId, '10000.00', 'INR');
+    rows = await commissionsOf(reseller.id);
+    expect(rows.find((r) => r.paymentId === again)).toMatchObject({ renewal: false, amount: '2000.00', status: 'PENDING' });
+
+    // A renewal value is kept only when renewals earn; a first-payment-only coupon stores none; empty means "the same".
+    const firstOnly = await createCoupon({ commissionBasis: 'FIRST_PAYMENT', renewalCommissionValue: '10' });
+    expect(firstOnly.renewalCommissionValue).toBeNull();
+    const same = await createCoupon({ renewalCommissionValue: '' });
+    expect(same.renewalCommissionValue).toBeNull();
+    await saPost('/coupons', couponBody({ renewalCommissionValue: '101' })).expect(400);
+    await saPost('/coupons', couponBody({ renewalCommissionValue: 'ten' })).expect(400);
+  });
+
+  it('keeps bulk package prices and the contact phone with the pricing, shown publicly', async () => {
+    // Owner request 2026-12-10: packages of 5, 10, 20, and 50 units on the reseller landing page; prices may be left unset.
+    const saved = await saPatch('/pricing', { ...PRICING, bulkPackages: [{ units: 5, price: '55000' }, { units: 20, price: '200000.5' }], contactPhone: '+91 98470 12345' }).expect(200);
+    expect((saved.body as ResellerPricing).bulkPackages).toEqual([
+      { units: 5, price: '55000.00' },
+      { units: 10, price: null },
+      { units: 20, price: '200000.50' },
+      { units: 50, price: null },
+    ]);
+    const shown = (await http().get('/api/v1/public/reseller-pricing').expect(200)).body as { pricing: ResellerPricing };
+    expect(shown.pricing).toMatchObject({ contactPhone: '+91 98470 12345', bulkPackages: (saved.body as ResellerPricing).bulkPackages });
+    await saPatch('/pricing', { ...PRICING, bulkPackages: [{ units: 7, price: '100' }] }).expect(400);
+    await saPatch('/pricing', { ...PRICING, bulkPackages: [{ units: 5, price: '0' }] }).expect(400);
+    await saPatch('/pricing', { ...PRICING, contactPhone: 'call me' }).expect(400);
+    // Saving without them clears them (the form always sends the full pricing).
+    const cleared = (await saPatch('/pricing', PRICING).expect(200)).body as ResellerPricing;
+    expect(cleared.contactPhone).toBeNull();
+    expect(cleared.bulkPackages.every((entry) => entry.price === null)).toBe(true);
+  });
+
   it('handles withdrawals: balance checks, concurrent requests, reject, approve, and pay', async () => {
     const coupon = await createCoupon({ commissionType: 'PERCENTAGE', commissionValue: '10' });
     const reseller = await createReseller(coupon.code);
     const tenant = await createTenant(prisma, { locationCount: 1, roomsPerLocation: 1 });
-    await referBusiness(reseller.session, coupon.code, tenant);
+    await referBusiness(reseller, coupon.code, tenant);
     await pay(tenant.businessId, '10000.00', 'INR');
     const [row] = await commissionsOf(reseller.id);
     // Pending commission cannot be withdrawn.
@@ -563,10 +628,10 @@ describe('Reseller Management (e2e)', () => {
     expect(refused.body.message).toContain('cannot be unlinked');
     expect(((await saGet(`/applications/${id}`).expect(200)).body as ResellerApplicationDetail).referral).toMatchObject({ commissions: 1 });
 
-    // A referral submitted by the reseller keeps its reseller after unlinking, and the reseller is told.
+    // A referral submitted by the reseller (approval creates and links its business) keeps its reseller after unlinking,
+    // and the reseller is told.
     const own = await rPost(reseller.session, '/referrals', application(coupon.code)).expect(201);
-    await saPost(`/applications/${own.body.id}/approve`).expect(200);
-    await saPost(`/applications/${own.body.id}/link`, { businessId: wrong.businessId }).expect(200);
+    expect(((await saPost(`/applications/${own.body.id}/approve`).expect(200)).body as ResellerApplicationDetail).business).not.toBeNull();
     const ownUnlinked = (await saPost(`/applications/${own.body.id}/unlink`).expect(200)).body as ResellerApplicationDetail;
     expect(ownUnlinked).toMatchObject({ business: null, reseller: { id: reseller.id } });
     const notices = (await rGet(reseller.session, '/notifications').expect(200)).body as { title: string }[];
@@ -603,9 +668,9 @@ describe('Reseller Management (e2e)', () => {
     // Once a payment earned commission under the link, the referral cannot be deleted; the reseller app cannot delete at all.
     const own = (await rPost(reseller.session, '/referrals', application(coupon.code)).expect(201)).body.id as string;
     await http().delete(`/api/v1/reseller/referrals/${own}`).set(sessionHeaders(reseller.session, true)).expect(404);
-    await saPost(`/applications/${own}/approve`).expect(200);
-    await saPost(`/applications/${own}/link`, { businessId: tenant.businessId }).expect(200);
-    await pay(tenant.businessId, '1000.00', 'INR');
+    // Approval creates and links the business; paying its location earns the commission.
+    const created = ((await saPost(`/applications/${own}/approve`).expect(200)).body as ResellerApplicationDetail).business!;
+    await payLocations(created.id);
     const refused = await saDelete(own).expect(409);
     expect(refused.body.message).toContain('cannot be deleted');
     expect(((await saGet(`/applications?search=${coupon.code}`).expect(200)).body as Paginated<ResellerApplicationRow>).items.find((r) => r.id === own)?.canDelete).toBe(false);
@@ -661,7 +726,7 @@ describe('Reseller Management (e2e)', () => {
     const one = await createReseller(coupon.code);
     const two = await createReseller(coupon.code);
     const tenant = await createTenant(prisma, { locationCount: 1, roomsPerLocation: 1 });
-    await referBusiness(one.session, coupon.code, tenant);
+    await referBusiness(one, coupon.code, tenant);
     await pay(tenant.businessId, '1000.00', 'AED');
 
     const referralsOfTwo = ((await rGet(two.session, '/referrals').expect(200)).body as Paginated<ResellerOwnReferral>).items;

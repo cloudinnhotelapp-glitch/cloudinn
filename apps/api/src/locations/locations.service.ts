@@ -109,7 +109,7 @@ export class LocationsService {
 
   // Edits a location's details; the audit entry lists which fields changed.
   async update(id: string, dto: UpdateLocationDto, actor: SuperAdminActor | AuditActor): Promise<LocationDetail> {
-    for (const key of ['name', 'code', 'timezone', 'currencyCode', 'taxRatePercent', 'standardCheckInTime', 'standardCheckOutTime', 'requireIdDocumentUpload', 'attendanceEnabled', 'attendanceLateGraceMinutes', 'attendanceCheckOutPolicy'] as const) {
+    for (const key of ['name', 'code', 'timezone', 'currencyCode', 'taxRatePercent', 'standardCheckInTime', 'standardCheckOutTime', 'stayTimingPolicy', 'overstayGraceMinutes', 'overstayFullDayAfterHours', 'requireIdDocumentUpload', 'attendanceEnabled', 'attendanceLateGraceMinutes', 'attendanceCheckOutPolicy'] as const) {
       if (dto[key] === null) throw new BadRequestException([`${key} must not be empty`]);
     }
     const existing = await this.findOrThrow(id);
@@ -333,6 +333,9 @@ function toBusinessSettings(row: LocationWithCounts): BusinessLocationSettings {
     taxNumber: row.taxNumber,
     standardCheckInTime: row.standardCheckInTime,
     standardCheckOutTime: row.standardCheckOutTime,
+    stayTimingPolicy: row.stayTimingPolicy,
+    overstayGraceMinutes: row.overstayGraceMinutes,
+    overstayFullDayAfterHours: row.overstayFullDayAfterHours,
     requireIdDocumentUpload: row.requireIdDocumentUpload,
     googleReviewUrl: row.googleReviewUrl,
     updatedAt: row.updatedAt.toISOString(),

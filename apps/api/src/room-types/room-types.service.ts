@@ -8,6 +8,7 @@ import { isUniqueViolation } from '../common/database/prisma-errors.js';
 import type { AuditActor, PropertyScope } from '../common/tenancy/property-scope.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateRoomTypeDto, UpdateRoomTypeDto } from './dto/room-type.dto.js';
+import { assertHourlyPair, priceChanged } from '../common/http/hourly-rates.js';
 
 // A room-type row with its room count.
 type RoomTypeWithCount = RoomType & { _count: { rooms: number } };
@@ -40,6 +41,7 @@ export class RoomTypesService {
 
   // Creates a room type in the location.
   async create(scope: PropertyScope, dto: CreateRoomTypeDto, actor: AuditActor): Promise<RoomTypeDetail> {
+    assertHourlyPair(dto.hourlyBaseRate ?? null, dto.hourlyExtraRate ?? null);
     try {
       const roomType = await this.prisma.$transaction(async (tx) => {
         const created = await tx.roomType.create({
@@ -72,9 +74,11 @@ export class RoomTypesService {
       if (dto[key] === null) throw new BadRequestException([`${key} must not be empty`]);
     }
     const existing = await this.findOrThrow(scope, id);
+    assertHourlyPair(dto.hourlyBaseRate === undefined ? existing.hourlyBaseRate : dto.hourlyBaseRate, dto.hourlyExtraRate === undefined ? existing.hourlyExtraRate : dto.hourlyExtraRate);
     const changed = (Object.keys(dto) as (keyof UpdateRoomTypeDto)[]).filter((key) => {
       const value = dto[key];
       if (value === undefined) return false;
+      if (key === 'hourlyBaseRate' || key === 'hourlyExtraRate') return priceChanged(existing[key], value as string | null);
       if (key === 'defaultStandardRate' || key === 'defaultExtraBedRate') return !existing[key].equals(value as string);
       return value !== existing[key];
     });
@@ -179,6 +183,8 @@ function toDetail(row: RoomTypeWithCount): RoomTypeDetail {
     defaultCapacity: row.defaultCapacity,
     defaultStandardRate: row.defaultStandardRate.toFixed(2),
     defaultExtraBedRate: row.defaultExtraBedRate.toFixed(2),
+    hourlyBaseRate: row.hourlyBaseRate?.toFixed(2) ?? null,
+    hourlyExtraRate: row.hourlyExtraRate?.toFixed(2) ?? null,
     isActive: row.isActive,
     roomCount: row._count.rooms,
     updatedAt: row.updatedAt.toISOString(),

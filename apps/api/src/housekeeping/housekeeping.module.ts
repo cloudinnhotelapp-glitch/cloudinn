@@ -9,5 +9,7 @@ import { HousekeepingService } from './housekeeping.service.js';
   imports: [RoomsModule],
   controllers: [HousekeepingController],
   providers: [HousekeepingService],
+  // The AI Assistant reads the housekeeping tasks the same way (owner request 2026-12-12).
+  exports: [HousekeepingService],
 })
 export class HousekeepingModule {}

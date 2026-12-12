@@ -52,6 +52,8 @@ export class BusinessAuthController {
   @Post('active-location')
   @HttpCode(200)
   @UseGuards(BusinessSessionGuard)
+  // Open while the current location is unpaid, so the user can switch to a location that is paid (owner request 2026-12-11).
+  @AllowInactiveSubscription()
   @ApiCookieAuth(SESSION_COOKIES.businessUser.session)
   @ApiOperation({ summary: 'Select or switch the active location' })
   selectLocation(

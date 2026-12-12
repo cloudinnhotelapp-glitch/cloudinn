@@ -6,7 +6,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { BOOKING_SOURCE_LABELS, PAYMENT_ENTRY_TYPE_LABELS, PAYMENT_METHOD_LABELS, RESERVATION_STATUS_LABELS, type ReservationDetail, type ReservationRoomDetail } from '@hms/shared';
+import { BOOKING_SOURCE_LABELS, PAYMENT_ENTRY_TYPE_LABELS, PAYMENT_METHOD_LABELS, RESERVATION_STATUS_LABELS, type ReservationDetail, type ReservationRoomDetail, formatClock } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
@@ -162,15 +162,31 @@ export function ReservationDetailView({ from }: { from?: 'check-in' } = {}) {
           <Item label="Guests">{formatGuests(r.adults, r.children)}</Item>
         </Card>
         <Card title="Stay">
-          <Item label="Check-in">
-            {formatDay(r.checkInDate)}
-            {r.checkInTime ? `, from ${r.checkInTime}` : ''}
-          </Item>
-          <Item label="Check-out">
-            {formatDay(r.checkOutDate)}
-            {r.checkOutTime ? `, by ${r.checkOutTime}` : ''}
-          </Item>
-          <Item label="Nights">{r.estimate.nights}</Item>
+          {r.hourly ? (
+            <>
+              <Item label="Hourly booking">
+                {formatDay(r.checkInDate)}, {formatClock(r.checkInTime)}–{formatClock(r.checkOutTime)}
+              </Item>
+              <Item label="Hours">
+                {r.hourly.hours}
+                <div className="text-xs text-slate-500">
+                  {r.hourly.baseRate} for the first 3 hours, {r.hourly.extraRate} each further hour. The hours start at the actual arrival.
+                </div>
+              </Item>
+            </>
+          ) : (
+            <>
+              <Item label="Check-in">
+                {formatDay(r.checkInDate)}
+                {r.checkInTime ? `, from ${formatClock(r.checkInTime)}` : ''}
+              </Item>
+              <Item label="Check-out">
+                {formatDay(r.checkOutDate)}
+                {r.checkOutTime ? `, by ${formatClock(r.checkOutTime)}` : ''}
+              </Item>
+              <Item label="Nights">{r.estimate.nights}</Item>
+            </>
+          )}
           <Item label="Booking source">{r.source ? BOOKING_SOURCE_LABELS[r.source] : '—'}</Item>
           <Item label="Special requests" wide>
             <span className="whitespace-pre-wrap">{r.notes ?? '—'}</span>
@@ -294,7 +310,7 @@ export function ReservationDetailView({ from }: { from?: 'check-in' } = {}) {
         <section aria-label="Charges" className="ui-card p-5">
           <h2 className="ui-section-title m-0">Estimated charges</h2>
           <dl className="m-0 mt-4 flex flex-col gap-2 text-sm">
-            <Line label={`Room charges (${r.estimate.nights} night${r.estimate.nights === 1 ? '' : 's'})`}>{money(r.estimate.roomCharges)}</Line>
+            <Line label={r.hourly ? `Room charges (${r.hourly.hours} hours)` : `Room charges (${r.estimate.nights} night${r.estimate.nights === 1 ? '' : 's'})`}>{money(r.estimate.roomCharges)}</Line>
             <Line label="Extra beds">{money(r.estimate.extraBedCharges)}</Line>
             <Line label="Subtotal">{money(r.estimate.subtotal)}</Line>
             <Line label={`Tax (${Number(r.estimate.taxRatePercent)}%)`}>{money(r.estimate.tax)}</Line>

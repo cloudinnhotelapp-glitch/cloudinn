@@ -38,11 +38,13 @@ import { ResellerApplicationsService } from './reseller-applications.service.js'
 import { ResellerCouponsService } from './reseller-coupons.service.js';
 import { ResellerMoneyService } from './reseller-money.service.js';
 import { ResellerOverviewService } from './reseller-overview.service.js';
+import { ApproveReferralDto } from './reseller-management.dto.js';
 import { ResellerPricingService } from './reseller-pricing.service.js';
 import {
   AccountListQueryDto,
   ApplicationListQueryDto,
   CommissionListQueryDto,
+  ConsoleNotificationQueryDto,
   CouponListQueryDto,
   CreateResellerAccountDto,
   LinkBusinessDto,
@@ -100,16 +102,16 @@ export class SuperAdminResellersController {
   }
 
   @Get('notifications')
-  @ApiOperation({ summary: 'The latest console reseller notifications and the unread count (header bell)' })
-  notifications(): Promise<ResellerNotificationFeed> {
-    return this.overview.consoleNotifications();
+  @ApiOperation({ summary: 'The latest console notifications and the unread count (header buttons), of one topic (leads or reseller) or all' })
+  notifications(@Query() query: ConsoleNotificationQueryDto): Promise<ResellerNotificationFeed> {
+    return this.overview.consoleNotifications(query.topic);
   }
 
   @Post('notifications/read')
   @HttpCode(204)
-  @ApiOperation({ summary: 'Mark the console reseller notifications read' })
-  async readNotifications(): Promise<void> {
-    await this.overview.markConsoleRead();
+  @ApiOperation({ summary: 'Mark the console notifications of one topic (leads or reseller), or all, read' })
+  async readNotifications(@Query() query: ConsoleNotificationQueryDto): Promise<void> {
+    await this.overview.markConsoleRead(query.topic);
   }
 
   // Coupons
@@ -152,8 +154,8 @@ export class SuperAdminResellersController {
 
   @Post('applications/:applicationId/approve')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Approve a referral (no account is created)' })
-  approve(@Param('applicationId', ParseUUIDPipe) applicationId: string, @Body() body: ReviewApplicationDto, @CurrentSuperAdmin() auth: SuperAdminAuthContext, @Req() req: Request): Promise<ResellerApplicationDetail> {
+  @ApiOperation({ summary: 'Approve a referral; with a known reseller this creates the business, its locations (Pending subscriptions), and the referral link' })
+  approve(@Param('applicationId', ParseUUIDPipe) applicationId: string, @Body() body: ApproveReferralDto, @CurrentSuperAdmin() auth: SuperAdminAuthContext, @Req() req: Request): Promise<ResellerApplicationDetail> {
     return this.applications.approve(applicationId, body, actor(auth, req));
   }
 

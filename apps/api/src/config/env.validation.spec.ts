@@ -74,4 +74,19 @@ describe('validateEnv', () => {
   it('rejects a wildcard frontend origin', () => {
     expect(() => validateEnv({ ...VALID, FRONTEND_ORIGIN: '*' })).toThrow(/FRONTEND_ORIGIN/);
   });
+
+  // Google Business Profile (owner request 2026-12-11): off when blank (as copied from .env.example), all-or-nothing, a
+  // long encryption key, a proper Pub/Sub topic, and no test override in production.
+  it('validates the Google Business Profile settings', () => {
+    const GOOGLE = { GOOGLE_CLIENT_ID: 'id.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'secret', GOOGLE_REDIRECT_URI: 'https://app.example.com/api/v1/public/google-business/oauth/callback', GOOGLE_TOKEN_ENCRYPTION_KEY: 'k'.repeat(40) };
+    const blank = validateEnv({ ...VALID, GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', GOOGLE_REDIRECT_URI: '', GOOGLE_TOKEN_ENCRYPTION_KEY: '', GOOGLE_SYNC_INTERVAL_MINUTES: '', GOOGLE_PUBSUB_TOPIC: '', GOOGLE_API_BASE_URL: '' });
+    expect(blank.GOOGLE_CLIENT_ID).toBeUndefined();
+    expect(blank.GOOGLE_SYNC_INTERVAL_MINUTES).toBe(360);
+    expect(blank.GOOGLE_OAUTH_TOKEN_URL).toBe('https://oauth2.googleapis.com/token');
+    expect(validateEnv({ ...VALID, ...GOOGLE }).GOOGLE_CLIENT_ID).toBe('id.apps.googleusercontent.com');
+    expect(() => validateEnv({ ...VALID, GOOGLE_CLIENT_ID: 'id-only' })).toThrow(/GOOGLE_/);
+    expect(() => validateEnv({ ...VALID, ...GOOGLE, GOOGLE_TOKEN_ENCRYPTION_KEY: 'short' })).toThrow(/GOOGLE_TOKEN_ENCRYPTION_KEY/);
+    expect(() => validateEnv({ ...VALID, ...GOOGLE, GOOGLE_PUBSUB_TOPIC: 'my-topic' })).toThrow(/GOOGLE_PUBSUB_TOPIC/);
+    expect(() => validateEnv({ ...VALID, ...GOOGLE, NODE_ENV: 'production', GOOGLE_API_BASE_URL: 'http://127.0.0.1:4798' })).toThrow(/GOOGLE_API_BASE_URL/);
+  });
 });

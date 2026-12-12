@@ -124,7 +124,8 @@ test.describe('Export and Import on the list pages', () => {
     const row = rooms.getByRole('row').filter({ hasText: number });
     await expect(row).toContainText(floor);
     await expect(row).toContainText(type);
-    await expect(rooms.getByLabel('Floor', { exact: true })).toContainText(floor);
+    // The list's Floor filter (the add-room form has a Floor field too).
+    await expect(rooms.locator('#rooms-floor-filter')).toContainText(floor);
 
     // Clean-up: the Super Admin (the only role that deletes rooms) removes the imported room, so later tests still see
     // the shared test hotel's own rooms only (the room grids list inactive rooms too).

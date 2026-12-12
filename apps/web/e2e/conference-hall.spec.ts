@@ -141,7 +141,7 @@ test.describe.serial('Conference halls', () => {
     const bill = receptionist.getByRole('article', { name: /Hall bill CH-\d+/ });
     await expect(bill).toContainText(guest);
     await expect(bill).toContainText(`${hallName} · 50 seats`);
-    await expect(bill).toContainText('09:00–18:00');
+    await expect(bill).toContainText('9:00 am–6:00 pm');
     await expect(bill).toContainText('Tax (12%)');
     await expect(bill).toContainText('6,160');
     await expect(receptionist.getByTestId('hall-balance')).toContainText('5,160');
@@ -158,7 +158,7 @@ test.describe.serial('Conference halls', () => {
     await receptionist.locator('#booking-end:visible').fill('19:00');
     await fillGuest(receptionist, `Clash ${runId}`, '10');
     await receptionist.getByRole('button', { name: 'Book hall' }).click();
-    await expect(receptionist.getByTestId('hall-booking-problems')).toContainText('is already booked from 09:00 to 18:00 on this day');
+    await expect(receptionist.getByTestId('hall-booking-problems')).toContainText('is already booked from 9:00 am to 6:00 pm on this day');
     // After it ends is fine.
     await receptionist.locator('#booking-start:visible').fill('18:00');
     await receptionist.getByRole('button', { name: 'Book hall' }).click();
@@ -179,8 +179,8 @@ test.describe.serial('Conference halls', () => {
     await receptionist.getByRole('button', { name: 'Day view' }).click();
     await receptionist.getByLabel('Day', { exact: true }).fill(day(2));
     const card = receptionist.getByTestId('hall-day-card').filter({ hasText: hallName });
-    await expect(card).toContainText('09:00–18:00');
-    await expect(card).toContainText('18:00–19:00');
+    await expect(card).toContainText('9:00 am–6:00 pm');
+    await expect(card).toContainText('6:00 pm–7:00 pm');
     await receptionist.screenshot({ path: testInfo.outputPath('hall-day-view.png'), fullPage: true });
     await receptionist.getByRole('button', { name: 'Next day' }).click();
     await expect(card).toContainText('Free all day.');

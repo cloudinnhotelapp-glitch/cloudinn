@@ -34,6 +34,8 @@ interface RoomForm {
   maxExtraBeds: string;
   standardRate: string;
   extraBedRate: string;
+  hourlyBaseRate: string;
+  hourlyExtraRate: string;
   operationalStatus: string;
   notes: string;
 }
@@ -48,6 +50,8 @@ function toForm(room: RoomDetail | null): RoomForm {
     maxExtraBeds: String(room?.maxExtraBeds ?? 0),
     standardRate: room?.standardRate ?? '',
     extraBedRate: room?.extraBedRate ?? '',
+    hourlyBaseRate: room?.hourlyBaseRate ?? '',
+    hourlyExtraRate: room?.hourlyExtraRate ?? '',
     operationalStatus: room?.operationalStatus ?? 'ACTIVE',
     notes: room?.notes ?? '',
   };
@@ -93,6 +97,11 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
     if (!(Number.isInteger(Number(form.maxExtraBeds)) && Number(form.maxExtraBeds) >= 0 && Number(form.maxExtraBeds) <= 10)) problems.push('Extra beds must be 0-10.');
     if (form.standardRate && !MONEY.test(form.standardRate.trim())) problems.push('Enter the nightly rate, for example 3500.00.');
     if (form.extraBedRate && !MONEY.test(form.extraBedRate.trim())) problems.push('Enter the extra-bed rate, for example 800.');
+    // The room's own hourly prices (owner request 2026-12-10): both or neither; empty uses the room type's.
+    const hourlyBase = form.hourlyBaseRate.trim();
+    const hourlyExtra = form.hourlyExtraRate.trim();
+    if ((hourlyBase === '') !== (hourlyExtra === '')) problems.push('Enter both hourly prices for this room, or leave both empty to use the room type’s.');
+    else if (hourlyBase && (!MONEY.test(hourlyBase) || !MONEY.test(hourlyExtra))) problems.push('Enter the hourly prices, for example 800 and 200.');
     if (problems.length > 0) throw new FormValidationError(problems);
 
     const body: Record<string, unknown> = {
@@ -106,6 +115,10 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
     if (form.capacity) body.capacity = Number(form.capacity);
     if (form.standardRate) body.standardRate = form.standardRate.trim();
     if (form.extraBedRate) body.extraBedRate = form.extraBedRate.trim();
+    if (editing?.room || hourlyBase) {
+      body.hourlyBaseRate = hourlyBase || null;
+      body.hourlyExtraRate = hourlyExtra || null;
+    }
     if (editing?.room) {
       body.operationalStatus = form.operationalStatus;
       await apiRequest('PATCH', `${apiBase}/rooms/${editing.room.id}`, { body });
@@ -346,6 +359,12 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
           </Field>
           <Field id="room-extra-rate" label="Extra-bed rate">
             <input id="room-extra-rate" inputMode="decimal" className={inputClass} value={form.extraBedRate} onChange={(e) => set('extraBedRate')(cleanMoney(e.target.value))} />
+          </Field>
+          <Field id="room-hourly-base" label="Hourly: first 3 hours" hint="Empty uses the room type’s hourly prices.">
+            <input id="room-hourly-base" inputMode="decimal" className={inputClass} value={form.hourlyBaseRate} onChange={(e) => set('hourlyBaseRate')(cleanMoney(e.target.value))} />
+          </Field>
+          <Field id="room-hourly-extra" label="Hourly: each extra hour">
+            <input id="room-hourly-extra" inputMode="decimal" className={inputClass} value={form.hourlyExtraRate} onChange={(e) => set('hourlyExtraRate')(cleanMoney(e.target.value))} />
           </Field>
           {editing?.room && (
             <Field id="room-status" label="Operational status">

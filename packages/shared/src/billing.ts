@@ -57,6 +57,10 @@ export interface InHouseStay {
   dueToday: boolean;
   adults: number;
   children: number;
+  /** An hourly stay (owner request 2026-12-10): its booked hours and when they end; null for a nightly stay. */
+  hourly: { hours: number; endAt: string } | null;
+  /** Checked in under the 24-hour check-in: days counted from the arrival time. */
+  twentyFourHour: boolean;
 }
 
 // A reservation payment and how much of it is still not applied to any room bill.
@@ -93,6 +97,10 @@ export interface CheckOutPreview {
   /** Whole hours (rounded up) the guest is past the expected check-out time today, or 0; suggested for the extra-hour
    *  charge (owner request 2026-11-30). */
   lateHours: number;
+  /** An hourly stay: hours booked, hours charged now (booked plus any past the grace minutes), and the prices per hour. */
+  hourly: { bookedHours: number; chargedHours: number; overstayHours: number; baseRate: string; extraRate: string } | null;
+  /** The room's price per extra hour, offered for the extra-hour charge (null when the room has no hourly prices). */
+  suggestedExtraHourRate: string | null;
   /** Draft lines before additional charges and tax. */
   lines: BillLine[];
   subtotal: string;

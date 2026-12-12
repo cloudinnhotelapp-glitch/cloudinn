@@ -1,28 +1,23 @@
 // Staff app pages: the simple frame with the employee's name and sign-out (no "Change password" link: owner request
-// 2026-11-11); the optional password change page (/staff/change-password, never forced); and the attendance page built
-// from the existing attendance screens and APIs.
+// 2026-11-11) and the attendance page built from the existing attendance screens and APIs. No password change page: Staff
+// cannot choose their own password; their Admin or the Super Admin sets it (owner request 2026-12-09).
 // Each page waits for the session inside <StaffSessionGate>, so the layout always renders the page itself.
 'use client';
 
 import { InteractiveAfterHydration } from '@/components/layout/interactive-after-hydration';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import type { StaffSessionInfo } from '@hms/shared';
+import { usePathname } from 'next/navigation';
 import { CloudInnLogo, CloudInnWordmark } from '@/components/brand/cloudinn-brand';
-import { Button } from '@/components/ui/button';
-import { Field, FormErrors, inputClass } from '@/components/ui/fields';
+import { FormErrors } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
-import { useNotify } from '@/components/ui/notifications';
 import { EmptyState } from '@/components/ui/states';
 import { ZoomControl } from '@/components/ui/zoom-control';
 import { AttendanceDashboard } from '@/features/attendance/attendance-view';
 import { MyAttendance } from '@/features/attendance/my-attendance-view';
-import { apiRequest, errorMessages } from '@/lib/api-client';
+import { errorMessages } from '@/lib/api-client';
 import { STAFF_PATHS, StaffSessionGate, useReadyStaffSession, useStaffSession } from './staff-session';
 
-// Shortest password the form accepts before asking the server (which applies the full policy).
-const MIN_LENGTH = 12;
 
 // The Staff app's pages (My Tasks added with housekeeping, owner decision 2026-11-16).
 const STAFF_TABS = [
@@ -96,70 +91,6 @@ export function StaffShell({ children }: { children: ReactNode }) {
         <InteractiveAfterHydration>{children}</InteractiveAfterHydration>
       </main>
     </div>
-  );
-}
-
-// The password change page (optional, any time).
-export function StaffChangePassword() {
-  return (
-    <StaffSessionGate>
-      <ChangePasswordForm />
-    </StaffSessionGate>
-  );
-}
-
-// Changing the password: the temporary one from the admin can be kept or replaced.
-function ChangePasswordForm() {
-  const router = useRouter();
-  const notify = useNotify();
-  const { info, setInfo } = useReadyStaffSession();
-  const [current, setCurrent] = useState('');
-  const [next, setNext] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [errors, setErrors] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-
-  // Checks the obvious rules locally, then submits; the server applies the full policy.
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const problems: string[] = [];
-    if (!current) problems.push('Enter your current password.');
-    if (next.length < MIN_LENGTH) problems.push(`The new password must be at least ${MIN_LENGTH} characters.`);
-    if (next !== confirm) problems.push('The new password and its confirmation do not match.');
-    setErrors(problems);
-    if (problems.length > 0) return;
-    setBusy(true);
-    try {
-      const updated = await apiRequest<StaffSessionInfo>('POST', '/staff-auth/change-password', { body: { currentPassword: current, newPassword: next } });
-      notify('Password changed.');
-      setInfo(updated);
-      router.replace(STAFF_PATHS.attendance);
-    } catch (error) {
-      setErrors(errorMessages(error));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="mx-auto flex max-w-md flex-col gap-4">
-      <h1 className="ui-page-title">Change password</h1>
-      <p className="m-0 text-sm text-slate-500">{info.user.mustChangePassword ? 'You are using the temporary password from your admin. You can choose your own password here; this is optional.' : 'Choose a new password. Other devices will be signed out.'}</p>
-      <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" noValidate>
-        <Field id="staff-current-password" label="Current password" required>
-          <input id="staff-current-password" type="password" autoComplete="current-password" className={inputClass} value={current} onChange={(e) => setCurrent(e.target.value)} />
-        </Field>
-        <Field id="staff-new-password" label="New password" hint="At least 12 characters; not a common password; must not contain your name." required>
-          <input id="staff-new-password" type="password" autoComplete="new-password" className={inputClass} value={next} onChange={(e) => setNext(e.target.value)} />
-        </Field>
-        <Field id="staff-confirm-password" label="Confirm new password" required>
-          <input id="staff-confirm-password" type="password" autoComplete="new-password" className={inputClass} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-        </Field>
-        <FormErrors messages={errors} />
-        <Button type="submit" busy={busy}>
-          Save password
-        </Button>
-      </form>
-    </section>
   );
 }
 

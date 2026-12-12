@@ -74,6 +74,15 @@ export const config = {
     '/payouts',
     // Create Website (owner request 2026-11-29).
     '/website',
+    // All-in-One QR page builder (owner request 2026-12-10).
+    '/all-in-one',
+    // Refer & Earn (owner request 2026-12-12).
+    '/refer-earn',
+    // AI Assistant (owner request 2026-12-12).
+    '/ai-assistant',
+    // Google Business Profile and its pages (owner request 2026-12-11).
+    '/google-business',
+    '/google-business/:path*',
     '/conference-hall',
     '/conference-hall/:path*',
     '/housekeeping',

@@ -3,7 +3,7 @@ import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { trim, trimOrNull } from '../../businesses/dto/business.dto.js';
-import { MONEY_MESSAGE, MONEY_PATTERN, moneyInput } from '../../common/http/validation.js';
+import { MONEY_MESSAGE, MONEY_PATTERN, moneyInput, moneyOrNullInput } from '../../common/http/validation.js';
 
 // Fields for a new room type; the defaults are copied into new rooms of this type.
 export class CreateRoomTypeDto {
@@ -38,6 +38,19 @@ export class CreateRoomTypeDto {
   @IsOptional()
   @Matches(MONEY_PATTERN, { message: `defaultExtraBedRate ${MONEY_MESSAGE}` })
   defaultExtraBedRate?: string;
+
+  // Hourly booking (owner request 2026-12-10): both prices, or both empty (not sold by the hour).
+  @ApiPropertyOptional({ example: '800.00', nullable: true, description: 'Price of the first 3 hours; empty = not sold by the hour' })
+  @Transform(moneyOrNullInput)
+  @IsOptional()
+  @Matches(MONEY_PATTERN, { message: `hourlyBaseRate ${MONEY_MESSAGE}` })
+  hourlyBaseRate?: string | null;
+
+  @ApiPropertyOptional({ example: '200.00', nullable: true, description: 'Price of each hour after the first 3' })
+  @Transform(moneyOrNullInput)
+  @IsOptional()
+  @Matches(MONEY_PATTERN, { message: `hourlyExtraRate ${MONEY_MESSAGE}` })
+  hourlyExtraRate?: string | null;
 }
 
 // Fields for editing a room type (active/inactive uses the activate/deactivate actions).

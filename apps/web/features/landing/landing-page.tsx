@@ -7,8 +7,12 @@ import type { ReactNode } from 'react';
 import { CloudInnLogo, CloudInnWordmark, PRODUCT_NAME } from '@/components/brand/cloudinn-brand';
 import { Icon, type IconName } from '@/components/ui/icons';
 import { LandingPricingAndContact } from './landing-contact';
+import { RequestDemoSection } from '@/features/demo/request-demo';
+import { ResellerMobileContact } from '@/features/resellers/reseller-landing-offer';
 
 const CONTACT = '#contact';
+// The 1-Day Demo form (owner request 2026-12-11).
+const DEMO = '#demo';
 const LOGIN = '/login';
 
 function SectionTitle({ eyebrow, title, intro, id }: { eyebrow: string; title: string; intro?: string; id: string }) {
@@ -38,9 +42,9 @@ function PrimaryLink({ href, children }: { href: string; children: ReactNode }) 
 const FEATURES: { icon: IconName; title: string; body: string }[] = [
   { icon: 'calendarCheck', title: 'Reservations', body: 'Book rooms from a day-by-day grid, take group bookings and advances, and see availability at a glance.' },
   { icon: 'idCard', title: 'Check-in in minutes', body: 'Walk-ins and arrivals with ID upload or scan, the guest registration card, extra beds, and room moves.' },
-  { icon: 'payments', title: 'Bills and payments', body: 'Bills with or without GST, cash, UPI and card payments, part payments, credit notes, and refunds.' },
-  { icon: 'roomStatus', title: 'Live room status', body: 'Occupied, reserved, needs cleaning, or out of service: every room on one dashboard.' },
-  { icon: 'sparkles', title: 'Housekeeping and maintenance', body: 'Cleaning tasks after every check-out, room complaints, and rooms taken out of service until fixed.' },
+  { icon: 'payments', title: 'Bills and payments', body: 'GST bills, cash, UPI and card payments, part payments, credit notes, and refunds.' },
+  { icon: 'roomStatus', title: 'Live room status', body: 'Occupied, reserved, needs cleaning, or under maintenance: every room on one dashboard.' },
+  { icon: 'sparkles', title: 'Housekeeping and maintenance', body: 'Cleaning tasks after every check-out, room complaints, and rooms kept under maintenance until fixed.' },
   { icon: 'users', title: 'Staff and attendance', body: 'Staff records, attendance with photo punch-in at the hotel, shifts, salaries, and permissions.' },
   { icon: 'enquiry', title: 'Enquiries and follow-ups', body: 'Record every enquiry, get follow-up reminders, and turn it into a booking.' },
   { icon: 'globe', title: 'Your hotel website', body: 'Build and publish your own hotel website with rooms, photos, and contact details, no designer needed.' },
@@ -57,13 +61,13 @@ const FOR_WHOM: { icon: IconName; title: string; body: string }[] = [
 
 const STEPS: { icon: IconName; title: string; body: string }[] = [
   { icon: 'send', title: 'Contact us', body: 'Fill in the short form below. Tell us your property and how many rooms it has.' },
-  { icon: 'payments', title: 'Get your quote', body: 'The CloudInn team calls you, answers your questions, and sends a price for the plan you choose.' },
+  { icon: 'payments', title: 'Pick your plan', body: 'The CloudInn team calls you, answers your questions, and sets up the plan you choose: 3, 6, or 12 months.' },
   { icon: 'settings', title: 'We set you up', body: 'Your locations, floors, room types, rooms, and rates are added for you.' },
   { icon: 'play', title: 'Start working', body: 'Your team signs in and learns with short step-by-step videos in the Help Center.' },
 ];
 
 const FAQ: { q: string; a: string }[] = [
-  { q: 'How much does CloudInn cost?', a: 'It depends on the size of your property and the plan you pick: monthly, quarterly, half-yearly, yearly, or a custom period. Every plan has every feature. Contact us and we will send you a quote.' },
+  { q: 'How much does CloudInn cost?', a: 'Quarterly is ₹4,000 for 3 months, half-yearly is ₹7,000 for 6 months, and yearly is ₹12,000 for 12 months. Every plan has every feature.' },
   { q: 'Does it work for resorts with cottages or villas?', a: 'Yes. Rooms do not need a floor, so cottages, villas, and tents fit just as well as hotel rooms.' },
   { q: 'Can I use it on my phone?', a: 'Yes. CloudInn works in the browser on a phone, a tablet, or a computer. There is nothing to install.' },
   { q: 'Can I manage more than one property?', a: 'Yes. One business can have several locations, and each person sees the locations they work at.' },
@@ -74,15 +78,16 @@ const FAQ: { q: string; a: string }[] = [
 export function LandingPage() {
   return (
     // light-surface: this page is always light, also on a phone set to dark.
-    <div className="light-surface min-h-screen bg-white font-sans text-slate-800">
+    // overflow-x-clip: nothing can make the page wider than a phone screen (owner request 2026-12-10).
+    <div className="light-surface min-h-screen overflow-x-clip bg-white font-sans text-slate-800">
       {/* Header */}
       <header className="sticky top-0 z-20 border-b border-slate-100 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Link href="/home" aria-label={`${PRODUCT_NAME} home`} className="flex items-center gap-2.5 no-underline">
-            <CloudInnLogo inverted className="h-9 w-9 rounded-xl! border border-slate-100 p-1" />
-            <CloudInnWordmark className="text-xl" />
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:gap-3 sm:px-6">
+          <Link href="/home" aria-label={`${PRODUCT_NAME} home`} className="flex shrink-0 items-center gap-2 no-underline sm:gap-2.5">
+            <CloudInnLogo inverted className="h-8 w-8 rounded-xl! border border-slate-100 p-1 sm:h-9 sm:w-9" />
+            <CloudInnWordmark className="text-lg sm:text-xl" />
           </Link>
-          <nav aria-label="Page" className="flex items-center gap-1 sm:gap-2">
+          <nav aria-label="Page" className="flex shrink-0 items-center gap-0.5 whitespace-nowrap sm:gap-2">
             {[
               ['#features', 'Features'],
               ['#how-it-works', 'How it works'],
@@ -93,10 +98,13 @@ export function LandingPage() {
                 {label}
               </a>
             ))}
-            <Link href={LOGIN} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 no-underline hover:text-[#2d7d62]">
+            <Link href={LOGIN} className="rounded-lg px-2 py-2 text-sm font-semibold text-slate-700 no-underline hover:text-[#2d7d62] sm:px-3">
               Log in
             </Link>
-            <a href={CONTACT} className="rounded-lg bg-[#2d7d62] px-3.5 py-2 text-sm font-bold text-white no-underline hover:bg-[#236350]">
+            <a href={DEMO} className="hidden rounded-lg border border-[#2d7d62] px-3 py-2 text-sm font-bold text-[#2d7d62] no-underline hover:bg-emerald-50 sm:inline sm:px-3.5">
+              Request demo
+            </a>
+            <a href={CONTACT} className="rounded-lg bg-[#2d7d62] px-3 py-2 text-sm font-bold text-white no-underline hover:bg-[#236350] sm:px-3.5">
               Contact us
             </a>
           </nav>
@@ -126,10 +134,11 @@ export function LandingPage() {
                   <Icon name="arrowRight" className="h-5 w-5" />
                 </PrimaryLink>
                 <a
-                  href="#pricing"
+                  href={DEMO}
                   className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 px-6 py-3 text-base font-bold text-white no-underline transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/30"
                 >
-                  See pricing
+                  <Icon name="rocket" className="h-5 w-5" />
+                  Request demo
                 </a>
               </div>
               <ul className="m-0 mt-6 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-sm font-semibold text-teal-50/90">
@@ -246,6 +255,9 @@ export function LandingPage() {
           </div>
         </section>
 
+        {/* 1-Day Demo (interactive, owner request 2026-12-11) */}
+        <RequestDemoSection source="HOME" />
+
         {/* Pricing and Contact us (interactive) */}
         <LandingPricingAndContact />
 
@@ -273,7 +285,7 @@ export function LandingPage() {
             <h2 id="cta-title" className="m-0 max-w-2xl text-3xl font-black leading-tight text-white">
               Ready to run your property with {PRODUCT_NAME}?
             </h2>
-            <p className="m-0 max-w-xl text-base text-teal-50/85">Tell us about your hotel or resort. The CloudInn team will get back to you with a price and a walk-through.</p>
+            <p className="m-0 max-w-xl text-base text-teal-50/85">Tell us about your hotel or resort. The CloudInn team will get back to you with a walk-through.</p>
             <PrimaryLink href={CONTACT}>
               Contact us
               <Icon name="arrowRight" className="h-5 w-5" />
@@ -289,6 +301,9 @@ export function LandingPage() {
             <a href={CONTACT} className="text-slate-600 no-underline hover:text-[#2d7d62]">
               Contact us
             </a>
+            <a href={DEMO} className="text-slate-600 no-underline hover:text-[#2d7d62]">
+              Request demo
+            </a>
             <Link href={LOGIN} className="text-slate-600 no-underline hover:text-[#2d7d62]">
               Log in
             </Link>
@@ -298,6 +313,8 @@ export function LandingPage() {
           </span>
         </div>
       </footer>
+      {/* Call Now and WhatsApp fixed at the bottom on phones (owner request 2026-12-10), with the Super Admin's contact phone. */}
+      <ResellerMobileContact message={`Hello ${PRODUCT_NAME}, I would like to know more about ${PRODUCT_NAME} for my hotel.`} />
     </div>
   );
 }

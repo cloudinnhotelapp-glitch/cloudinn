@@ -20,7 +20,8 @@ const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   // Camera and location are allowed for CloudInn's own pages only, for attendance.
-  { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self)' },
+  // Microphone for the AI Assistant's voice input (owner request 2026-12-12); own pages only, like the camera.
+  { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=(self)' },
 ];
 
 // Main Next.js settings object.
@@ -32,8 +33,11 @@ const nextConfig: NextConfig = {
   // Request bodies passing through the proxy are cut at 10 MB by default, which broke video tutorial uploads (the API accepts
   // videos up to 500 MB, TUTORIAL_VIDEO_MAX_BYTES); found 2026-12-05 uploading a 13 MB recorded tutorial. The API still
   // enforces each route's own limit.
+  // The proxy also gave up on API requests after 30 seconds (its default), which cut off slow AI Assistant answers (owner
+  // report 2026-12-12: "Request failed with status 500", socket hang up on /assistant/transcribe); 2 minutes now.
   experimental: {
     proxyClientMaxBodySize: '520mb',
+    proxyTimeout: 120_000,
   },
 
   // Runs Tailwind CSS on stylesheets through Turbopack.
@@ -54,7 +58,11 @@ const nextConfig: NextConfig = {
       // Hotel websites at /<website address> (owner request 2026-11-29: "frontend.vercel.app/grand-palace-hotel"). A fallback
       // runs only when no CloudInn page, file, or route matches, so app pages always win; their names are reserved so no
       // hotel can take one (RESERVED_WEBSITE_SLUGS, checked by a test).
-      fallback: [{ source: '/:slug([a-z0-9][a-z0-9-]{1,61}[a-z0-9])', destination: '/site/:slug' }],
+      // The website's All-in-One page is /<website address>/go (owner request 2026-12-10).
+      fallback: [
+        { source: '/:slug([a-z0-9][a-z0-9-]{1,61}[a-z0-9])', destination: '/site/:slug' },
+        { source: '/:slug([a-z0-9][a-z0-9-]{1,61}[a-z0-9])/go', destination: '/site/:slug/go' },
+      ],
     };
   },
 

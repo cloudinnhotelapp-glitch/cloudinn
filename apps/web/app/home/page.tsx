@@ -5,10 +5,10 @@ import { LandingPage } from '@/features/landing/landing-page';
 
 export const metadata: Metadata = {
   title: 'CloudInn · Hotel and resort management software',
-  description: 'Reservations, check-in, billing with GST, housekeeping, staff attendance, your own hotel website, and reports in one app. Contact us for a price for your property.',
+  description: 'Reservations, check-in, billing with GST, housekeeping, staff attendance, your own hotel website, and reports in one app. Plans from ₹4,000 for 3 months.',
   openGraph: {
     title: 'CloudInn · Run your hotel or resort from one simple app',
-    description: 'Reservations, check-in, bills, housekeeping, staff, and reports in one place. Contact us for a quote.',
+    description: 'Reservations, check-in, bills, housekeeping, staff, and reports in one place. Plans from ₹4,000 for 3 months.',
     type: 'website',
   },
 };

@@ -4,11 +4,12 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { BusinessDetail, BusinessSummary, DeletionCheck, DeletionResult, Paginated } from '@hms/shared';
 import type { Business, Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
-import { ARCHIVED_NOTE, assertNotBlocked, countOf, decide, LIVE_BUSINESS, nonZero, OPEN_RESERVATION_STATUSES } from '../common/database/archive.js';
+import { ARCHIVED_NOTE, assertNotBlocked, countOf, decide, LISTED_BUSINESS, LIVE_BUSINESS, nonZero, OPEN_RESERVATION_STATUSES } from '../common/database/archive.js';
 import { pageArgs, toPage } from '../common/http/pagination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SuperAdminActor } from '../super-admin/super-admin-audit.js';
-import type { CreateBusinessDto, ListBusinessesQueryDto, SuspendBusinessDto, UpdateBusinessDto } from './dto/business.dto.js';
+import { ReferralProgramService } from '../referrals/referral-program.service.js';
+import type { CreateBusinessWithReferralDto, ListBusinessesQueryDto, SuspendBusinessDto, UpdateBusinessDto } from './dto/business.dto.js';
 
 // A business row with its location and user counts.
 type BusinessWithCounts = Business & { _count: { locations: number; users: number } };
@@ -25,12 +26,14 @@ export class BusinessesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogService,
+    private readonly referrals: ReferralProgramService,
   ) {}
 
   // Returns one page of businesses, optionally filtered by text search and status.
   async list(query: ListBusinessesQueryDto): Promise<Paginated<BusinessSummary>> {
     const where: Prisma.BusinessWhereInput = {
-      ...LIVE_BUSINESS,
+      // 1-Day Demo businesses are not listed (owner request 2026-12-11).
+      ...LISTED_BUSINESS,
       ...(query.status ? { status: query.status } : {}),
       ...(query.search
         ? {
@@ -55,13 +58,20 @@ export class BusinessesService {
   }
 
   // Creates a new, active business and records it in the audit log.
-  async create(dto: CreateBusinessDto, actor: SuperAdminActor): Promise<BusinessDetail> {
+  // With a referral code (typed, or the one on the enquiry it came from), the business is linked to the referring business
+  // in the same transaction; an invalid code or a refused referral leaves nothing created.
+  async create(dto: CreateBusinessWithReferralDto, actor: SuperAdminActor): Promise<BusinessDetail> {
+    const { referralCode, salesLeadId, ...fields } = dto;
     const business = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.business.create({ data: dto, include: WITH_COUNTS });
+      const created = await tx.business.create({ data: fields, include: WITH_COUNTS });
       await this.audit.record(
         { ...actor, action: 'business.created', businessId: created.id, entityType: 'Business', entityId: created.id, metadata: { name: created.name } },
         tx,
       );
+      const lead = salesLeadId ? await tx.salesLead.findUnique({ where: { id: salesLeadId }, select: { id: true, referralCode: { select: { code: true } } } }) : null;
+      if (salesLeadId && !lead) throw new NotFoundException('Enquiry not found.');
+      const code = referralCode ?? lead?.referralCode?.code ?? null;
+      if (code) await this.referrals.attach(tx, { referredBusinessId: created.id, code, salesLeadId: lead?.id ?? null }, actor);
       return created;
     });
     return toDetail(business);

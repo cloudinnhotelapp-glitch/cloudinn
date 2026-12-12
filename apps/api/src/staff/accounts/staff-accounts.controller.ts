@@ -117,7 +117,7 @@ export class CreateStaffAccountDto extends StaffAccountFieldsDto {
   @Matches(/^(?!unassigned-)[a-z0-9._-]{3,60}$/, { message: 'username must be 3–60 letters, digits, dots, dashes, or underscores' })
   username?: string | null;
 
-  @ApiPropertyOptional({ format: 'password', description: 'Creates the login now; Staff must change it at first sign-in' })
+  @ApiPropertyOptional({ format: 'password', description: 'Creates the login now with this password; Staff cannot change it themselves' })
   @IsOptional()
   @IsString()
   @MaxLength(PASSWORD_MAX_LENGTH)
@@ -216,13 +216,13 @@ export class StaffAccountsService {
     return rows.map((row) => toAccount(row, mine));
   }
 
-  // Registers an employee; with a temporary password the login is created at once (Staff must change it at first sign-in).
+  // Registers an employee; with a password the login is created at once. Staff cannot change it themselves (owner request 2026-12-09).
   async create(auth: BusinessAuthContext, dto: CreateStaffAccountDto, meta: ClientMeta): Promise<StaffAccount> {
     const role = dto.role ?? 'STAFF';
     const withLogin = Boolean(dto.temporaryPassword);
     if (!dto.name) throw new BadRequestException(['Enter a name of at least 2 characters.']);
     if (!dto.locationIds?.length) throw new BadRequestException(['Choose at least one location.']);
-    if (dto.username && !withLogin) throw new BadRequestException(['A username needs a login. Add the login with a temporary password.']);
+    if (dto.username && !withLogin) throw new BadRequestException(['A username needs a login. Add the login with a password.']);
     if (withLogin && role === 'STAFF' && !dto.email && !dto.username) throw new BadRequestException(['Enter an email address or a username for the Staff login.']);
     if (role === 'RECEPTIONIST' && !dto.email) throw new BadRequestException(['A Receptionist needs an email address, because Receptionists sign in with it.']);
     await this.assertMyLocations(auth, dto.locationIds);
@@ -250,7 +250,8 @@ export class StaffAccountsService {
             status: dto.status ?? 'ACTIVE',
             passwordHash,
             loginEnabled: withLogin,
-            mustChangePassword: withLogin && role === 'STAFF',
+            // Staff never choose their own password (owner request 2026-12-09); the password set here is the password.
+            mustChangePassword: false,
           },
         });
         await tx.userLocationAssignment.createMany({ data: dto.locationIds!.map((locationId) => ({ businessId: auth.businessId, userId: user.id, locationId })) });
@@ -274,7 +275,7 @@ export class StaffAccountsService {
     const email = dto.email === undefined ? existing.email : dto.email;
     const realUsername = existing.username && !existing.username.startsWith(PLACEHOLDER_PREFIX) ? existing.username : null;
     const username = dto.username === undefined ? realUsername : dto.username;
-    if (dto.username !== undefined && !existing.loginEnabled) throw new BadRequestException(['Add a login first (a temporary password in Staff Registration).']);
+    if (dto.username !== undefined && !existing.loginEnabled) throw new BadRequestException(['Add a login first (a password in Staff Registration).']);
     if (existing.loginEnabled && existing.role === 'STAFF' && !email && !username) throw new BadRequestException(['Keep an email address or a username for the Staff login.']);
     const role = dto.role ?? (existing.role as ManagedAccountRole);
     if (role !== existing.role && existing.loginEnabled) throw new BadRequestException(['Remove the login first, then change the role.']);
@@ -344,7 +345,7 @@ export class StaffAccountsService {
             ...(isEmail ? { email: dto.identifier, username: null } : { username: dto.identifier }),
             passwordHash,
             loginEnabled: true,
-            mustChangePassword: role === 'STAFF',
+            mustChangePassword: false,
             failedLoginCount: 0,
             lockedUntil: null,
           },
@@ -385,14 +386,14 @@ export class StaffAccountsService {
     return toAccount(updated, await this.myLocationIds(auth));
   }
 
-  // Sets a new temporary password, ends the employee's sessions, and makes Staff change it at next login.
+  // Sets a new password, ends the employee's sessions, and clears any login lock.
   async resetPassword(auth: BusinessAuthContext, id: string, temporaryPassword: string, meta: ClientMeta): Promise<void> {
     const existing = await this.findManaged(auth, id);
-    if (!existing.loginEnabled) throw new ConflictException('This employee has no login. Add one with a temporary password in Staff Registration.');
+    if (!existing.loginEnabled) throw new ConflictException('This employee has no login. Add one with a password in Staff Registration.');
     assertPassword(temporaryPassword, { name: existing.name, email: existing.email, username: existing.username });
     const passwordHash = await hashPassword(temporaryPassword);
     await this.prisma.$transaction(async (tx) => {
-      await tx.businessUser.update({ where: { id }, data: { passwordHash, mustChangePassword: existing.role === 'STAFF', failedLoginCount: 0, lockedUntil: null } });
+      await tx.businessUser.update({ where: { id }, data: { passwordHash, mustChangePassword: false, failedLoginCount: 0, lockedUntil: null } });
       await tx.businessUserSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'password_reset' } });
       await this.audit.record({ ...businessUserActor(auth, meta), ...locationScope(auth), action: 'staff_account.password_reset', entityType: 'BusinessUser', entityId: id }, tx);
     });
@@ -446,7 +447,7 @@ function assertRealDate(value: string | null | undefined): void {
 // Applies the password policy to a temporary password.
 function assertPassword(password: string, who: { name?: string | null; email?: string | null; username?: string | null }): void {
   const problems = checkPasswordPolicy(password, { email: who.email ?? who.username ?? undefined, name: who.name ?? undefined });
-  if (problems.length > 0) throw new BadRequestException(problems.map((problem) => `Temporary password ${problem}.`));
+  if (problems.length > 0) throw new BadRequestException(problems.map((problem) => `Password ${problem}.`));
 }
 
 // Converts a row into the API response (never the password hash, lockout counters, or an internal placeholder login name).

@@ -49,7 +49,7 @@ export function OfferComposerView() {
   }, [preview]);
 
   if (!info) return <LoadingState />;
-  if (!allowed) return <EmptyState message="Only Admins and Managers can add offers." />;
+  if (!allowed) return <EmptyState message="Only Admins and Managers can add promotions." />;
 
   function choose(chosen: File | undefined) {
     setFile(null);
@@ -83,13 +83,13 @@ export function OfferComposerView() {
         // Straight to the guest's WhatsApp; the offer stays saved even when WhatsApp refuses.
         try {
           await apiRequest('POST', `/offers/${created.id}/recipients/${guest.guestId}/whatsapp`);
-          notify(`Offer saved and sent to ${guest.fullName} on WhatsApp.`);
+          notify(`Promotion saved and sent to ${guest.fullName} on WhatsApp.`);
         } catch (error) {
-          notify(`Offer saved, but WhatsApp did not send it: ${errorMessages(error).join(' ')}`, 'error');
+          notify(`Promotion saved, but WhatsApp did not send it: ${errorMessages(error).join(' ')}`, 'error');
         }
         return router.push(`/offers/${created.id}`);
       }
-      notify('Offer saved.');
+      notify('Promotion saved.');
       router.push(sendNow && guest ? `/offers/${created.id}?guest=${guest.guestId}` : `/offers/${created.id}`);
     } catch (error) {
       setErrors(errorMessages(error));
@@ -105,16 +105,16 @@ export function OfferComposerView() {
       <div>
         <Link href="/offers" className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-slate-500 no-underline hover:text-brand-700">
           <Icon name="arrowLeft" className="h-[18px] w-[18px]" />
-          Offers
+          Promotions
         </Link>
-        <h1 className="ui-page-title mt-2">Add offer</h1>
+        <h1 className="ui-page-title mt-2">Add promotion</h1>
         <p className="m-0 mt-1 text-sm text-slate-500">Add the picture and the text, choose a guest, and send it on WhatsApp.</p>
       </div>
 
       {/* Offer details narrower, Send to wider (owner request 2026-12-08 "reduce left side box width and increase right side box"; the right was a fixed 380px). */}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)]">
-        <div className="ui-card flex flex-col gap-4 p-5" role="group" aria-label="Offer details">
-          <h2 className="m-0 text-base font-bold text-slate-900 dark:text-white">Offer details</h2>
+        <div className="ui-card flex flex-col gap-4 p-5" role="group" aria-label="Promotion details">
+          <h2 className="m-0 text-base font-bold text-slate-900 dark:text-white">Promotion details</h2>
           <ImageDropzone preview={preview} fileName={file?.name ?? null} error={fileError} onChoose={choose} />
           {progress !== null && (
             <div role="progressbar" aria-label="Uploading image" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
@@ -127,14 +127,14 @@ export function OfferComposerView() {
               className={inputClass}
               maxLength={OFFER_TITLE_MAX}
               value={title}
-              placeholder="e.g. Monsoon weekend offer"
+              placeholder="e.g. Monsoon weekend promotion"
               onChange={(e) => {
                 setTitle(e.target.value);
                 setTitleError('');
               }}
             />
           </Field>
-          <Field id="offer-description" label="Description (optional)" hint="Shown under the title in the WhatsApp message and on the offer page.">
+          <Field id="offer-description" label="Description (optional)" hint="Shown under the title in the WhatsApp message and on the promotion page.">
             <textarea id="offer-description" rows={5} className={inputClass} maxLength={OFFER_DESCRIPTION_MAX} value={description} placeholder="e.g. 20% off weekend stays, breakfast included" onChange={(e) => setDescription(e.target.value)} />
           </Field>
           <FormErrors messages={errors} />
@@ -164,7 +164,7 @@ export function OfferComposerView() {
         note={
           guest ? (
             <>
-              {direct ? 'Saves the offer and sends it, with the picture, straight to' : 'Saves the offer and opens WhatsApp for'} <strong className="text-slate-800 dark:text-slate-100">{guest.fullName}</strong>.
+              {direct ? 'Saves the promotion and sends it, with the picture, straight to' : 'Saves the promotion and opens WhatsApp for'} <strong className="text-slate-800 dark:text-slate-100">{guest.fullName}</strong>.
             </>
           ) : (
             'Choose a guest to send it right after saving, or just save it.'

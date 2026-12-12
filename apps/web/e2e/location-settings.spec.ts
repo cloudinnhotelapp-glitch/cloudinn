@@ -81,11 +81,13 @@ test.describe.serial('Location Details in Settings', () => {
     await expect(reloaded.getByLabel('Google Review Link')).toHaveValue('https://g.page/r/example/review');
   });
 
-  // Proves Managers and Receptionists keep Property Setup and Change Password but get no Location Details.
+  // Proves Managers and Receptionists keep Property Setup but get no Location Details (and no Change Password card since
+  // owner request 2026-12-11: the password is changed from the account menu).
   for (const role of ['MANAGER', 'RECEPTIONIST'] as const) {
     test(`hides Location Details from a ${role.toLowerCase()}`, async ({ page }) => {
       await openSettings(page, locationSettings.users[role]);
-      await expect(page.getByRole('region', { name: 'Change Password' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Property Setup' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Change Password' })).toHaveCount(0);
       await expect(page.getByRole('region', { name: 'Location Details' })).toHaveCount(0);
     });
   }

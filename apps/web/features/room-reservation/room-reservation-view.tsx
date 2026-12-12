@@ -33,7 +33,7 @@ const CELL_STYLES: Record<Exclude<CellState, 'past'>, { label: string; cell: str
   available: { label: 'Available', cell: 'bg-emerald-500 hover:bg-emerald-600 text-white', swatch: 'bg-emerald-500' },
   checkedIn: { label: 'Checked in', cell: 'bg-rose-500 hover:bg-rose-600 text-white', swatch: 'bg-rose-500' },
   reserved: { label: 'Reserved', cell: 'bg-blue-500 hover:bg-blue-600 text-white', swatch: 'bg-blue-500' },
-  blocked: { label: 'Out of service', cell: 'bg-slate-300 text-slate-600 dark:bg-slate-700 dark:text-slate-300', swatch: 'bg-slate-300 dark:bg-slate-700' },
+  blocked: { label: 'Maintenance', cell: 'bg-slate-300 text-slate-600 dark:bg-slate-700 dark:text-slate-300', swatch: 'bg-slate-300 dark:bg-slate-700' },
 };
 
 // Every "YYYY-MM-DD" day of a month.

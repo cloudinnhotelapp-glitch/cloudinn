@@ -216,6 +216,8 @@ export const FAVOURITE_ITEMS: readonly FavouriteItem[] = [
   { key: 'attendance-report', label: 'Attendance Report', href: '/attendance/report', icon: 'list', permission: 'attendance.viewStaff' },
   { key: 'salary-report', label: 'Salary Report', href: '/salary/report', icon: 'list', permission: 'salary.manage' },
   { key: 'website', label: 'Create Website', href: '/website', icon: 'globe', permission: 'website.manage' },
+  // The All-in-One QR page builder (owner request 2026-12-10).
+  { key: 'all-in-one', label: 'All-in-One QR', href: '/all-in-one', icon: 'qrCode', permission: 'website.manage' },
 ];
 
 // The user's pinned pages in order, and every page they may pin.

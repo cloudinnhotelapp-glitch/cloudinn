@@ -65,7 +65,7 @@ export function OfferSendView() {
   const selected: OfferRecipientRow | null = (chosen && (items?.find((row) => row.guestId === chosen.id) ?? chosen.row)) || (items?.find((row) => !row.sent) ?? items?.[0] ?? null);
 
   if (!info) return <LoadingState />;
-  if (!allowed) return <EmptyState message="You do not have access to send offers." />;
+  if (!allowed) return <EmptyState message="You do not have access to send promotions." />;
   const location = info.locations.find((l) => l.id === info.activeLocationId);
   const hotelName = location?.name ?? info.business.name;
   const data = list.data;
@@ -76,7 +76,7 @@ export function OfferSendView() {
     setSending(true);
     try {
       await apiRequest('POST', `/offers/${offerId}/recipients/${guest.guestId}/whatsapp`);
-      notify(`Offer sent to ${guest.fullName} on WhatsApp.`);
+      notify(`Promotion sent to ${guest.fullName} on WhatsApp.`);
       setChosen(null);
       list.reload();
     } catch (error) {
@@ -101,7 +101,7 @@ export function OfferSendView() {
     <section className="flex flex-col gap-5">
       <Link href="/offers" className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-slate-500 no-underline hover:text-brand-700">
         <Icon name="arrowLeft" className="h-[18px] w-[18px]" />
-        Offers
+        Promotions
       </Link>
       {list.error && !data ? <ErrorState error={list.error} onRetry={list.reload} /> : null}
       {!data && !list.error ? <LoadingState /> : null}
@@ -109,13 +109,13 @@ export function OfferSendView() {
         <>
           {/* Same split as the composer: the right box wider (owner request 2026-12-08). */}
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)]">
-            <div className="ui-card flex flex-col gap-4 p-5" role="group" aria-label="Offer details">
+            <div className="ui-card flex flex-col gap-4 p-5" role="group" aria-label="Promotion details">
               <OfferImage offer={offer} className="aspect-video w-full rounded-xl object-cover" />
               <div>
                 <h1 className="ui-page-title">{offer.title}</h1>
                 {offer.description && <p className="m-0 mt-1 whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">{offer.description}</p>}
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" role="group" aria-label="Offer tracking">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" role="group" aria-label="Promotion tracking">
                 {tiles.map(([value, tone, icon, count, label]) => (
                   <button key={value} type="button" className="group border-0 bg-transparent p-0" aria-label={`${label}: ${count ?? 0}`} aria-pressed={filter === value} onClick={() => show(value)}>
                     <PastelTile tone={tone} icon={icon} value={count ?? '—'} label={label} labelInside selected={filter === value} />
@@ -128,7 +128,7 @@ export function OfferSendView() {
                 </p>
               ) : (
                 <p className="m-0 text-xs text-slate-500">
-                  Choose a guest and press “Send on WhatsApp”. WhatsApp opens with the message ready; the offer link brings the picture as a preview card in the chat (wait a moment for it to show), then send. To send the picture as a photo without a link, ask
+                  Choose a guest and press “Send on WhatsApp”. WhatsApp opens with the message ready; the promotion link brings the picture as a preview card in the chat (wait a moment for it to show), then send. To send the picture as a photo without a link, ask
                   your platform administrator to set up WhatsApp Business.
                 </p>
               )}
@@ -163,7 +163,7 @@ export function OfferSendView() {
               total={data.total}
               onPage={setPage}
               loading={list.loading}
-              empty={search ? 'No guest matches this search.' : filter === 'UNSENT' ? 'Every guest has been sent this offer.' : filter === 'SENT' ? 'Not sent to anyone yet.' : 'No guests have agreed to receive offers yet.'}
+              empty={search ? 'No guest matches this search.' : filter === 'UNSENT' ? 'Every guest has been sent this promotion.' : filter === 'SENT' ? 'Not sent to anyone yet.' : 'No guests have agreed to receive offers yet.'}
             />
           </div>
 

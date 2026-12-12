@@ -201,17 +201,29 @@ test.describe('Help Center', () => {
       await signIn(page, videoTutorials.users[role]);
       const help = page.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Help' });
       await expect(help.getByRole('link', { name: /Video Tutorials$/ })).toHaveCount(0);
+      // Pinned to the bottom of the sidebar, outside the scrolling list (owner request 2026-12-12).
+      await expect(page.getByTestId('sidebar-pinned').getByRole('link', { name: /Help Center$/ })).toBeVisible();
+      const pinned = await page.getByTestId('sidebar-pinned').boundingBox();
+      expect(pinned && pinned.y + pinned.height).toBeGreaterThan(1000 - 80);
+      expect(await page.locator('#business-sidebar .sidebar-scroll').getByRole('link', { name: /Help Center$/ }).count()).toBe(0);
       await help.getByRole('link', { name: /Help Center$/ }).click();
       await expect(page).toHaveURL(/\/help-center\/tutorials$/);
       await expect(page.getByRole('heading', { name: 'Help Center', level: 1 })).toBeAttached();
-      await expect(page.getByRole('heading', { name: 'Tutorials', level: 2 })).toBeVisible();
-      await expect(page.getByText('Learn how to use CloudInn with easy step-by-step video guides. Choose your language and start learning.')).toBeVisible();
+      // No banner (owner request 2026-12-12): the tab's title is a hidden heading, and the language switch is on the tabs' row,
+      // at its right end.
+      await expect(page.getByRole('heading', { name: 'Tutorials', level: 2 })).toBeAttached();
+      await expect(page.getByText('Learn how to use CloudInn with easy step-by-step video guides.')).toHaveCount(0);
+      const tabBox = (await page.getByRole('navigation', { name: 'Help Center' }).boundingBox())!;
+      const switchBox = (await page.getByRole('radiogroup', { name: 'Help Center language' }).boundingBox())!;
+      expect(Math.abs(switchBox.y + switchBox.height / 2 - (tabBox.y + tabBox.height / 2))).toBeLessThan(8);
+      expect(switchBox.x - (tabBox.x + tabBox.width)).toBeGreaterThan(300);
       await expect(help.getByRole('link', { name: /Help Center$/ })).toHaveAttribute('aria-current', 'page');
       const tabs = page.getByRole('navigation', { name: 'Help Center' });
       await expect(tabs.getByRole('link', { name: /Tutorials$/ })).toHaveAttribute('aria-current', 'page');
       await tabs.getByRole('link', { name: /Knowledge Base$/ }).click();
       await expect(page).toHaveURL(/\/help-center\/knowledge-base$/);
-      await expect(page.getByRole('heading', { name: 'Knowledge Base', level: 2 })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Knowledge Base', level: 2 })).toBeAttached();
+      await expect(page.getByLabel('Search help articles')).toBeVisible();
       // Read-only: no management controls.
       await expect(page.getByRole('button', { name: /Add tutorial|Add article|Publish|Delete/ })).toHaveCount(0);
       await page.close();
@@ -235,6 +247,10 @@ test.describe('Help Center', () => {
     await page.goto('/help-center/tutorials');
     const bannerLanguage = page.getByRole('radiogroup', { name: 'Help Center language' });
     await bannerLanguage.getByRole('radio', { name: 'English' }).click();
+    // The search is in the left box with the filters, not in the banner (owner request 2026-12-12).
+    await expect(page.getByRole('group', { name: 'Filter tutorials' }).getByLabel('Search tutorials')).toBeVisible();
+    await expect(page.getByRole('searchbox')).toHaveCount(1);
+    await page.screenshot({ path: 'C:/Users/tinip/AppData/Local/Temp/claude/270be7ceb582cc9c/30a33bf9-c4b8-42c5-a213-349e558d7534/scratchpad/tutorial-search.png' });
     await page.getByLabel('Search tutorials').fill(suffix);
     const items = page.getByRole('list', { name: 'Tutorials' }).getByRole('listitem');
     await expect(items).toHaveCount(2);

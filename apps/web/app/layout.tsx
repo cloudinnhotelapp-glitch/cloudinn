@@ -11,7 +11,15 @@ import { ZOOM_BOOT_SCRIPT } from '@/lib/zoom';
 import './globals.css';
 
 // Google Sans (self-hosted by next/font at build time), exposed as a CSS variable used by the "font-sans" theme token.
-const googleSans = Google_Sans({ subsets: ['latin'], weight: 'variable', variable: '--font-google-sans', display: 'swap' });
+// next/font has no fallback metrics for Google Sans (it warned on every compile), so the system UI font is the fallback.
+const googleSans = Google_Sans({
+  subsets: ['latin'],
+  weight: 'variable',
+  variable: '--font-google-sans',
+  display: 'swap',
+  adjustFontFallback: false,
+  fallback: ['system-ui', 'Segoe UI', 'Roboto', 'Arial', 'sans-serif'],
+});
 // DM Sans, the Classic theme's font (owner request 2026-12-04, was Inter), self-hosted the same way.
 const dmSans = DM_Sans({ subsets: ['latin'], variable: '--font-dm-sans', display: 'swap' });
 

@@ -161,7 +161,7 @@ export const checkIn: TutorialScript[] = [
         },
       },
       {
-        en: 'Under Room, pick a free room. Rooms that are occupied, booked, or out of service cannot be chosen. Here, room 202.',
+        en: 'Under Room, pick a free room. Rooms that are occupied, booked, or under maintenance cannot be chosen. Here, room 202.',
         ml: 'Room എന്ന ഭാഗത്ത് ഒഴിവുള്ള റൂം എടുക്കുക. ആളുള്ളതോ ബുക്ക് ചെയ്തതോ സർവീസിന് പുറത്തുള്ളതോ ആയ റൂമുകൾ തിരഞ്ഞെടുക്കാനാകില്ല. ഇവിടെ റൂം 202.',
         run: async (d) => {
           await d.point(main(d.page).getByRole('list', { name: 'Rooms' }), undefined, 1500);

@@ -1,7 +1,7 @@
 // Form for creating or editing a business's details (status changes use the suspend/reactivate actions instead).
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import type { BusinessDetail } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Field, FormErrors, inputClass } from '@/components/ui/fields';
@@ -47,10 +47,12 @@ export interface BusinessFormProps {
   onCancel?: () => void;
   /** Uses the full width: the fields sit in two columns (Address across both) instead of one narrow column. */
   wide?: boolean;
+  /** Extra fields shown after the business fields (the new-business page adds the referral code). */
+  extraFields?: ReactNode;
 }
 
 // Renders the business fields with validation and server error display.
-export function BusinessForm({ initial, submitLabel, onSubmit, onCancel, wide = false }: BusinessFormProps) {
+export function BusinessForm({ initial, submitLabel, onSubmit, onCancel, wide = false, extraFields }: BusinessFormProps) {
   const [values, setValues] = useState(initial);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof BusinessFormValues, string>>>({});
   const [errors, setErrors] = useState<string[]>([]);
@@ -105,6 +107,7 @@ export function BusinessForm({ initial, submitLabel, onSubmit, onCancel, wide = 
           <textarea id="business-address" className={inputClass} rows={3} maxLength={500} value={values.address} onChange={(e) => set('address')(e.target.value)} />
         </Field>
       </div>
+      {extraFields}
       </div>
       <FormErrors messages={errors} />
       <div className="flex gap-2">

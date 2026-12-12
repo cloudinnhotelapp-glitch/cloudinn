@@ -24,7 +24,7 @@ export function OffersView() {
   const offers = useApiQuery<GuestOfferSummary[]>(allowed ? '/offers' : null);
   const [removing, setRemoving] = useState<GuestOfferSummary | null>(null);
   if (!info) return <LoadingState />;
-  if (!allowed) return <EmptyState message="You do not have access to offers." />;
+  if (!allowed) return <EmptyState message="You do not have access to promotions." />;
   const canManage = can('offers.manage');
   const canSend = can('offers.send');
 
@@ -32,14 +32,14 @@ export function OffersView() {
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="ui-page-title">Offers</h1>
-          <p className="m-0 mt-1 text-sm text-slate-500">Send offers to guests one by one on WhatsApp. Only guests who agreed to receive offers are listed.</p>
+          <h1 className="ui-page-title">Promotions</h1>
+          <p className="m-0 mt-1 text-sm text-slate-500">Send promotions to guests one by one on WhatsApp. Only guests who agreed to receive offers are listed.</p>
         </div>
         {/* The Add offer page (owner request 2026-12-07: image, title, description and the guest list side by side). */}
         {canManage && (
           <Link href="/offers/new" className="ui-btn ui-btn-primary inline-flex min-h-11 items-center gap-2 rounded-xl border border-transparent bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white no-underline transition-colors hover:bg-brand-600">
             <Icon name="plus" className="h-5 w-5" />
-            Add offer
+            Add promotion
           </Link>
         )}
       </div>
@@ -49,12 +49,12 @@ export function OffersView() {
           with the offer, and only Admins and Managers can add one. */}
       {offers.data && offers.data.length === 0 && (
         <EmptyState
-          message="No offers yet."
-          hint={canManage ? 'Add an offer with its photo, title, and description, then open it to send the photo and message to each guest on WhatsApp.' : 'An Admin or Manager adds offers with their photo. Once one is added, you can send it to guests here.'}
+          message="No promotions yet."
+          hint={canManage ? 'Add a promotion with its photo, title, and description, then open it to send the photo and message to each guest on WhatsApp.' : 'An Admin or Manager adds promotions with their photo. Once one is added, you can send it to guests here.'}
         />
       )}
       {offers.data && offers.data.length > 0 && (
-        <ul aria-label="Offers" className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 xl:grid-cols-3">
+        <ul aria-label="Promotions" className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 xl:grid-cols-3">
           {offers.data.map((offer) => (
             <li key={offer.id} className="ui-card flex flex-col overflow-hidden" data-testid={`offer-${offer.id}`}>
               <OfferImage offer={offer} />
@@ -87,12 +87,12 @@ export function OffersView() {
       <ConfirmDialog
         open={removing !== null}
         tone="danger"
-        title="Delete offer"
+        title="Delete promotion"
         description={removing ? `Delete “${removing.title}”? It leaves this list and its link stops working for guests. Who it was sent to is kept.` : ''}
         confirmLabel="Delete"
         onConfirm={async () => {
           await apiRequest('DELETE', `/offers/${removing!.id}`);
-          notify('Offer deleted.');
+          notify('Promotion deleted.');
           offers.reload();
         }}
         onClose={() => setRemoving(null)}

@@ -133,6 +133,7 @@ export function toResellerProfile(reseller: Reseller): ResellerProfile {
     username: reseller.username,
     address: reseller.address,
     payoutDetails: reseller.payoutDetails,
+    type: reseller.type,
     // Never forced (owner decision 2026-12-07): the Super Admin sets the password and changing it is optional.
     mustChangePassword: false,
   };

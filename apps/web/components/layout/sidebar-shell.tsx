@@ -25,6 +25,8 @@ export interface ShellNavItem {
   active: boolean;
   /** Sub-menu entries: shown under the item, which then opens and closes them instead of being a link. */
   children?: ShellNavItem[];
+  /** A red count beside the entry (for example new sales leads, owner request 2026-12-09); hidden when 0. */
+  badge?: number;
 }
 
 // The star of one entry: whether it is a favourite, and what clicking it does (owner request 2026-12-04).
@@ -53,6 +55,9 @@ export interface SidebarShellProps {
   /** Shown as the tooltip of the brand link (for example "Platform administration"). */
   productSubtitle?: string;
   groups: ShellNavGroup[];
+  /** Entries pinned to the bottom of the sidebar, outside the scrolling list (such as the Help Center, owner request
+   *  2026-12-12); shown as an unheaded group named by its title. */
+  pinnedGroup?: ShellNavGroup;
   /** Shows each group's title above its entries, as a heading that opens and closes the group. */
   groupTitles?: boolean;
   /** Stars shown on hover; clicking one adds the page to or removes it from the user's favourites. */
@@ -97,6 +102,7 @@ function tipHandlers(collapsed: boolean, label: string, onTip?: TipHandler) {
 export function SidebarNavItem({ item, collapsed, nested = false, onTip, star }: { item: ShellNavItem; collapsed: boolean; nested?: boolean; onTip?: TipHandler; star?: ShellStar }) {
   const spacing = collapsed ? 'justify-center px-0' : nested ? 'px-2' : 'px-3';
   const showStar = star !== undefined && !collapsed && item.available;
+  const badge = item.badge ?? 0;
   if (!item.available) {
     return (
       <span
@@ -115,13 +121,24 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star }:
     <Link
       href={item.href}
       aria-current={item.active ? 'page' : undefined}
-      {...tipHandlers(collapsed, item.label, onTip)}
+      // The count is announced as a description, so the entry keeps its name.
+      aria-description={badge ? `${badge} new` : undefined}
+      {...tipHandlers(collapsed, badge ? `${item.label} (${badge} new)` : item.label, onTip)}
       className={`${ITEM} ${spacing} ${showStar ? 'pe-9' : ''} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
         item.active ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/10' : 'text-slate-700 hover:bg-emerald-100/40 hover:text-slate-900 dark:text-slate-300'
       }`}
     >
       <Icon name={item.icon} filled={item.active} className="h-[18px] w-[18px]" />
       <span className={collapsed ? 'sr-only' : 'min-w-0 truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
+      {badge ? (
+        <span
+          aria-hidden="true"
+          data-testid={`nav-badge-${item.href}`}
+          className={`grid h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold leading-none text-white tabular-nums ${collapsed ? 'absolute -top-1 end-0 ring-2 ring-white dark:ring-slate-950' : 'ms-auto'}`}
+        >
+          {badge > 99 ? '99+' : badge}
+        </span>
+      ) : null}
     </Link>
   );
   if (!showStar) return link;
@@ -182,7 +199,7 @@ function SidebarNavMenu({ item, collapsed, onTip, starFor }: { item: ShellNavIte
 
 // Renders the sidebar with brand and grouped navigation.
 export function SidebarShell(props: SidebarShellProps) {
-  const { id, navLabel, homeHref, productSubtitle, groups, groupTitles = false, starFor, showNav, hint, collapsed, isDesktop, mobileOpen, onCloseMobile, onToggle } = props;
+  const { id, navLabel, homeHref, productSubtitle, groups, pinnedGroup, groupTitles = false, starFor, showNav, hint, collapsed, isDesktop, mobileOpen, onCloseMobile, onToggle } = props;
   const narrow = collapsed && isDesktop;
   const hiddenDrawer = !isDesktop && !mobileOpen;
   const [tip, setTip] = useState<Tip | null>(null);
@@ -263,17 +280,19 @@ export function SidebarShell(props: SidebarShellProps) {
           </div>
 
           {/* Menu: compact spacing (owner request 2026-11-11 "remove extra spacing"); with groupTitles each group has a heading that opens and closes it (owner request 2026-12-04). */}
-          <div className="sidebar-scroll flex-1 overflow-y-auto overflow-x-hidden px-3 py-4">
-            {showNav ? (
-              <nav aria-label={navLabel} className="flex flex-col gap-0.5">
-                {groups.map((group) => {
+          {showNav ? (
+            // One navigation landmark holds the scrolling list and the pinned entries below it.
+            <nav aria-label={navLabel} className="flex min-h-0 flex-1 flex-col">
+              <div className="sidebar-scroll flex flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-3 py-4">
+                {groups.map((group, index) => {
                   // A heading opens and closes its group (owner request 2026-12-04); the icon rail always shows every entry.
-                  // A group without a title has no heading and is always open.
+                  // A group without a title has no heading and is always open; untitled groups are told apart by position
+                  // (the console has two, above and below Reseller Management).
                   const titled = groupTitles && group.title !== '';
                   const open = narrow || !titled || !closedGroups.includes(group.title);
-                  const listId = `${id}-group-${group.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'top'}`;
+                  const listId = `${id}-group-${group.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || `top-${index}`}`;
                   return (
-                    <div key={group.title || 'top'} className="sidebar-group flex flex-col gap-0.5" role={titled ? 'group' : undefined} aria-label={titled ? (group.heading ?? group.title) : undefined}>
+                    <div key={group.title || `top-${index}`} className="sidebar-group flex flex-col gap-0.5" role={titled ? 'group' : undefined} aria-label={titled ? (group.heading ?? group.title) : undefined}>
                       {titled && !narrow && (
                         <button type="button" className="sidebar-group-title" aria-expanded={open} aria-controls={listId} onClick={() => toggleGroup(group.title)}>
                           <span className="truncate">{group.heading ?? group.title}</span>
@@ -296,11 +315,20 @@ export function SidebarShell(props: SidebarShellProps) {
                     </div>
                   );
                 })}
-              </nav>
-            ) : (
-              !narrow && hint && <p className="m-0 px-4 text-xs leading-relaxed text-slate-500">{hint}</p>
-            )}
-          </div>
+              </div>
+              {pinnedGroup && pinnedGroup.items.length > 0 && (
+                <div role="group" aria-label={pinnedGroup.heading ?? pinnedGroup.title} data-testid="sidebar-pinned" className="sidebar-pinned flex shrink-0 flex-col gap-0.5 border-t border-shell-line px-3 py-2 dark:border-slate-800">
+                  {pinnedGroup.items.map((item) => (
+                    <SidebarNavItem key={item.href} item={item} collapsed={narrow} onTip={onTip} star={starFor?.(item)} />
+                  ))}
+                </div>
+              )}
+            </nav>
+          ) : (
+            <div className="sidebar-scroll flex-1 overflow-y-auto overflow-x-hidden px-3 py-4">
+              {!narrow && hint && <p className="m-0 px-4 text-xs leading-relaxed text-slate-500">{hint}</p>}
+            </div>
+          )}
 
         </div>
 

@@ -12,7 +12,7 @@
 // any step fails, nothing is kept. All money is Prisma.Decimal; nothing about money comes from the browser except the
 // amounts actually received and additional charges, which are validated.
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { feedbackPath, rewardDescription, type BillFeedbackInvite, type CheckedOutStay, type Permission, type CheckOutPreview, type CheckOutResult, type InHouseStay, type Paginated, type RewardCheck } from '@hms/shared';
+import { feedbackPath, hourlyChargedHours, MAX_EXTRA_HOURS, rewardDescription, twentyFourHourDays, type BillFeedbackInvite, type CheckedOutStay, type Permission, type CheckOutPreview, type CheckOutResult, type InHouseStay, type Paginated, type RewardCheck } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { RoomAvailabilityService } from '../availability/room-availability.service.js';
@@ -43,7 +43,7 @@ const STAY_INCLUDE = {
   },
   reservationRoom: {
     include: {
-      room: { select: { id: true, roomNumber: true, roomTypeId: true, roomType: { select: { name: true } } } },
+      room: { select: { id: true, roomNumber: true, roomTypeId: true, hourlyBaseRate: true, hourlyExtraRate: true, roomType: { select: { name: true, hourlyBaseRate: true, hourlyExtraRate: true } } } },
       reservation: {
         select: {
           id: true,
@@ -73,6 +73,8 @@ interface CheckOutLocation {
   taxRatePercent: Prisma.Decimal;
   standardCheckOutTime: string;
   googleReviewUrl: string | null;
+  overstayGraceMinutes: number;
+  overstayFullDayAfterHours: number;
 }
 
 // Service holding the checkout rules.
@@ -182,16 +184,17 @@ export class CheckOutService {
     const today = todayInTimeZone(location.timezone);
     const stay = await this.findStay(access, stayId);
     const allocation = stay.reservationRoom;
-    const nights = chargeNights(formatDateOnly(allocation.startDate), today);
+    const timeNow = timeInTimeZone(location.timezone);
+    const charging = chargingOf(stay, location, today, timeNow, new Date());
+    const nights = charging.nights;
     const services = await unpaidServiceCharges(this.prisma, access, stayId);
     // A room billed without GST (owner request 2026-11-29) has no tax on its bill.
-    const bill = draftBill(roomInput(stay, nights, today), [], allocation.taxExempt ? new Prisma.Decimal(0) : location.taxRatePercent, services);
+    const bill = draftBill(roomInput(stay, nights, today, charging.hourly), [], allocation.taxExempt ? new Prisma.Decimal(0) : location.taxRatePercent, services);
     const open = await this.billing.openPayments(this.prisma, allocation.reservation.id);
     const creditTotal = open.reduce((sum, p) => sum.add(p.unallocated), new Prisma.Decimal(0));
     const creditToApply = Prisma.Decimal.min(creditTotal, bill.total);
     const can = (permission: Permission) => access.permissions.includes(permission);
     const inHouse = toInHouse(stay, location, today);
-    const timeNow = timeInTimeZone(location.timezone);
     const invite = await this.prisma.guestFeedback.findFirst({ where: { stayId, ...scopeOf(access) }, select: { id: true, token: true, status: true, whatsappOpenedAt: true } });
     const consent = await this.prisma.guest.findUniqueOrThrow({ where: { id: allocation.reservation.guest.id }, select: { whatsappOffersConsent: true } });
     return {
@@ -206,7 +209,12 @@ export class CheckOutService {
       withoutGst: allocation.taxExempt,
       withoutGstReason: allocation.taxExemptReason,
       nights,
-      lateHours: lateCheckoutHours(inHouse.expectedCheckOutDate, inHouse.expectedCheckOutTime, today, timeNow),
+      lateHours: charging.lateHours,
+      hourly: charging.hourly
+        ? { bookedHours: allocation.bookedHours!, chargedHours: charging.hourly.chargedHours, overstayHours: charging.hourly.chargedHours - allocation.bookedHours!, baseRate: charging.hourly.baseRate.toFixed(2), extraRate: charging.hourly.extraRate.toFixed(2) }
+        : null,
+      // The room's price per extra hour (its own or its room type's), offered for the extra-hour charge of a nightly stay.
+      suggestedExtraHourRate: charging.hourly ? null : ((allocation.room.hourlyExtraRate ?? allocation.room.roomType.hourlyExtraRate)?.toFixed(2) ?? null),
       lines: bill.lines.map(lineView),
       subtotal: bill.subtotal.toFixed(2),
       tax: bill.tax.toFixed(2),
@@ -258,12 +266,13 @@ export class CheckOutService {
     const stay = await this.findStay(access, stayId);
     const reward = await findRewardByCode(this.prisma, scopeOf(access), code);
     assertUsableAtCheckout(reward, today, location.currencyCode);
-    const nights = chargeNights(formatDateOnly(stay.reservationRoom.startDate), today);
+    const charging = chargingOf(stay, location, today, timeInTimeZone(location.timezone), new Date());
+    const nights = charging.nights;
     const services = await unpaidServiceCharges(this.prisma, access, stayId);
     const taxRate = stay.reservationRoom.taxExempt ? new Prisma.Decimal(0) : location.taxRatePercent;
-    const plain = draftBill(roomInput(stay, nights, today), [], taxRate, services);
+    const plain = draftBill(roomInput(stay, nights, today, charging.hourly), [], taxRate, services);
     assertRewardFitsBill(reward, plain, stay.reservationRoom.room.roomTypeId, location.currencyCode);
-    const withReward = draftBill(roomInput(stay, nights, today), [], taxRate, services, undefined, billReward(reward));
+    const withReward = draftBill(roomInput(stay, nights, today, charging.hourly), [], taxRate, services, undefined, billReward(reward));
     const terms = rewardTerms(reward);
     return {
       code: reward.code,
@@ -299,12 +308,12 @@ export class CheckOutService {
     const consentNow = (await this.prisma.guest.findUniqueOrThrow({ where: { id: guestId }, select: { whatsappOffersConsent: true } })).whatsappOffersConsent;
     const consentChange = dto.offersConsent !== undefined && dto.offersConsent !== consentNow ? dto.offersConsent : null;
     if (consentChange !== null) requirePermission(access, 'guests.manage', 'You do not have permission to change whether the guest receives offers.');
-    // With or without GST (owner request 2026-11-29): as chosen at check-in unless changed now. Choosing Without GST needs
-    // "billing.taxExempt" and a reason (unless it was already chosen at check-in); going back to With GST needs nothing.
+    // Without GST was removed (owner request 2026-12-10): a room checked in without GST before the removal keeps it (also
+    // when the checkout repeats it without a new reason), or goes back to With GST; a new Without GST is refused.
     const keepExempt = dto.withoutGst === undefined ? found.reservationRoom.taxExempt : dto.withoutGst;
     const gst = keepExempt && found.reservationRoom.taxExempt && !dto.withoutGstReason
       ? { taxExempt: true, taxExemptReason: found.reservationRoom.taxExemptReason }
-      : withoutGstChoice(access, { withoutGst: keepExempt, withoutGstReason: dto.withoutGstReason });
+      : withoutGstChoice({ withoutGst: keepExempt, withoutGstReason: dto.withoutGstReason });
     const taxRate = gst.taxExempt ? new Prisma.Decimal(0) : location.taxRatePercent;
 
     let result: CheckOutResult | undefined;
@@ -324,8 +333,10 @@ export class CheckOutService {
           // used during the stay were taken out of stock when recorded; checkout only finalizes those records.
           const consumption = await tx.stayConsumption.updateMany({ where: { stayId, ...scopeOf(access), finalizedAt: null }, data: { finalizedAt: now } });
 
-          // The bill, worked out on the server.
-          const nights = chargeNights(formatDateOnly(found.reservationRoom.startDate), today);
+          // The bill, worked out on the server: nights by date, days of 24 hours from the arrival (24-hour check-in), or
+          // the hours used (hourly stay), all counted to this moment.
+          const charging = chargingOf(found, location, today, timeInTimeZone(location.timezone, now), now);
+          const nights = charging.nights;
           // Food & Services charges added during the stay (owner request 2026-11-20), read under the reservation lock so a
           // charge added or voided at the same moment is either fully on this bill or not at all.
           const services = await unpaidServiceCharges(tx, access, stayId);
@@ -342,9 +353,9 @@ export class CheckOutService {
             await tx.$queryRaw`SELECT "id" FROM "guest_rewards" WHERE "id" = ${reward.id}::uuid FOR UPDATE`;
             reward = await findRewardByCode(tx, scopeOf(access), dto.rewardCode);
             assertUsableAtCheckout(reward, today, location.currencyCode);
-            assertRewardFitsBill(reward, draftBill(roomInput(found, nights, today), dto.additionalCharges ?? [], taxRate, services, extraHours), found.reservationRoom.room.roomTypeId, location.currencyCode);
+            assertRewardFitsBill(reward, draftBill(roomInput(found, nights, today, charging.hourly), dto.additionalCharges ?? [], taxRate, services, extraHours), found.reservationRoom.room.roomTypeId, location.currencyCode);
           }
-          const draft = draftBill(roomInput(found, nights, today), dto.additionalCharges ?? [], taxRate, services, extraHours, reward ? billReward(reward) : undefined);
+          const draft = draftBill(roomInput(found, nights, today, charging.hourly), dto.additionalCharges ?? [], taxRate, services, extraHours, reward ? billReward(reward) : undefined);
           const billNumber = formatBillNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'BILL'));
           const bill = await tx.bill.create({
             data: {
@@ -506,6 +517,8 @@ export class CheckOutService {
                 grcNumber: found.registrationCard?.grcNumber ?? null,
                 billNumber,
                 nights,
+                ...(charging.hourly ? { hourly: { bookedHours: found.reservationRoom.bookedHours, chargedHours: charging.hourly.chargedHours } } : {}),
+                ...(found.twentyFourHour ? { twentyFourHour: true } : {}),
                 currencyCode: location.currencyCode,
                 total: draft.total.toFixed(2),
                 creditApplied: credit.toFixed(2),
@@ -568,7 +581,7 @@ export class CheckOutService {
   private async location(access: ReservationAccess): Promise<CheckOutLocation> {
     const location = await this.prisma.location.findFirst({
       where: { id: access.locationId, businessId: access.businessId },
-      select: { name: true, code: true, timezone: true, currencyCode: true, taxRatePercent: true, standardCheckOutTime: true, googleReviewUrl: true },
+      select: { name: true, code: true, timezone: true, currencyCode: true, taxRatePercent: true, standardCheckOutTime: true, googleReviewUrl: true, overstayGraceMinutes: true, overstayFullDayAfterHours: true },
     });
     if (!location) throw new NotFoundException('Location not found.');
     return location;
@@ -602,7 +615,7 @@ async function unpaidServiceCharges(db: Pick<Prisma.TransactionClient, 'stayServ
   return rows;
 }
 
-function roomInput(stay: StayRow, nights: number, today: string) {
+function roomInput(stay: StayRow, nights: number, today: string, hourly: Charging['hourly'] = null) {
   const allocation = stay.reservationRoom;
   const current = {
     roomNumber: allocation.room.roomNumber,
@@ -642,7 +655,34 @@ function roomInput(stay: StayRow, nights: number, today: string) {
     }),
     rateOverridden: allocation.rateOverridden,
     rateOverrideReason: allocation.rateOverrideReason,
+    ...(hourly ? { hourly } : {}),
   };
+}
+
+// What a stay is charged for when it leaves at `now` (owner request 2026-12-10 for the last two):
+// - a nightly stay: the nights from the first booked night to today, and the hours past the expected check-out time
+//   (suggested for the extra-hour charge);
+// - a stay checked in under the 24-hour check-in: each 24 hours from the arrival is one day; past the grace minutes the
+//   extra hours are suggested, and beyond the property's limit a full day is charged instead;
+// - an hourly stay: the booked hours (even when leaving earlier), plus every hour or part of one past the grace minutes.
+interface Charging {
+  nights: number;
+  lateHours: number;
+  hourly: { chargedHours: number; baseRate: Prisma.Decimal; extraRate: Prisma.Decimal } | null;
+}
+function chargingOf(stay: StayRow, location: CheckOutLocation, today: string, timeNow: string, now: Date): Charging {
+  const allocation = stay.reservationRoom;
+  const minutes = Math.floor((now.getTime() - stay.checkedInAt.getTime()) / 60_000);
+  if (allocation.hourly) {
+    const { chargedHours } = hourlyChargedHours(allocation.bookedHours!, minutes, location.overstayGraceMinutes);
+    return { nights: 1, lateHours: 0, hourly: { chargedHours, baseRate: allocation.hourlyBaseRate!, extraRate: allocation.hourlyExtraRate! } };
+  }
+  if (stay.twentyFourHour) {
+    const { days, lateHours } = twentyFourHourDays(minutes, location.overstayGraceMinutes, location.overstayFullDayAfterHours);
+    return { nights: days, lateHours: Math.min(lateHours, MAX_EXTRA_HOURS), hourly: null };
+  }
+  const expected = toInHouse(stay, location, today);
+  return { nights: chargeNights(formatDateOnly(allocation.startDate), today), lateHours: lateCheckoutHours(expected.expectedCheckOutDate, expected.expectedCheckOutTime, today, timeNow), hourly: null };
 }
 
 // Converts a stay row into the list shape (never ID details).
@@ -661,9 +701,12 @@ function toInHouse(row: StayRow, location: CheckOutLocation, today: string): InH
     checkedInAt: row.checkedInAt.toISOString(),
     expectedCheckOutDate: expected,
     expectedCheckOutTime: formatTime(reservation.checkOutTime) ?? location.standardCheckOutTime,
-    overdue: expected < today,
+    // An hourly guest is overdue once the booked hours are over (owner request 2026-12-10).
+    overdue: row.reservationRoom.hourly ? row.reservationRoom.endAt!.getTime() < Date.now() : expected < today,
     dueToday: expected === today,
     adults: row.adults,
     children: row.children,
+    hourly: row.reservationRoom.hourly ? { hours: row.reservationRoom.bookedHours!, endAt: row.reservationRoom.endAt!.toISOString() } : null,
+    twentyFourHour: row.twentyFourHour,
   };
 }

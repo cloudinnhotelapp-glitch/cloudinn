@@ -14,6 +14,7 @@ import { Icon } from '@/components/ui/icons';
 import { formatDay } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { useBusinessSession } from '../business-session';
+import { formatClock } from '@hms/shared';
 
 // How often the count refreshes while a page stays open.
 const REFRESH_MS = 60_000;
@@ -32,7 +33,7 @@ function StayRow({ stay, onOpen }: { stay: InHouseStay; onOpen: () => void }) {
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{stay.guest.fullName}</span>
         <span className="block truncate text-xs text-slate-500">
-          {stay.overdue ? `Overdue since ${formatDay(stay.expectedCheckOutDate)}` : `Due by ${stay.expectedCheckOutTime}`} · {stay.roomTypeName}
+          {stay.overdue ? `Overdue since ${formatDay(stay.expectedCheckOutDate)}` : `Due by ${formatClock(stay.expectedCheckOutTime)}`} · {stay.roomTypeName}
         </span>
       </span>
       <Link

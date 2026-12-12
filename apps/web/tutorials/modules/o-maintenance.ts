@@ -1,5 +1,5 @@
 // Module O. Maintenance Management (owner request 2026-12-08: "create balance steps videos"), scripted from the real
-// Maintenance page (busy demo hotel): registering an issue for a room (kind, complaint, priority, out of service), the
+// Maintenance page (busy demo hotel): registering an issue for a room (kind, complaint, priority, under maintenance), the
 // counts, the open and resolved lists, starting work, and resolving it. English narration only (no Malayalam voice yet).
 import type { Locator, Page } from '@playwright/test';
 import { callApi } from '../kit/api';
@@ -49,7 +49,7 @@ export const maintenance: TutorialScript[] = [
     steps: [
       { en: 'Welcome to CloudInn. In this video, you will learn how to register a maintenance complaint.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു മെയിന്റനൻസ് പരാതി എങ്ങനെ രജിസ്റ്റർ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'Open Maintenance from the side menu. The counts show open issues, work in progress, rooms out of service, and resolved issues.',
+        en: 'Open Maintenance from the side menu. The counts show open issues, work in progress, rooms under maintenance, and resolved issues.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Maintenance തുറക്കുക. തുറന്ന പ്രശ്നങ്ങൾ, നടന്നുകൊണ്ടിരിക്കുന്ന ജോലി, സർവീസിന് പുറത്തുള്ള റൂമുകൾ, പരിഹരിച്ച പ്രശ്നങ്ങൾ എന്നിവയുടെ എണ്ണം കാണാം.',
         run: async (d) => {
           await openMaintenance(d);
@@ -88,7 +88,7 @@ export const maintenance: TutorialScript[] = [
     order: 2,
     title: 'How to Choose the Room and Describe the Problem',
     titleMl: 'റൂം തിരഞ്ഞെടുത്ത് പ്രശ്നം വിവരിക്കുന്ന വിധം',
-    description: 'Pick the right room, describe the problem clearly, and take the room out of service when it cannot be used.',
+    description: 'Pick the right room, describe the problem clearly, and put the room under maintenance when it cannot be used.',
     descriptionMl: 'ശരിയായ റൂം തിരഞ്ഞെടുത്ത്, പ്രശ്നം വ്യക്തമായി വിവരിച്ച്, ഉപയോഗിക്കാനാകാത്തപ്പോൾ റൂം സർവീസിന് പുറത്താക്കുക.',
     role: 'RECEPTIONIST',
     scene: 'busy',
@@ -96,7 +96,7 @@ export const maintenance: TutorialScript[] = [
     steps: [
       { en: 'Welcome to CloudInn. In this video, you will learn how to describe a room’s problem well.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു റൂമിന്റെ പ്രശ്നം എങ്ങനെ നന്നായി വിവരിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'Open Maintenance. The Room number list shows each room with its type, and whether a guest is in it or it is out of service.',
+        en: 'Open Maintenance. The Room number list shows each room with its type, and whether a guest is in it or it is under maintenance.',
         ml: 'Maintenance തുറക്കുക. Room number ലിസ്റ്റിൽ ഓരോ റൂമും അതിന്റെ തരവും, അതിൽ അതിഥിയുണ്ടോ സർവീസിന് പുറത്താണോ എന്നതും കാണാം.',
         run: async (d) => {
           await openMaintenance(d);
@@ -112,12 +112,12 @@ export const maintenance: TutorialScript[] = [
       },
       { en: 'Describe what is wrong in a few words, so the technician knows what to bring.', ml: 'എന്താണ് പ്രശ്നമെന്ന് കുറച്ച് വാക്കുകളിൽ വിവരിക്കുക, അപ്പോൾ ടെക്നീഷ്യന് എന്ത് കൊണ്ടുവരണമെന്ന് അറിയാം.', run: (d) => d.type(field(registerForm(d.page), 'Complaint / issue'), 'AC not cooling, makes a loud noise') },
       {
-        en: 'If the room cannot be used, tick Take the room out of service. It cannot be booked or checked in until the issue is resolved.',
-        ml: 'റൂം ഉപയോഗിക്കാനാകില്ലെങ്കിൽ Take the room out of service ടിക്ക് ചെയ്യുക. പ്രശ്നം പരിഹരിക്കുന്നതുവരെ അത് ബുക്ക് ചെയ്യാനോ ചെക്ക്-ഇൻ ചെയ്യാനോ കഴിയില്ല.',
-        run: (d) => d.click(registerForm(d.page).getByRole('checkbox', { name: /^Take the room out of service/ })),
+        en: 'If the room cannot be used, tick Put the room under maintenance. It cannot be booked or checked in until the issue is resolved.',
+        ml: 'റൂം ഉപയോഗിക്കാനാകില്ലെങ്കിൽ Put the room under maintenance ടിക്ക് ചെയ്യുക. പ്രശ്നം പരിഹരിക്കുന്നതുവരെ അത് ബുക്ക് ചെയ്യാനോ ചെക്ക്-ഇൻ ചെയ്യാനോ കഴിയില്ല.',
+        run: (d) => d.click(registerForm(d.page).getByRole('checkbox', { name: /^Put the room under maintenance/ })),
       },
       {
-        en: 'Click Register issue. The room now counts as out of service.',
+        en: 'Click Register issue. The room now counts as under maintenance.',
         ml: 'Register issue ക്ലിക്ക് ചെയ്യുക. റൂം ഇപ്പോൾ സർവീസിന് പുറത്തായി കണക്കാക്കുന്നു.',
         run: async (d) => {
           await d.click(registerForm(d.page).getByRole('button', { name: 'Register issue' }));
@@ -199,7 +199,7 @@ export const maintenance: TutorialScript[] = [
     steps: [
       { en: 'Welcome to CloudInn. In this video, you will learn how to keep track of maintenance work.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. മെയിന്റനൻസ് ജോലികൾ എങ്ങനെ ശ്രദ്ധിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'Open Maintenance. The counts show at a glance what is open, in progress, out of service, and resolved.',
+        en: 'Open Maintenance. The counts show at a glance what is open, in progress, under maintenance, and resolved.',
         ml: 'Maintenance തുറക്കുക. തുറന്നവ, നടന്നുകൊണ്ടിരിക്കുന്നവ, സർവീസിന് പുറത്തുള്ളവ, പരിഹരിച്ചവ എന്നിവ എണ്ണങ്ങളിൽ ഒറ്റനോട്ടത്തിൽ കാണാം.',
         run: async (d) => {
           await openMaintenance(d);
@@ -224,7 +224,7 @@ export const maintenance: TutorialScript[] = [
           await d.wait(1800);
         },
       },
-      { en: 'Rooms out of service also show on the Dashboard and in Room Availability. Thank you for watching.', ml: 'സർവീസിന് പുറത്തുള്ള റൂമുകൾ ഡാഷ്‌ബോർഡിലും Room Availability-യിലും കാണാം. കണ്ടതിന് നന്ദി.' },
+      { en: 'Rooms under maintenance also show on the Dashboard and in Room Availability. Thank you for watching.', ml: 'Maintenance-ലുള്ള റൂമുകൾ ഡാഷ്‌ബോർഡിലും Room Availability-യിലും കാണാം. കണ്ടതിന് നന്ദി.' },
     ],
   },
 ];

@@ -20,7 +20,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
-import { BOOKING_SOURCE_LABELS, ROOM_BOARD_STATUSES, type RoomAvailability, type RoomBoardRow, type RoomBoardStatus, type RoomStatusBoard, type StayExtraBedResult, type StayRoomShiftResult } from '@hms/shared';
+import { BOOKING_SOURCE_LABELS, ROOM_BOARD_STATUSES, type RoomAvailability, type RoomBoardRow, type RoomBoardStatus, type RoomStatusBoard, type StayExtraBedResult, type StayRoomShiftResult, formatClock } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { compactInputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon, type IconName } from '@/components/ui/icons';
@@ -267,7 +267,8 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
           groups.map((group) => (
           <section key={group.name ?? ''} aria-label={group.name ?? t(groups.length > 1 ? 'Other rooms' : 'Rooms')} className="flex flex-col gap-2">
             <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-slate-500">{group.name ?? t(groups.length > 1 ? 'Other rooms' : 'Rooms')}</h2>
-            <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            {/* At most 5 room cards in a row in the Modern theme (owner request 2026-12-12 "for modern theme make it 5 in one row"; was 6 on wide screens). */}
+            <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
               {group.rows.map((row) => (
                 <RoomCard key={row.id} row={row} timezone={board.data!.timezone} abilities={abilities} onOpen={() => setSelected(row)} onClean={markClean} />
               ))}
@@ -377,7 +378,7 @@ function ClassicRoomCard({
   } else if (row.boardStatus === 'RESERVED' && r) {
     lines.push({ value: `${t('Reservation')} ${r.reservationNumber}`, strong: true });
     lines.push({ label: t('Name'), value: r.guestName });
-    lines.push({ label: t('Arrival'), value: `${formatDay(r.startDate)}${r.checkInTime ? `, ${r.checkInTime}` : ''}` });
+    lines.push({ label: t('Arrival'), value: `${formatDay(r.startDate)}${r.checkInTime ? `, ${formatClock(r.checkInTime)}` : ''}` });
     lines.push({ label: t('Days'), value: String(nightsOf(r.startDate, r.endDate)) });
     lines.push({ label: t('Given rent'), value: formatMoney(r.nightlyRate, currency) });
     lines.push({ label: t('Via'), value: t(r.source ? BOOKING_SOURCE_LABELS[r.source] : 'Direct') });
@@ -585,7 +586,7 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
             <span className="truncate text-xs font-semibold text-slate-900 dark:text-white">{r.guestName}</span>
             {row.stay?.grcNumber && <span className="truncate">{t('GRC')} {row.stay.grcNumber}</span>}
             <span className={`truncate ${row.stay?.overdue ? 'font-semibold text-red-600 dark:text-red-400' : ''}`}>
-              {t('Checkout')} {formatDay(row.stay?.expectedCheckOutDate ?? r.endDate)}, {r.checkOutTime}
+              {t('Checkout')} {formatDay(row.stay?.expectedCheckOutDate ?? r.endDate)}, {formatClock(r.checkOutTime)}
               {row.stay?.overdue ? ` (${t('overdue')})` : ''}
             </span>
           </>
@@ -598,7 +599,7 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
             <span className="truncate">
               {formatDay(r.startDate)} – {formatDay(r.endDate)}
             </span>
-            {r.arrivingToday && <span className="mt-0.5 w-fit rounded-full bg-[#1d5bb5] px-1.5 py-0.5 text-[10px] font-bold text-white">{t('Arriving today')}{r.checkInTime ? ` · ${r.checkInTime}` : ''}</span>}
+            {r.arrivingToday && <span className="mt-0.5 w-fit rounded-full bg-[#1d5bb5] px-1.5 py-0.5 text-[10px] font-bold text-white">{t('Arriving today')}{r.checkInTime ? ` · ${formatClock(r.checkInTime)}` : ''}</span>}
           </>
         )}
         {row.boardStatus === 'NEEDS_CLEANING' && <span className="line-clamp-2">{row.housekeeping ? t('Cleaning needed since {time}', { time: formatDateTimeIn(row.housekeeping.createdAt, timezone) }) : t('Cleaning needed')}</span>}
@@ -760,7 +761,7 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
                 <>
                   <Pair label={t('Checked in')}>{formatDateTimeIn(row.stay.checkedInAt, timezone)}</Pair>
                   <Pair label={t('Expected checkout')}>
-                    {formatDay(row.stay.expectedCheckOutDate)}, {r?.checkOutTime}
+                    {formatDay(row.stay.expectedCheckOutDate)}, {formatClock(r?.checkOutTime)}
                     {row.stay.overdue && <span className="font-semibold text-red-600"> · {t('overdue')}</span>}
                   </Pair>
                   <Pair label={t('Guests')}>
@@ -774,11 +775,11 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
                 <>
                   <Pair label={t('Arrival')}>
                     {formatDay(r.startDate)}
-                    {r.checkInTime ? `, ${r.checkInTime}` : ''}
+                    {r.checkInTime ? `, ${formatClock(r.checkInTime)}` : ''}
                     {r.arrivingToday && <span className="font-semibold text-blue-700"> · {t('arriving today')}</span>}
                   </Pair>
                   <Pair label={t('Departure')}>
-                    {formatDay(r.endDate)}, {r.checkOutTime}
+                    {formatDay(r.endDate)}, {formatClock(r.checkOutTime)}
                   </Pair>
                 </>
               )}

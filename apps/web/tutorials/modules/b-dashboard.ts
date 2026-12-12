@@ -2,7 +2,7 @@
 // hotel): the room status counters and cards, searching and filtering, today's arrivals and departures, the occupied
 // rooms, the card shortcuts, and the check-out and enquiry reminders. Every video uses the "busy" demo hotel: Arjun Pillai
 // in 101 (leaving today), Meera Krishnan in 102, Sneha Varghese arriving in 103, room 104 to clean, David Thomas in 201
-// (overdue), 202 free, 203 out of service, and Lakshmi Iyer's enquiry due for a follow-up.
+// (overdue), 202 free, 203 under maintenance, and Lakshmi Iyer's enquiry due for a follow-up.
 // The Malayalam lines say the same as the English ones; button and page names stay in English, as on screen.
 import type { Page } from '@playwright/test';
 import type { TutorialScript } from '../kit/types';
@@ -82,9 +82,9 @@ export const dashboard: TutorialScript[] = [
         run: (d) => d.point(counter(d.page, 'Needs cleaning'), 'Needs cleaning'),
       },
       {
-        en: 'Out of service rooms cannot be given to guests, for example while they are being repaired.',
-        ml: 'Out of service റൂമുകൾ അതിഥികൾക്ക് നൽകാൻ കഴിയില്ല, ഉദാഹരണത്തിന് അറ്റകുറ്റപ്പണി നടക്കുമ്പോൾ.',
-        run: (d) => d.point(counter(d.page, 'Out of service'), 'Out of service'),
+        en: 'Rooms under maintenance cannot be given to guests, for example while they are being repaired.',
+        ml: 'Maintenance റൂമുകൾ അതിഥികൾക്ക് നൽകാൻ കഴിയില്ല, ഉദാഹരണത്തിന് അറ്റകുറ്റപ്പണി നടക്കുമ്പോൾ.',
+        run: (d) => d.point(counter(d.page, 'Maintenance'), 'Maintenance'),
       },
       {
         en: 'Below the counters, every room has its own card, grouped by floor. The colour and the label on each card show the same status.',
@@ -502,16 +502,16 @@ export const dashboard: TutorialScript[] = [
         },
       },
       {
-        en: 'The round Details button shows more about any room. Let’s open room 203, which is out of service.',
-        ml: 'വട്ടത്തിലുള്ള Details ബട്ടൺ ഏത് റൂമിനെക്കുറിച്ചും കൂടുതൽ വിവരങ്ങൾ കാണിക്കുന്നു. Out of service ആയ റൂം 203 തുറക്കാം.',
+        en: 'The round Details button shows more about any room. Let’s open room 203, which is under maintenance.',
+        ml: 'വട്ടത്തിലുള്ള Details ബട്ടൺ ഏത് റൂമിനെക്കുറിച്ചും കൂടുതൽ വിവരങ്ങൾ കാണിക്കുന്നു. Maintenance ആയ റൂം 203 തുറക്കാം.',
         run: async (d) => {
           await d.click(d.page.getByRole('button', { name: 'Details of room 203' }));
           await d.page.getByRole('dialog', { name: 'Room 203' }).waitFor();
         },
       },
       {
-        en: 'The details say why the room is out of service. To change its status, edit the room in Settings, under Rooms.',
-        ml: 'റൂം എന്തുകൊണ്ട് Out of service ആണെന്ന് വിവരങ്ങളിൽ കാണാം. സ്റ്റാറ്റസ് മാറ്റാൻ Settings-ൽ Rooms എന്നതിൽ റൂം എഡിറ്റ് ചെയ്യുക.',
+        en: 'The details say why the room is under maintenance. To change its status, edit the room in Settings, under Rooms.',
+        ml: 'റൂം എന്തുകൊണ്ട് Maintenance ആണെന്ന് വിവരങ്ങളിൽ കാണാം. സ്റ്റാറ്റസ് മാറ്റാൻ Settings-ൽ Rooms എന്നതിൽ റൂം എഡിറ്റ് ചെയ്യുക.',
         run: (d) => d.point(d.page.getByRole('dialog', { name: 'Room 203' }), undefined, 3200),
       },
       {

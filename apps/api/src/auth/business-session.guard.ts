@@ -56,7 +56,9 @@ export class BusinessSessionGuard implements CanActivate {
     // The business's subscription must allow access today (owner request 2026-12-04), for every role, Staff included,
     // on every request; only the session details, logout, and display preferences stay open so the user sees why.
     if (this.reflector.getAllAndOverride<boolean>(ALLOW_INACTIVE_SUBSCRIPTION, targets) !== true) {
-      await this.subscriptions.assertAccess(auth.businessId);
+      // Per location (owner request 2026-12-11): the active location must be covered by its own subscription or an older
+      // business-wide one; with no active location yet, any covered location is enough (the user then picks one).
+      await this.subscriptions.assertAccess(auth.businessId, auth.activeLocationId);
     }
 
     // Owner decision (2026-11-11): Staff are not made to change a temporary password at first sign-in (like business

@@ -3,7 +3,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsBoolean, IsInt, IsOptional, IsUUID, Matches, Max, Min } from 'class-validator';
-import { RESERVATION_LIMITS } from '@hms/shared';
+import { HOURLY_MAX_HOURS, HOURLY_MIN_HOURS, RESERVATION_LIMITS } from '@hms/shared';
 import { trimOrNull } from '../../businesses/dto/business.dto.js';
 import { MONEY_MESSAGE, MONEY_PATTERN, moneyInput } from '../../common/http/validation.js';
 
@@ -35,6 +35,21 @@ export class RoomAvailabilityQueryDto {
   @IsOptional()
   @Matches(TIME_PATTERN, { message: 'checkOutTime must be a time (HH:mm)' })
   checkOutTime?: string | null;
+
+  // Hourly booking (owner request 2026-12-10): the start time on the check-in date and the hours (3 to 12).
+  @ApiPropertyOptional({ example: '14:00', description: 'Hourly booking: start time (hotel time) on the check-in date' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @Matches(TIME_PATTERN, { message: 'hourlyStartTime must be a time (HH:mm)' })
+  hourlyStartTime?: string;
+
+  @ApiPropertyOptional({ minimum: HOURLY_MIN_HOURS, maximum: HOURLY_MAX_HOURS, description: 'Hourly booking: number of hours' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(HOURLY_MIN_HOURS)
+  @Max(HOURLY_MAX_HOURS)
+  hours?: number;
 
   @ApiPropertyOptional({ format: 'uuid', description: 'One of the user’s assigned locations (default: the active location)' })
   @Transform(trimOrNull)

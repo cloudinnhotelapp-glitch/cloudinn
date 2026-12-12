@@ -1,5 +1,5 @@
 // Help Center → Tutorials (/help-center/tutorials[/:id], owner request 2026-12-05, laid out like the owner's reference
-// screenshot): the banner's search, an "All Videos" list on the left (thumbnail, title, duration) with category and
+// screenshot): an "All Videos" list (with the search at its top) on the left (thumbnail, title, duration) with category and
 // "available in" filters, and on the right the chosen tutorial: its category, title, description, the player, and a link
 // to the category's help articles. Read-only for Admins, Managers, and Receptionists; the API filters and checks access.
 'use client';
@@ -23,7 +23,7 @@ import { Icon } from '@/components/ui/icons';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
 import { useApiQuery } from '@/hooks/use-api-query';
-import { HelpCenterLayout, SidePanel } from './help-center-layout';
+import { HelpCenterLayout, PanelSearch, SidePanel } from './help-center-layout';
 import { useTutorialLanguage } from './tutorial-language';
 import { TutorialPlayer } from './tutorial-player';
 
@@ -81,15 +81,12 @@ function Tutorials({ selectedId }: { selectedId?: string }) {
     <HelpCenterLayout
       tab="tutorials"
       title="Tutorials"
-      titleIcon="play"
-      subtitle="Learn how to use CloudInn with easy step-by-step video guides. Choose your language and start learning."
-      search={searchText}
-      onSearch={setSearchText}
-      searchLabel="Search tutorials"
     >
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <SidePanel label="All Videos">
           <div className="flex flex-col gap-2 pb-3" role="group" aria-label="Filter tutorials">
+            {/* The search sits in this box, above the filters (owner request 2026-12-12 "make search inside left box"). */}
+            <PanelSearch label="Search tutorials" placeholder="Search videos" value={searchText} onChange={setSearchText} />
             <label htmlFor="tutorial-category" className="sr-only">
               Category
             </label>

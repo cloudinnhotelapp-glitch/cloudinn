@@ -10,6 +10,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import type { BusinessDetail, BusinessUserDetail, LocationDetail, Paginated } from '@hms/shared';
 import { Button } from '@/components/ui/button';
+import { Field, inputClass } from '@/components/ui/fields';
 import { Icon, type IconName } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
@@ -30,8 +31,8 @@ import { StepCard as SharedStepCard, StepLocationPicker, StepNav } from './busin
 const STEPS = [
   { id: 'business', label: 'Business details', icon: 'building' },
   { id: 'locations', label: 'Locations', icon: 'mapPin' },
-  { id: 'floors', label: 'Floors', icon: 'floors' },
-  { id: 'room-types', label: 'Room types', icon: 'tag' },
+  // Floors and room types share one step (owner request 2026-12-11); the old ?step=room-types opens it too.
+  { id: 'floors', label: 'Floors & room types', icon: 'floors' },
   { id: 'rooms', label: 'Rooms', icon: 'bed' },
   { id: 'halls', label: 'Conference halls (optional)', icon: 'hall' },
   { id: 'users', label: 'Business users', icon: 'users' },
@@ -50,13 +51,17 @@ export function BusinessSetupView() {
   const params = useSearchParams();
   const notify = useNotify();
   const businessId = params.get('id');
-  const requested = params.get('step') as StepId | null;
+  const requested = (params.get('step') === 'room-types' ? 'floors' : params.get('step')) as StepId | null;
   const step: StepId = businessId && requested && STEPS.some((s) => s.id === requested) ? requested : businessId ? 'locations' : 'business';
   const business = useApiQuery<BusinessDetail>(businessId ? `/super-admin/businesses/${businessId}` : null);
   const locations = useApiQuery<Paginated<LocationDetail>>(businessId ? `/super-admin/businesses/${businessId}/locations` : null, { pageSize: 100 });
   const users = useApiQuery<Paginated<BusinessUserDetail>>(businessId ? `/super-admin/businesses/${businessId}/users` : null, { pageSize: 100 });
   // Forms are re-created after each save, so the next entry starts empty.
   const [formKey, setFormKey] = useState(0);
+  // A business created from an enquiry (Sales Leads → Create business) or with a referral code (owner request
+  // 2026-12-12): the code links it to the referring business for the referral program.
+  const salesLeadId = params.get('lead');
+  const [referralCode, setReferralCode] = useState(params.get('ref') ?? '');
   const [chosenLocation, setChosenLocation] = useState('');
   const locationList = locations.data?.items ?? [];
   const locationId = locationList.some((l) => l.id === chosenLocation) ? chosenLocation : (locationList[0]?.id ?? '');
@@ -94,7 +99,14 @@ export function BusinessSetupView() {
             <BusinessForm
               wide
               key={business.data?.updatedAt ?? 'new'}
-              initial={businessFormValues(business.data ?? undefined)}
+              initial={business.data ? businessFormValues(business.data) : { ...businessFormValues(), name: params.get('name') ?? '', contactEmail: params.get('email') ?? '', contactPhone: params.get('phone') ?? '' }}
+              extraFields={
+                business.data ? undefined : (
+                  <Field id="business-referral-code" label="Referral code" hint="Optional. The Refer & Earn code of the business that referred this one.">
+                    <input id="business-referral-code" className={`${inputClass} font-mono uppercase`} maxLength={16} autoComplete="off" value={referralCode} onChange={(e) => setReferralCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+                  </Field>
+                )
+              }
               submitLabel={business.data ? 'Save details' : 'Create business and continue'}
               onSubmit={async (values) => {
                 if (business.data) {
@@ -103,7 +115,7 @@ export function BusinessSetupView() {
                   business.reload();
                   return;
                 }
-                const created = await apiRequest<BusinessDetail>('POST', '/super-admin/businesses', { body: values });
+                const created = await apiRequest<BusinessDetail>('POST', '/super-admin/businesses', { body: { ...values, referralCode: referralCode.trim() || null, ...(salesLeadId ? { salesLeadId } : {}) } });
                 notify(`Business "${created.name}" created. Now add its locations.`);
                 go('locations', created.id);
               }}
@@ -149,29 +161,19 @@ export function BusinessSetupView() {
       )}
 
       {step === 'floors' && (
-        <StepCard number={3} title="Floors">
+        <StepCard number={3} title="Floors & room types">
           {needsLocation || (
-            <>
+            <div className="flex flex-col gap-5">
               {locationPicker}
-              <FloorsManager key={locationId} apiBase={apiBase} canManage />
-            </>
-          )}
-        </StepCard>
-      )}
-
-      {step === 'room-types' && (
-        <StepCard number={4} title="Room types">
-          {needsLocation || (
-            <>
-              {locationPicker}
-              <RoomTypesManager key={locationId} apiBase={apiBase} canManage />
-            </>
+              <FloorsManager key={`floors-${locationId}`} apiBase={apiBase} canManage />
+              <RoomTypesManager key={`types-${locationId}`} apiBase={apiBase} canManage />
+            </div>
           )}
         </StepCard>
       )}
 
       {step === 'rooms' && (
-        <StepCard number={5} title="Rooms">
+        <StepCard number={4} title="Rooms">
           {needsLocation || (
             <>
               {locationPicker}
@@ -183,7 +185,7 @@ export function BusinessSetupView() {
 
       {/* Conference halls of the location (owner request 2026-11-27); optional, a hotel without halls skips this step. */}
       {step === 'halls' && (
-        <StepCard number={6} title="Conference halls">
+        <StepCard number={5} title="Conference halls">
           {needsLocation || (
             <>
               {locationPicker}
@@ -194,7 +196,7 @@ export function BusinessSetupView() {
       )}
 
       {step === 'users' && (
-        <StepCard number={7} title="Business users">
+        <StepCard number={6} title="Business users">
           {users.error ? <ErrorState error={users.error} onRetry={users.reload} /> : null}
           {(users.data?.items.length ?? 0) > 0 && (
             <ul aria-label="Users of this business" className="m-0 flex list-none flex-col gap-2 p-0">

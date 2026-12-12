@@ -9,6 +9,8 @@ export const PERMISSIONS = [
   'property.manage', // Add, edit, activate, and deactivate floors, room types, and rooms
   'property.delete', // Delete them (Super Admin only)
   'location.manage', // Edit the active location's details: name, address, phone, tax rate, check-in/out times, Google review link (owner requests 2026-11-24, 2026-11-28)
+  'referrals.view', // Refer & Earn: the business's referral code, referrals, and reward wallet (owner request 2026-12-12)
+  'grc.manage', // GRC number configuration of the business: prefix, starting number, digits (owner request 2026-12-11)
   'roomStatus.view',
   'calendar.view', // (Phase 6)
   'guests.manage', // Phase 6.1
@@ -25,7 +27,6 @@ export const PERMISSIONS = [
   'billing.editCharges', // Edit and void Food & Services charges of a guest in house (owner request 2026-11-20)
   'billing.rateOverride', // Phase 6.3 (agreed rate differing from the room's standard rate) and Phase 7
   'billing.discount', // Give a group check-in a percentage or fixed-amount discount (owner request 2026-11-29)
-  'billing.taxExempt', // Bill a stay without GST, with a reason, at check-in or checkout (owner request 2026-11-29)
   'payments.record', // Phase 6.3 (advance payments), Phase 6.5 (at check-in), Phase 6.6 (at checkout and on bills)
   'payments.reverse', // Reverse a payment recorded by mistake, and refund money to a guest (owner request 2026-12-02)
   'billing.creditNote', // Issue a credit note on a finalized bill (owner request 2026-12-02)
@@ -59,6 +60,9 @@ export const PERMISSIONS = [
   'spinWheel.manage', // Guest Engagement: spin wheel offers, wheel segments and chances, publishing, and the spin wheel report (owner request 2026-12-06)
   'subscription.view', // See the business's own subscriptions and payments to CloudInn (owner request 2026-12-04)
   'tutorials.view', // Open the Help Center: published Video Tutorials and Knowledge Base articles (owner request 2026-12-05)
+  'googleBusiness.view', // See the business's Google Business Profile: profile, reviews, photos, posts, hours, performance (owner request 2026-12-11)
+  'googleBusiness.manage', // Connect Google, map locations, edit the profile and hours, reply to reviews, upload photos, publish posts (owner request 2026-12-11)
+  'assistant.use', // Ask the AI Assistant about the hotel and CloudInn, in Malayalam or English, by voice or text (owner request 2026-12-09)
   'staffPermissions.manage', // Set the permissions of the business's Managers and Receptionists (owner request 2026-12-05)
   'archive.purge', // Delete archived employees, advertisements, and reservations permanently (owner request 2026-11-27)
 ] as const;
@@ -79,6 +83,10 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   // rate and check-in/out times change every bill and booking of the location; the code, time zone, currency, and
   // attendance area stay with the Super Admin.
   'location.manage': ['ADMIN'],
+  // Owner request (2026-12-11): the GRC number format is the business's, so only its Admins (and the Super Admin) set it.
+  'grc.manage': ['ADMIN'],
+  // Owner request (2026-12-12): Refer & Earn is for Business Admins (the referral code and the business's reward wallet).
+  'referrals.view': ['ADMIN'],
   'roomStatus.view': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'calendar.view': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'guests.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
@@ -99,7 +107,6 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   'billing.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'billing.rateOverride': ['ADMIN', 'MANAGER'],
   'billing.discount': ['ADMIN', 'MANAGER'],
-  'billing.taxExempt': ['ADMIN', 'MANAGER'],
   // Food & Services (owner request 2026-11-20): every front-desk role adds charges to a room ("billing.manage"); editing
   // and voiding them is for Admins and Managers, like other corrections.
   'billing.editCharges': ['ADMIN', 'MANAGER'],
@@ -167,6 +174,12 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   // Video Tutorials (owner request 2026-12-05): every business role except Staff watches the published tutorials; only the
   // Super Admin manages them (in the console, not through this matrix).
   'tutorials.view': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
+  // AI Assistant (owner request 2026-12-09: every business role; its answers only use what the user may already see).
+  'assistant.use': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
+  // Owner request (2026-12-11): the Google Business Profile is the business's public listing, so Admins manage it and
+  // Managers may look at it; the Admin can change this per user.
+  'googleBusiness.view': ['ADMIN', 'MANAGER'],
+  'googleBusiness.manage': ['ADMIN'],
 };
 
 // The roles whose attendance is kept: they punch in and out, and appear in attendance, shift, and salary lists.

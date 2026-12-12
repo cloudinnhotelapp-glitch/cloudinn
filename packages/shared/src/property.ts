@@ -31,6 +31,9 @@ export interface RoomTypeDetail {
   defaultCapacity: number;
   defaultStandardRate: string;
   defaultExtraBedRate: string;
+  /** Hourly booking (owner request 2026-12-10): price of the first 3 hours and of each further hour; null = not sold by the hour. */
+  hourlyBaseRate: string | null;
+  hourlyExtraRate: string | null;
   isActive: boolean;
   roomCount: number;
   updatedAt: string;
@@ -47,6 +50,9 @@ export interface RoomDetail {
   maxExtraBeds: number;
   standardRate: string;
   extraBedRate: string;
+  /** This room's own hourly prices; null = the room type's (owner request 2026-12-10). */
+  hourlyBaseRate: string | null;
+  hourlyExtraRate: string | null;
   operationalStatus: RoomOperationalStatus;
   occupancyStatus: RoomOccupancyStatus;
   housekeepingStatus: RoomHousekeepingStatus;
@@ -144,6 +150,10 @@ export interface BusinessLocationSettings {
   taxNumber: string | null;
   standardCheckInTime: string;
   standardCheckOutTime: string;
+  /** Fixed times, or 24-hour check-in from the guest's arrival, with its grace minutes and full-day limit (owner request 2026-12-10). */
+  stayTimingPolicy: import('./stay-timing.js').StayTimingPolicy;
+  overstayGraceMinutes: number;
+  overstayFullDayAfterHours: number;
   requireIdDocumentUpload: boolean;
   // Google review page, added to the bill's WhatsApp message (owner request 2026-11-28); null = left out.
   googleReviewUrl: string | null;
@@ -159,6 +169,9 @@ export const BUSINESS_LOCATION_EDITABLE_FIELDS = [
   'taxNumber',
   'standardCheckInTime',
   'standardCheckOutTime',
+  'stayTimingPolicy',
+  'overstayGraceMinutes',
+  'overstayFullDayAfterHours',
   'requireIdDocumentUpload',
   'googleReviewUrl',
 ] as const;

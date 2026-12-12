@@ -2,6 +2,7 @@
 // check-in (Phase 6.5). Dates are "YYYY-MM-DD" at the hotel; a stay holds the room for the nights [checkIn, checkOut),
 // so the check-out day itself is free for the next guest. Times are optional "HH:mm" expected arrival and departure
 // times at the hotel; they only matter on a same-day turnover (one guest leaves and the next arrives on the same date).
+import { formatClock } from '@hms/shared';
 import { addDays } from '../reservations/reservation-rules.js';
 
 // The parts of a room that decide whether it can be sold at all.
@@ -13,7 +14,7 @@ export interface SellableRoom {
 
 // Why a room cannot be booked for any dates (out of service, inactive, or on an inactive floor or room type), or null.
 export function unbookableReason(room: SellableRoom): string | null {
-  if (room.operationalStatus === 'OUT_OF_SERVICE') return 'Out of service';
+  if (room.operationalStatus === 'OUT_OF_SERVICE') return 'Maintenance';
   if (room.operationalStatus !== 'ACTIVE') return 'Inactive';
   if (room.floor && !room.floor.isActive) return 'Floor inactive';
   if (!room.roomType.isActive) return 'Room type inactive';
@@ -59,18 +60,18 @@ export function allocationBlock(stay: StayWindow, other: HeldAllocation): { reas
     return { reason: `${other.status === 'CHECKED_IN' ? 'Occupied' : 'Booked'} (${other.reservationNumber})`, overlap: true };
   }
   if (other.endDate === stay.checkInDate && stay.checkInTime && other.checkOutTime && stay.checkInTime < other.checkOutTime) {
-    return { reason: `Previous guest leaves at ${other.checkOutTime} (${other.reservationNumber})`, overlap: false };
+    return { reason: `Previous guest leaves at ${formatClock(other.checkOutTime)} (${other.reservationNumber})`, overlap: false };
   }
   if (other.startDate === stay.checkOutDate && stay.checkOutTime && other.checkInTime && stay.checkOutTime > other.checkInTime) {
-    return { reason: `Next guest arrives at ${other.checkInTime} (${other.reservationNumber})`, overlap: false };
+    return { reason: `Next guest arrives at ${formatClock(other.checkInTime)} (${other.reservationNumber})`, overlap: false };
   }
   return null;
 }
 
 // Non-blocking notes about a neighbouring booking on a same-day turnover (date and time only, never the guest).
 export function turnoverNotice(stay: StayWindow, other: HeldAllocation): string | null {
-  if (other.endDate === stay.checkInDate) return `Previous guest leaves that day${other.checkOutTime ? ` at ${other.checkOutTime}` : ''}`;
-  if (other.startDate === stay.checkOutDate) return `Next guest arrives that day${other.checkInTime ? ` at ${other.checkInTime}` : ''}`;
+  if (other.endDate === stay.checkInDate) return `Previous guest leaves that day${other.checkOutTime ? ` at ${formatClock(other.checkOutTime)}` : ''}`;
+  if (other.startDate === stay.checkOutDate) return `Next guest arrives that day${other.checkInTime ? ` at ${formatClock(other.checkInTime)}` : ''}`;
   return null;
 }
 
@@ -94,4 +95,30 @@ export function housekeepingNotice(status: 'CLEAN' | 'DIRTY' | 'CLEANING'): stri
   if (status === 'DIRTY') return 'Needs cleaning';
   if (status === 'CLEANING') return 'Being cleaned';
   return null;
+}
+
+// ───────────── Hourly bookings (owner request 2026-12-10) ─────────────
+// An hourly booking holds its room from startAt to endAt (exact moments); a nightly booking holds it from its arrival
+// date at the expected arrival time (or the property's standard check-in time) to its departure date at the expected
+// departure time (or the standard check-out time; under the 24-hour check-in, the arrival time). The two kinds are
+// compared by these moments, so an hourly guest can use a room before an evening arrival or after a morning departure.
+
+// When the property's clock and standard times are needed to place a nightly booking in time.
+export interface BookingClock {
+  timezone: string;
+  standardCheckInTime: string;
+  standardCheckOutTime: string;
+  twentyFourHour: boolean;
+  now: Date;
+}
+
+// True when two [start, end) periods (milliseconds) overlap.
+export function periodsOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
+
+// "2:00 pm–5:00 pm" in the hotel's time zone (12-hour clock, owner request 2026-12-12).
+export function hoursText(startAt: Date, endAt: Date, timeZone: string): string {
+  const format = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return `${formatClock(format.format(startAt))}–${formatClock(format.format(endAt))}`;
 }

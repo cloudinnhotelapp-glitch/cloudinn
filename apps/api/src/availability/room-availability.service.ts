@@ -10,24 +10,30 @@
 // - the current occupant does not hold it: an in-house stay holds the room until its expected checkout, or for tonight
 //   when that date has passed; a room marked occupied without a stay record is held for tonight;
 // - when guest numbers are given, the room sleeps them with its allowed extra beds.
+// Hourly bookings (owner request 2026-12-10) are compared with every other booking by the exact hours they hold (see
+// availability-rules.ts); a room without hourly prices cannot be booked by the hour, and an hourly booking has no extra
+// beds. The database keeps a second exclusion constraint for hourly bookings against each other.
 // Housekeeping states (needs cleaning, being cleaned) never block a booking; they are reported as notices.
 //
 // Everything is scoped to the business and location given by the caller (from the server-side session) and is read
 // from the database: rates, taxes, and room states sent by a browser are never used. "Today" is the hotel's own date.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { RESERVATION_LIMITS, type AvailabilityRoom, type RoomAvailability } from '@hms/shared';
+import { HOURLY_MAX_HOURS, HOURLY_MIN_HOURS, hourlyPrice, RESERVATION_LIMITS, type AvailabilityRoom, type RoomAvailability } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
-import { dateOnly, formatDateOnly, todayInTimeZone } from '../common/time/location-date.js';
+import { dateOnly, formatDateOnly, todayInTimeZone, zonedDateTime } from '../common/time/location-date.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { addDays, estimate, formatTime, nightsBetween } from '../reservations/reservation-rules.js';
 import {
   allocationBlock,
   guestFit,
+  hoursText,
+  periodsOverlap,
   housekeepingNotice,
   occupantBlock,
   occupantHoldsUntil,
   turnoverNotice,
   unbookableReason,
+  type BookingClock,
   type HeldAllocation,
   type StayWindow,
 } from './availability-rules.js';
@@ -42,6 +48,8 @@ export interface AvailabilityScope {
 // A stay to check, optionally ignoring one reservation's own rooms (when that reservation is being edited).
 export interface BookingWindow extends StayWindow {
   excludeReservationId?: string;
+  /** An hourly booking: the exact moments it holds the room (checkInDate is that day, checkOutDate the next). */
+  hourly?: { startAt: Date; endAt: Date } | null;
 }
 
 // One room requested for a booking.
@@ -61,15 +69,35 @@ export const BOOKABLE_ROOM_SELECT = {
   maxExtraBeds: true,
   standardRate: true,
   extraBedRate: true,
+  hourlyBaseRate: true,
+  hourlyExtraRate: true,
   operationalStatus: true,
   occupancyStatus: true,
   housekeepingStatus: true,
   floor: { select: { id: true, name: true, isActive: true, sortOrder: true } },
-  roomType: { select: { id: true, name: true, isActive: true } },
+  roomType: { select: { id: true, name: true, isActive: true, hourlyBaseRate: true, hourlyExtraRate: true } },
 } as const;
 
 // A room loaded with BOOKABLE_ROOM_SELECT.
 export type BookableRoom = Prisma.RoomGetPayload<{ select: typeof BOOKABLE_ROOM_SELECT }>;
+
+// The hourly prices of a room: its own, else its room type's; null when it is not sold by the hour.
+export function hourlyRatesOf(room: Pick<BookableRoom, 'hourlyBaseRate' | 'hourlyExtraRate' | 'roomType'>): { baseRate: Prisma.Decimal; extraRate: Prisma.Decimal } | null {
+  if (room.hourlyBaseRate !== null && room.hourlyExtraRate !== null) return { baseRate: room.hourlyBaseRate, extraRate: room.hourlyExtraRate };
+  if (room.roomType.hourlyBaseRate !== null && room.roomType.hourlyExtraRate !== null) return { baseRate: room.roomType.hourlyBaseRate, extraRate: room.roomType.hourlyExtraRate };
+  return null;
+}
+
+// The location details that place bookings in time.
+const CLOCK_SELECT = { timezone: true, standardCheckInTime: true, standardCheckOutTime: true, stayTimingPolicy: true } as const;
+type ClockRow = { timezone: string; standardCheckInTime: string; standardCheckOutTime: string; stayTimingPolicy: 'FIXED_TIMES' | 'TWENTY_FOUR_HOURS' };
+const clockOf = (row: ClockRow): BookingClock => ({
+  timezone: row.timezone,
+  standardCheckInTime: row.standardCheckInTime,
+  standardCheckOutTime: row.standardCheckOutTime,
+  twentyFourHour: row.stayTimingPolicy === 'TWENTY_FOUR_HOURS',
+  now: new Date(),
+});
 
 // What blocks a room for a stay (null when nothing does), with a short detail for error messages, plus notices.
 interface RoomVerdict {
@@ -91,17 +119,20 @@ export class RoomAvailabilityService {
   async search(scope: AvailabilityScope, query: RoomAvailabilityQueryDto): Promise<RoomAvailability> {
     const location = await this.prisma.location.findFirst({
       where: { id: scope.locationId, businessId: scope.businessId },
-      select: { id: true, name: true, timezone: true, currencyCode: true, taxRatePercent: true },
+      select: { id: true, name: true, currencyCode: true, taxRatePercent: true, ...CLOCK_SELECT },
     });
     if (!location) throw new NotFoundException('Location not found.');
     const today = todayInTimeZone(location.timezone);
-    const nights = assertSearchWindow(query, today);
+    // An hourly search (owner request 2026-12-10): the start time and hours on the check-in date.
+    const hourly = hourlyWindow(query, location.timezone);
+    const nights = hourly ? 1 : assertSearchWindow(query, today);
     const stay: BookingWindow = {
       checkInDate: query.checkInDate,
-      checkOutDate: query.checkOutDate,
+      checkOutDate: hourly ? addDays(query.checkInDate, 1) : query.checkOutDate,
       checkInTime: query.checkInTime ?? null,
       checkOutTime: query.checkOutTime ?? null,
       excludeReservationId: query.excludeReservationId,
+      hourly,
     };
 
     const rateFilter = {
@@ -125,16 +156,20 @@ export class RoomAvailabilityService {
       this.prisma.roomType.findMany({ where: { ...scope, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     ]);
 
-    const verdicts = await this.verdicts(this.prisma, scope, rooms, stay, today);
+    const verdicts = await this.verdicts(this.prisma, scope, rooms, stay, today, clockOf(location));
     const guests = query.adults !== undefined || query.children !== undefined ? (query.adults ?? 1) + (query.children ?? 0) : null;
     const zero = new Prisma.Decimal(0);
     const all: AvailabilityRoom[] = rooms.map((room) => {
       const verdict = verdicts.get(room.id)!;
       const fit = guests === null ? { fits: true, extraBedsNeeded: 0 } : guestFit(room, guests);
       const occupiedNow = query.vacantNow && room.occupancyStatus === 'OCCUPIED' ? 'Occupied now' : null;
-      const reason = unbookableReason(room) ?? verdict.reason ?? occupiedNow ?? (fit.fits ? null : `Sleeps at most ${room.capacity + room.maxExtraBeds}`);
-      const extraBeds = Math.min(fit.extraBedsNeeded, room.maxExtraBeds);
-      const money = estimate([{ nightlyRate: room.standardRate, extraBedRate: room.extraBedRate, extraBeds }], nights, location.taxRatePercent, zero, location.currencyCode);
+      const rates = hourlyRatesOf(room);
+      // Hourly: only rooms with hourly prices, and no extra beds.
+      const hourlyReason = hourly && !rates ? 'Not sold by the hour' : hourly && fit.extraBedsNeeded > 0 ? `Sleeps at most ${room.capacity} for an hourly stay` : null;
+      const reason = unbookableReason(room) ?? hourlyReason ?? verdict.reason ?? occupiedNow ?? (fit.fits ? null : `Sleeps at most ${room.capacity + room.maxExtraBeds}`);
+      const extraBeds = hourly ? 0 : Math.min(fit.extraBedsNeeded, room.maxExtraBeds);
+      const price = hourly && rates ? new Prisma.Decimal(hourlyPrice(rates.baseRate.toFixed(2), rates.extraRate.toFixed(2), hoursOf(hourly))) : room.standardRate;
+      const money = estimate([{ nightlyRate: price, extraBedRate: room.extraBedRate, extraBeds }], nights, location.taxRatePercent, zero, location.currencyCode);
       return {
         id: room.id,
         roomNumber: room.roomNumber,
@@ -154,6 +189,7 @@ export class RoomAvailabilityService {
         reason,
         extraBedsNeeded: fit.extraBedsNeeded,
         estimate: { extraBeds, roomCharges: money.roomCharges, extraBedCharges: money.extraBedCharges, subtotal: money.subtotal, tax: money.tax, total: money.total },
+        hourlyRates: rates ? { baseRate: rates.baseRate.toFixed(2), extraRate: rates.extraRate.toFixed(2) } : null,
         notices: verdict.notices,
       };
     });
@@ -161,10 +197,11 @@ export class RoomAvailabilityService {
 
     return {
       checkInDate: query.checkInDate,
-      checkOutDate: query.checkOutDate,
+      checkOutDate: stay.checkOutDate,
       checkInTime: stay.checkInTime ?? null,
       checkOutTime: stay.checkOutTime ?? null,
       nights,
+      hourly: hourly ? { startAt: hourly.startAt.toISOString(), endAt: hourly.endAt.toISOString(), hours: hoursOf(hourly) } : null,
       location: { id: location.id, name: location.name, timezone: location.timezone },
       today,
       currencyCode: location.currencyCode,
@@ -199,19 +236,23 @@ export class RoomAvailabilityService {
     for (const input of requested) {
       const room = rooms.get(input.roomId)!;
       const reason = unbookableReason(room);
-      if (reason) throw new ConflictException(`Room ${room.roomNumber} cannot be booked: ${reason.toLowerCase()}.`);
+      // "Maintenance" reads as "under maintenance" in a sentence (owner request 2026-12-11: Out of service renamed Maintenance).
+      if (reason) throw new ConflictException(`Room ${room.roomNumber} cannot be booked: ${reason === 'Maintenance' ? 'under maintenance' : reason.toLowerCase()}.`);
+      if (stay.hourly && !hourlyRatesOf(room)) throw new ConflictException(`Room ${room.roomNumber} is not sold by the hour. Set its hourly prices in Room Types first.`);
+      if (stay.hourly && (input.extraBeds ?? 0) > 0) throw new BadRequestException(['An hourly booking has no extra beds.']);
       if ((input.extraBeds ?? 0) > room.maxExtraBeds) {
         throw new BadRequestException([`Room ${room.roomNumber} allows at most ${room.maxExtraBeds} extra bed${room.maxExtraBeds === 1 ? '' : 's'}.`]);
       }
     }
 
-    const verdicts = await this.verdicts(tx, scope, rows, stay, today);
+    const location = await tx.location.findFirstOrThrow({ where: { id: scope.locationId, businessId: scope.businessId }, select: CLOCK_SELECT });
+    const verdicts = await this.verdicts(tx, scope, rows, stay, today, clockOf(location));
     const taken = requested
       .map((input) => ({ room: rooms.get(input.roomId)!, verdict: verdicts.get(input.roomId)! }))
       .map(({ room, verdict }) => ({ room, detail: verdict.reason !== null ? verdict.detail : options.requireVacant && room.occupancyStatus === 'OCCUPIED' ? 'occupied now' : null }))
       .filter(({ detail }) => detail !== null)
       .map(({ room, detail }) => `${room.roomNumber} (${detail})`);
-    if (taken.length > 0) throw new ConflictException(`Not available for these dates: room ${taken.join(', ')}. Choose other rooms or dates.`);
+    if (taken.length > 0) throw new ConflictException(`Not available for ${stay.hourly ? 'these hours' : 'these dates'}: room ${taken.join(', ')}. Choose other rooms or ${stay.hourly ? 'times' : 'dates'}.`);
     return rooms;
   }
 
@@ -232,6 +273,7 @@ export class RoomAvailabilityService {
     rooms: Pick<BookableRoom, 'id' | 'occupancyStatus' | 'housekeepingStatus'>[],
     stay: BookingWindow,
     today: string,
+    clock: BookingClock,
   ): Promise<Map<string, RoomVerdict>> {
     const result = new Map<string, RoomVerdict>(rooms.map((room) => [room.id, { reason: null, detail: null, notices: [] }]));
     if (rooms.length === 0) return result;
@@ -248,25 +290,71 @@ export class RoomAvailabilityService {
         endDate: { gte: dateOnly(stay.checkInDate) },
         ...notThisReservation,
       },
-      select: { roomId: true, status: true, startDate: true, endDate: true, reservation: { select: { reservationNumber: true, checkInTime: true, checkOutTime: true } } },
+      select: { roomId: true, status: true, startDate: true, endDate: true, hourly: true, startAt: true, endAt: true, reservation: { select: { reservationNumber: true, checkInTime: true, checkOutTime: true } } },
       orderBy: { startDate: 'asc' },
     });
     // Guests currently in the house (stays are created by check-in from Phase 6.5).
     const inHouse = await db.stay.findMany({
       where: { ...scope, status: 'IN_HOUSE', reservationRoom: { roomId: { in: roomIds }, ...notThisReservation } },
-      select: { expectedCheckOutDate: true, reservationRoom: { select: { roomId: true } } },
+      select: { expectedCheckOutDate: true, reservationRoom: { select: { roomId: true, hourly: true } } },
     });
     const expectedCheckOut = new Map<string, string>();
+    // Rooms with an hourly guest in now: held by that booking's own hours (below), not for the night.
+    const hourlyGuestIn = new Set(inHouse.filter((row) => row.reservationRoom.hourly).map((row) => row.reservationRoom.roomId));
     for (const row of inHouse) {
+      if (row.reservationRoom.hourly) continue;
       const date = formatDateOnly(row.expectedCheckOutDate);
       const current = expectedCheckOut.get(row.reservationRoom.roomId);
       if (!current || date > current) expectedCheckOut.set(row.reservationRoom.roomId, date);
     }
 
+    // The moments a booking holds its room: an hourly one its hours, a nightly one from its arrival to its departure
+    // (a guest in the room holds it from now on, and past the due time while still there).
+    const at = (date: Date, time: string | null, fallback: string) => zonedDateTime(formatDateOnly(date), time ?? fallback, clock.timezone).getTime();
+    const now = clock.now.getTime();
+    const periodOf = (row: (typeof allocations)[number]): [number, number] => {
+      const inRoom = row.status === 'CHECKED_IN';
+      if (row.hourly) return [inRoom ? Math.min(row.startAt!.getTime(), now) : row.startAt!.getTime(), inRoom ? Math.max(row.endAt!.getTime(), now) : row.endAt!.getTime()];
+      const arrivalTime = formatTime(row.reservation.checkInTime);
+      const start = at(row.startDate, arrivalTime, clock.standardCheckInTime);
+      const end = at(row.endDate, formatTime(row.reservation.checkOutTime), clock.twentyFourHour ? (arrivalTime ?? clock.standardCheckInTime) : clock.standardCheckOutTime);
+      return [inRoom ? Math.min(start, now) : start, inRoom ? Math.max(end, now) : end];
+    };
+    const tz = clock.timezone;
+    const describeHeld = (row: (typeof allocations)[number]) =>
+      row.hourly
+        ? `${row.status === 'CHECKED_IN' ? 'Occupied' : 'Booked'} ${hoursText(row.startAt!, row.endAt!, tz)} (${row.reservation.reservationNumber})`
+        : `${row.status === 'CHECKED_IN' ? 'Occupied' : 'Booked'} (${row.reservation.reservationNumber})`;
+    // The nightly stay asked for, as moments (to compare with hourly bookings).
+    const nightly: [number, number] = [
+      zonedDateTime(stay.checkInDate, stay.checkInTime ?? clock.standardCheckInTime, tz).getTime(),
+      zonedDateTime(stay.checkOutDate, stay.checkOutTime ?? (clock.twentyFourHour ? (stay.checkInTime ?? clock.standardCheckInTime) : clock.standardCheckOutTime), tz).getTime(),
+    ];
+    const endOfToday = zonedDateTime(addDays(today, 1), '00:00', tz).getTime();
+
     for (const room of rooms) {
       const verdict = result.get(room.id)!;
-      const held: HeldAllocation[] = allocations
-        .filter((row) => row.roomId === room.id)
+      const mine = allocations.filter((row) => row.roomId === room.id);
+      if (stay.hourly) {
+        // An hourly booking: every other booking is compared by the hours it holds.
+        const [start, end] = [stay.hourly.startAt.getTime(), stay.hourly.endAt.getTime()];
+        const clash = mine.find((row) => periodsOverlap(start, end, ...periodOf(row)));
+        const occupiedUnknown = room.occupancyStatus === 'OCCUPIED' && !mine.some((row) => row.status === 'CHECKED_IN') && start < endOfToday;
+        if (clash) {
+          verdict.reason = describeHeld(clash);
+          verdict.detail = clash.reservation.reservationNumber;
+        } else if (occupiedUnknown) {
+          verdict.reason = 'Occupied';
+          verdict.detail = 'occupied';
+        }
+        const cleaning = housekeepingNotice(room.housekeepingStatus);
+        if (cleaning) verdict.notices.push(cleaning);
+        continue;
+      }
+      // A nightly booking: hourly bookings are compared by their hours.
+      const hourlyClash = mine.filter((row) => row.hourly).find((row) => periodsOverlap(nightly[0], nightly[1], ...periodOf(row)));
+      const held: HeldAllocation[] = mine
+        .filter((row) => !row.hourly)
         .map((row) => ({
           startDate: formatDateOnly(row.startDate),
           endDate: formatDateOnly(row.endDate),
@@ -278,12 +366,15 @@ export class RoomAvailabilityService {
       // Shared nights are reported before same-day time clashes.
       const blocks = held.map((other) => ({ other, block: allocationBlock(stay, other) })).filter((entry) => entry.block !== null);
       const first = blocks.find((entry) => entry.block!.overlap) ?? blocks[0];
-      if (first) {
+      if (hourlyClash && !first) {
+        verdict.reason = describeHeld(hourlyClash);
+        verdict.detail = hourlyClash.reservation.reservationNumber;
+      } else if (first) {
         verdict.reason = first.block!.reason;
         verdict.detail = first.block!.overlap ? first.other.reservationNumber : lowerFirst(first.block!.reason);
       } else {
         const expected = expectedCheckOut.get(room.id) ?? null;
-        const holdsUntil = occupantHoldsUntil(today, room.occupancyStatus === 'OCCUPIED', expected);
+        const holdsUntil = occupantHoldsUntil(today, room.occupancyStatus === 'OCCUPIED' && !hourlyGuestIn.has(room.id), expected);
         const occupied = occupantBlock(stay, today, holdsUntil, expected !== null && expected < today);
         if (occupied) {
           verdict.reason = occupied;
@@ -301,6 +392,20 @@ export class RoomAvailabilityService {
     }
     return result;
   }
+}
+
+// The hours of an hourly search, or null for a nightly one: both the start time and the hours are needed.
+function hourlyWindow(query: RoomAvailabilityQueryDto, timeZone: string): { startAt: Date; endAt: Date } | null {
+  if (query.hourlyStartTime === undefined && query.hours === undefined) return null;
+  if (!query.hourlyStartTime || query.hours === undefined) throw new BadRequestException(['For an hourly booking choose the start time and the hours.']);
+  if (query.hours < HOURLY_MIN_HOURS || query.hours > HOURLY_MAX_HOURS) throw new BadRequestException([`An hourly booking is ${HOURLY_MIN_HOURS} to ${HOURLY_MAX_HOURS} hours.`]);
+  const startAt = zonedDateTime(query.checkInDate, query.hourlyStartTime, timeZone);
+  return { startAt, endAt: new Date(startAt.getTime() + query.hours * 3_600_000) };
+}
+
+// Whole hours of an hourly window.
+function hoursOf(window: { startAt: Date; endAt: Date }): number {
+  return Math.round((window.endAt.getTime() - window.startAt.getTime()) / 3_600_000);
 }
 
 // Checks the searched dates and price range; returns the number of nights. Past check-in dates are allowed here so an

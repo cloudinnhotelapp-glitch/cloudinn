@@ -6,7 +6,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { HALL_BOOKING_STATUS_LABELS, HALL_RATE_TYPE_LABELS, hallHours, type HallBookingDetail } from '@hms/shared';
+import { HALL_BOOKING_STATUS_LABELS, HALL_RATE_TYPE_LABELS, hallHours, type HallBookingDetail, formatClock } from '@hms/shared';
 import { BrandMark } from '@/components/brand/cloudinn-brand';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icons';
@@ -112,7 +112,7 @@ export function HallBookingDetailView() {
             <Pair label="Attendees">{b.attendees}</Pair>
             <Pair label="Date">{formatDay(b.date)}</Pair>
             <Pair label="Time">
-              {b.startTime}–{b.endTime} ({hours % 1 === 0 ? hours : hours.toFixed(1)} h)
+              {formatClock(b.startTime)}–{formatClock(b.endTime)} ({hours % 1 === 0 ? hours : hours.toFixed(1)} h)
             </Pair>
             {b.notes && <Pair label="Notes">{b.notes}</Pair>}
             {b.createdBy && <Pair label="Booked by">{b.createdBy}</Pair>}
@@ -128,7 +128,7 @@ export function HallBookingDetailView() {
             <tbody>
               <tr className="border-b border-slate-100 dark:border-slate-800">
                 <td className="py-2">
-                  {b.hallName} · {HALL_RATE_TYPE_LABELS[b.rateType]} · {formatDay(b.date)} {b.startTime}–{b.endTime}
+                  {b.hallName} · {HALL_RATE_TYPE_LABELS[b.rateType]} · {formatDay(b.date)} {formatClock(b.startTime)}–{formatClock(b.endTime)}
                 </td>
                 <td className="py-2 text-right tabular-nums">{money(b.amount)}</td>
               </tr>

@@ -62,3 +62,80 @@ export interface MaintenanceResolveResult {
   issue: MaintenanceIssueView;
   roomAvailableAgain: boolean;
 }
+
+// Scheduled maintenance with popup reminders (owner request 2026-12-11: "Popup reminders for scheduled room maintenance").
+// A schedule names a room, the work, and when it is due; from `remindBeforeMinutes` before that, a popup reminds the
+// location's staff on every page until someone starts it, marks it done, or snoozes it. A repeating schedule then moves
+// to its next date.
+export const MAINTENANCE_REPEATS = ['NONE', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY'] as const;
+export type MaintenanceRepeat = (typeof MAINTENANCE_REPEATS)[number];
+export const MAINTENANCE_REPEAT_LABELS: Record<MaintenanceRepeat, string> = {
+  NONE: 'Does not repeat',
+  WEEKLY: 'Every week',
+  MONTHLY: 'Every month',
+  QUARTERLY: 'Every 3 months',
+  HALF_YEARLY: 'Every 6 months',
+  YEARLY: 'Every year',
+};
+
+// How long before the due time the popup starts reminding (minutes).
+export const MAINTENANCE_REMIND_OPTIONS = [0, 15, 60, 180, 1440, 2880, 10080] as const;
+export const MAINTENANCE_REMIND_LABELS: Record<number, string> = {
+  0: 'At the due time',
+  15: '15 minutes before',
+  60: '1 hour before',
+  180: '3 hours before',
+  1440: '1 day before',
+  2880: '2 days before',
+  10080: '1 week before',
+};
+
+export const MAINTENANCE_SCHEDULE_STATUSES = ['SCHEDULED', 'COMPLETED', 'CANCELLED'] as const;
+export type MaintenanceScheduleStatus = (typeof MAINTENANCE_SCHEDULE_STATUSES)[number];
+
+// Adds one repeat step to a hotel date ("YYYY-MM-DD"); the time of day stays the same. Calendar months keep the day of
+// the month where it exists, otherwise the month's last day (31 Jan, monthly: 28 Feb, then 28 Mar). Null: no repeat.
+export function nextMaintenanceDate(date: string, repeat: MaintenanceRepeat): string | null {
+  if (repeat === 'NONE') return null;
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  if (repeat === 'WEEKLY') return new Date(Date.UTC(year, month - 1, day + 7)).toISOString().slice(0, 10);
+  const months = { MONTHLY: 1, QUARTERLY: 3, HALF_YEARLY: 6, YEARLY: 12 }[repeat];
+  const lastDay = new Date(Date.UTC(year, month - 1 + months + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 + months, Math.min(day, lastDay))).toISOString().slice(0, 10);
+}
+
+// One scheduled maintenance.
+export interface MaintenanceScheduleView {
+  id: string;
+  room: { id: string; roomNumber: string; roomTypeName: string; floorName: string | null };
+  category: MaintenanceCategory;
+  title: string;
+  notes: string | null;
+  /** Next due moment (ISO). */
+  dueAt: string;
+  remindBeforeMinutes: number;
+  repeat: MaintenanceRepeat;
+  status: MaintenanceScheduleStatus;
+  /** The reminder time has come. */
+  reminding: boolean;
+  /** The due time has passed. */
+  overdue: boolean;
+  createdBy: string;
+  lastDoneAt: string | null;
+  lastDoneBy: string | null;
+}
+
+// The location's scheduled maintenance, soonest first.
+export interface MaintenanceScheduleList {
+  items: MaintenanceScheduleView[];
+  counts: { scheduled: number; reminding: number; overdue: number };
+}
+
+// What starting or finishing a scheduled maintenance did.
+export interface MaintenanceScheduleActionResult {
+  schedule: MaintenanceScheduleView;
+  /** The issue registered when the work was started (null for "mark done"). */
+  issue: MaintenanceIssueView | null;
+  /** The next due moment of a repeating schedule; null when it is complete. */
+  nextDueAt: string | null;
+}

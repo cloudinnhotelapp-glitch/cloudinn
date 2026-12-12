@@ -6,7 +6,7 @@ import { InteractiveAfterHydration } from '@/components/layout/interactive-after
 import { LoadingState } from '@/components/ui/states';
 import { OfferComposerView } from '@/features/offers/offer-composer-view';
 
-export const metadata: Metadata = { title: 'Add offer · CloudInn' };
+export const metadata: Metadata = { title: 'Add promotion · CloudInn' };
 
 export default function AddOfferPage() {
   return (

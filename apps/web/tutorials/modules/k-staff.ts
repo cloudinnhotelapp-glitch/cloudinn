@@ -165,8 +165,8 @@ export const staff: TutorialScript[] = [
     order: 3,
     title: 'How to Manage Staff Sign-ins',
     titleMl: 'ജീവനക്കാരുടെ സൈൻ-ഇൻ കൈകാര്യം ചെയ്യുന്ന വിധം',
-    description: 'Give a staff member a username and temporary password for the Staff login, and deactivate a sign-in.',
-    descriptionMl: 'Staff login-നായി ജീവനക്കാരന് യൂസർനെയിമും താൽക്കാലിക പാസ്‌വേഡും നൽകുക, ഒരു സൈൻ-ഇൻ നിർത്തലാക്കുക.',
+    description: 'Give a staff member a username and password for the Staff login, and deactivate a sign-in.',
+    descriptionMl: 'Staff login-നായി ജീവനക്കാരന് യൂസർനെയിമും പാസ്‌വേഡും നൽകുക, ഒരു സൈൻ-ഇൻ നിർത്തലാക്കുക.',
     role: 'ADMIN',
     scene: 'busy',
     start: '/dashboard',
@@ -183,18 +183,18 @@ export const staff: TutorialScript[] = [
         },
       },
       {
-        en: 'Under Login, the username is what they type at the Staff login. Enter a temporary password of at least twelve characters. For someone who already has a login, this replaces it.',
-        ml: 'Login-ൽ, Staff login-ൽ അവർ ടൈപ്പ് ചെയ്യുന്നതാണ് യൂസർനെയിം. കുറഞ്ഞത് പന്ത്രണ്ട് അക്ഷരങ്ങളുള്ള ഒരു താൽക്കാലിക പാസ്‌വേഡ് നൽകുക. നേരത്തെ ലോഗിൻ ഉള്ളയാൾക്ക് ഇത് അതിന് പകരമാകും.',
+        en: 'Under Login, the username is what they type at the Staff login. Enter a password of at least twelve characters. For someone who already has a login, this replaces it.',
+        ml: 'Login-ൽ, Staff login-ൽ അവർ ടൈപ്പ് ചെയ്യുന്നതാണ് യൂസർനെയിം. കുറഞ്ഞത് പന്ത്രണ്ട് അക്ഷരങ്ങളുള്ള ഒരു പാസ്‌വേഡ് നൽകുക. നേരത്തെ ലോഗിൻ ഉള്ളയാൾക്ക് ഇത് അതിന് പകരമാകും.',
         run: async (d) => {
           const login = form(d.page).getByRole('group', { name: 'Login' });
           await d.point(login, 'Login', 1600);
-          await d.type(login.getByLabel(/temporary password/i), 'Welcome-2026-GV', { secret: true });
+          await d.type(login.getByLabel(/^(new )?password$/i), 'Welcome-2026-GV', { secret: true });
           await d.keepThumbnail();
         },
       },
       {
-        en: 'Give the password in person. At their first sign-in, they choose their own password. Click Update.',
-        ml: 'പാസ്‌വേഡ് നേരിട്ട് നൽകുക. ആദ്യ സൈൻ-ഇന്നിൽ അവർ സ്വന്തം പാസ്‌വേഡ് തിരഞ്ഞെടുക്കും. Update ക്ലിക്ക് ചെയ്യുക.',
+        en: 'Give the password in person. Staff cannot change it themselves; only you or the Super Admin can. Click Update.',
+        ml: 'പാസ്‌വേഡ് നേരിട്ട് നൽകുക. ജീവനക്കാർക്ക് ഇത് സ്വയം മാറ്റാൻ കഴിയില്ല; നിങ്ങൾക്കോ Super Admin-നോ മാത്രമേ കഴിയൂ. Update ക്ലിക്ക് ചെയ്യുക.',
         run: async (d) => {
           await updated(d);
         },

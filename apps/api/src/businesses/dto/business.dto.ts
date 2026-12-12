@@ -1,7 +1,7 @@
 // Request bodies and query parameters for Super Admin business management, validated before reaching the service.
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { PaginationQueryDto } from '../../common/http/pagination.js';
 
 // Trims surrounding spaces from text input and turns an empty string into null (meaning "clear this field").
@@ -54,6 +54,22 @@ export class CreateBusinessDto {
 
 // Fields for editing a business; every field is optional and status changes use the suspend/reactivate actions.
 export class UpdateBusinessDto extends PartialType(CreateBusinessDto) {}
+
+// Creating a business can also link it to the business that referred it (Business Referral & Cashback Program, owner
+// request 2026-12-12): the referral code, and the enquiry it came from (whose code is used when none is typed).
+export class CreateBusinessWithReferralDto extends CreateBusinessDto {
+  @ApiPropertyOptional({ maxLength: 20, example: 'K7M2Q9RT' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  referralCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'The enquiry (sales lead) the business came from' })
+  @IsOptional()
+  @IsUUID()
+  salesLeadId?: string;
+}
 
 // Reason required when suspending a business (kept in the record and the audit log).
 export class SuspendBusinessDto {

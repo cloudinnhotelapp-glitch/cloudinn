@@ -24,15 +24,34 @@ export * from './services.js';
 export * from './conference-halls.js';
 export * from './payouts.js';
 export * from './website.js';
+// All-in-One QR page (owner request 2026-12-10).
+export * from './all-in-one.js';
 export * from './discounts.js';
 export * from './maintenance.js';
+export * from './app-feedback.js';
 export * from './assets.js';
 export * from './enquiries.js';
 export * from './staff-performance.js';
 export * from './subscriptions.js';
 export * from './video-tutorials.js';
 export * from './help-articles.js';
+export * from './ai-assistant.js';
 export * from './spin-wheel.js';
 export * from './offers.js';
 export * from './resellers.js';
 export * from './sales-leads.js';
+export * from './partner-expenses.js';
+export * from './arrival-reminders.js';
+export * from './business-features.js';
+export * from './business-invoices.js';
+export * from './stay-timing.js';
+export * from './time-format.js';
+export * from './grc-numbering.js';
+// CloudInn Reseller Management System (owner request 2026-12-11).
+export * from './reseller-management.js';
+// Google Business Profile integration (owner request 2026-12-11).
+export * from './google-business.js';
+// 1-Day Demo (owner request 2026-12-11).
+export * from './demo.js';
+// Business Referral & Cashback Program (owner request 2026-12-12).
+export * from './referrals.js';

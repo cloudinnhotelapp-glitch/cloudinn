@@ -8,7 +8,7 @@ import { fixture } from './fixture';
 const fitsWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 // Signs a user of the departures tenant in (one location, three rooms, two guests in house).
-async function signIn(page: Page, role: 'MANAGER' | 'RECEPTIONIST') {
+async function signIn(page: Page, role: 'ADMIN' | 'MANAGER' | 'RECEPTIONIST') {
   const user = fixture().departures.users[role];
   await page.goto(`/login/${role.toLowerCase()}`);
   await page.getByLabel('Email address').fill(user.email);
@@ -120,4 +120,78 @@ test('Staff Performance names the staff on duty who collected and checked in the
   await section.scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('staff-performance.png'), fullPage: true });
   await page.close();
+});
+
+// Separate detailed reports (owner request 2026-12-12 "need separate report", "excel download"): each has its own menu
+// item under Reports and its own page with key figures, tables, and Excel / CSV downloads. The Payout Report is for the
+// payouts role (Admins) only.
+test.describe('Detailed reports', () => {
+  test('Admins open each report from the sidebar and download it as Excel', async ({ page }, testInfo) => {
+    await signIn(page, 'ADMIN');
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    const reports = nav.getByRole('group', { name: 'Reports' });
+    for (const label of ['Reports', 'Revenue', 'Monthly GST Statement', 'Monthly Non-GST Statement', 'Guest Rate Report', 'Payout Report']) {
+      await expect(reports.getByRole('link', { name: label, exact: true })).toBeVisible();
+    }
+
+    await reports.getByRole('link', { name: 'Revenue', exact: true }).click();
+    await expect(page).toHaveURL(/\/reports\/revenue$/);
+    await expect(page.getByRole('heading', { name: 'Revenue', level: 1 })).toBeVisible();
+    await expect(reports.getByRole('link', { name: 'Revenue', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(reports.getByRole('link', { name: 'Reports', exact: true })).not.toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('region', { name: 'Key figures' })).toContainText('Total billed');
+    await expect(page.getByRole('region', { name: 'Day by day' })).toBeVisible();
+
+    await reports.getByRole('link', { name: 'Monthly GST Statement', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Monthly GST Statement', level: 1 })).toBeVisible();
+    await expect(page.locator('#report-month')).toHaveValue(/^\d{4}-\d{2}$/);
+    for (const title of ['Bills with GST', 'Credit notes on GST bills', 'By GST rate']) await expect(page.getByRole('region', { name: title })).toBeVisible();
+    const excel = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Excel', exact: true }).click();
+    expect((await excel).suggestedFilename()).toMatch(/^monthly-gst-statement-\d{4}-\d{2}\.xlsx$/);
+    const month = await page.locator('#report-month').inputValue();
+    await page.getByRole('button', { name: 'Previous month' }).click();
+    await expect(page.locator('#report-month')).not.toHaveValue(month);
+    await page.screenshot({ path: testInfo.outputPath('gst-statement.png'), fullPage: true });
+
+    await reports.getByRole('link', { name: 'Monthly Non-GST Statement', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Bills without GST' })).toBeVisible();
+
+    // The fixture's two in-house guests arrived in the last week, at 3,000.00 a night (the room's standard rate).
+    await reports.getByRole('link', { name: 'Guest Rate Report', exact: true }).click();
+    await page.getByRole('group', { name: 'Quick ranges' }).getByRole('button', { name: 'Last 7 days' }).click();
+    const rates = page.getByRole('region', { name: 'Rates by booking' });
+    await expect(rates.locator('tbody tr')).toHaveCount(2);
+    await expect(rates).toContainText('3,000.00');
+    const csv = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download CSV' }).click();
+    expect((await csv).suggestedFilename()).toMatch(/^guest-rates-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/);
+    await page.screenshot({ path: testInfo.outputPath('guest-rates.png'), fullPage: true });
+
+    await reports.getByRole('link', { name: 'Payout Report', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'By expense type' })).toBeVisible();
+  });
+
+  test('Managers have every report except the Payout Report; Receptionists none', async ({ browser }) => {
+    const manager = await browser.newPage();
+    await signIn(manager, 'MANAGER');
+    const reports = manager.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Reports' });
+    await expect(reports.getByRole('link', { name: 'Monthly GST Statement', exact: true })).toBeVisible();
+    await expect(reports.getByRole('link', { name: 'Payout Report', exact: true })).toHaveCount(0);
+    await manager.goto('/reports/payouts');
+    await expect(manager.getByText('You do not have access to this report.')).toBeVisible();
+    const receptionist = await browser.newPage();
+    await signIn(receptionist, 'RECEPTIONIST');
+    await receptionist.goto('/reports/gst-statement');
+    await expect(receptionist.getByText('You do not have access to this report.')).toBeVisible();
+  });
+
+  test('fits a phone screen', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page, 'ADMIN');
+    await page.goto('/reports/gst-statement');
+    await expect(page.getByRole('region', { name: 'Key figures' })).toBeVisible();
+    expect(await fitsWidth(page)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('gst-phone.png'), fullPage: true });
+  });
 });

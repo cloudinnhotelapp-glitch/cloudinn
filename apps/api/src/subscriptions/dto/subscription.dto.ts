@@ -1,15 +1,18 @@
 // Request bodies and query parameters for Super Admin subscription management, validated before reaching the service.
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsDefined, IsIn, IsISO8601, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { IsDefined, IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import {
   SUBSCRIPTION_CURRENCIES,
+  SUBSCRIPTION_EXPIRY_WINDOWS,
   SUBSCRIPTION_FILTERS,
+  SUBSCRIPTION_MAX_YEARS,
   SUBSCRIPTION_PAYMENT_METHODS,
   SUBSCRIPTION_PERSON_MAX,
   SUBSCRIPTION_PLANS,
   SUBSCRIPTION_STATUSES,
   type SubscriptionCurrency,
+  type SubscriptionExpiryWindow,
   type SubscriptionFilter,
   type SubscriptionPaymentMethod,
   type SubscriptionPlan,
@@ -70,6 +73,13 @@ export class SubscriptionPeriodDto {
   @IsIn(SUBSCRIPTION_PLANS)
   plan!: SubscriptionPlan;
 
+  @ApiPropertyOptional({ minimum: 1, maximum: SUBSCRIPTION_MAX_YEARS, description: 'Whole years of a Yearly subscription (1 when left out); only for the Yearly plan' })
+  @IsOptional()
+  @IsInt({ message: 'The number of years must be a whole number.' })
+  @Min(1, { message: 'The number of years must be at least 1.' })
+  @Max(SUBSCRIPTION_MAX_YEARS, { message: `The number of years can be at most ${SUBSCRIPTION_MAX_YEARS}.` })
+  termYears?: number | null;
+
   @ApiProperty({ example: '2026-12-04' })
   @Matches(DATE_PATTERN, { message: 'startDate must be a date (YYYY-MM-DD)' })
   @IsISO8601({ strict: true })
@@ -114,6 +124,13 @@ export class UpdateSubscriptionDto {
   @IsIn(SUBSCRIPTION_PLANS)
   plan!: SubscriptionPlan;
 
+  @ApiPropertyOptional({ minimum: 1, maximum: SUBSCRIPTION_MAX_YEARS, description: 'Whole years of a Yearly subscription (1 when left out); only for the Yearly plan' })
+  @IsOptional()
+  @IsInt({ message: 'The number of years must be a whole number.' })
+  @Min(1, { message: 'The number of years must be at least 1.' })
+  @Max(SUBSCRIPTION_MAX_YEARS, { message: `The number of years can be at most ${SUBSCRIPTION_MAX_YEARS}.` })
+  termYears?: number | null;
+
   @ApiProperty({ example: '2026-12-04' })
   @Matches(DATE_PATTERN, { message: 'startDate must be a date (YYYY-MM-DD)' })
   @IsISO8601({ strict: true })
@@ -149,4 +166,10 @@ export class ListSubscriptionsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(SUBSCRIPTION_FILTERS)
   filter?: SubscriptionFilter;
+
+  @ApiPropertyOptional({ enum: SUBSCRIPTION_EXPIRY_WINDOWS, default: 30, description: 'Days ahead the Upcoming Expiry filter looks' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsIn(SUBSCRIPTION_EXPIRY_WINDOWS)
+  within?: SubscriptionExpiryWindow;
 }

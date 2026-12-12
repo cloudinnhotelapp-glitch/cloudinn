@@ -8,6 +8,7 @@ import type { ClientMeta } from '../common/http/client-meta.js';
 import { pageArgs, toPage } from '../common/http/pagination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { notifySuperAdmins } from '../resellers/reseller-notifications.js';
+import { ReferralProgramService } from '../referrals/referral-program.service.js';
 import type { SuperAdminActor } from '../super-admin/super-admin-audit.js';
 import type { SalesLeadListQueryDto, SubmitSalesLeadDto, UpdateSalesLeadDto } from './sales-leads.dto.js';
 
@@ -19,12 +20,15 @@ export class SalesLeadsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogService,
+    private readonly referrals: ReferralProgramService,
   ) {}
 
   // Saves a lead and tells the Super Admins. A filled-in bot trap is accepted without saving, so bots learn nothing.
   async submit(dto: SubmitSalesLeadDto, meta: ClientMeta): Promise<{ received: true }> {
     if (dto.website) return { received: true };
     await this.prisma.$transaction(async (tx) => {
+      // A valid code of a live referring business is kept; any other code is ignored (the enquiry is still saved).
+      const referralCode = dto.referralCode ? await this.referrals.findActiveCode(tx, dto.referralCode) : null;
       const lead = await tx.salesLead.create({
         data: {
           contactName: dto.contactName,
@@ -37,11 +41,12 @@ export class SalesLeadsService {
           message: dto.message ?? null,
           ipAddress: meta.ipAddress?.slice(0, 64) ?? null,
           userAgent: meta.userAgent?.slice(0, 500) ?? null,
+          referralCodeId: referralCode?.id ?? null,
         },
       });
       const plan = dto.interestedPlan ? `, asked about the ${PLAN_WORDS[dto.interestedPlan]} plan` : '';
       const rooms = dto.rooms ? `, ${dto.rooms} room${dto.rooms === 1 ? '' : 's'}` : '';
-      await notifySuperAdmins(tx, { title: 'New sales lead', body: `${dto.businessName} (${dto.contactName}, ${dto.phone}${rooms}${plan}) asked to be contacted.`, link: `/super-admin/sales-leads?lead=${lead.id}` });
+      await notifySuperAdmins(tx, { title: 'New sales lead', body: `${dto.businessName} (${dto.contactName}, ${dto.phone}${rooms}${plan}) asked to be contacted${referralCode ? ` (referred by ${referralCode.business.name}, code ${referralCode.code})` : ''}.`, link: `/super-admin/sales-leads?lead=${lead.id}` });
     });
     return { received: true };
   }
@@ -50,6 +55,7 @@ export class SalesLeadsService {
   async list(query: SalesLeadListQueryDto): Promise<Paginated<SalesLeadRow>> {
     const where: Prisma.SalesLeadWhereInput = {
       ...(query.status ? { status: query.status } : {}),
+      ...(query.source ? { source: query.source } : {}),
       ...(query.search
         ? {
             OR: (['contactName', 'businessName', 'phone', 'email', 'city'] as const).map((key) => ({ [key]: { contains: query.search!, mode: 'insensitive' as const } })),
@@ -57,7 +63,7 @@ export class SalesLeadsService {
         : {}),
     };
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.salesLead.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...pageArgs(query) }),
+      this.prisma.salesLead.findMany({ where, include: DEMO_END, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...pageArgs(query) }),
       this.prisma.salesLead.count({ where }),
     ]);
     return toPage(rows.map(rowView), total, query);
@@ -65,14 +71,14 @@ export class SalesLeadsService {
 
   // Changes a lead's status or the Super Admin's notes, with an audit entry.
   async update(id: string, dto: UpdateSalesLeadDto, actor: SuperAdminActor): Promise<SalesLeadRow> {
-    const existing = await this.prisma.salesLead.findUnique({ where: { id } });
+    const existing = await this.prisma.salesLead.findUnique({ where: { id }, include: DEMO_END });
     if (!existing) throw new NotFoundException('Lead not found.');
     const data: Prisma.SalesLeadUpdateInput = {};
     if (dto.status !== undefined && dto.status !== existing.status) data.status = dto.status;
     if (dto.internalRemarks !== undefined && dto.internalRemarks !== existing.internalRemarks) data.internalRemarks = dto.internalRemarks;
     if (Object.keys(data).length === 0) return rowView(existing);
     const updated = await this.prisma.$transaction(async (tx) => {
-      const row = await tx.salesLead.update({ where: { id }, data });
+      const row = await tx.salesLead.update({ where: { id }, data, include: DEMO_END });
       await this.audit.record(
         {
           ...actor,
@@ -89,8 +95,14 @@ export class SalesLeadsService {
   }
 }
 
+// The end time of the lead's 1-Day Demo, when it asked for one (owner request 2026-12-11).
+const DEMO_END = {
+  demoAccesses: { select: { expiresAt: true }, orderBy: { createdAt: 'desc' }, take: 1 },
+  referralCode: { select: { code: true, business: { select: { name: true } } } },
+} as const satisfies Prisma.SalesLeadInclude;
+
 // Converts a row into the API shape (the visitor's IP and browser stay on the server).
-function rowView(row: SalesLead): SalesLeadRow {
+function rowView(row: SalesLead & { demoAccesses: { expiresAt: Date }[]; referralCode: { code: string; business: { name: string } } | null }): SalesLeadRow {
   return {
     id: row.id,
     contactName: row.contactName,
@@ -103,6 +115,9 @@ function rowView(row: SalesLead): SalesLeadRow {
     message: row.message,
     status: row.status,
     internalRemarks: row.internalRemarks,
+    source: row.source,
+    demoExpiresAt: row.demoAccesses[0]?.expiresAt.toISOString() ?? null,
+    referral: row.referralCode ? { code: row.referralCode.code, referrerName: row.referralCode.business.name } : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

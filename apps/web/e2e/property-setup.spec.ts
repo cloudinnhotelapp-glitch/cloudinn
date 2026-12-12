@@ -40,19 +40,17 @@ test.describe.serial('Super Admin Property Setup', () => {
     await page.close();
   });
 
-  // Proves the sidebar has Rooms (not Floors or Room Types) and the page asks for a business and location before showing records.
+  // Proves the sidebar has no Rooms, Floors or Room Types entries (Rooms left it, owner request 2026-12-11) and the Rooms
+  // page, opened by its address, asks for a business and location before showing records.
   test('selects a business and location and shows them clearly', async ({}, testInfo) => {
     const { hotel } = fixture();
     const nav = page.getByRole('navigation', { name: 'Console' });
-    for (const label of ['Floors', 'Room Types']) await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
+    for (const label of ['Rooms', 'Floors', 'Room Types']) await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
     for (const path of ['/super-admin/property-setup/floors', '/super-admin/property-setup/room-types']) {
       expect((await page.goto(path))?.status(), path).toBe(404);
     }
-    await page.goto('/super-admin');
-    await nav.getByRole('link', { name: 'Rooms', exact: true }).click();
-    await expect(page).toHaveURL(/\/super-admin\/property-setup\/rooms/);
+    await page.goto('/super-admin/property-setup/rooms');
     await expect(page.getByTestId('page-title')).toHaveText('Rooms');
-    await expect(nav.getByRole('link', { name: 'Rooms', exact: true })).toHaveAttribute('aria-current', 'page');
     // The page has no Floors / Room Types tabs any more.
     await expect(page.getByRole('navigation', { name: 'Property sections' })).toHaveCount(0);
 
@@ -143,7 +141,7 @@ test.describe.serial('Super Admin Property Setup', () => {
     await rowAction(page, `Actions for room ${roomNumber}`, 'Edit room');
     await dialog.getByLabel('Operational status').selectOption('OUT_OF_SERVICE');
     await dialog.getByRole('button', { name: 'Save room' }).click();
-    await expect(row).toContainText('Out of service');
+    await expect(row).toContainText('Maintenance');
   });
 
   // Proves a remembered selection is restored when the page is opened without one.
@@ -188,29 +186,25 @@ test.describe.serial('Super Admin Property Setup', () => {
 
     await openPropertyTab(business, 'Rooms');
     await business.locator('#rooms-search').fill(roomNumber);
-    await expect(business.getByRole('row', { name: new RegExp(roomNumber) })).toContainText('Out of service');
+    await expect(business.getByRole('row', { name: new RegExp(roomNumber) })).toContainText('Maintenance');
     await expect(business.getByRole('button', { name: `Edit room ${roomNumber}` })).toBeVisible();
     await expect(business.getByRole('button', { name: `Actions for room ${roomNumber}` })).toHaveCount(0);
     await business.screenshot({ path: testInfo.outputPath('business-rooms-editable.png'), fullPage: true });
 
     await nav.getByRole('link', { name: 'Dashboard', exact: true }).click();
-    await expect(business.getByTestId(`room-tile-${roomNumber}`).filter({ visible: true })).toContainText('Out of service');
+    await expect(business.getByTestId(`room-tile-${roomNumber}`).filter({ visible: true })).toContainText('Maintenance');
     // Business users have no Delete action anywhere on the read-only pages.
     await openPropertyTab(business, 'Floors');
     await expect(business.getByRole('button', { name: /^Delete / })).toHaveCount(0);
     await context.close();
   });
 
-  // Proves the Rooms route paints its heading and pickers straight away when reached from the sidebar
-  // (the console layout always renders the page segment; see docs on instant navigation).
-  test('opens the Rooms page immediately from the sidebar', async () => {
+  // Proves the Rooms page paints its heading and pickers straight away when opened by its address (it has no menu entry
+  // since 2026-12-11).
+  test('opens the Rooms page immediately by its address', async () => {
     const { hotel } = fixture();
-    await page.goto('/super-admin');
-    const nav = page.getByRole('navigation', { name: 'Console' });
-    await nav.getByRole('link', { name: 'Rooms', exact: true }).click();
-    await expect(page).toHaveURL(/\/super-admin\/property-setup\/rooms/);
+    await page.goto('/super-admin/property-setup/rooms');
     await expect(page.getByRole('heading', { name: 'Property Setup', level: 1 })).toBeVisible();
-    await expect(nav.getByRole('link', { name: 'Rooms', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('property-selection').filter({ visible: true })).toContainText(hotel.locations[0]!.name);
   });
 
@@ -256,10 +250,10 @@ test.describe.serial('Super Admin Property Setup', () => {
   });
 });
 
-// Regression: reopening Rooms from the sidebar after an earlier visit used to show the old location's tabs while sending
-// requests without a location id ("Validation failed (uuid is expected)"). The remembered selection must come back on
-// every visit and no request may fail.
-test('reopening Rooms from the sidebar keeps the selection and loads cleanly', async ({ page }) => {
+// Regression: reopening Rooms after an earlier visit used to show the old location's tabs while sending requests without a
+// location id ("Validation failed (uuid is expected)"). The remembered selection must come back on every visit and no
+// request may fail. Rooms has no menu entry since 2026-12-11, so the page is reopened by its address between other pages.
+test('reopening Rooms keeps the selection and loads cleanly', async ({ page }) => {
   const failures: string[] = [];
   page.on('response', (response) => {
     if (response.url().includes('/api/v1/') && response.status() >= 400) failures.push(`${response.status()} ${response.url()}`);
@@ -280,7 +274,8 @@ test('reopening Rooms from the sidebar keeps the selection and loads cleanly', a
 
   const nav = page.getByRole('navigation', { name: 'Console' });
   for (const section of ['Dashboard', 'Rooms', 'Audit Logs', 'Rooms'] as const) {
-    await nav.getByRole('link', { name: section, exact: true }).click();
+    if (section === 'Rooms') await page.goto('/super-admin/property-setup/rooms');
+    else await nav.getByRole('link', { name: section, exact: true }).click();
     if (section !== 'Rooms') continue;
     await expect(page).toHaveURL(new RegExp(`locationId=${location.id}`));
     await expect(page.getByTestId('property-selection').filter({ visible: true })).toContainText(location.name);

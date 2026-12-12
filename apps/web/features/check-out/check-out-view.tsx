@@ -9,7 +9,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { MAX_EXTRA_HOURS, PAYMENT_METHOD_LABELS, rewardDiscountCents, toCents, type CheckOutPreview, type CheckOutResult, type RewardCheck } from '@hms/shared';
+import { MAX_EXTRA_HOURS, PAYMENT_METHOD_LABELS, rewardDiscountCents, toCents, type CheckOutPreview, type CheckOutResult, type RewardCheck, formatClock } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, FormErrors, inputClass } from '@/components/ui/fields';
@@ -21,7 +21,7 @@ import { useBusinessSession } from '@/features/business/business-session';
 import { StayConsumptionPanel } from '@/features/inventory/stay-consumption-panel';
 import { StayServicesPanel } from '@/features/stay-services/stay-services-panel';
 import { FeedbackInviteButton } from '@/features/guest-engagement/feedback-invite-button';
-import { GstChoice, gstBody, gstProblems, Item, MONEY, NO_CHOICE, paymentBody, paymentProblems, paymentTotal, PaymentsEditor, Step, type GstState, type PaymentChoice } from '@/features/check-in/check-in-parts';
+import { KeptWithoutGstNote, Item, MONEY, NO_CHOICE, paymentBody, paymentProblems, paymentTotal, PaymentsEditor, Step, type PaymentChoice } from '@/features/check-in/check-in-parts';
 import { formatDateTimeIn, formatDay, formatGuests, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
@@ -60,9 +60,9 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
   const [reviewing, setReviewing] = useState(false);
-  // With or without GST (owner request 2026-11-29), as chosen at check-in unless changed here.
-  const canWithoutGst = can('billing.taxExempt');
-  const [gst, setGst] = useState<GstState>({ without: preview.withoutGst, reason: preview.withoutGstReason ?? '' });
+  // Without GST was removed (owner request 2026-12-10); a room checked in without GST before that keeps it (the server
+  // keeps the stored choice, as nothing about GST is sent).
+  const gst = { without: preview.withoutGst };
   // The review and spin wheel tick left the checkout confirmation (owner request 2026-12-06 "remove from checkout"): the
   // link is sent with "Send review & spin wheel link" in the Totals panel, and the bill's popup still offers the Google link.
   // A spin wheel reward code (owner request 2026-12-06), checked by the server before it is applied.
@@ -114,7 +114,6 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
       if (extra.discount && !MONEY.test(extra.discount)) problems.push('Enter the extra-hour discount as an amount, for example 100.00.');
       else if (extraLines.discount > extraLines.charge + 0.0001) problems.push(`The extra-hour discount cannot be more than the extra-hour charge (${money(extraLines.charge)}).`);
     }
-    problems.push(...gstProblems(gst, canWithoutGst));
     if (afterCredit > 0 && p.allowed.recordPayments) problems.push(...paymentProblems(payment, afterCredit));
     if (balance > 0.0001) {
       if (!p.allowed.leaveBalance) problems.push(`Collect the balance of ${money(balance)} before checkout, or ask an Admin or Manager to check the guest out.`);
@@ -129,7 +128,6 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
     ...(charges.length > 0 ? { additionalCharges: charges.map((c) => ({ description: c.description.trim(), amount: c.amount })) } : {}),
     ...(payment.mode === 'received' ? { payments: paymentBody(payment).payments } : {}),
     ...(balance > 0.0001 && reason.trim() ? { outstandingReason: reason.trim() } : {}),
-    ...gstBody(gst, canWithoutGst),
     ...(reward ? { rewardCode: reward.code } : {}),
     ...(canConsent ? { offersConsent } : {}),
   };
@@ -186,8 +184,17 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
               </Item>
               <Item label="Checked in">{formatDateTimeIn(stay.checkedInAt, p.location.timezone)}</Item>
               <Item label="Expected checkout">
-                {formatDay(stay.expectedCheckOutDate)}, {stay.expectedCheckOutTime}
+                {formatDay(stay.expectedCheckOutDate)}, {formatClock(stay.expectedCheckOutTime)}
+                {stay.twentyFourHour && <div className="text-xs text-slate-500">24-hour check-in: days counted from the arrival</div>}
               </Item>
+              {p.hourly && (
+                <Item label="Hourly stay">
+                  {p.hourly.bookedHours} hours booked · {p.hourly.chargedHours} charged
+                  <div className="text-xs text-slate-500">
+                    {p.hourly.overstayHours > 0 ? `${p.hourly.overstayHours} hour${p.hourly.overstayHours === 1 ? '' : 's'} past the booked time, at ${formatMoney(p.hourly.extraRate, currency)} each` : 'Within the booked hours (and grace minutes)'}
+                  </div>
+                </Item>
+              )}
               <Item label="Actual checkout">
                 Now ({formatDay(p.today)}, {p.timeNow})<div className="text-xs text-slate-500">Recorded by the server when you confirm</div>
               </Item>
@@ -233,7 +240,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
                   {extra && (
                     <tr>
                       <td>
-                        Extra hours × {extra.hours || '—'} (after {stay.expectedCheckOutTime} check-out)
+                        Extra hours × {extra.hours || '—'} (after {formatClock(stay.expectedCheckOutTime)} check-out)
                       </td>
                       <td className="text-right tabular-nums">{extra.hours || '—'}</td>
                       <td className="text-right tabular-nums">{MONEY.test(extra.rate) ? money(Number(extra.rate)) : '—'}</td>
@@ -265,11 +272,13 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
                 </tbody>
               </table>
             </div>
-            <div className="mt-4">
-              <GstChoice idPrefix="check-out" value={gst} canChoose={canWithoutGst} keptReason={preview.withoutGst ? preview.withoutGstReason : null} onChange={setGst} />
-            </div>
-            {p.allowed.additionalCharges && (
-              <ExtraHoursEditor uid={uid} value={extra} onChange={setExtra} lateHours={p.lateHours} checkOutTime={stay.expectedCheckOutTime} dueDate={stay.expectedCheckOutDate} today={p.today} currency={currency} net={extraLines.charge - extraLines.discount} />
+            {preview.withoutGst && (
+              <div className="mt-4">
+                <KeptWithoutGstNote reason={preview.withoutGstReason} />
+              </div>
+            )}
+            {p.allowed.additionalCharges && !p.hourly && (
+              <ExtraHoursEditor uid={uid} suggestedRate={p.suggestedExtraHourRate ?? ''} value={extra} onChange={setExtra} lateHours={p.lateHours} checkOutTime={stay.expectedCheckOutTime} dueDate={stay.expectedCheckOutDate} today={p.today} currency={currency} net={extraLines.charge - extraLines.discount} />
             )}
             {p.allowed.additionalCharges && (
               <div className="mt-4 flex flex-col gap-3">
@@ -419,7 +428,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
           <h2 className="ui-section-title m-0">Totals</h2>
           <dl className="m-0 flex flex-col gap-2 text-sm">
             {reward && <Line label={`Reward ${reward.code}`}>-{money(rewardOff)}</Line>}
-            <Line label={`Subtotal (${p.nights} night${p.nights === 1 ? '' : 's'})`}>{money(subtotal)}</Line>
+            <Line label={`Subtotal (${stayLength(p)})`}>{money(subtotal)}</Line>
             <Line label={gst.without ? 'Without GST' : `Tax (${Number(p.taxRatePercent)}%)`}>{money(tax)}</Line>
             <Line label="Total" strong>
               {money(total)}
@@ -466,7 +475,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
           <dd className="m-0 font-semibold">{stay.guest.fullName}</dd>
           <dt className="text-slate-500">Room</dt>
           <dd className="m-0">
-            {stay.roomNumber} · {p.nights} night{p.nights === 1 ? '' : 's'}
+            {stay.roomNumber} · {stayLength(p)}
           </dd>
           {extra && (
             <>
@@ -541,6 +550,7 @@ function ExtraHoursEditor({
   value,
   onChange,
   lateHours,
+  suggestedRate,
   checkOutTime,
   dueDate,
   today,
@@ -551,20 +561,22 @@ function ExtraHoursEditor({
   value: ExtraHours | null;
   onChange: (value: ExtraHours | null) => void;
   lateHours: number;
+  /** The extra-hour price of the room (its hourly prices), offered as the rate per hour. */
+  suggestedRate: string;
   checkOutTime: string;
   dueDate: string;
   today: string;
   currency: string;
   net: number;
 }) {
-  const late = lateHours > 0 ? `The guest is ${lateHours} hour${lateHours === 1 ? '' : 's'} past the ${checkOutTime} check-out time.` : null;
+  const late = lateHours > 0 ? `The guest is ${lateHours} hour${lateHours === 1 ? '' : 's'} past the ${formatClock(checkOutTime)} check-out time.` : null;
   if (!value) {
     return (
       <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="region" aria-label="Extra hours">
         <span className="min-w-0 flex-1 text-slate-600 dark:text-slate-300">
-          {late ?? (dueDate <= today ? `Check-out time ${checkOutTime}.` : `Due out ${formatDay(dueDate)}, ${checkOutTime}.`)} Charge extra hours if the guest stayed past the check-out time.
+          {late ?? (dueDate <= today ? `Check-out time ${formatClock(checkOutTime)}.` : `Due out ${formatDay(dueDate)}, ${formatClock(checkOutTime)}.`)} Charge extra hours if the guest stayed past the check-out time.
         </span>
-        <Button variant="secondary" size="sm" onClick={() => onChange({ hours: String(lateHours > 0 ? lateHours : 1), rate: '', discount: '' })}>
+        <Button variant="secondary" size="sm" onClick={() => onChange({ hours: String(lateHours > 0 ? lateHours : 1), rate: suggestedRate, discount: '' })}>
           <Icon name="plus" className="h-[18px] w-[18px]" />
           Add extra hours
         </Button>
@@ -575,7 +587,7 @@ function ExtraHoursEditor({
   return (
     <div className="mt-4 flex flex-col gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700" role="region" aria-label="Extra hours">
       <div className="flex items-center justify-between gap-3">
-        <p className="m-0 text-sm font-semibold">Extra hours after {checkOutTime} check-out</p>
+        <p className="m-0 text-sm font-semibold">Extra hours after {formatClock(checkOutTime)} check-out</p>
         <Button variant="ghost" size="sm" aria-label="Remove extra hours" onClick={() => onChange(null)}>
           <Icon name="trash" className="h-[18px] w-[18px]" />
         </Button>
@@ -595,6 +607,13 @@ function ExtraHoursEditor({
       <p className="m-0 text-xs text-slate-500">Extra hours on the bill: {formatMoney(net.toFixed(2), currency)} before tax.</p>
     </div>
   );
+}
+
+// The length charged: hours of an hourly stay, days of a 24-hour check-in, or nights.
+function stayLength(p: CheckOutPreview): string {
+  if (p.hourly) return `${p.hourly.chargedHours} hours`;
+  const unit = p.stay.twentyFourHour ? 'day' : 'night';
+  return `${p.nights} ${unit}${p.nights === 1 ? '' : 's'}`;
 }
 
 // One line of the totals panel.

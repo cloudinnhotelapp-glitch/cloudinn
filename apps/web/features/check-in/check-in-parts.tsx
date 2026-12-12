@@ -284,16 +284,17 @@ export function previewMoney(rooms: { rate: number; extraBedRate: number; extraB
 }
 
 // The estimate panel beside a check-in page.
-export function EstimatePanel({ money, currency, children }: { money: MoneyPreview; currency: string; children?: ReactNode }) {
+// `stayLabel` names the length charged when it is not nights (hours of an hourly stay, days of a 24-hour check-in).
+export function EstimatePanel({ money, currency, stayLabel, children }: { money: MoneyPreview; currency: string; stayLabel?: string; children?: ReactNode }) {
   const m = (n: number) => formatMoney(n.toFixed(2), currency);
   return (
     <aside aria-label="Estimate" className="ui-card flex flex-col gap-3 p-5 xl:sticky xl:top-4">
       <h2 className="ui-section-title m-0">Estimated bill</h2>
       <dl className="m-0 flex flex-col gap-2 text-sm">
-        <Line label={`Room charges (${money.nights} night${money.nights === 1 ? '' : 's'})`}>{m(money.roomCharges)}</Line>
+        <Line label={`Room charges (${stayLabel ?? `${money.nights} night${money.nights === 1 ? '' : 's'}`})`}>{m(money.roomCharges)}</Line>
         <Line label="Extra beds">{m(money.extraBedCharges)}</Line>
         {money.discount > 0 && <Line label="Group discount">−{m(money.discount)}</Line>}
-        <Line label={money.taxRate === 0 ? 'Without GST' : `Tax (${money.taxRate}%)`}>{m(money.tax)}</Line>
+        <Line label={`Tax (${money.taxRate}%)`}>{m(money.tax)}</Line>
         <Line label="Estimated total" strong>
           {m(money.total)}
         </Line>
@@ -358,58 +359,12 @@ export function IdRequirement({ check, reason, onReason }: { check: IdCheck; rea
   );
 }
 
-// "With GST / Without GST" at check-in and checkout (owner request 2026-11-29). Without GST is chosen by an Admin or
-// Manager ("billing.taxExempt") with a reason; anyone may go back to With GST. When the room was already set to Without
-// GST at check-in, staff without the permission see that choice and its reason, and may switch it back.
-export interface GstState {
-  without: boolean;
-  reason: string;
-}
-
-// The GST choice with its reason field.
-export function GstChoice({ idPrefix, value, canChoose, keptReason, onChange }: { idPrefix: string; value: GstState; canChoose: boolean; keptReason?: string | null; onChange: (value: GstState) => void }) {
-  const kept = !canChoose && Boolean(keptReason);
-  if (!canChoose && !value.without && !keptReason) return null;
+// "With GST / Without GST" (owner request 2026-11-29) was removed site-wide (owner request 2026-12-10): every room is billed
+// with GST. A room checked in without GST before the removal keeps it until checkout; this note tells staff why.
+export function KeptWithoutGstNote({ reason }: { reason: string | null }) {
   return (
-    <div className="flex flex-col gap-3">
-      <div role="radiogroup" aria-label="GST" className="flex flex-wrap items-center gap-2">
-        <span className="ui-detail-label mr-1">GST</span>
-        {([false, true] as const).map((without) => (
-          <label
-            key={String(without)}
-            className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${value.without === without ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'} ${without && !canChoose && !kept ? 'cursor-not-allowed opacity-50' : ''}`}
-          >
-            <input
-              type="radio"
-              name={`${idPrefix}-gst`}
-              className="h-4 w-4 accent-emerald-600"
-              checked={value.without === without}
-              disabled={without && !canChoose && !kept}
-              onChange={() => onChange({ without, reason: value.reason })}
-            />
-            {without ? 'Without GST' : 'With GST'}
-          </label>
-        ))}
-      </div>
-      {value.without &&
-        (canChoose ? (
-          <Field id={`${idPrefix}-gst-reason`} label="Reason for billing without GST" required>
-            <input id={`${idPrefix}-gst-reason`} maxLength={200} className={inputClass} value={value.reason} onChange={(e) => onChange({ without: true, reason: e.target.value })} />
-          </Field>
-        ) : (
-          <p className="m-0 text-xs text-slate-500">Without GST, as chosen at check-in{keptReason ? `: ${keptReason}` : ''}.</p>
-        ))}
-    </div>
+    <p className="m-0 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100" data-testid="kept-without-gst">
+      This room was checked in without GST{reason ? ` (${reason})` : ''}, before that option was removed, so its bill has no GST.
+    </p>
   );
-}
-
-// Browser checks for the GST choice (the server checks the permission and the reason again).
-export function gstProblems(value: GstState, canChoose: boolean): string[] {
-  if (!value.without || !canChoose) return [];
-  return value.reason.trim().length < 3 ? ['Enter a reason for billing without GST (at least 3 characters).'] : [];
-}
-
-// The request fields for the GST choice.
-export function gstBody(value: GstState, canChoose: boolean): { withoutGst: boolean; withoutGstReason?: string } {
-  return value.without && canChoose ? { withoutGst: true, withoutGstReason: value.reason.trim() } : { withoutGst: value.without };
 }

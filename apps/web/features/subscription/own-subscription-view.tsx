@@ -7,7 +7,7 @@
 import {
   API_BASE_PATH,
   SUBSCRIPTION_PAYMENT_METHOD_LABELS,
-  SUBSCRIPTION_PLAN_LABELS,
+  subscriptionPlanLabel,
   SUBSCRIPTION_STATUS_LABELS,
   type OwnSubscriptionHistory,
 } from '@hms/shared';
@@ -83,7 +83,7 @@ export function OwnSubscriptionTables({ history }: { history: OwnSubscriptionHis
               <tbody>
                 {history.subscriptions.map((subscription) => (
                   <tr key={subscription.id}>
-                    <td className="font-medium">{SUBSCRIPTION_PLAN_LABELS[subscription.plan]}</td>
+                    <td className="font-medium">{subscriptionPlanLabel(subscription.plan, subscription.termYears)}</td>
                     <td>{formatDay(subscription.startDate)}</td>
                     <td>{formatDay(subscription.endDate)}</td>
                     <td>

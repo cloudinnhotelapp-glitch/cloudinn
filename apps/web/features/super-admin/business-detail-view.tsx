@@ -32,6 +32,8 @@ import { RoomsManager } from '@/features/property/rooms-manager';
 import { RoomTypesManager } from '@/features/property/room-types-manager';
 import { HallsManager } from '@/features/conference-halls/halls-manager';
 import { BusinessWhatsAppSection } from './business-whatsapp-section';
+import { BusinessFeaturesSection } from './business-features-section';
+import { GrcNumberingForm } from '@/features/business/grc-numbering-form';
 import { StepCard, StepLocationPicker, StepNav } from './business-steps';
 import { LocationForm, locationFormValues } from './location-form';
 import { BusinessUserForm } from './user-create-view';
@@ -42,12 +44,14 @@ import { TemporaryPasswordPanel } from './temporary-password-panel';
 const STEPS = [
   { id: 'business', label: 'Business details', icon: 'building' },
   { id: 'locations', label: 'Locations', icon: 'mapPin' },
-  { id: 'floors', label: 'Floors', icon: 'floors' },
-  { id: 'room-types', label: 'Room types', icon: 'tag' },
+  // Floors and room types share one step (owner request 2026-12-11); the old ?step=room-types opens it too.
+  { id: 'floors', label: 'Floors & room types', icon: 'floors' },
   { id: 'rooms', label: 'Rooms', icon: 'bed' },
   { id: 'halls', label: 'Conference halls (optional)', icon: 'hall' },
   { id: 'users', label: 'Business users', icon: 'users' },
   { id: 'whatsapp', label: 'WhatsApp', icon: 'campaign' },
+  // Feature switches of the business (owner request 2026-12-09); its invoices are with its payments on Subscriptions.
+  { id: 'features', label: 'Features', icon: 'toggleOn' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName }[];
 type StepId = (typeof STEPS)[number]['id'];
 
@@ -65,7 +69,7 @@ export function BusinessDetailView() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const requested = params.get('step');
+  const requested = params.get('step') === 'room-types' ? 'floors' : params.get('step');
   const step: StepId = STEPS.find((item) => item.id === requested)?.id ?? 'business';
   const index = STEPS.findIndex((item) => item.id === step);
   const nextStep = STEPS[index + 1];
@@ -150,6 +154,13 @@ export function BusinessDetailView() {
           <p className="m-0 text-xs text-slate-500">
             Created {formatDateTime(business.createdAt)} · Last updated {formatDateTime(business.updatedAt)}
           </p>
+          {/* The business's GRC number format (owner request 2026-12-11), the same form as its Admins' Settings. */}
+          <section aria-labelledby="business-grc-heading" className="flex flex-col gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+            <h3 id="business-grc-heading" className="m-0 text-base font-extrabold text-slate-800 dark:text-white">
+              GRC Number Configuration
+            </h3>
+            <GrcNumberingForm apiPath={`/super-admin/businesses/${business.id}/grc-numbering`} />
+          </section>
         </StepCard>
       )}
       {step === 'locations' && (
@@ -177,14 +188,14 @@ export function BusinessDetailView() {
           />
         </StepCard>
       )}
-      {(step === 'floors' || step === 'room-types' || step === 'rooms' || step === 'halls') && (
+      {(step === 'floors' || step === 'rooms' || step === 'halls') && (
         <StepCard number={index + 1} total={STEPS.length} title={STEPS[index]!.label}>
           <PropertyStep businessId={business.id} step={step} />
         </StepCard>
       )}
       {step === 'users' && (
         <StepCard
-          number={6}
+          number={index + 1}
           total={STEPS.length}
           title="Business users"
           action={
@@ -213,6 +224,11 @@ export function BusinessDetailView() {
       )}
       {/* The WhatsApp section has its own card and heading. */}
       {step === 'whatsapp' && <BusinessWhatsAppSection businessId={business.id} />}
+      {step === 'features' && (
+        <StepCard number={index + 1} total={STEPS.length} title="Features">
+          <BusinessFeaturesSection businessId={business.id} businessName={business.name} />
+        </StepCard>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -270,8 +286,8 @@ export function BusinessDetailView() {
   );
 }
 
-// The floors, room types, or rooms of one location (chosen in the picker), like the New business setup page.
-function PropertyStep({ businessId, step }: { businessId: string; step: 'floors' | 'room-types' | 'rooms' | 'halls' }) {
+// The floors and room types (one step), rooms, or conference halls of one location (chosen in the picker), like the New business setup page.
+function PropertyStep({ businessId, step }: { businessId: string; step: 'floors' | 'rooms' | 'halls' }) {
   const locations = useApiQuery<Paginated<LocationDetail>>(`/super-admin/businesses/${businessId}/locations`, { pageSize: 100 });
   const [chosen, setChosen] = useState('');
   const list = locations.data?.items ?? [];
@@ -283,8 +299,12 @@ function PropertyStep({ businessId, step }: { businessId: string; step: 'floors'
   return (
     <>
       <StepLocationPicker id="business-property-location" locations={list} value={locationId} onChange={setChosen} />
-      {step === 'floors' && <FloorsManager key={locationId} apiBase={apiBase} canManage />}
-      {step === 'room-types' && <RoomTypesManager key={locationId} apiBase={apiBase} canManage />}
+      {step === 'floors' && (
+        <div className="flex flex-col gap-5">
+          <FloorsManager key={`floors-${locationId}`} apiBase={apiBase} canManage />
+          <RoomTypesManager key={`types-${locationId}`} apiBase={apiBase} canManage />
+        </div>
+      )}
       {step === 'rooms' && <RoomsManager key={locationId} apiBase={apiBase} canManage />}
       {step === 'halls' && <HallsManager key={locationId} apiBase={apiBase} canManage />}
     </>

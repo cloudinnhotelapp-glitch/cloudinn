@@ -1,4 +1,4 @@
-// HTTP endpoints of the separate Staff login (under /api/v1/staff-auth): login by username or email, session details, location choice, logout, and the password change that a temporary password requires. Staff cookies are separate from business-user and Super Admin cookies.
+// HTTP endpoints of the separate Staff login (under /api/v1/staff-auth): login by username or email, session details, location choice, logout. Staff cannot change their password here (owner request 2026-12-09). Staff cookies are separate from business-user and Super Admin cookies.
 import { Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
@@ -10,7 +10,7 @@ import type { BusinessAuthContext } from './auth-context.js';
 import { BusinessAuthService } from './business-auth.service.js';
 import { BusinessSessionGuard } from './business-session.guard.js';
 import { AllowInactiveSubscription, AllowPendingPasswordChange, CurrentBusinessUser, StaffOnly } from './decorators/auth.decorators.js';
-import { ChangePasswordDto, SelectLocationDto } from './dto/auth.dto.js';
+import { SelectLocationDto } from './dto/auth.dto.js';
 import { PASSWORD_MAX_LENGTH } from './password/password-policy.js';
 import { clearSessionCookies, setSessionCookies } from './session/session-cookies.js';
 import { SessionSettingsService } from './session/session-settings.service.js';
@@ -68,6 +68,8 @@ export class StaffAuthController {
   @HttpCode(200)
   @UseGuards(BusinessSessionGuard)
   @StaffOnly()
+  // Open while the current location is unpaid, so the user can switch to a location that is paid (owner request 2026-12-11).
+  @AllowInactiveSubscription()
   @ApiCookieAuth(SESSION_COOKIES.staff.session)
   @ApiOperation({ summary: 'Choose the Staff member’s active location' })
   async selectLocation(@CurrentBusinessUser() auth: BusinessAuthContext, @Body() body: SelectLocationDto, @Req() req: Request): Promise<StaffSessionInfo> {
@@ -89,19 +91,8 @@ export class StaffAuthController {
     clearSessionCookies(res, SESSION_COOKIES.staff, this.sessions.cookieSettings());
   }
 
-  // Changes the password (required after a temporary one), signs out other sessions, and issues fresh Staff cookies.
-  @Post('change-password')
-  @HttpCode(200)
-  @UseGuards(BusinessSessionGuard)
-  @StaffOnly()
-  @AllowPendingPasswordChange()
-  @ApiCookieAuth(SESSION_COOKIES.staff.session)
-  @ApiOperation({ summary: 'Change the Staff password' })
-  async changePassword(@CurrentBusinessUser() auth: BusinessAuthContext, @Body() body: ChangePasswordDto, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<StaffSessionInfo> {
-    const result = await this.authService.changePassword(auth, body.currentPassword, body.newPassword, getClientMeta(req));
-    this.writeCookies(res, result.sessionToken);
-    return this.authService.getStaffSessionInfo({ ...auth, mustChangePassword: false });
-  }
+  // No password change here: Staff cannot choose their own password; only their Admin (Staff Registration) or the Super
+  // Admin sets it (owner request 2026-12-09).
 
   // Sets the Staff session cookie and its matching CSRF cookie.
   private writeCookies(res: Response, sessionToken: string): void {
