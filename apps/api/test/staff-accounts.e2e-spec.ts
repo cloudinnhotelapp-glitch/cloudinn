@@ -437,13 +437,15 @@ describe('Staff accounts and Staff login (e2e)', () => {
     const row = (day: number, extra: object = {}) => prisma.attendanceRecord.create({ data: { businessId: tenant.businessId, locationId: tenant.locations[0]!.id, userId: staff.id, attendanceDate: new Date(`${period}-0${day}`), checkInAt: new Date(`${period}-0${day}T04:00:00Z`), checkOutAt: new Date(`${period}-0${day}T12:00:00Z`), checkInDistanceMeters: 0, checkInAccuracyMeters: 1, selfieStorageKey: `test/${randomUUID()}`, selfieContentType: 'image/jpeg', selfieSizeBytes: 1, selfieSha256: 'a'.repeat(64), ...extra } });
     await row(1);
     await row(2, { lateMinutes: 20 });
-    await row(3, { checkOutAt: null });
+    await row(3, { checkOutAt: null, lateMinutes: 15 });
+    await row(5, { lateMinutes: 45 });
     const admin = await login(tenant.users.ADMIN, tenant.locations[0]!.id);
     await as(admin).post('/attendance/leave-days', { userId: staff.id, date: `${period}-04` }).expect(201);
-    const report = (await as(admin).get(`/attendance/report?month=${period}`).expect(200)).body as { rows: { user: { id: string }; presentDays: number; lateDays: number; incompleteDays: number; leaveDays: number; absentDays: number; workingMinutes: number }[] };
+    const report = (await as(admin).get(`/attendance/report?month=${period}`).expect(200)).body as { rows: { user: { id: string }; presentDays: number; lateDays: number; lateMinutes: number; incompleteDays: number; leaveDays: number; absentDays: number; workingMinutes: number }[] };
     const mine = report.rows.find((r) => r.user.id === staff.id)!;
     const daysInMonth = new Date(Date.UTC(year, month - 1, 0)).getUTCDate();
-    expect(mine).toMatchObject({ presentDays: 2, lateDays: 1, incompleteDays: 1, leaveDays: 1, absentDays: daysInMonth - 4, workingMinutes: 960 });
+    // Late: day 2 (20 min) and day 5 (45 min); the incomplete day 3 is not counted, as for the late days.
+    expect(mine).toMatchObject({ presentDays: 3, lateDays: 2, lateMinutes: 65, incompleteDays: 1, leaveDays: 1, absentDays: daysInMonth - 5, workingMinutes: 1440 });
     await as(await login(staff)).get(`/attendance/report?month=${period}`).expect(403);
     await as(admin).get('/attendance/report?month=2026-13').expect(400);
   });

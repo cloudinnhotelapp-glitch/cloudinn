@@ -11,7 +11,7 @@ import { SESSION_COOKIES, type BusinessRole } from '@hms/shared';
 import { todayInTimeZone } from '../src/common/time/location-date.js';
 import { addDays } from '../src/reservations/reservation-rules.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
-import { createTenant, uniqueSuffix, type TestTenant } from './support/fixtures.js';
+import { createSuperAdmin, createTenant, uniqueSuffix, type TestTenant } from './support/fixtures.js';
 import { captureSession, sessionHeaders, type SessionCookies } from './support/http.js';
 import { createTestApp } from './support/test-app.js';
 
@@ -274,5 +274,27 @@ describe('Hourly booking and 24-hour check-in (e2e)', () => {
     } finally {
       await prisma.location.update({ where: { id: tenant.locations[0]!.id }, data: { stayTimingPolicy: 'FIXED_TIMES' } });
     }
+  });
+  // The Super Admin's location form has the same check-in type, grace minutes and full-day limit as the business Admin's
+  // Location Details (owner request 2026-12-13): they come back on the location, and the form's number text is accepted.
+  it('lets the Super Admin set the check-in type, grace minutes and full-day limit', async () => {
+    const own = await createTenant(prisma);
+    const admin = await createSuperAdmin(prisma, false);
+    const sa = captureSession(await request(app.getHttpServer()).post('/api/v1/super-admin/auth/login').send({ email: admin.email, password: admin.password }).expect(200), SESSION_COOKIES.superAdmin);
+    const url = `/api/v1/super-admin/locations/${own.locations[0]!.id}`;
+    const before = (await request(app.getHttpServer()).get(url).set(sessionHeaders(sa)).expect(200)).body;
+    expect(before).toMatchObject({ stayTimingPolicy: 'FIXED_TIMES', overstayGraceMinutes: 60, overstayFullDayAfterHours: 6 });
+    const patch = (body: object) => request(app.getHttpServer()).patch(url).set(sessionHeaders(sa, true)).send(body);
+    await patch({ overstayGraceMinutes: '' }).expect(400);
+    await patch({ overstayGraceMinutes: '721' }).expect(400);
+    await patch({ overstayFullDayAfterHours: '24' }).expect(400);
+    await patch({ overstayFullDayAfterHours: '1.5' }).expect(400);
+    const saved = (await patch({ stayTimingPolicy: 'TWENTY_FOUR_HOURS', overstayGraceMinutes: '90', overstayFullDayAfterHours: 8 }).expect(200)).body;
+    expect(saved).toMatchObject({ stayTimingPolicy: 'TWENTY_FOUR_HOURS', overstayGraceMinutes: 90, overstayFullDayAfterHours: 8 });
+    // The business Admin sees the same values on Settings > Location Details.
+    const signedIn = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ role: 'ADMIN', email: own.users.ADMIN.email, password: own.users.ADMIN.password }).expect(200);
+    const owner = captureSession(signedIn, SESSION_COOKIES.businessUser);
+    if (!signedIn.body.activeLocationId) await request(app.getHttpServer()).post('/api/v1/auth/active-location').set(sessionHeaders(owner, true)).send({ locationId: own.locations[0]!.id }).expect(200);
+    expect((await request(app.getHttpServer()).get('/api/v1/location').set(sessionHeaders(owner)).expect(200)).body).toMatchObject({ stayTimingPolicy: 'TWENTY_FOUR_HOURS', overstayGraceMinutes: 90, overstayFullDayAfterHours: 8 });
   });
 });

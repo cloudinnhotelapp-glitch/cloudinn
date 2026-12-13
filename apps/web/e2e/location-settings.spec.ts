@@ -79,6 +79,40 @@ test.describe.serial('Location Details in Settings', () => {
     await expect(reloaded.getByLabel('Standard Check-in Time')).toHaveValue('12:00');
     await expect(reloaded.getByLabel('Standard Check-out Time')).toHaveValue('10:30');
     await expect(reloaded.getByLabel('Google Review Link')).toHaveValue('https://g.page/r/example/review');
+
+    // The attendance area and rules, the same fields as the Super Admin's location form (owner request 2026-12-13).
+    const attendance = reloaded.getByRole('group', { name: 'Staff Attendance' });
+    await expect(attendance.getByRole('button', { name: 'Use my current location' })).toBeVisible();
+    await attendance.getByLabel('Attendance latitude').fill('9.931233');
+    await attendance.getByLabel('Punch-in allowed from').fill('10:00');
+    await attendance.getByLabel('Punch-in allowed until').fill('09:00');
+    await reloaded.getByRole('button', { name: 'Save Location Details' }).click();
+    await expect(attendance).toContainText('Enter a longitude from -180 to 180');
+    await expect(attendance).toContainText('Enter a radius from 10 to 5000 metres.');
+    await expect(attendance).toContainText('The window must start before it ends.');
+    await attendance.getByLabel('Attendance longitude').fill('76.267304');
+    await attendance.getByLabel('Allowed radius (metres)').fill('150');
+    await attendance.getByLabel('Punch-in allowed from').fill('07:00');
+    await attendance.getByLabel('Punch-in allowed until').fill('11:00');
+    await attendance.getByLabel('Shift start').fill('09:00');
+    await attendance.getByLabel('Late grace (minutes)').fill('10');
+    await attendance.getByLabel('Punch-out policy').selectOption('ANY_LOCATION');
+    await attendance.getByLabel('Keep photos for (days)').fill('90');
+    const saving = page.waitForResponse((response) => response.url().endsWith('/api/v1/location') && response.request().method() === 'PATCH');
+    await reloaded.getByRole('button', { name: 'Save Location Details' }).click();
+    expect((await saving).status()).toBe(200);
+    await page.reload();
+    const again = page.getByRole('region', { name: 'Location Details' }).getByRole('group', { name: 'Staff Attendance' });
+    await expect(again.getByLabel('Attendance latitude')).toHaveValue('9.931233');
+    await expect(again.getByLabel('Attendance longitude')).toHaveValue('76.267304');
+    await expect(again.getByLabel('Allowed radius (metres)')).toHaveValue('150');
+    await expect(again.getByLabel('Attendance enabled at this location')).toBeChecked();
+    await expect(again.getByLabel('Shift start')).toHaveValue('09:00');
+    await expect(again.getByLabel('Late grace (minutes)')).toHaveValue('10');
+    await expect(again.getByLabel('Punch-in allowed from')).toHaveValue('07:00');
+    await expect(again.getByLabel('Punch-in allowed until')).toHaveValue('11:00');
+    await expect(again.getByLabel('Punch-out policy')).toHaveValue('ANY_LOCATION');
+    await expect(again.getByLabel('Keep photos for (days)')).toHaveValue('90');
   });
 
   // Proves Managers and Receptionists keep Property Setup but get no Location Details (and no Change Password card since

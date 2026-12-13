@@ -298,6 +298,9 @@ export class AttendanceService {
         user: { id: user.id, name: user.name, role: user.role, employeeCode: user.employeeCode },
         presentDays: present.size,
         lateDays: new Set(complete.filter((record) => record.lateMinutes > 0).map((record) => formatDateOnly(record.attendanceDate))).size,
+        // The total time late (owner request 2026-12-13 "late attendance make it like how many hours"), over the same days as
+        // lateDays; a person has at most one record a day at a location.
+        lateMinutes: complete.reduce((sum, record) => sum + record.lateMinutes, 0),
         incompleteDays: incomplete.size,
         leaveDays: leaveDates.size,
         absentDays: absent,

@@ -60,7 +60,7 @@ function AttendanceReportBody({ startMonth }: { startMonth: string }) {
   return (
     <section className="flex flex-col gap-5">
       <ReportHeader title="Staff Attendance Report" month={month} onMonth={setMonth} location={data?.location.name} />
-      <p className="m-0 text-xs text-slate-500">Present counts punched-out or corrected days; incomplete days have a punch-in without a punch-out. Weekly days off are not tracked, so they appear as absent.</p>
+      <p className="m-0 text-xs text-slate-500">Present counts punched-out or corrected days; Late is the total time late, with the number of late days; incomplete days have a punch-in without a punch-out. Weekly days off are not tracked, so they appear as absent.</p>
       {report.error ? <ErrorState error={report.error} onRetry={report.reload} /> : null}
       {report.loading && !data ? <LoadingState /> : null}
       {data && data.rows.length === 0 && <EmptyState message="No staff at this location." />}
@@ -90,7 +90,16 @@ function AttendanceReportBody({ startMonth }: { startMonth: string }) {
                       </td>
                       <td>{row.user.employeeCode ?? '—'}</td>
                       <td className="tabular-nums">{row.presentDays}</td>
-                      <td className="tabular-nums">{row.lateDays}</td>
+                      <td className="whitespace-nowrap tabular-nums">
+                        {row.lateDays === 0 ? (
+                          '—'
+                        ) : (
+                          <>
+                            {hours(row.lateMinutes)}
+                            <span className="block text-xs text-slate-500">{row.lateDays === 1 ? '1 day' : `${row.lateDays} days`}</span>
+                          </>
+                        )}
+                      </td>
                       <td className="tabular-nums">{row.incompleteDays}</td>
                       <td className="tabular-nums">{row.leaveDays}</td>
                       <td className="tabular-nums">{row.absentDays}</td>

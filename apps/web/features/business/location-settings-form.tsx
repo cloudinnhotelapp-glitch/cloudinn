@@ -3,8 +3,9 @@
 // review link (owner request 2026-11-28). The ID upload rule (2026-11-27) and the guest feedback link (2026-11-28) left this
 // form at the owner's request; the form no longer sends them, so each location's saved values are unchanged (the Super
 // Admin still sets the feedback link on the location form). The
-// 24-hour check-in setting with its grace minutes and full-day limit (owner request 2026-12-10) is here too. The
-// code, time zone, and currency are shown for reference; they stay with the Super Admin, like the attendance area.
+// 24-hour check-in setting with its grace minutes and full-day limit (owner request 2026-12-10) is here too, and the
+// attendance area and rules, the same fields as on the Super Admin's location form (owner request 2026-12-13). The code,
+// time zone, and currency are shown for reference; they stay with the Super Admin.
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
@@ -17,9 +18,10 @@ import { useApiQuery } from '@/hooks/use-api-query';
 import { apiGet, apiRequest, errorMessages } from '@/lib/api-client';
 import { useBusinessSession } from './business-session';
 import { PhoneInput } from '@/components/ui/phone-input';
+import { AttendanceSettingsFields, attendanceSettingsErrors, attendanceSettingsValues, type AttendanceSettingsErrors, type AttendanceSettingsValues } from '@/features/attendance/attendance-settings-fields';
 
-// The form's values (text as typed).
-interface Values {
+// The form's values (text as typed), the attendance fields included.
+interface Values extends AttendanceSettingsValues {
   name: string;
   address: string;
   phone: string;
@@ -47,6 +49,7 @@ function valuesOf(location: BusinessLocationSettings): Values {
     stayTimingPolicy: location.stayTimingPolicy,
     overstayGraceMinutes: String(location.overstayGraceMinutes),
     overstayFullDayAfterHours: String(location.overstayFullDayAfterHours),
+    ...attendanceSettingsValues(location),
   };
 }
 
@@ -78,6 +81,8 @@ export function LocationSettingsForm() {
   const { data, error, loading, reload } = useApiQuery<BusinessLocationSettings>('/location');
   const [values, setValues] = useState<Values | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
+  // The attendance fields' problems, shown beside each field.
+  const [attendanceErrors, setAttendanceErrors] = useState<AttendanceSettingsErrors>({});
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -96,8 +101,10 @@ export function LocationSettingsForm() {
     event.preventDefault();
     if (!values) return;
     const problems = problemsOf(values);
+    const attendanceProblems = attendanceSettingsErrors(values);
     setErrors(problems);
-    if (problems.length > 0) return;
+    setAttendanceErrors(attendanceProblems);
+    if (problems.length > 0 || Object.keys(attendanceProblems).length > 0) return;
     setBusy(true);
     try {
       const saved = await apiRequest<BusinessLocationSettings>('PATCH', '/location', {
@@ -113,6 +120,17 @@ export function LocationSettingsForm() {
           stayTimingPolicy: values.stayTimingPolicy,
           overstayGraceMinutes: Number(values.overstayGraceMinutes.trim()),
           overstayFullDayAfterHours: Number(values.overstayFullDayAfterHours.trim()),
+          // Sent as typed, like the Super Admin's form: the server trims them and turns empty fields into "not set".
+          attendanceLatitude: values.attendanceLatitude,
+          attendanceLongitude: values.attendanceLongitude,
+          attendanceRadiusMeters: values.attendanceRadiusMeters,
+          attendanceEnabled: values.attendanceEnabled,
+          attendanceShiftStart: values.attendanceShiftStart,
+          attendanceLateGraceMinutes: values.attendanceLateGraceMinutes,
+          attendanceCheckInFrom: values.attendanceCheckInFrom,
+          attendanceCheckInUntil: values.attendanceCheckInUntil,
+          attendanceCheckOutPolicy: values.attendanceCheckOutPolicy,
+          attendancePhotoRetentionDays: values.attendancePhotoRetentionDays,
         },
       });
       setValues(valuesOf(saved));
@@ -199,6 +217,18 @@ export function LocationSettingsForm() {
           <input id="location-full-day" inputMode="numeric" className={inputClass} value={values.overstayFullDayAfterHours} maxLength={2} onChange={(e) => set('overstayFullDayAfterHours', e.target.value)} />
         </Field>
       </div>
+
+      <fieldset className="m-0 flex flex-col gap-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+        <legend className="px-1 text-sm font-semibold text-slate-700 dark:text-slate-200">Staff Attendance</legend>
+        <AttendanceSettingsFields
+          values={values}
+          onChange={(changes) => {
+            setValues((current) => (current ? { ...current, ...changes } : current));
+            setAttendanceErrors((current) => ({ ...current, ...Object.fromEntries(Object.keys(changes).map((key) => [key, undefined])) }));
+          }}
+          errors={attendanceErrors}
+        />
+      </fieldset>
 
       <FormErrors messages={errors} />
       <div>

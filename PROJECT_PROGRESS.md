@@ -3769,6 +3769,40 @@ Owner request: "http://localhost:3000/home add request demo then 1-Day Demo: Gen
 - Tests: the business-features unit spec; API integration (`ai-assistant`, which adds a "hidden until allowed" test, and `business-features-invoices`); the UI fixture enables it for the assistant tenant; Playwright `business-features-invoices` now expects 2 hidden new features (Refer & Earn and AI Assistant).
 - Checks run: shared build, API tsc/oxlint, unit 4 passed, integration 20 passed, web build, Playwright ai-assistant/business-features-invoices/classic-theme/super-admin-ui 19 passed.
 
+## 420. Classic theme: pinned Help Center row on light grey (owner request 2026-12-12)
+
+- In the Classic theme, the pinned Help Center row at the bottom of the sidebar now uses the light grey page colour (`--background`, #f3f5f8 light; the dark page colour in dark mode) instead of white (`app/globals.css`, `.sidebar-pinned`). The Modern theme is unchanged.
+- Test: `e2e/classic-theme.spec.ts` checks the row's background is rgb(243, 245, 248). Playwright classic-theme + help-center: 11 passed.
+- Undone 2026-12-13 (owner request "remove grey color keep white"): the `.sidebar-pinned` rule was removed, so the row is white like the rest of the Classic sidebar again. The test now checks that the row adds no background of its own (transparent on the white sidebar). Playwright classic-theme + help-center: 11 passed.
+
+## 421. Attendance Management: Absences as a table (owner request 2026-12-13 "change to table list")
+
+- On /attendance/manage, the Absences panel now shows a table (Employee, Role, Date; one absence per row, same pagination) instead of a grid of cards (`features/attendance/attendance-manage-view.tsx`). When there are no absences, only "No absences in this period." shows.
+- Test: in `e2e/staff-features.spec.ts` ("limits attendance management by role"), two absences are added to the real API answer (the fixture's staff joined today, so they have none). The test checks the headers, the first row's cells and the row count. Playwright staff-features attendance tests: 18 passed. A screenshot was reviewed.
+
+## 422. Staff Attendance Report: Late shows how long (owner request 2026-12-13 "late attendance make it like how many hours")
+
+- The report row has a new `lateMinutes` figure: the total time late over the late days (finished days only, the same days as `lateDays`; a person has at most one record a day at a location). Changed in `AttendanceReportRow` (`@hms/shared`) and `attendance.service.ts` `report()`.
+- The Late column on /attendance/report shows e.g. "1h 20m" with "2 days" underneath, or "—" when there were no late days. The note above the table explains it (`features/staff-portal/staff-reports-view.tsx`).
+- Tests: API `staff-accounts.e2e-spec` "reports monthly attendance per employee" adds a 45-minute late day and a late but unfinished day (not counted), and expects lateDays 2 and lateMinutes 65. Playwright `staff-portal.spec` puts 2 late days / 80 minutes into the real answer and checks "1h 20m" + "2 days", and "—" for a person with none.
+- Checks run: shared build, API tsc/oxlint, API unit src/staff 17 passed, API integration staff-accounts + staff-features 67 passed, web tsc/eslint, web build, Playwright staff-portal 11 passed.
+
+## 423. Super Admin location form: same fields as the business Admin's Location Details (owner request 2026-12-13)
+
+- The Super Admin location form (add/edit location, setup wizard) now has the three fields that only the business Admin's Settings > Location Details had: **Check-in Type** (fixed times / 24-hour), **Grace Minutes** and **Full Extra Day After (hours)**. They have the same hints and checks, and new locations start at fixed times / 60 / 6 (the database defaults). The shared fields now use the business Admin's labels (Location Name, Tax Rate (%), Tax Number (GSTIN), Standard Check-in/Check-out Time, Google Review Link). `features/super-admin/location-form.tsx`.
+- The Super Admin keeps its own extra fields (code, time zone, currency, attendance area and rules); the business Admin still sees code, time zone and currency read-only.
+- API: `LocationDetail` (`@hms/shared`) and `toDetail` now return `stayTimingPolicy`, `overstayGraceMinutes` and `overstayFullDayAfterHours`. `CreateLocationDto` turns the form's number text into numbers for the two required whole numbers (`requiredNumberInput`; empty is still refused).
+- Tests: API `hourly-and-24-hour.e2e-spec` has a new test. It checks the defaults come back, refuses empty, 721, 24 and 1.5, saves "90"/8 with 24-hour, and checks the business Admin's `/location` shows the same. Playwright `super-admin.spec` "adds a location" checks the defaults, the 1–23 hour check, saving, and the values on reopening.
+- Checks run: shared build, API tsc/oxlint, API integration (hourly-and-24-hour, check-out, staff-features, business-property, location-switching: 96 passed; business-location, super-admin-console, super-admin-global-lists: 31 passed), web tsc/eslint, web build, Playwright super-admin + business-setup + super-admin-ui 24 passed.
+
+## 424. Business Admin Location Details: the Super Admin's attendance fields (owner request 2026-12-13 "add super admin location setting same fields in business admin location setting")
+
+- Settings > Location Details now has a "Staff Attendance" section with the same fields as the Super Admin's location form: attendance latitude/longitude/radius with "Use my current location", attendance on/off, shift start, late grace, punch-in window, punch-out policy, and photo retention. Together with item 423, both forms now have the same editable fields. The exception is code, time zone and currency, which stay with the Super Admin and are shown read-only to the business Admin.
+- One shared component, `features/attendance/attendance-settings-fields.tsx`, holds the values, checks and fields. The Super Admin's `location-form.tsx` now uses it as well, with no visible change there. On the business form, attendance errors show beside each field, and saving is blocked while any remain.
+- API: `BUSINESS_LOCATION_EDITABLE_FIELDS` includes the 10 attendance fields, and `BusinessLocationSettings` / `toBusinessSettings` return them. Saving goes through the same `update()` checks (complete area, window order) and the same `location.updated` audit entry.
+- Tests: API `business-location.e2e-spec` has a new test (set all 10 from form text, audit, clear with empty fields), and the refused list gained invalid attendance values (incomplete area, latitude 91, reversed window, grace 241, retention 0, unknown policy). Playwright `location-settings.spec` checks the section shows, the inline errors, saving, and the values after a reload.
+- Checks run: shared build, API tsc/oxlint, API integration business-location + staff-features + staff-accounts + hourly-and-24-hour 78 passed, web tsc/eslint, web build, Playwright location-settings + super-admin + staff-features + hourly-stays + business-setup 57 passed.
+
 ---
 
 ## 15. Exact next task

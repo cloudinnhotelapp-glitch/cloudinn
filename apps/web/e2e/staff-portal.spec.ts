@@ -409,12 +409,23 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(manager.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Staff Permissions', exact: true })).toHaveCount(0);
     await expect(manager.getByRole('table', { name: 'Registered staff' }).getByRole('row').filter({ hasText: staff.name })).toBeVisible();
     // Today's punch-in without a punch-out is still in progress: neither present nor incomplete until the day is over.
+    // Late shows the total time late with the late days (owner request 2026-12-13): the staff member has no finished late day
+    // yet, so 2 late days and 80 minutes are put into the real answer to show how it reads.
+    await manager.route('**/api/v1/attendance/report?**', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { rows: { user: { name: string }; lateDays: number; lateMinutes: number }[] };
+      for (const row of body.rows) if (row.user.name === staff.name) Object.assign(row, { lateDays: 2, lateMinutes: 80 });
+      await route.fulfill({ response, json: body });
+    });
     await openStaffMenu(manager, 'Attendance Report');
     await expect(manager.getByRole('heading', { name: 'Staff Attendance Report', level: 1 })).toBeVisible();
     const attendanceRow = manager.getByRole('table', { name: 'Attendance report' }).getByRole('row').filter({ hasText: staff.name });
     await expect(attendanceRow).toContainText(staff.employeeCode);
     await expect(attendanceRow.getByRole('cell').nth(2)).toHaveText('0');
+    await expect(attendanceRow.getByRole('cell').nth(3)).toHaveText('1h 20m2 days');
     await expect(attendanceRow.getByRole('cell').nth(4)).toHaveText('0');
+    // Everyone else at this location has no late day: a dash.
+    await expect(manager.getByRole('table', { name: 'Attendance report' }).getByRole('row').filter({ hasText: 'MANAGER User' }).getByRole('cell').nth(3)).toHaveText('—');
     await openStaffMenu(manager, 'Salary Report');
     await expect(manager.getByRole('heading', { name: 'Staff Salary Report', level: 1 })).toBeVisible();
     await expect(manager.getByRole('table', { name: 'Salary report' }).getByRole('row').filter({ hasText: staff.name })).toContainText('No salary set');

@@ -195,16 +195,29 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
             {body.absences.length === 0 && <p className="m-0 text-sm text-slate-500">No absences in this period.</p>}
             <PagedRows items={body.absences}>
               {(pageRows) => (
-                <ul aria-label="Absences" className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2 lg:grid-cols-3">
-                  {pageRows.map((absence) => (
-                    <li key={`${absence.date}-${absence.user.id}`} className="rounded-xl border border-slate-200 p-2.5 text-sm dark:border-slate-700">
-                      <span className="font-semibold text-slate-800 dark:text-slate-100">{absence.user.name}</span>
-                      <span className="block text-xs text-slate-500">
-                        {titleCase(absence.user.role)} · {formatDay(absence.date)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                // A table, one absence per row (owner request 2026-12-13 "change to table list"; was a grid of cards).
+                pageRows.length > 0 && (
+                <div className="ui-table-wrap">
+                  <table className="ui-table" aria-label="Absences">
+                    <thead>
+                      <tr>
+                        <th>Employee</th>
+                        <th>Role</th>
+                        <th>Date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pageRows.map((absence) => (
+                        <tr key={`${absence.date}-${absence.user.id}`}>
+                          <td className="font-semibold">{absence.user.name}</td>
+                          <td>{titleCase(absence.user.role)}</td>
+                          <td className="whitespace-nowrap">{formatDay(absence.date)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                )
               )}
             </PagedRows>
           </Panel>

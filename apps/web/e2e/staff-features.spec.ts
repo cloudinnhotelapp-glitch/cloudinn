@@ -389,10 +389,23 @@ test.describe('Attendance', () => {
     const context = await deviceAt(browser, AT_FIRST);
     const manager = await context.newPage();
     await signIn(manager, attendance.users.MANAGER, location.name);
+    // The fixture's staff all joined today, so they have no past absences: two are added to the real answer to show the table.
+    await manager.route('**/api/v1/attendance/management?**', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { absences: unknown[] };
+      const user = { id: attendance.users.RECEPTIONIST.id, name: 'RECEPTIONIST User', role: 'RECEPTIONIST' };
+      body.absences = [{ date: '2026-12-01', user }, { date: '2026-12-02', user }, ...body.absences];
+      await route.fulfill({ response, json: body });
+    });
     await manager.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Staff Management' }).getByRole('link', { name: 'Staff Attendance', exact: true }).click();
     const staff = manager.getByRole('list', { name: 'Staff attendance records' });
     const row = staff.getByRole('listitem').filter({ hasText: 'RECEPTIONIST User' }).first();
     await expect(row).toBeVisible();
+    // Absences are a table, one per row (owner request 2026-12-13 "change to table list").
+    const absences = manager.getByRole('table', { name: 'Absences' });
+    await expect(absences.getByRole('columnheader')).toHaveText(['Employee', 'Role', 'Date']);
+    await expect(absences.getByRole('row').nth(1).getByRole('cell')).toHaveText(['RECEPTIONIST User', 'Receptionist', '1 Dec 2026']);
+    await expect(absences.getByRole('row')).toHaveCount(3);
     // Admins keep no attendance, so they are not in the list of people.
     await expect(manager.locator('#manage-user option', { hasText: 'ADMIN User' })).toHaveCount(0);
     await manager.locator('#manage-user').selectOption({ label: 'MANAGER User' });

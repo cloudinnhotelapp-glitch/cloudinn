@@ -400,6 +400,8 @@ export interface AttendanceReportRow {
   user: { id: string; name: string; role: AccountRole; employeeCode: string | null };
   presentDays: number;
   lateDays: number;
+  // The total time late over the late days, in minutes.
+  lateMinutes: number;
   incompleteDays: number;
   leaveDays: number;
   absentDays: number;

@@ -2,6 +2,7 @@
 // Dates are ISO strings and money/percentages are decimal strings, exactly as they arrive in JSON.
 import type { Permission } from './permissions.js';
 import type { AccountRole } from './roles.js';
+import type { StayTimingPolicy } from './stay-timing.js';
 
 // One page of results plus the numbers needed to draw pagination controls.
 export interface Paginated<T> {
@@ -62,6 +63,10 @@ export interface LocationDetail {
   /** Property settings (Phase 6.6). */
   standardCheckInTime: string;
   standardCheckOutTime: string;
+  // The check-in type with its grace minutes and full-day limit, as on the business Admin's Location Details (owner request 2026-12-13).
+  stayTimingPolicy: StayTimingPolicy;
+  overstayGraceMinutes: number;
+  overstayFullDayAfterHours: number;
   requireIdDocumentUpload: boolean;
   /** Link to the hotel's Google review page (https), added to the bill's WhatsApp message; null when not set. */
   googleReviewUrl: string | null;

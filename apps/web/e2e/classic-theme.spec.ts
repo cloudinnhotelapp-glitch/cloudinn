@@ -121,6 +121,9 @@ test.describe.serial('Classic Theme', () => {
     // (owner request 2026-12-04).
     expect(await page.locator('[data-sidebar="app"]').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
     await expect(page.locator('[data-sidebar="app"] .sidebar-footer')).toHaveCount(0);
+    // The pinned Help Center row stays white like the rest of the sidebar (owner request 2026-12-13 "remove grey color keep white",
+    // undoing the light grey of 2026-12-12): it adds no background of its own.
+    expect(await page.locator('[data-sidebar="app"] .sidebar-pinned').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
     // No line under the sidebar's brand row (owner request 2026-12-04).
     expect(await page.locator('[data-sidebar="app"] .sidebar-brand').first().evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe('0px');
     // Nor down its right edge (owner request 2026-12-04).

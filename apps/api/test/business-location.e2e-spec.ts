@@ -103,7 +103,14 @@ describe('Business location settings (e2e)', () => {
       { timezone: 'Europe/London' },
       { currencyCode: 'USD' },
       { status: 'INACTIVE' },
+      // Since owner request 2026-12-13 the attendance fields are allowed, but still checked: an incomplete area, a window
+      // that ends first, and out-of-range numbers are refused.
       { attendanceRadiusMeters: 50 },
+      { attendanceLatitude: '91', attendanceLongitude: '76', attendanceRadiusMeters: 100 },
+      { attendanceCheckInFrom: '10:00', attendanceCheckInUntil: '09:00' },
+      { attendanceLateGraceMinutes: 241 },
+      { attendancePhotoRetentionDays: 0 },
+      { attendanceCheckOutPolicy: 'NOWHERE' },
       { businessId: tenant.businessId },
       { id: tenant.locations[1]!.id, name: 'Other location' },
       { name: '' },
@@ -141,5 +148,48 @@ describe('Business location settings (e2e)', () => {
 
     await request(app.getHttpServer()).get('/api/v1/location').expect(401);
     await request(app.getHttpServer()).patch('/api/v1/location').set(sessionHeaders(admin)).send({ name: 'No CSRF token' }).expect(403);
+  });
+
+  // Proves a business Admin sets the attendance area and rules of the active location, the same fields as the Super Admin's
+  // location form (owner request 2026-12-13), with the form's text accepted and an audit entry; empty fields clear them.
+  it('lets an Admin set the attendance area and rules', async () => {
+    const tenant = await createTenant(prisma);
+    const location = tenant.locations[0]!;
+    const admin = await loginAt(tenant.users.ADMIN, location.id);
+    const before = (await as(admin).get('/location').expect(200)).body as BusinessLocationSettings;
+    expect(before).toMatchObject({ attendanceLatitude: null, attendanceLongitude: null, attendanceRadiusMeters: null, attendanceEnabled: true, attendanceCheckOutPolicy: 'INSIDE_AREA' });
+    const saved = (
+      await as(admin)
+        .patch('/location', {
+          attendanceLatitude: '9.931233',
+          attendanceLongitude: '76.267304',
+          attendanceRadiusMeters: '150',
+          attendanceEnabled: false,
+          attendanceShiftStart: '09:00',
+          attendanceLateGraceMinutes: '10',
+          attendanceCheckInFrom: '07:00',
+          attendanceCheckInUntil: '11:00',
+          attendanceCheckOutPolicy: 'ANY_LOCATION',
+          attendancePhotoRetentionDays: '90',
+        })
+        .expect(200)
+    ).body as BusinessLocationSettings;
+    expect(saved).toMatchObject({
+      attendanceLatitude: '9.931233',
+      attendanceLongitude: '76.267304',
+      attendanceRadiusMeters: 150,
+      attendanceEnabled: false,
+      attendanceShiftStart: '09:00',
+      attendanceLateGraceMinutes: 10,
+      attendanceCheckInFrom: '07:00',
+      attendanceCheckInUntil: '11:00',
+      attendanceCheckOutPolicy: 'ANY_LOCATION',
+      attendancePhotoRetentionDays: 90,
+    });
+    const entry = await prisma.auditLog.findFirstOrThrow({ where: { entityId: location.id, action: 'location.updated' }, orderBy: { createdAt: 'desc' } });
+    expect((entry.metadata as { changedFields: string[] }).changedFields).toEqual(expect.arrayContaining(['attendanceLatitude', 'attendanceRadiusMeters', 'attendanceShiftStart', 'attendancePhotoRetentionDays']));
+    // Empty fields turn the area, late tracking, window and photo limit off again.
+    const cleared = (await as(admin).patch('/location', { attendanceLatitude: '', attendanceLongitude: '', attendanceRadiusMeters: '', attendanceShiftStart: '', attendanceCheckInFrom: '', attendanceCheckInUntil: '', attendancePhotoRetentionDays: '' }).expect(200)).body as BusinessLocationSettings;
+    expect(cleared).toMatchObject({ attendanceLatitude: null, attendanceLongitude: null, attendanceRadiusMeters: null, attendanceShiftStart: null, attendanceCheckInFrom: null, attendanceCheckInUntil: null, attendancePhotoRetentionDays: null });
   });
 });

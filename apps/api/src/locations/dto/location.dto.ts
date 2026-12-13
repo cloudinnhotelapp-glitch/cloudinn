@@ -37,6 +37,10 @@ const coordinateInput = ({ value }: { value: unknown }) => {
 // Turns a whole number sent as text into a number, and an empty value into null.
 const wholeNumberInput = ({ value }: { value: unknown }) => (value === '' || value === null ? null : typeof value === 'string' ? Number(value) : value);
 
+// Turns number text such as "60" into a number for a required whole number; anything else (an empty field included) is left
+// for the validators to reject.
+const requiredNumberInput = ({ value }: { value: unknown }) => (typeof value === 'string' && value.trim() !== '' ? Number(value.trim()) : value);
+
 // Turns text into upper case after trimming (used for codes).
 const upper = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value);
 
@@ -109,6 +113,7 @@ export class CreateLocationDto {
   stayTimingPolicy?: StayTimingPolicy;
 
   @ApiPropertyOptional({ minimum: 0, maximum: OVERSTAY_LIMITS.maxGraceMinutes, default: 60, description: 'Minutes past the due time not charged (24-hour check-in and hourly stays)' })
+  @Transform(requiredNumberInput)
   @IsOptional()
   @IsInt()
   @Min(0)
@@ -116,6 +121,7 @@ export class CreateLocationDto {
   overstayGraceMinutes?: number;
 
   @ApiPropertyOptional({ minimum: OVERSTAY_LIMITS.minFullDayAfterHours, maximum: OVERSTAY_LIMITS.maxFullDayAfterHours, default: 6, description: '24-hour check-in: hours late after which a full extra day is charged instead of extra hours' })
+  @Transform(requiredNumberInput)
   @IsOptional()
   @IsInt()
   @Min(OVERSTAY_LIMITS.minFullDayAfterHours)

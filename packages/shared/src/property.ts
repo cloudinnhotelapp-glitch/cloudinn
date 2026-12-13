@@ -157,6 +157,17 @@ export interface BusinessLocationSettings {
   requireIdDocumentUpload: boolean;
   // Google review page, added to the bill's WhatsApp message (owner request 2026-11-28); null = left out.
   googleReviewUrl: string | null;
+  /** The attendance area and rules, set by the Super Admin and, since owner request 2026-12-13, the business Admin too. */
+  attendanceLatitude: string | null;
+  attendanceLongitude: string | null;
+  attendanceRadiusMeters: number | null;
+  attendanceEnabled: boolean;
+  attendanceShiftStart: string | null;
+  attendanceLateGraceMinutes: number;
+  attendanceCheckInFrom: string | null;
+  attendanceCheckInUntil: string | null;
+  attendanceCheckOutPolicy: 'INSIDE_AREA' | 'ANY_LOCATION';
+  attendancePhotoRetentionDays: number | null;
   updatedAt: string;
 }
 
@@ -174,4 +185,15 @@ export const BUSINESS_LOCATION_EDITABLE_FIELDS = [
   'overstayFullDayAfterHours',
   'requireIdDocumentUpload',
   'googleReviewUrl',
+  // The attendance area and rules (owner request 2026-12-13 "add super admin location setting same fields in business admin").
+  'attendanceLatitude',
+  'attendanceLongitude',
+  'attendanceRadiusMeters',
+  'attendanceEnabled',
+  'attendanceShiftStart',
+  'attendanceLateGraceMinutes',
+  'attendanceCheckInFrom',
+  'attendanceCheckInUntil',
+  'attendanceCheckOutPolicy',
+  'attendancePhotoRetentionDays',
 ] as const;

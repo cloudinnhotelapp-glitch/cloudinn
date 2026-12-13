@@ -220,10 +220,26 @@ test.describe.serial('console workflow', () => {
     await expect(page).toHaveURL(/\?step=locations&edit=[0-9a-f-]{36}$/);
     await expect(page.getByLabel('Tax rate (%)')).toHaveValue('12.00');
     await page.getByLabel('Tax rate (%)').fill('18');
+    // The same fields as the business Admin's Location Details (owner request 2026-12-13), with the new location's defaults.
+    await expect(page.getByLabel('Check-in Type')).toHaveValue('FIXED_TIMES');
+    await expect(page.getByLabel('Grace Minutes')).toHaveValue('60');
+    await expect(page.getByLabel('Full Extra Day After (hours)')).toHaveValue('6');
+    await page.getByLabel('Check-in Type').selectOption('TWENTY_FOUR_HOURS');
+    await page.getByLabel('Full Extra Day After (hours)').fill('30');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('Enter 1 to 23 hours.')).toBeVisible();
+    await page.getByLabel('Grace Minutes').fill('90');
+    await page.getByLabel('Full Extra Day After (hours)').fill('8');
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByText(`Location "Main ${runId}" saved.`)).toBeVisible();
     await expect(page).toHaveURL(/\?step=locations$/);
     await expect(page.getByRole('region', { name: 'Locations of this business' }).getByRole('row', { name: new RegExp(`Main ${runId}`) })).toContainText('18.00');
+    // Saved: the edit form shows them again.
+    await rowAction(page, `Actions for location Main ${runId}`, 'Edit location');
+    await expect(page.getByLabel('Check-in Type')).toHaveValue('TWENTY_FOUR_HOURS');
+    await expect(page.getByLabel('Grace Minutes')).toHaveValue('90');
+    await expect(page.getByLabel('Full Extra Day After (hours)')).toHaveValue('8');
+    await page.getByRole('button', { name: 'Cancel' }).click();
   });
 
   // Proves the Super Admin can set up a floor, room type, and room for the new location from the location page.
