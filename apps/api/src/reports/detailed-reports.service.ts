@@ -1,4 +1,4 @@
-// Detailed reports of one location (owner request 2026-12-12): Revenue, Monthly GST Statement, Monthly Non-GST Statement,
+// Detailed reports of one location (owner request 2026-12-12; Monthly Non-GST Statement removed 2026-12-13): Revenue, Monthly GST Statement,
 // Guest Rate Report, and Payout Report. Read live, limited to the user's business and active location; bills of deleted
 // reservations and archived payouts are left out, as in every other report.
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
@@ -51,11 +51,9 @@ export class DetailedReportsService {
         ? await this.revenue(scope, location, period)
         : kind === 'gst-statement'
           ? await this.gstStatement(scope, period)
-          : kind === 'non-gst-statement'
-            ? await this.nonGstStatement(scope, period)
-            : kind === 'guest-rates'
-              ? await this.guestRates(scope, period)
-              : await this.payouts(scope, period);
+          : kind === 'guest-rates'
+            ? await this.guestRates(scope, period)
+            : await this.payouts(scope, period);
     return {
       kind,
       title: DETAILED_REPORT_INFO[kind].title,
@@ -264,39 +262,6 @@ export class DetailedReportsService {
         'Bills are listed by the day they were finalized. A hotel room is supplied where the hotel is, so GST is split equally into CGST and SGST.',
         'The key figures are net of credit notes issued in the month.',
       ],
-    };
-  }
-
-  // Monthly Non-GST Statement: every finalized bill without GST in the month, with the reason.
-  private async nonGstStatement(scope: PropertyScope, period: Period): Promise<Pick<DetailedReport, 'summary' | 'sections' | 'notes'>> {
-    const bills = (await this.finalizedBills(scope, period)).filter((bill) => toCents(bill.taxTotal) === 0);
-    const total = { amount: 0, credits: 0, paid: 0, balance: 0 };
-    const rows = bills.map((bill) => {
-      const room = bill.stay.reservationRoom;
-      const reason = room.taxExempt ? `Billed without GST${room.taxExemptReason ? `: ${room.taxExemptReason}` : ''}` : toCents(bill.taxRatePercent) === 0 ? 'No GST rate set for the location' : 'No taxable charges';
-      total.amount += toCents(bill.grandTotal);
-      total.credits += toCents(bill.creditTotal);
-      total.paid += toCents(bill.paidTotal);
-      total.balance += toCents(bill.balanceDue);
-      return [todayInTimeZone(period.timezone, bill.finalizedAt!), bill.billNumber ?? '', room.reservation.guest.fullName, room.room.roomNumber, reason, fromCents(toCents(bill.grandTotal)), fromCents(toCents(bill.creditTotal)), fromCents(toCents(bill.grandTotal) - toCents(bill.creditTotal)), fromCents(toCents(bill.paidTotal)), fromCents(toCents(bill.balanceDue))];
-    });
-    return {
-      summary: [
-        { label: 'Bills without GST', value: String(bills.length), kind: 'number' },
-        { label: 'Total billed', value: fromCents(total.amount), kind: 'money' },
-        { label: 'Net of credit notes', value: fromCents(total.amount - total.credits), kind: 'money' },
-        { label: 'Still unpaid', value: fromCents(total.balance), kind: 'money' },
-      ],
-      sections: [
-        {
-          title: 'Bills without GST',
-          columns: [col('Date', 'date'), col('Bill no.'), col('Guest'), col('Room'), col('Reason'), col('Bill total', 'money'), col('Credit notes', 'money'), col('Net total', 'money'), col('Paid', 'money'), col('Balance', 'money')],
-          rows,
-          totals: ['Total', '', '', '', '', fromCents(total.amount), fromCents(total.credits), fromCents(total.amount - total.credits), fromCents(total.paid), fromCents(total.balance)],
-          empty: 'No bills without GST in this month.',
-        },
-      ],
-      notes: ['Bills are listed by the day they were finalized. Paid and balance are as of now.'],
     };
   }
 

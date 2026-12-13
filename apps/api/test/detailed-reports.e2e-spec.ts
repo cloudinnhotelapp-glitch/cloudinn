@@ -21,7 +21,6 @@ describe('Detailed reports (e2e)', () => {
   let receptionist: SessionCookies;
   let otherAdmin: SessionCookies;
   let gstBillNumber: string;
-  let exemptBillNumber: string;
 
   async function login(user: TestUser, locationId: string): Promise<SessionCookies> {
     const response = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ role: user.role, email: user.email, password: user.password }).expect(200);
@@ -74,8 +73,7 @@ describe('Detailed reports (e2e)', () => {
     const gst = await billedStay({ roomIndex: 0, from: '2026-03-02', to: '2026-03-05', rate: '3000.00', finalizedAt: '2026-03-05T06:00:00Z', lines: [{ type: 'ROOM', amount: '9000.00' }, { type: 'FOOD', amount: '500.00' }, { type: 'ADDITIONAL', amount: '200.00' }, { type: 'TAX', amount: '1140.00' }], tax: '1140.00', total: '10840.00', paid: '10840.00' });
     gstBillNumber = gst.bill.billNumber!;
     // A bill without GST (exempt with a reason) finalized 7 March, 500 still unpaid; the rate given is below standard.
-    const exempt = await billedStay({ roomIndex: 1, from: '2026-03-06', to: '2026-03-07', rate: '1500.00', finalizedAt: '2026-03-07T05:00:00Z', lines: [{ type: 'ROOM', amount: '1500.00' }], tax: '0.00', total: '1500.00', paid: '1000.00', taxExempt: 'Government guest' });
-    exemptBillNumber = exempt.bill.billNumber!;
+    await billedStay({ roomIndex: 1, from: '2026-03-06', to: '2026-03-07', rate: '1500.00', finalizedAt: '2026-03-07T05:00:00Z', lines: [{ type: 'ROOM', amount: '1500.00' }], tax: '0.00', total: '1500.00', paid: '1000.00', taxExempt: 'Government guest' });
     // 31 March 19:00 UTC is 1 April 00:30 at the hotel: an April bill, never in March.
     await billedStay({ roomIndex: 2, from: '2026-03-30', to: '2026-03-31', rate: '3000.00', finalizedAt: '2026-03-31T19:00:00Z', lines: [{ type: 'ROOM', amount: '3000.00' }, { type: 'TAX', amount: '360.00' }], tax: '360.00', total: '3360.00', paid: '3360.00' });
     // A credit note of 1120 (1000 + 120 GST) on the GST bill, 8 March.
@@ -115,10 +113,8 @@ describe('Detailed reports (e2e)', () => {
     expect(april.sections[0]!.rows[0]![9]).toBe('360.00');
   });
 
-  it('builds the Monthly Non-GST Statement with the reason and balance', async () => {
-    const nonGst = await report(admin, 'non-gst-statement?month=2026-03');
-    expect(nonGst.sections[0]!.rows).toEqual([['2026-03-07', exemptBillNumber, expect.any(String), expect.any(String), 'Billed without GST: Government guest', '1500.00', '0.00', '1500.00', '1000.00', '500.00']]);
-    expect(nonGst.summary.find((s) => s.label === 'Still unpaid')?.value).toBe('500.00');
+  it('no longer has a Monthly Non-GST Statement (owner request 2026-12-13)', async () => {
+    await report(admin, 'non-gst-statement?month=2026-03', 404);
   });
 
   it('builds the Revenue report day by day', async () => {

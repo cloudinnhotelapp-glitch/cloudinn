@@ -53,16 +53,15 @@ export interface ReportSummary {
   daily: ReportDay[];
 }
 
-// Detailed reports (owner request 2026-12-12): Revenue, Monthly GST Statement, Monthly Non-GST Statement, Guest Rate
-// Report, and Payout Report. Each comes back as titled tables, so one screen shows, prints, and downloads any of them.
-export const DETAILED_REPORTS = ['revenue', 'gst-statement', 'non-gst-statement', 'guest-rates', 'payouts'] as const;
+// Detailed reports (owner request 2026-12-12): Revenue, Monthly GST Statement, Guest Rate Report, and Payout Report (the
+// Monthly Non-GST Statement was removed, owner request 2026-12-13 "remove monthly non gst report"). Each comes back as titled tables, so one screen shows, prints, and downloads any of them.
+export const DETAILED_REPORTS = ['revenue', 'gst-statement', 'guest-rates', 'payouts'] as const;
 export type DetailedReportKind = (typeof DETAILED_REPORTS)[number];
 
 // How each report picks its period: a range of hotel dates, or one calendar month.
 export const DETAILED_REPORT_INFO: Record<DetailedReportKind, { title: string; period: 'range' | 'month'; description: string }> = {
   revenue: { title: 'Revenue', period: 'range', description: 'Billed revenue day by day: room charges, food and services, tax, credit notes, and payments collected.' },
   'gst-statement': { title: 'Monthly GST Statement', period: 'month', description: 'Every bill with GST in the month, with taxable value, CGST, SGST, and credit notes, for filing returns.' },
-  'non-gst-statement': { title: 'Monthly Non-GST Statement', period: 'month', description: 'Every bill without GST in the month, with the reason it was billed without tax.' },
   'guest-rates': { title: 'Guest Rate Report', period: 'range', description: 'The rate each arriving guest was given, against the room’s standard rate, with discounts and reasons.' },
   payouts: { title: 'Payout Report', period: 'range', description: 'Money paid out by the hotel, with GST, by expense type and payment method.' },
 };

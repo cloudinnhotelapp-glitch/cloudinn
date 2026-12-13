@@ -429,7 +429,35 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await openStaffMenu(manager, 'Salary Report');
     await expect(manager.getByRole('heading', { name: 'Staff Salary Report', level: 1 })).toBeVisible();
     await expect(manager.getByRole('table', { name: 'Salary report' }).getByRole('row').filter({ hasText: staff.name })).toContainText('No salary set');
-    await expect(manager.getByRole('button', { name: 'Print' })).toBeVisible();
+    // Print was replaced by Excel and Import on both reports (owner request 2026-12-13); Excel downloads the chosen month.
+    await expect(manager.getByRole('button', { name: 'Print' })).toHaveCount(0);
+    await expect(manager.getByRole('button', { name: 'PDF' })).toHaveCount(0);
+    const month = await manager.getByLabel('Month').inputValue();
+    const [salaryFile] = await Promise.all([manager.waitForEvent('download'), manager.getByRole('button', { name: 'Excel', exact: true }).click()]);
+    expect(salaryFile.suggestedFilename()).toBe(`cloudinn-salary-${month}.xlsx`);
+    await manager.getByRole('button', { name: 'Import', exact: true }).click();
+    const salaryDialog = manager.getByRole('dialog', { name: 'Import salaries' });
+    await salaryDialog.getByLabel('Excel or CSV file').setInputFiles({ name: 'salaries.csv', mimeType: 'text/csv', buffer: Buffer.from(`Employee ID,Base salary\n${staff.employeeCode},15000\n`) });
+    await expect(salaryDialog.getByTestId('import-check')).toContainText('1 row in the file');
+    await expect(salaryDialog.getByRole('button', { name: 'Import 1 salary' })).toBeEnabled();
+    await salaryDialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(manager.getByRole('table', { name: 'Salary report' }).getByRole('row').filter({ hasText: staff.name })).toContainText('No salary set');
+
+    await openStaffMenu(manager, 'Attendance Report');
+    await expect(manager.getByRole('button', { name: 'Print' })).toHaveCount(0);
+    const [attendanceFile] = await Promise.all([manager.waitForEvent('download'), manager.getByRole('button', { name: 'Excel', exact: true }).click()]);
+    expect(attendanceFile.suggestedFilename()).toBe(`cloudinn-attendance-${month}.xlsx`);
+    await manager.getByRole('button', { name: 'Import', exact: true }).click();
+    const attendanceDialog = manager.getByRole('dialog', { name: 'Import attendance days' });
+    await expect(attendanceDialog).toContainText('“In Time”');
+    const pastDay = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+    await attendanceDialog.getByLabel('Excel or CSV file').setInputFiles({ name: 'attendance.csv', mimeType: 'text/csv', buffer: Buffer.from(`Employee ID,Date,In Time,Out Time\n${staff.employeeCode},${pastDay},9:00 AM,6:00 PM\nNOBODY,${pastDay},9:00,18:00\n`) });
+    await expect(attendanceDialog.getByTestId('import-check')).toContainText('2 rows in the file');
+    await expect(attendanceDialog).toContainText('Line 3:');
+    await expect(attendanceDialog.getByRole('button', { name: 'Import 1 attendance day' })).toBeEnabled();
+    await attendanceDialog.screenshot({ path: test.info().outputPath('attendance-import-check.png') });
+    await attendanceDialog.getByRole('button', { name: 'Cancel' }).click();
+    await manager.screenshot({ path: test.info().outputPath('attendance-report-buttons.png') });
     await manager.close();
   });
 

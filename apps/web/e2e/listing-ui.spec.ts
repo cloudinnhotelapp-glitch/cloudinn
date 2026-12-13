@@ -47,6 +47,16 @@ test.describe('Sign-in pages', () => {
       await expect(page.locator('a[href^="/super-admin"]')).toHaveCount(0);
     }
     await page.screenshot({ path: testInfo.outputPath('receptionist-no-tabs.png') });
+    // The Staff login has the same "Back to role selection" link, back to /login (owner request 2026-12-13).
+    await page.goto('/login/staff');
+    await expect(page.getByRole('heading', { name: 'Staff login' })).toBeVisible();
+    const back = page.getByRole('link', { name: 'Back to role selection' });
+    await expect(back).toHaveAttribute('href', '/login');
+    const [backBox, headingBox] = [(await back.boundingBox())!, (await page.getByRole('heading', { name: 'Staff login' }).boundingBox())!];
+    expect(backBox.y + backBox.height).toBeLessThanOrEqual(headingBox.y);
+    await page.screenshot({ path: testInfo.outputPath('staff-login-back.png') });
+    await back.click();
+    await expect(page).toHaveURL(/\/login$/);
     await page.goto('/super-admin/login');
     await expect(page.locator('a[href^="/login"]')).toHaveCount(0);
     await page.goto('/login');

@@ -3823,6 +3823,176 @@ Owner request: "http://localhost:3000/home add request demo then 1-Day Demo: Gen
 - Test: Playwright `ai-assistant.spec` "talks hands-free in a voice call" checks that the call fills the screen, the background ends in black, and the language menu in the call updates the chat's language. The rest of the call flow (transcribe, answer, speech, Mute, End) is unchanged. Playwright ai-assistant: 3 passed (a first run had 2 sign-in timeouts while the machine was slow; the rerun passed). Screenshot at 1280px reviewed. Web tsc/eslint clean, web build OK.
 - Phone check (run): a temporary screenshot test at 390 and 320 px (2 passed, then deleted) confirmed the call fills the screen with no sideways scroll. At 320 px the title wraps onto two lines next to the language menu. Screenshots reviewed.
 
+## 428. Arrival reminders: day badge padding (owner request 2026-12-13 "fix padding")
+
+- The green day badge in the Arrival reminders popup ("Tomorrow", "In 2 days") was 56px wide with no inner padding, so "Tomorrow" touched the edges.
+- `features/reservations/arrival-reminders.tsx`: the badge is now `w-20 px-2 whitespace-nowrap` (80px wide, 8px padding each side, one line), with `data-testid="arrival-reminder-when"`.
+- `e2e/arrival-reminders.spec.ts`: each badge is measured — at least 8px of space left and right of the text, and the text on one line.
+- Checks run: web `tsc --noEmit` and eslint clean; `pnpm --filter web build` OK; Playwright `arrival-reminders.spec.ts` 1 passed (screenshot reviewed).
+- Follow-up (owner request 2026-12-13 "add spacing"): the badge still looked tight on the owner's screen, so it now sizes to its text: `inline-flex min-w-[6rem] px-4` (at least 16px each side). The Playwright check now requires at least 16px on each side and one line. Checks run: web tsc and eslint clean, web build OK, Playwright arrival-reminders 1 passed, screenshot reviewed. At 1440px the room line next to the badge ("102 (Deluxe)") is now cut off with "…" for longer names.
+
+## 429. Room list statuses in Room Dashboard colours (owner request 2026-12-13 "use this status with dashboard colors")
+
+- The Operational, Occupancy and Housekeeping columns of the room list (Settings → Property Setup → Rooms; also the Super Admin's room lists) were plain text. Each value is now a rounded chip in the Room Dashboard's card colours, always with its text:
+  - Active, Vacant, Clean: green (dashboard Available).
+  - Occupied: violet (dashboard Occupied).
+  - Dirty: orange (dashboard Needs cleaning).
+  - Cleaning (in progress): blue.
+  - Maintenance: red (dashboard Maintenance).
+- `lib/room-status.ts`: new `DASHBOARD_CHIPS` (the card chip colours) and `roomColumnChip(status)`. The Room Dashboard cards now take their chip colours from `DASHBOARD_CHIPS` too, so both stay in step.
+- `features/property/rooms-manager.tsx`: `RoomStatusChip` in the three columns.
+- `e2e/business.spec.ts` ("adds room types and rooms and edits a room"): the new room 301 shows Active/Vacant/Clean in green; with the list response changed in the test it shows Maintenance red, Occupied violet, Dirty orange, then Cleaning blue (colours checked).
+- Checks run: web tsc and eslint clean; web build OK; Playwright business, room-dashboard, classic-theme and room-shift: 22 passed. Screenshot reviewed.
+
+## 430. Room Dashboard counters on phones: four small tiles per row (owner request 2026-12-13 "make it like in mobile")
+
+- The owner restyled the counters in the browser's inspector and asked for the same on phones. On phones (below 640px) the Room Dashboard's six status counters are now four per row (4 + 2), smaller (80px high), without the icon, the number on top and the label below. Long labels ("Reserved today", "Needs cleaning") wrap onto two lines instead of being cut off with "…" as in the owner's inspector version. Tablets (three per row) and computers (six per row) are unchanged, with icons. The Classic theme's counters are unchanged.
+- `components/ui/pastel-tile.tsx`: new `compactOnPhone` option (only the Room Dashboard counters use it). The icon is hidden with an important rule (`max-sm:hidden!`), because the icon font's stylesheet loads later and otherwise wins.
+- `features/business/room-status-board-view.tsx`: the counter grid is `grid-cols-4 gap-2` on phones, `sm:grid-cols-3 sm:gap-4 lg:grid-cols-6` above.
+- `e2e/room-dashboard.spec.ts` ("works on a phone screen"): at 390px, four tiles share the first row and the fifth starts the second; no icon; number above label; no label cut off; "Reserved today" and "Needs cleaning" in full. At 800px the icons are back and there are three per row.
+- Checks run: web tsc and eslint clean; web build OK. Playwright room-dashboard, business-ui, classic-theme, housekeeping and maintenance: 27 passed, 1 failed (the new phone check: the icon still showed). After the fix, rebuilt and reran room-dashboard: 5 passed. Phone screenshot reviewed. The other four specs were not rerun after the one-character fix, which only affects phones.
+
+## 431. Pastel tiles without the diagonal stripes (owner request 2026-12-13 "remove lines from background")
+
+- The Room Dashboard's status counters had faint white diagonal stripes over their colour. The stripes came from the shared pastel tile, so they are removed there: every pastel tile (dashboard counters, Quick Links, and the counters on Housekeeping, Maintenance, Enquiries, Assets and Offers) is now plain colour. Colours, sizes and the selected ring are unchanged. The Classic theme already showed these tiles without stripes.
+- `components/ui/pastel-tile.tsx`: the `TEXTURE` classes are gone.
+- `e2e/business-ui.spec.ts` ("dashboard shows the room board first…"): every pastel tile on the dashboard has `background-image: none`.
+- Checks run: web tsc and eslint clean; web build OK. Playwright business-ui, room-dashboard, classic-theme, housekeeping and maintenance: 27 passed, 1 failed. The failure was the role selection cards' row alignment at 360px (2.28px apart, limit 2), on a page that doesn't use the tile and wasn't changed. business-ui rerun alone: 14 passed.
+
+## 432. Room Dashboard on phones: wider counter spacing, two room cards per row, full-width buttons (owner requests 2026-12-13)
+
+- "add column spacing little more": the phone counters (item 430) are now 12px apart sideways (was 8px). The space between rows is still 8px. `features/business/room-status-board-view.tsx`: `gap-x-3 gap-y-2`. `e2e/room-dashboard.spec.ts` checks the 12px. Checks run: tsc/eslint clean, web build OK, Playwright room-dashboard 5 passed.
+- "make two columns in one row and button two line full width" (Modern theme): on phones the room cards are two per row (item 426 had made them one per row). On phones each card's buttons sit on two full-width lines: the main action (Check in, Check out, Mark cleaned) on the first, and the Details button with its "Details" label on the second. Tablets and computers are unchanged (action plus a round icon-only Details button). The Classic theme's cards are unchanged (still one per row on phones).
+  - `room-status-board-view.tsx`: grid `grid-cols-2` on phones; the button row stacks (`max-sm:flex-col max-sm:items-stretch`); the action and Details buttons are full width on phones; the Details label shows on phones.
+  - `e2e/business-ui.spec.ts` ("dashboard shows the room board first…"): two columns at 390px; a card's buttons stack and each spans the card (13px from each edge: 1px border plus 12px padding).
+  - Checks run: tsc/eslint clean; web build OK. Playwright business-ui, room-dashboard, classic-theme and room-shift: 24 passed, 1 failed (the new check expected 12px and missed the card's 1px border). Expectation corrected to 13px; business-ui rerun: 14 passed. Phone screenshot reviewed.
+
+## 433. Room Dashboard counters on phones: square tiles, equal 14px spacing (owner requests 2026-12-13 "keep width and height equal on mobile every screen", "space increase little more", "make it equal spacing")
+
+- On phones each of the six counter tiles is now square at every screen width (`max-sm:aspect-square max-sm:h-auto` in place of a fixed 80px height). The gap is 14px both between columns and between rows (was 12px sideways, 8px between rows).
+- On narrow phones the label shrinks a little (`clamp(9px, 2.8vw, 11px)`) and the side padding is 2px, so "Maintenance", "Reserved today" and "Needs cleaning" still fit in full at 320px.
+- Files: `components/ui/pastel-tile.tsx` (compactOnPhone classes), `features/business/room-status-board-view.tsx` (`gap-3.5`).
+- `e2e/room-dashboard.spec.ts` ("works on a phone screen"): 14px column and row gaps at 390px; at 320, 360, 390, 430 and 600px every tile is square and no label is cut off (screenshot per width).
+- Checks run: web tsc and eslint clean; web build OK; Playwright room-dashboard and business-ui: 19 passed. Screenshots at 320 and 390px reviewed.
+
+## 434. Room Dashboard on phones: filters behind one sliders icon (owner request 2026-12-13 "on mobile make filteration in one icon")
+
+- On phones (below 640px) the location, floor, room type and status dropdowns are hidden behind one round sliders button ("tune" icon) beside Search. Tapping it shows the dropdowns below the search row (location and status full width, floor and room type side by side); tapping again hides them. A small green number on the button shows how many filters are on (floor, room type, status), and the button's name says so for screen readers ("Filters (1 on)"). Tablets and computers are unchanged (dropdowns in the row, no button). Applies to both themes.
+- `features/business/room-status-board-view.tsx`: `filtersOpen` state, the button (`aria-expanded`, `aria-controls`), and a wrapper that is `display: contents` from 640px up. `components/ui/icons.tsx`: new `sliders` icon. Malayalam and Arabic labels for "Filters" and "Filters ({count} on)".
+- `e2e/room-dashboard.spec.ts` ("works on a phone screen"): at 800px no button and the dropdowns show; at 390px the button sits in the search row, the dropdowns are hidden until it is tapped, choosing a status shows "1" and "Filters (1 on)", closing hides them again, clearing returns "Filters".
+- Checks run: web tsc and eslint clean; web build OK; Playwright room-dashboard, business-ui and classic-theme: 23 passed. Phone screenshots reviewed. Noted: the floating side buttons (alerts, arrivals, support) overlap the right edge of the search row on phones, as they already did before this change.
+
+## 435. Room Dashboard: Refresh is a round icon on the right (owner request 2026-12-13 "instead of refresh button use icon and align right side")
+
+- The text "Refresh" button wrapped under the title on phones. It is now a round dark button with a refresh icon, always on the right, level with the "Dashboard" title (the title and date take the rest of the row and wrap if needed). It keeps the name "Refresh" for screen readers and as a tooltip, and the icon spins while the rooms reload. Same on every screen size and in both themes.
+- `features/business/room-status-board-view.tsx`: heading row `flex items-start` with the title block `min-w-0 flex-1`; the icon button. `components/ui/icons.tsx`: new `refresh` icon.
+- `e2e/room-dashboard.spec.ts` ("works on a phone screen"): at 390px the Refresh button is round, icon only, at the right edge and level with the title. Existing tests that click "Refresh" still find it by name.
+- Checks run: web tsc and eslint clean; web build OK; Playwright room-dashboard, room-shift, business-ui and classic-theme: 25 passed. Screenshots at 320 and 390px reviewed.
+
+## 436. Sidebar scrollbar hidden until hover (owner request 2026-12-13 "by default scrollbar hide, when I hover left sidebar only show scrollbar")
+
+- The sidebar menu's scrollbar is now invisible by default and appears (the same thin light grey) while the pointer is over the sidebar, or while a keyboard user is moving through its links. The space it takes is kept, so the menu doesn't shift when it appears. Scrolling with the wheel or by touch works the same. Both themes; business app and Super Admin console (same sidebar).
+- `app/globals.css`: `.sidebar-scroll` thumb colour is transparent; `aside:hover .sidebar-scroll` and `.sidebar-scroll:has(:focus-visible)` set it to #d1d5db.
+- `e2e/classic-theme.spec.ts`: with the pointer away from the sidebar the scrollbar colour is transparent; hovering the sidebar makes it light grey.
+- Checks run: web tsc and eslint clean; web build OK; Playwright classic-theme, business-ui and help-center: 25 passed.
+
+## 437. Google Business Profile in the Super Admin's feature switches (owner request 2026-12-13 "businessprofile feature missing here")
+
+- Google Business Profile (item from 2026-12-11) was never added to the list of switchable business features, so the Super Admin's Features step didn't show it and every Admin and Manager saw it. It is now in the list ("Google Business Profile", with the description "The hotel's Google profile, reviews, photos, posts, and performance through its own Google account."). It covers the permissions `googleBusiness.view` and `googleBusiness.manage`.
+- Following the standing rule for new features, it has no `shownByDefault`: it is **off for every business until the Super Admin switches it on** for that business (marked "New"). The sidebar's Google Business Profile section and its API are refused (403) for a business that hasn't been allowed it. This includes the four local businesses.
+- `packages/shared/src/business-features.ts` (shared rebuilt).
+- Tests: `test/business-features-invoices.e2e-spec.ts` (hidden by default with a 403, allowed by leaving it out of the off list, stored in enabledFeatures, audited as turned on); `test/google-business.e2e-spec.ts` and `test/support/ui-fixture.ts` allow it for their businesses; `e2e/business-features-invoices.spec.ts` (3 new features, "Google Business Profile" switch off); `e2e/business-ui.spec.ts` (a business without it has no Google Business Profile section and no "Settings" in the sidebar).
+- Checks run: api tsc and oxlint clean; unit business-features 4 passed; integration business-features-invoices + google-business: 18 passed, 2 failed. web tsc/eslint clean; web build OK; Playwright business-features-invoices, business-ui, google-business, super-admin-ui: 27 passed, 1 failed.
+- The 3 failures are not from this change. They are in the Super Admin's subscription list search (`GET /super-admin/subscriptions?search=…`), which returns 500: `SubscriptionsService.loadBusinesses()` loads every business with its subscriptions in one query, and the test database now holds enough test businesses to pass Postgres's limit on query parameters ("The query parameter limit supported by your database is exceeded"). In the browser test the feature-switch part passed before it reached the subscription search. Live data would hit this only at very large business counts; fixing it means making the list query paged/filtered in the database. Not changed; reported to the owner.
+
+## 438. Guest Engagement moved to the bottom of the menu (owner request 2026-12-13 "move this menu at bottom")
+
+- The Guest Engagement section (Spin Wheel Offers) was third in the sidebar, under Guest Management. It is now the last section of the scrolling menu, after Google Business Profile, just above the pinned Help Center. Same in the Classic theme's sidebar. Who sees it is unchanged.
+- `features/business/layout/nav-config.ts`: the group moved in `NAV_GROUPS` and in the Classic grouping.
+- `e2e/business-ui.spec.ts` (Admin sidebar test): `/spin-wheel` is the last menu link before Help Center, and Guest Engagement the last titled section.
+- Checks run: web tsc and eslint clean; web build OK; Playwright business-ui, classic-theme, help-center and spin-wheel: 31 passed.
+
+## 439. Staff login: "Back to role selection" link (owner request 2026-12-13 "add back to role selection like others")
+
+- The Staff login page (/login/staff) had no way back to the sign-in choice except the logo. It now has the same "← Back to role selection" link above the heading as the Admin, Manager and Receptionist logins, going to /login.
+- `app/login/staff/page.tsx`: `AuthTopLink` to /login.
+- `e2e/listing-ui.spec.ts` ("role login pages have no role tabs…"): the Staff login shows the link above its heading, it points to /login, and clicking it opens /login.
+- Checks run: web tsc and eslint clean; web build OK; Playwright listing-ui, staff-portal, mobile-layout and ssr: 30 passed. Screenshot reviewed.
+
+## 440. All-in-One QR has its own feature switch; the Offers switch is named Promotions (owner requests 2026-12-13 "all in one qr option missing on features", "change to promotions")
+
+- All-in-One QR was covered by the Create Website switch. It now has its own switch ("All-in-One QR", "One QR code for the hotel's page of links, menus, and files.") and its own permission, `allInOne.manage` (Admins, like the website). Create Website now covers only the website builder ("The hotel website builder.").
+- Owner decision (asked 2026-12-13, answer "Start it off"): like every new feature, All-in-One QR is **off for every business until the Super Admin switches it on** (marked "New"), including the four local businesses. While off, the menu item is gone and `/api/v1/all-in-one` is refused (403). An already published All-in-One page stays public, as a published website does.
+- The Offers switch is now labelled "Promotions" ("Guest promotions sent on WhatsApp."), matching its menu item. The stored key stays `offers`.
+- Files: `packages/shared/src/permissions.ts`, `user-permissions.ts` ("All-in-One QR page" under Marketing), `staff.ts` (favourites entry), `business-features.ts`; `apps/api/src/all-in-one/all-in-one.controller.ts`; `apps/web/features/business/layout/nav-config.ts`.
+- Tests: `test/all-in-one.e2e-spec.ts` (businesses allow the feature; new test: 403 until allowed, independent of Create Website); `test/support/ui-fixture.ts` (the website business allows it); `test/business-features-invoices.e2e-spec.ts` (All-in-One QR hidden by default); `e2e/business-features-invoices.spec.ts` (4 new features; All-in-One QR off; Promotions switch, no "Offers").
+- Checks run: shared rebuilt; api tsc and oxlint clean; unit business-features + auth 36 passed; integration all-in-one, business-features-invoices, website: 21 passed, 2 failed (the known subscription-list search error from item 437). web tsc/eslint clean; web build OK; Playwright business-features-invoices, all-in-one, business-ui, offers, super-admin-ui: 33 passed, 1 failed. The failure was my new check matching "Spin Wheel Offers"; with an exact name it passes, and that test then stops at the known subscription-list search (item 437).
+
+## 441. Monthly Non-GST Statement removed (owner request 2026-12-13 "remove monthly non gst report")
+
+- The Monthly Non-GST Statement report (item from 2026-12-12) is gone: no menu item under Reports, no report in the API (`/reports/detailed/non-gst-statement` and its Excel download now return 404 like any unknown report), and its Malayalam label was removed. The old address /reports/non-gst-statement opens the Reports page. Billing without GST (tax-exempt stays with a reason) is unchanged; the Monthly GST Statement, Revenue, Guest Rate and Payout reports are unchanged.
+- Files: `packages/shared/src/reports.ts` (DETAILED_REPORTS and its info), `apps/api/src/reports/detailed-reports.service.ts` (the report's code), `reports.controller.ts` (comments), `apps/web/features/business/layout/nav-config.ts` (menu and Classic grouping), `apps/web/app/(business)/reports/non-gst-statement/page.tsx` (now a redirect to /reports), `lib/i18n/messages/ml.ts`.
+- Tests: `test/detailed-reports.e2e-spec.ts` (the Non-GST test replaced by a 404 check); `e2e/reports.spec.ts` (no Non-GST menu item; the old address opens /reports).
+- Checks run: shared rebuilt; api tsc and oxlint clean; integration detailed-reports 7 passed. web tsc/eslint clean; web build OK; Playwright reports, business-ui and classic-theme: 25 passed.
+
+## 442. Pagination bars join their tables on every page (owner request 2026-12-13 "fix pagination bar spacing between tables site wide")
+
+- Where a list sits in a container that spaces its items apart (Tailwind `gap-*`, e.g. the Staff Salary Report, Salary, Attendance Report), the pagination bar floated 12 to 24px below its table as a separate card. The joined look (table on top, bar underneath as one card, as lists inside a list panel already had) now applies everywhere a pagination bar directly follows a table.
+- `app/globals.css`: when `.ui-table-footer` directly follows `.ui-table-wrap` inside a `gap-*` / `gap-y-*` container (sizes 0.5 to 10, plus the sm/md/lg variants used in the app), it is pulled up by that gap; the table's bottom margin is 0 when a bar follows (covers `space-y-*`). The existing rules already square the table's bottom corners and give the bar a hairline top border. No component changed.
+- `e2e/business-ui.spec.ts`: new test "pagination bars join their tables on every list page". As an Admin it opens 16 list pages (Guests, Reservations, Check-in, Check-out, Enquiries, Rooms, Floors, Room Types, Payouts, Assets, Attendance Report, Salary, Salary Report, Staff Registration, Conference Hall, Spin Wheel) and checks every visible bar touches its table (0px), at least 8 pairs in all.
+- Checks run: web tsc/eslint clean; web build OK; the new test passed; business-ui, classic-theme, staff-portal, listing-ui and mobile-layout: 43 passed. Salary report screenshot reviewed.
+
+## 443. Salary and Attendance reports: Print replaced by Excel export and Import (2026-12-13)
+
+Owner request: "remove print and add export and import option on both salary report and attendance report".
+
+- Both reports (`features/staff-portal/staff-reports-view.tsx`) lost the Print button and now use the Import & Export buttons (`DataTransferButtons`, kinds `attendance` and `salary`; no PDF button for these): green **Excel** downloads the chosen month (`cloudinn-attendance-YYYY-MM.xlsx` / `cloudinn-salary-YYYY-MM.xlsx`), dark **Import** opens the usual check-first popup with a template.
+- API `/api/v1/staff-transfer` (`apps/api/src/staff/transfer/`): `attendance/export` (attendance.viewStaff), `attendance/template` + `attendance/import` (attendance.review), `salary/export`, `salary/template`, `salary/import` (salary.manage). Exports and imports are audited (`attendance.report_exported`, `salary.report_exported`, `attendance.imported`, `salary.imported`; counts only, never amounts).
+- Attendance import: one row per staff member per past day; staff of the active location matched by Employee ID (or by a unique name). Present days need Punch in and Punch out (9:05, 09.05, 6:00 PM, Excel time cells); Status Leave/CL/SL/PL adds a leave day; Absent rows are skipped. Today/future days, unknown staff, bad times are listed by line. Days already recorded are skipped, never overwritten. Imported days are saved as manual records (source CORRECTION, location not verified), with lateness from the shift start as for corrections. No migration.
+- Salary import: sets salary for staff with none yet (type Monthly/Daily, base salary, expected days default 26, paid leave days, DA/Allowance/ESI/PF/Advance %); an existing salary is kept (skipped). Daily wages get no absence deduction, monthly gets pro-rata, as in the settings form.
+- Shared: `STAFF_TRANSFER_KINDS`, `ATTENDANCE_COLUMNS`, `SALARY_COLUMNS`, `TransferKind` in `packages/shared/src/data-transfer.ts`.
+- Tests: new `apps/api/test/staff-transfer.e2e-spec.ts` (6 tests: times, Excel exports + audit, permissions, attendance check/import/skips, salary check/import/skips, missing employee column); Playwright `e2e/staff-portal.spec.ts` checks no Print/PDF, Excel downloads for both reports, and an import check on each (nothing saved).
+
+## 444. Enquiry check-in and check-out dates are required (2026-12-13)
+
+Owner request: "checkin and checkout date mandatory" (New enquiry popup).
+
+- API `enquiryProblems` (`apps/api/src/enquiries/enquiries.service.ts`) refuses a new or saved enquiry without "Choose the check-in date." / "Choose the check-out date." (replaces "Choose the check-in date too."). Only the enquiry form creates enquiries.
+- Web `features/enquiries/enquiry-form-dialog.tsx`: both date fields carry the red star and `aria-required`, and the form lists the same two messages. The nights hint now reads "Add the dates to count the nights".
+- Tests: unit `enquiry-rules.spec.ts` (10 passed); integration `enquiries.e2e-spec.ts` + `ai-assistant.e2e-spec.ts` (19 passed; one dateless test enquiry given dates, and missing-date messages checked); Playwright `enquiries.spec.ts` checks both messages and the required marks.
+
+## 445. Check-in and Reservations filters in one line (2026-12-13)
+
+Owner requests: "make table filters in one line" (Check-in) and "same make filters in one line" (Reservations).
+
+- `features/reservations/reservations-list-view.tsx` (shared by both lists): the filter row (`data-testid="list-filters"`) no longer wraps from 1400px wide. The status, room type, and sort selects are 160px and don't shrink, and the search box gives up width first. Narrower screens still wrap as before.
+- Playwright `business-ui.spec.ts` "check-in and reservation filters sit in one line": at 1440/1600/1920px every filter on /walk-ins and /reservations shares one line with no overflow; at 1024px they still wrap.
+
+## 446. Reservation popup: required fields first, in one box (2026-12-13)
+
+Owner request: "all form fields required fields at top of the form and make it one box" (Reservation / Group reservation details popup).
+
+- `features/room-reservation/reservation-details-dialog.tsx`: one bordered box at the top (`data-testid="required-fields"`, group "Guest" / "Group leader (main guest)") holds the New/Existing guest choice, Name, Mobile no. (or the guest search), and No. of adults. Email, Address, No. of children, times, and Instructions follow under "Other details (optional)". Reservation no., Reservation via, Rooms and rates, and Advance are unchanged.
+- Playwright `room-reservation.spec.ts` checks the box holds only the required fields, sits above Email, and has a border; room-reservation + location-switcher 24 passed.
+- Only this popup was changed here; the owner then said yes to the other forms (item 447).
+
+## 447. Required fields first, in one box, on the business forms (2026-12-13)
+
+Owner answer "yes" to applying item 446's layout to the other forms.
+
+- New shared `RequiredFields` box in `components/ui/fields.tsx` (bordered fieldset, `data-testid="required-fields"`, title "Required details" unless given).
+- Applied to: New/Edit enquiry (name, mobile, check-in and check-out dates), Add/Edit guest (name, mobile, ID type, ID files; then "Other contact details", Address, Notes), Staff registration (role, department, designation, name, mobile, plus email when the role is Receptionist), New reservation (Guest step: name and mobile; Stay step: stay by, check-in date, start time when by hours, hours or check-out date, adults), Walk-in check-in Stay step (stay by, hours or check-out date, adults), Add/Edit asset (item name, kind, quantity, shop name, phone, address; purchase details follow), Conference hall booking (hall, date, booking type, times, attendees, guest name, phone, amount; the "Guest" heading became "Other details (optional)"), and Payouts (date, name, expense, paid to, GST, GST %, amount, payment mode).
+- Not changed: Super Admin, landing, demo, login, and settings forms; check-in steps whose only required fields are conditional (a reason for a changed rate or discount); the optional "Scan or upload a document" panel of the asset form.
+- The owner then asked to make the reservation popup's check-in and check-out times required, and then cancelled it ("no need to do last prompt"): the change was undone, and the times stay optional.
+- Tests: new Playwright `e2e/required-fields.spec.ts` opens each form and checks every starred field is inside the single box and no optional field is above it (1 passed); enquiries, guests, guest-documents, staff-portal, reservations, check-in, assets, payouts, conference-hall, room-reservation, form-capitalize, location-switcher: 77 passed. Web tsc/eslint clean. Hall and Staff screenshots checked.
+
+## 448. Modern Theme menu uses the Classic Theme's sections (2026-12-13)
+
+Owner request: "use classic theme left menubar section wise in modern theme also".
+
+- `features/business/layout/sidebar.tsx` builds the menu from `classicNavGroups()` in both themes: Dashboard on top, then Front Desk (Reservations, Check-in, Check-out, Guests, Enquiries), Rooms (Room Reservation, Group Reservation, Room Availability, Conference Hall), Housekeeping & Inventory (Housekeeping, Inventory, Maintenance, Assets), Reports (with Payouts), Staff, Staff Management, Marketing, Google Business Profile, Guest Engagement, and the pinned Help. The Modern look (colours, icons, open/close sections, stars) is unchanged. `NAV_GROUPS` stays as the list of pages the Classic layout picks from.
+- Tests: `business-ui.spec.ts` now expects the new section names and order in the Modern Theme (Front Desk links in order; Rooms starts with Room Reservation). business-ui 16 passed; classic-theme, help-center, mobile-layout, staff-portal, google-business, spin-wheel, check-in passed. business-features-invoices still fails only at the Super Admin subscription search (the known, unfixed bug).
+
 ---
 
 ## 15. Exact next task

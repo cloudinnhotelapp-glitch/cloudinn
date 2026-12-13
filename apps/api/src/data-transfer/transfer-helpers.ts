@@ -9,7 +9,7 @@ import {
   headerKey,
   type DataColumn,
   type DataImportResult,
-  type DataTransferKind,
+  type TransferKind,
   type GuestDocumentType,
 } from '@hms/shared';
 import { MONEY_PATTERN } from '../common/http/validation.js';
@@ -70,7 +70,7 @@ export interface Sheet {
 }
 
 // The columns a role sees and may fill: guest notes only for roles that may read restricted notes.
-export function visibleColumns(kind: DataTransferKind, access: TransferAccess): readonly DataColumn[] {
+export function visibleColumns(kind: TransferKind, access: TransferAccess): readonly DataColumn[] {
   return dataColumns(kind).filter((column) => kind !== 'guests' || column.field !== 'notes' || access.canSeeNotes);
 }
 
@@ -92,7 +92,7 @@ function readTable(file: ImportFile): string[][] {
 }
 
 // Reads the uploaded file: checks it has a header row, matches the columns, and collects the data rows.
-export function readSheet(kind: DataTransferKind, access: TransferAccess, file: ImportFile | undefined): Sheet {
+export function readSheet(kind: TransferKind, access: TransferAccess, file: ImportFile | undefined): Sheet {
   if (!file || !Buffer.isBuffer(file.buffer) || file.buffer.length === 0) throw new BadRequestException(['Choose a CSV or Excel file to import.']);
   const table = readTable(file);
   if (table.length < 2) throw new BadRequestException(['The file has no data rows below its header row.']);
@@ -145,7 +145,7 @@ export function readSheet(kind: DataTransferKind, access: TransferAccess, file: 
 }
 
 // A result with nothing counted yet.
-export function emptyResult(kind: DataTransferKind, dryRun: boolean, sheet: Sheet): DataImportResult {
+export function emptyResult(kind: TransferKind, dryRun: boolean, sheet: Sheet): DataImportResult {
   return {
     kind,
     dryRun,

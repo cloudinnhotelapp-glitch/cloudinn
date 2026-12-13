@@ -25,7 +25,7 @@ import {
   type AssetView,
 } from '@hms/shared';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Field, inputClass } from '@/components/ui/fields';
+import { Field, inputClass, RequiredFields } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { formatBytes } from '@/features/guests/guest-documents-panel';
 import { apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
@@ -233,32 +233,36 @@ export function AssetFormDialog({
 
   return (
     <ConfirmDialog open={open} size="xl" title={asset ? `Edit ${asset.name}` : 'Add asset'} confirmLabel={asset ? 'Save changes' : 'Add asset'} onClose={onClose} onConfirm={save}>
-      {/* The required fields together on the first row (owner requests 2026-12-01): Item name, Kind of item, Quantity. */}
-      <Section title="Item" />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,0.8fr)]" data-testid="asset-required">
-        {text('name', 'Item name', { max: 120, placeholder: 'Split AC 1.5 ton', required: true })}
-        <Field id={id('category')} label="Kind of item" required>
-          <select id={id('category')} className={inputClass} value={v.category} onChange={(e) => set('category', e.target.value as AssetCategory)}>
-            <option value="">Choose</option>
-            {ASSET_CATEGORIES.map((value) => (
-              <option key={value} value={value}>
-                {ASSET_CATEGORY_LABELS[value]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {text('quantity', 'Quantity', { max: 5, type: 'number', required: true })}
-      </div>
+      {/* Every required field first, in one box (owner requests 2026-12-01 and 2026-12-13 "required fields at top of the form
+          and make it one box"): Item name, Kind of item, and Quantity on the first row, then the shop / vendor name, phone,
+          and address. The optional purchase details follow. */}
+      <RequiredFields className="flex flex-col gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,0.8fr)]" data-testid="asset-required">
+          {text('name', 'Item name', { max: 120, placeholder: 'Split AC 1.5 ton', required: true })}
+          <Field id={id('category')} label="Kind of item" required>
+            <select id={id('category')} className={inputClass} value={v.category} onChange={(e) => set('category', e.target.value as AssetCategory)}>
+              <option value="">Choose</option>
+              {ASSET_CATEGORIES.map((value) => (
+                <option key={value} value={value}>
+                  {ASSET_CATEGORY_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {text('quantity', 'Quantity', { max: 5, type: 'number', required: true })}
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {text('vendorName', 'Shop / vendor name', { max: 120, placeholder: 'Sri Lakshmi Electronics', required: true })}
+          {text('vendorPhone', 'Shop / vendor phone', { max: 20, type: 'tel', placeholder: '+91 98450 11223', required: true })}
+          <div className="sm:col-span-2">{text('vendorAddress', 'Shop / vendor address', { max: 300, required: true })}</div>
+        </div>
+      </RequiredFields>
 
-      {/* The shop / vendor details right below the required item fields (owner request 2026-12-01). */}
-      <Section title="Purchase and shop / vendor" />
+      <Section title="Purchase" />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {text('vendorName', 'Shop / vendor name', { max: 120, placeholder: 'Sri Lakshmi Electronics', required: true })}
-        {text('vendorPhone', 'Shop / vendor phone', { max: 20, type: 'tel', placeholder: '+91 98450 11223', required: true })}
         {text('invoiceNumber', 'Invoice / bill number', { max: 60 })}
         {text('purchaseDate', 'Purchase date', { max: 10, type: 'date' })}
         {text('purchasePrice', 'Purchase price (total)', { max: 14, placeholder: '32500.00' })}
-        {text('vendorAddress', 'Shop / vendor address', { max: 300, required: true })}
       </div>
 
       {/* Documents near the top, after the item and shop details (owner requests 2026-12-01 "move to top"). */}

@@ -19,7 +19,7 @@ import { groupDiscountCents, HOURLY_HOUR_CHOICES, HOURLY_MIN_HOURS, hoursLabel, 
 import { ROOM_STATUS_COLOURS } from '@/features/business/room-status-colours';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Field, FormErrors, compactInputClass, inputClass, searchInputClass } from '@/components/ui/fields';
+import { Field, FormErrors, compactInputClass, inputClass, searchInputClass, RequiredFields } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
@@ -329,21 +329,9 @@ function WalkInForm({ locationId }: { locationId: string }) {
   const roomFirst = fromDashboard && !group;
   const stayStep = (
     <Step number={roomFirst ? 2 : 1} title="Stay">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {locations.length > 1 && (
-          <Field id="walkin-location" label="Location">
-            <select id="walkin-location" className={inputClass} value={locationId} onChange={(e) => void changeLocation(e.target.value)}>
-              {locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-        <Field id="walkin-check-in" label="Check-in">
-          <input id="walkin-check-in" className={inputClass} readOnly value={`${formatDay(today)}, now (${formatClock(hotelTime(timezone))})`} />
-        </Field>
+      {/* Required fields first, in one box (owner request 2026-12-13): how the stay is counted, the check-out date (or the
+          hours), and the adults; the location, check-in time, departure time, and children follow. */}
+      <RequiredFields className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {!group && (
           <Field id="walkin-stay-by" label="Stay by">
             <select
@@ -371,46 +359,61 @@ function WalkInForm({ locationId }: { locationId: string }) {
             </select>
           </Field>
         ) : (
-          <>
-            <Field id="walkin-check-out" label={twentyFourHour ? 'Last day' : 'Check-out date'} required>
-              <input id="walkin-check-out" type="date" className={inputClass} min={addDays(today, 1)} value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} />
-            </Field>
-            {twentyFourHour ? (
-              <Field id="walkin-check-out-time" label="Expected departure time" hint="24-hour check-in: due to leave at the time of day the guest arrives.">
-                <input id="walkin-check-out-time" className={`${inputClass} bg-slate-100 dark:bg-slate-800`} readOnly tabIndex={-1} value={formatClock(arrivalTime)} />
-              </Field>
-            ) : (
-              <Field id="walkin-check-out-time" label="Expected departure time">
-                <input id="walkin-check-out-time" type="time" className={inputClass} value={checkOutTime} onChange={(e) => setCheckOutTime(e.target.value)} />
-              </Field>
-            )}
-          </>
+          <Field id="walkin-check-out" label={twentyFourHour ? 'Last day' : 'Check-out date'} required>
+            <input id="walkin-check-out" type="date" className={inputClass} min={addDays(today, 1)} value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} />
+          </Field>
         )}
         {!group && (
-          <>
-            <Field id="walkin-adults" label="Adults" required>
-              <input
-                id="walkin-adults"
-                type="number"
-                min={1}
-                max={RESERVATION_LIMITS.maxAdults}
-                className={inputClass}
-                value={adults}
-                onChange={(e) => setAdults(Math.max(1, Number(e.target.value) || 1))}
-              />
+          <Field id="walkin-adults" label="Adults" required>
+            <input
+              id="walkin-adults"
+              type="number"
+              min={1}
+              max={RESERVATION_LIMITS.maxAdults}
+              className={inputClass}
+              value={adults}
+              onChange={(e) => setAdults(Math.max(1, Number(e.target.value) || 1))}
+            />
+          </Field>
+        )}
+      </RequiredFields>
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {locations.length > 1 && (
+          <Field id="walkin-location" label="Location">
+            <select id="walkin-location" className={inputClass} value={locationId} onChange={(e) => void changeLocation(e.target.value)}>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field id="walkin-check-in" label="Check-in">
+          <input id="walkin-check-in" className={inputClass} readOnly value={`${formatDay(today)}, now (${formatClock(hotelTime(timezone))})`} />
+        </Field>
+        {!hourly &&
+          (twentyFourHour ? (
+            <Field id="walkin-check-out-time" label="Expected departure time" hint="24-hour check-in: due to leave at the time of day the guest arrives.">
+              <input id="walkin-check-out-time" className={`${inputClass} bg-slate-100 dark:bg-slate-800`} readOnly tabIndex={-1} value={formatClock(arrivalTime)} />
             </Field>
-            <Field id="walkin-children" label="Children">
-              <input
-                id="walkin-children"
-                type="number"
-                min={0}
-                max={RESERVATION_LIMITS.maxChildren}
-                className={inputClass}
-                value={children}
-                onChange={(e) => setChildren(Math.max(0, Number(e.target.value) || 0))}
-              />
+          ) : (
+            <Field id="walkin-check-out-time" label="Expected departure time">
+              <input id="walkin-check-out-time" type="time" className={inputClass} value={checkOutTime} onChange={(e) => setCheckOutTime(e.target.value)} />
             </Field>
-          </>
+          ))}
+        {!group && (
+          <Field id="walkin-children" label="Children">
+            <input
+              id="walkin-children"
+              type="number"
+              min={0}
+              max={RESERVATION_LIMITS.maxChildren}
+              className={inputClass}
+              value={children}
+              onChange={(e) => setChildren(Math.max(0, Number(e.target.value) || 0))}
+            />
+          </Field>
         )}
       </div>
       <p className="m-0 mt-3 text-sm font-semibold text-slate-600 dark:text-slate-300">{hourly ? `${hoursLabel(stayHours)}, ${formatClock(arrivalTime)}–${formatClock(hourlyEnd)}` : datesValid ? `${nights} ${twentyFourHour ? 'day' : 'night'}${nights === 1 ? '' : 's'}` : 'Choose a valid check-out date'}</p>

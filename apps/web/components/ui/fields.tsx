@@ -90,3 +90,19 @@ export function SearchField({ id, label, className = '', ...rest }: { id: string
     </div>
   );
 }
+
+// The required fields of a form, first and together in one bordered box (owner request 2026-12-13 "all form fields
+// required fields at top of the form and make it one box"; owner answer "yes" to doing it on the business forms). A
+// fieldset named by its title; the optional fields follow below it. "className" sets the layout inside (by default the
+// two-column field grid).
+export function RequiredFields({ title = 'Required details', children, className = 'grid grid-cols-1 gap-4 sm:grid-cols-2' }: { title?: string; children: ReactNode; className?: string }) {
+  return (
+    <fieldset data-testid="required-fields" className="ui-required-box m-0 min-w-0 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-700 dark:bg-slate-800/40">
+      <legend className="sr-only">{title}</legend>
+      <p aria-hidden="true" className="m-0 mb-3 text-sm font-bold text-slate-800 dark:text-white">
+        {title}
+      </p>
+      <div className={className}>{children}</div>
+    </fieldset>
+  );
+}

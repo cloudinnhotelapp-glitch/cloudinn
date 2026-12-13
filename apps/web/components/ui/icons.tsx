@@ -50,6 +50,8 @@ const SYMBOLS = {
   toggleOn: 'toggle_on',
   toggleOff: 'toggle_off',
   filter: 'filter_list',
+  sliders: 'tune',
+  refresh: 'refresh',
   info: 'info',
   mapPin: 'location_on',
   eye: 'visibility',

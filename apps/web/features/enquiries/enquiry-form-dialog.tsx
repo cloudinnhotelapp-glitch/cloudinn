@@ -19,7 +19,7 @@ import {
   type EnquiryView,
 } from '@hms/shared';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Field, inputClass } from '@/components/ui/fields';
+import { Field, inputClass, RequiredFields } from '@/components/ui/fields';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { Icon } from '@/components/ui/icons';
@@ -109,6 +109,9 @@ function problems(v: FormValues, lines: RoomLineValues[]): string[] {
   if (new Set(ids).size !== ids.length) list.push('List each room type once (change its rooms instead).');
   if (v.customerName.trim().length < 2) list.push('Enter the customer’s name (2 to 120 characters).');
   if (!/^\+?[0-9][0-9 -]{5,19}$/.test(v.phone.trim())) list.push('Enter the customer’s mobile number (digits, spaces, dashes, optional +).');
+  // Both dates are required (owner request 2026-12-13 "checkin and checkout date mandatory").
+  if (!v.checkInDate) list.push('Choose the check-in date.');
+  if (!v.checkOutDate) list.push('Choose the check-out date.');
   if (v.checkInDate && v.checkOutDate && v.checkOutDate <= v.checkInDate) list.push('The check-out date must be after the check-in date.');
   return list;
 }
@@ -177,16 +180,21 @@ export function EnquiryFormDialog({
 {o.type === 'tel' ? (
         <PhoneInput id={id(name)} required={o.required} maxLength={o.max} value={v[name] as string} onChange={(value) => set(name, value as never)} />
       ) : (
-        <input id={id(name)} type={o.type ?? 'text'} min={o.min} className={inputClass} maxLength={o.max} placeholder={o.placeholder} value={v[name] as string} onChange={(e) => set(name, e.target.value as never)} />
+        <input id={id(name)} type={o.type ?? 'text'} min={o.min} aria-required={o.required || undefined} className={inputClass} maxLength={o.max} placeholder={o.placeholder} value={v[name] as string} onChange={(e) => set(name, e.target.value as never)} />
       )}
     </Field>
   );
 
   return (
     <ConfirmDialog open={open} size="xl" title={enquiry ? `Edit enquiry · ${enquiry.customerName}` : 'New enquiry'} confirmLabel={enquiry ? 'Save changes' : 'Save enquiry'} onClose={onClose} onConfirm={save}>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {/* Required fields first, in one box (owner request 2026-12-13). */}
+      <RequiredFields>
         {text('customerName', 'Customer name', { max: 120, required: true, placeholder: 'Anil Menon' })}
         {text('phone', 'Mobile / WhatsApp number', { max: 20, type: 'tel', required: true, placeholder: '+91 98450 11223', hint: 'Pick the country code, for the WhatsApp follow-up.' })}
+        {text('checkInDate', 'Check-in date', { max: 10, type: 'date', required: true })}
+        {text('checkOutDate', 'Check-out date', { max: 10, type: 'date', required: true })}
+      </RequiredFields>
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
         {text('email', 'Email', { max: 254, type: 'email' })}
         <Field id={id('source')} label="Enquired by">
           <select id={id('source')} className={inputClass} value={v.source} onChange={(e) => set('source', e.target.value as EnquirySource)}>
@@ -197,14 +205,12 @@ export function EnquiryFormDialog({
             ))}
           </select>
         </Field>
-        {text('checkInDate', 'Check-in date', { max: 10, type: 'date' })}
-        {text('checkOutDate', 'Check-out date', { max: 10, type: 'date' })}
       </div>
       <fieldset className="m-0 mt-4 min-w-0 border-0 p-0" aria-describedby={id('nights')}>
         <legend className="ui-label mb-2 flex w-full items-center justify-between gap-2 p-0 text-xs font-semibold uppercase tracking-wide text-slate-500">
           Room types
           <span id={id('nights')} className="font-medium normal-case tracking-normal text-slate-500">
-            {v.checkInDate && v.checkOutDate && v.checkOutDate > v.checkInDate ? `${nights} night${nights === 1 ? '' : 's'}` : '1 night (add the dates for more)'}
+            {v.checkInDate && v.checkOutDate && v.checkOutDate > v.checkInDate ? `${nights} night${nights === 1 ? '' : 's'}` : 'Add the dates to count the nights'}
           </span>
         </legend>
         <div className="hidden grid-cols-[minmax(0,1fr)_5rem_8rem_8rem_2.25rem] gap-2 px-0.5 pb-1 text-xs font-medium text-slate-500 sm:grid">

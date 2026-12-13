@@ -51,10 +51,10 @@ export class ReportsController {
     return this.reports.staffPerformance(businessPropertyScope(auth), query);
   }
 
-  // A detailed report (owner request 2026-12-12): revenue, gst-statement, non-gst-statement, guest-rates, or payouts.
+  // A detailed report (owner request 2026-12-12): revenue, gst-statement, guest-rates, or payouts.
   @Get('detailed/:kind')
   @RequirePermissions('reports.view')
-  @ApiOperation({ summary: 'Revenue, Monthly GST / Non-GST Statement, Guest Rate, or Payout report of the active location' })
+  @ApiOperation({ summary: 'Revenue, Monthly GST Statement, Guest Rate, or Payout report of the active location' })
   detailedReport(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('kind') kind: string, @Query() query: DetailedReportQueryDto): Promise<DetailedReport> {
     return this.detailed.build(businessPropertyScope(auth), checkedKind(auth, kind), query);
   }

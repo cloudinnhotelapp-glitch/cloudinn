@@ -57,6 +57,7 @@ export const PERMISSIONS = [
   'conferenceHalls.manage', // Add, edit, activate, and deactivate the location's conference halls (owner request 2026-11-27)
   'payouts.manage', // Record, edit, and delete the location's payouts (expenses) (owner request 2026-11-27)
   'website.manage', // Build, publish, and unpublish the business's public hotel website (owner request 2026-11-29)
+  'allInOne.manage', // Build and publish the All-in-One QR page; its own feature switch, apart from the website (owner request 2026-12-13)
   'spinWheel.manage', // Guest Engagement: spin wheel offers, wheel segments and chances, publishing, and the spin wheel report (owner request 2026-12-06)
   'subscription.view', // See the business's own subscriptions and payments to CloudInn (owner request 2026-12-04)
   'tutorials.view', // Open the Help Center: published Video Tutorials and Knowledge Base articles (owner request 2026-12-05)
@@ -164,6 +165,7 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   // Payouts (owner request 2026-11-27, "payout menu for business admin only").
   'payouts.manage': ['ADMIN'],
   'website.manage': ['ADMIN'],
+  'allInOne.manage': ['ADMIN'],
   'spinWheel.manage': ['ADMIN'],
   // The business's own subscription transactions, read-only (owner request 2026-12-04: "Business admin & manager can view
   // transaction details").

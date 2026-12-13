@@ -13,7 +13,7 @@ import { PagedRows } from '@/components/ui/paged-rows';
 import type { ManagedAccountRole, StaffAccount, StaffDepartmentSummary } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Field, FormErrors, inputClass } from '@/components/ui/fields';
+import { Field, FormErrors, inputClass, RequiredFields } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { PasswordInput } from '@/components/ui/password-input';
 import { useNotify } from '@/components/ui/notifications';
@@ -172,6 +172,13 @@ function StaffRegistration() {
     notify('Designation added.');
   }
 
+  // The email field; required (and shown in the required box) only for Receptionists, who sign in with it.
+  const emailField = (
+    <Field id="reg-email" label="Email id" required={form.role === 'RECEPTIONIST'}>
+      <input id="reg-email" type="email" inputMode="email" autoCapitalize="none" className={inputClass} maxLength={254} value={form.email} onChange={(e) => set('email', e.target.value)} />
+    </Field>
+  );
+
   return (
     <section className="flex flex-col gap-5">
       <div>
@@ -180,7 +187,9 @@ function StaffRegistration() {
 
       <form onSubmit={(event) => void save(event)} className="ui-card flex flex-col gap-4 p-5" noValidate aria-label="Staff registration form">
         {settings.data && settings.data.filter((d) => d.isActive).length === 0 && <p className="m-0 text-sm text-amber-700 dark:text-amber-300">Add a department first with the + next to Department (or in Staff Settings).</p>}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        {/* Required fields first, in one box (owner request 2026-12-13): role, department, designation, name, mobile, and the
+            email when it is needed (Receptionists sign in with it); the optional details follow. */}
+        <RequiredFields className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0 md:col-span-2">
             <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Role</legend>
             <div className="flex flex-wrap gap-x-6 gap-y-1">
@@ -246,9 +255,10 @@ function StaffRegistration() {
           <Field id="reg-mobile" label="Mobile no." required>
             <PhoneInput id="reg-mobile" required maxLength={40} value={form.phone} onChange={(value) => set('phone', value)} />
           </Field>
-          <Field id="reg-email" label="Email id" required={form.role === 'RECEPTIONIST'}>
-            <input id="reg-email" type="email" inputMode="email" autoCapitalize="none" className={inputClass} maxLength={254} value={form.email} onChange={(e) => set('email', e.target.value)} />
-          </Field>
+          {form.role === 'RECEPTIONIST' && emailField}
+        </RequiredFields>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          {form.role !== 'RECEPTIONIST' && emailField}
           <Field id="reg-join" label="Join date">
             <input id="reg-join" type="date" className={inputClass} value={form.joiningDate} onChange={(e) => set('joiningDate', e.target.value)} />
           </Field>

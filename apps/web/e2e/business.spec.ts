@@ -159,7 +159,7 @@ test.describe.serial('Admin edits property setup', () => {
   });
 
   // Proves the Admin adds a room type and a room and edits the room with its pencil; rooms have no menu (no Delete).
-  test('adds room types and rooms and edits a room', async () => {
+  test('adds room types and rooms and edits a room', async ({}, testInfo) => {
     await openPropertyTab(page, 'Room Types');
     await page.getByRole('button', { name: 'Add room type', exact: true }).click();
     const typeDialog = page.getByRole('dialog');
@@ -177,11 +177,53 @@ test.describe.serial('Admin edits property setup', () => {
     await roomDialog.getByLabel('Room type').selectOption({ label: `Suite ${runId}` });
     await roomDialog.getByRole('button', { name: 'Add room', exact: true }).click();
     await expect(page.getByRole('row', { name: /301/ })).toContainText('5200.00');
+    // The status columns use the Room Dashboard's card colours (owner request 2026-12-13): a new room is Active, Vacant
+    // and Clean, all in the dashboard's Available green, each with its text.
+    const chips = page.getByRole('row', { name: /301/ }).getByTestId('room-status-chip');
+    await expect(chips).toHaveText(['Active', 'Vacant', 'Clean']);
+    for (const chip of await chips.all()) {
+      await expect(chip).toHaveCSS('background-color', 'rgb(205, 236, 205)');
+      await expect(chip).toHaveCSS('color', 'rgb(29, 122, 43)');
+    }
 
     await expect(page.getByRole('button', { name: 'Actions for room 301' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Edit room 301' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+
+    // The other colours: room 301 shown as in Maintenance, Occupied and Dirty, then as Cleaning (the dashboard's red,
+    // violet, orange, and blue for cleaning in progress).
+    const show = async (statuses: { operationalStatus: string; occupancyStatus: string; housekeepingStatus: string }) => {
+      await page.unroute('**/api/v1/rooms?**');
+      await page.route('**/api/v1/rooms?**', async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as { items: { roomNumber: string }[] };
+        body.items = body.items.map((room) => (room.roomNumber === '301' ? { ...room, ...statuses } : room));
+        await route.fulfill({ response, json: body });
+      });
+      await page.reload();
+    };
+    const colours = async (expected: [string, string, string][]) => {
+      await expect(chips).toHaveText(expected.map(([label]) => label));
+      for (const [index, [, background, text]] of expected.entries()) {
+        await expect(chips.nth(index)).toHaveCSS('background-color', background);
+        await expect(chips.nth(index)).toHaveCSS('color', text);
+      }
+    };
+    await show({ operationalStatus: 'OUT_OF_SERVICE', occupancyStatus: 'OCCUPIED', housekeepingStatus: 'DIRTY' });
+    await colours([
+      ['Maintenance', 'rgb(249, 213, 211)', 'rgb(180, 35, 44)'],
+      ['Occupied', 'rgb(227, 221, 251)', 'rgb(90, 63, 192)'],
+      ['Dirty', 'rgb(247, 220, 203)', 'rgb(163, 65, 28)'],
+    ]);
+    await show({ operationalStatus: 'ACTIVE', occupancyStatus: 'VACANT', housekeepingStatus: 'CLEANING' });
+    await colours([
+      ['Active', 'rgb(205, 236, 205)', 'rgb(29, 122, 43)'],
+      ['Vacant', 'rgb(205, 236, 205)', 'rgb(29, 122, 43)'],
+      ['Cleaning', 'rgb(207, 226, 251)', 'rgb(29, 91, 181)'],
+    ]);
+    await page.getByRole('table').first().screenshot({ path: testInfo.outputPath('rooms-status-colours.png') });
+    await page.unroute('**/api/v1/rooms?**');
   });
 
   // Proves the API lets the Admin add but refuses deleting, even with a valid CSRF token.

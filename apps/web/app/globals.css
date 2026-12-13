@@ -255,6 +255,210 @@ body {
   :not(.ui-table-wrap) + .ui-table-footer {
     @apply mt-3 rounded-lg border-t-gray-200;
   }
+  /* The pagination bar always joins the table right above it, on every page (owner request 2026-12-13 "fix pagination bar
+     spacing between tables site wide"): in a container that spaces its items apart (gap-*, space-y-*), the bar is pulled
+     up by that gap, so the table and its bar read as one card. Generated for the gap sizes the app uses. */
+  .ui-table-wrap:has(+ .ui-table-footer) {
+    margin-bottom: 0;
+  }
+  .gap-0\.5 > .ui-table-wrap + .ui-table-footer,
+  .gap-y-0\.5 > .ui-table-wrap + .ui-table-footer {
+    margin-top: calc(var(--spacing) * -0.5);
+  }
+  .gap-1 > .ui-table-wrap + .ui-table-footer,
+  .gap-y-1 > .ui-table-wrap + .ui-table-footer {
+    margin-top: calc(var(--spacing) * -1);
+  }
+  .gap-1\.5 > .ui-table-wrap + .ui-table-footer,
+  .gap-y-1\.5 > .ui-table-wrap + .ui-table-footer {
+    margin-top: calc(var(--spacing) * -1.5);
+  }
+  .gap-2 > .ui-table-wrap + .ui-table-footer,
+  .gap-y-2 > .ui-table-wrap + .ui-table-footer {
+    margin-top: calc(var(--spacing) * -2);
+  }
+  .gap-2\.5 > .ui-table-wrap + .ui-table-footer,
+  .gap-y-2\.5 > .ui-table-wrap + .ui-table-footer {
+    margin-top: calc(var(--spacing) * -2.5);
+  }
+  .gap-3 > .ui-table-wrap + .ui-table-footer,
+  .gap-y-3 > .ui-table-wrap + .ui-table-footer {
+    margin-top: calc(var(--spacing) * -3);
+  }
+  .gap-3\.5 > .ui-table-wrap + .ui-table-footer,
+  .gap-y-3\.5 > .ui-table-wrap + .ui-table-footer {
+    margin-top: calc(var(--spacing) * -3.5);
+  }
+  .gap-4 > .ui-table-wrap + .ui-table-footer,
+  .gap-y-4 > .ui-table-wrap + .ui-table-footer {
+    margin-top: calc(var(--spacing) * -4);
+  }
+  .gap-5 > .ui-table-wrap + .ui-table-footer,
+  .gap-y-5 > .ui-table-wrap + .ui-table-footer {
+    margin-top: calc(var(--spacing) * -5);
+  }
+  .gap-6 > .ui-table-wrap + .ui-table-footer,
+  .gap-y-6 > .ui-table-wrap + .ui-table-footer {
+    margin-top: calc(var(--spacing) * -6);
+  }
+  .gap-8 > .ui-table-wrap + .ui-table-footer,
+  .gap-y-8 > .ui-table-wrap + .ui-table-footer {
+    margin-top: calc(var(--spacing) * -8);
+  }
+  .gap-10 > .ui-table-wrap + .ui-table-footer,
+  .gap-y-10 > .ui-table-wrap + .ui-table-footer {
+    margin-top: calc(var(--spacing) * -10);
+  }
+  @media (width >= 40rem) {
+    .sm\:gap-0\.5 > .ui-table-wrap + .ui-table-footer,
+    .sm\:gap-y-0\.5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -0.5);
+    }
+      .sm\:gap-1 > .ui-table-wrap + .ui-table-footer,
+    .sm\:gap-y-1 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -1);
+    }
+      .sm\:gap-1\.5 > .ui-table-wrap + .ui-table-footer,
+    .sm\:gap-y-1\.5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -1.5);
+    }
+      .sm\:gap-2 > .ui-table-wrap + .ui-table-footer,
+    .sm\:gap-y-2 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -2);
+    }
+      .sm\:gap-2\.5 > .ui-table-wrap + .ui-table-footer,
+    .sm\:gap-y-2\.5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -2.5);
+    }
+      .sm\:gap-3 > .ui-table-wrap + .ui-table-footer,
+    .sm\:gap-y-3 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -3);
+    }
+      .sm\:gap-3\.5 > .ui-table-wrap + .ui-table-footer,
+    .sm\:gap-y-3\.5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -3.5);
+    }
+      .sm\:gap-4 > .ui-table-wrap + .ui-table-footer,
+    .sm\:gap-y-4 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -4);
+    }
+      .sm\:gap-5 > .ui-table-wrap + .ui-table-footer,
+    .sm\:gap-y-5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -5);
+    }
+      .sm\:gap-6 > .ui-table-wrap + .ui-table-footer,
+    .sm\:gap-y-6 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -6);
+    }
+      .sm\:gap-8 > .ui-table-wrap + .ui-table-footer,
+    .sm\:gap-y-8 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -8);
+    }
+      .sm\:gap-10 > .ui-table-wrap + .ui-table-footer,
+    .sm\:gap-y-10 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -10);
+    }
+    }
+  @media (width >= 48rem) {
+    .md\:gap-0\.5 > .ui-table-wrap + .ui-table-footer,
+    .md\:gap-y-0\.5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -0.5);
+    }
+      .md\:gap-1 > .ui-table-wrap + .ui-table-footer,
+    .md\:gap-y-1 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -1);
+    }
+      .md\:gap-1\.5 > .ui-table-wrap + .ui-table-footer,
+    .md\:gap-y-1\.5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -1.5);
+    }
+      .md\:gap-2 > .ui-table-wrap + .ui-table-footer,
+    .md\:gap-y-2 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -2);
+    }
+      .md\:gap-2\.5 > .ui-table-wrap + .ui-table-footer,
+    .md\:gap-y-2\.5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -2.5);
+    }
+      .md\:gap-3 > .ui-table-wrap + .ui-table-footer,
+    .md\:gap-y-3 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -3);
+    }
+      .md\:gap-3\.5 > .ui-table-wrap + .ui-table-footer,
+    .md\:gap-y-3\.5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -3.5);
+    }
+      .md\:gap-4 > .ui-table-wrap + .ui-table-footer,
+    .md\:gap-y-4 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -4);
+    }
+      .md\:gap-5 > .ui-table-wrap + .ui-table-footer,
+    .md\:gap-y-5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -5);
+    }
+      .md\:gap-6 > .ui-table-wrap + .ui-table-footer,
+    .md\:gap-y-6 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -6);
+    }
+      .md\:gap-8 > .ui-table-wrap + .ui-table-footer,
+    .md\:gap-y-8 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -8);
+    }
+      .md\:gap-10 > .ui-table-wrap + .ui-table-footer,
+    .md\:gap-y-10 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -10);
+    }
+    }
+  @media (width >= 64rem) {
+    .lg\:gap-0\.5 > .ui-table-wrap + .ui-table-footer,
+    .lg\:gap-y-0\.5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -0.5);
+    }
+      .lg\:gap-1 > .ui-table-wrap + .ui-table-footer,
+    .lg\:gap-y-1 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -1);
+    }
+      .lg\:gap-1\.5 > .ui-table-wrap + .ui-table-footer,
+    .lg\:gap-y-1\.5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -1.5);
+    }
+      .lg\:gap-2 > .ui-table-wrap + .ui-table-footer,
+    .lg\:gap-y-2 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -2);
+    }
+      .lg\:gap-2\.5 > .ui-table-wrap + .ui-table-footer,
+    .lg\:gap-y-2\.5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -2.5);
+    }
+      .lg\:gap-3 > .ui-table-wrap + .ui-table-footer,
+    .lg\:gap-y-3 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -3);
+    }
+      .lg\:gap-3\.5 > .ui-table-wrap + .ui-table-footer,
+    .lg\:gap-y-3\.5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -3.5);
+    }
+      .lg\:gap-4 > .ui-table-wrap + .ui-table-footer,
+    .lg\:gap-y-4 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -4);
+    }
+      .lg\:gap-5 > .ui-table-wrap + .ui-table-footer,
+    .lg\:gap-y-5 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -5);
+    }
+      .lg\:gap-6 > .ui-table-wrap + .ui-table-footer,
+    .lg\:gap-y-6 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -6);
+    }
+      .lg\:gap-8 > .ui-table-wrap + .ui-table-footer,
+    .lg\:gap-y-8 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -8);
+    }
+      .lg\:gap-10 > .ui-table-wrap + .ui-table-footer,
+    .lg\:gap-y-10 > .ui-table-wrap + .ui-table-footer {
+      margin-top: calc(var(--spacing) * -10);
+    }
+    }
 
   /* Listing panel (the reference's shared table container): ONE flat white panel per list with a gray-200 border, 8px
      radius, and the reference's small shadow; its rows are separated by hairlines, never by nested cards:
@@ -356,11 +560,17 @@ body {
   background: var(--login-background);
 }
 /* Thin light grey scrollbar for the sidebar's navigation list (4px; owner request 2026-11-27 "scrollbar color change to
-   lightgrey", in both themes; it was mint #cbe8d8). */
+   lightgrey", in both themes; it was mint #cbe8d8). It is invisible until the pointer is over the sidebar, or a keyboard
+   user is moving through its links (owner request 2026-12-13 "by default scrollbar hide, when I hover left sidebar only
+   show scrollbar"). The space it takes stays the same, so nothing shifts when it appears; scrolling works either way. */
 .sidebar-scroll {
-  --sidebar-scroll-thumb: #d1d5db;
+  --sidebar-scroll-thumb: transparent;
   scrollbar-width: thin;
   scrollbar-color: var(--sidebar-scroll-thumb) transparent;
+}
+aside:hover .sidebar-scroll,
+.sidebar-scroll:has(:focus-visible) {
+  --sidebar-scroll-thumb: #d1d5db;
 }
 .sidebar-scroll::-webkit-scrollbar {
   width: 4px;

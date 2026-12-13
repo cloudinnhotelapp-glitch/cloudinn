@@ -88,7 +88,7 @@ describe('Customer enquiries (e2e)', () => {
     const manager = await login(tenant, 'MANAGER');
     const a = (await post(manager, '/enquiries', { ...ENQUIRY, customerName: 'Booked Guest' }).expect(201)).body as EnquiryView;
     const b = (await post(manager, '/enquiries', { ...ENQUIRY, customerName: 'Lost Guest', phone: '+91 90000 00002' }).expect(201)).body as EnquiryView;
-    const c = (await post(manager, '/enquiries', { customerName: 'No Reminder', phone: '+91 90000 00003', remindOn: null }).expect(201)).body as EnquiryView;
+    const c = (await post(manager, '/enquiries', { customerName: 'No Reminder', phone: '+91 90000 00003', checkInDate: d(20), checkOutDate: d(22), remindOn: null }).expect(201)).body as EnquiryView;
     expect(c.remindOn).toBeNull();
     await remindOnDay(a.id, d(-1));
     await remindOnDay(b.id, d(-1));
@@ -120,6 +120,9 @@ describe('Customer enquiries (e2e)', () => {
     expect(await messages({ phone: '+91 98450 11223' })).toContain('Enter the customer’s name (2 to 120 characters).');
     expect(await messages({ customerName: 'Anil' })).toContain('Enter the customer’s mobile number (digits, spaces, dashes, optional +).');
     expect(await messages({ ...ENQUIRY, checkOutDate: d(20) })).toEqual(['The check-out date must be after the check-in date.']);
+    // Both dates are required (owner request 2026-12-13).
+    expect(await messages({ ...ENQUIRY, checkInDate: undefined, checkOutDate: undefined })).toEqual(['Choose the check-in date.', 'Choose the check-out date.']);
+    expect(await messages({ ...ENQUIRY, checkOutDate: null })).toEqual(['Choose the check-out date.']);
     expect(await messages({ ...ENQUIRY, remindOn: d(-1) })).toEqual(['Choose today or a later date for the reminder.']);
     expect(await messages({ ...ENQUIRY, rooms: 0 })).toEqual(['Rooms: enter a whole number from 1 to 500.']);
     const otherType = await prisma.roomType.findFirstOrThrow({ where: { businessId: other.businessId } });

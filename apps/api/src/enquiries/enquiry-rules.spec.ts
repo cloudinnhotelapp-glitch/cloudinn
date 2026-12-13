@@ -23,14 +23,19 @@ describe('enquiryReminderDue', () => {
 });
 
 describe('enquiryProblems', () => {
-  const base = { customerName: 'Anil Menon', phone: '+91 98450 11223' };
+  const base = { customerName: 'Anil Menon', phone: '+91 98450 11223', checkInDate: '2026-12-20', checkOutDate: '2026-12-22' };
   const today = '2026-11-30';
-  it('accepts an enquiry with only a name and number', () => {
+  it('accepts an enquiry with a name, number, and dates', () => {
     expect(enquiryProblems(base, today, undefined)).toEqual([]);
   });
-  it('needs check-out after check-in, and check-in with a check-out', () => {
+  it('needs check-out after check-in', () => {
     expect(enquiryProblems({ ...base, checkInDate: '2026-12-20', checkOutDate: '2026-12-20' }, today, undefined)).toEqual(['The check-out date must be after the check-in date.']);
-    expect(enquiryProblems({ ...base, checkOutDate: '2026-12-20' }, today, undefined)).toEqual(['Choose the check-in date too.']);
+    expect(enquiryProblems({ ...base, checkInDate: null }, today, undefined)).toEqual(['Choose the check-in date.']);
+  });
+  // Both dates are required (owner request 2026-12-13).
+  it('needs both dates', () => {
+    expect(enquiryProblems({ customerName: 'Anil Menon', phone: '+91 98450 11223' }, today, undefined)).toEqual(['Choose the check-in date.', 'Choose the check-out date.']);
+    expect(enquiryProblems({ ...base, checkOutDate: '' }, today, undefined)).toEqual(['Choose the check-out date.']);
   });
   it('refuses a new reminder date in the past but keeps an unchanged one', () => {
     expect(enquiryProblems({ ...base, remindOn: '2026-11-29' }, today, undefined)).toEqual(['Choose today or a later date for the reminder.']);

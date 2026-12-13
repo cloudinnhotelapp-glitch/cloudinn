@@ -33,7 +33,7 @@ const MAX_RANGE_DAYS = 62;
 const PURGE_BATCH = 50;
 
 // A location row with its attendance settings.
-type AttendanceLocation = Awaited<ReturnType<PrismaService['location']['findFirstOrThrow']>>;
+export type AttendanceLocation = Awaited<ReturnType<PrismaService['location']['findFirstOrThrow']>>;
 
 // The result of measuring a device against a location's area.
 interface MeasuredPosition {
@@ -568,7 +568,7 @@ function workingMinutes(from: Date, to: Date): number {
 
 // Minutes beyond the shift start and grace period; 0 when on time or when no shift start is set.
 // The start is the assigned shift's when the user has one that day, otherwise the location's shift start.
-function lateMinutes(location: AttendanceLocation, date: string, checkInAt: Date, shiftStart?: string | null): number {
+export function lateMinutes(location: AttendanceLocation, date: string, checkInAt: Date, shiftStart?: string | null): number {
   const startTime = shiftStart ?? location.attendanceShiftStart;
   if (!startTime) return 0;
   const start = zonedDateTime(date, startTime, location.timezone);

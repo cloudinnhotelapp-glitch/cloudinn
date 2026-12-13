@@ -11,10 +11,13 @@
 // Buttons (owner screenshot 2026-11-19 "use as like this"): a green "Excel" button (downloads an .xlsx workbook), a red
 // "PDF" button (prints the list as a report; the browser's dialog saves it as PDF), and a dark navy "Import" button. Import
 // reads Excel workbooks (.xlsx) as well as CSV files.
+// Also on the Staff Attendance Report and Staff Salary Report (owner request 2026-12-13 "remove print and add export and
+// import option on both salary report and attendance report"): Excel downloads the chosen month, and Import adds past
+// attendance days or salary settings; these two have no PDF button (the reports' Print button was removed).
 'use client';
 
 import { useId, useRef, useState } from 'react';
-import { DATA_IMPORT_MAX_BYTES, DATA_IMPORT_MAX_ROWS, DATA_IMPORT_MAX_STAY_ROWS, type DataExportTable, type DataImportProblem, type DataImportResult, type DataTransferKind } from '@hms/shared';
+import { DATA_IMPORT_MAX_BYTES, DATA_IMPORT_MAX_ROWS, DATA_IMPORT_MAX_STAY_ROWS, STAFF_TRANSFER_KINDS, type DataExportTable, type DataImportProblem, type DataImportResult, type TransferKind } from '@hms/shared';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
@@ -31,7 +34,7 @@ const PDF = `${BUTTON} border-red-200 bg-red-50 text-red-600 hover:bg-red-100 da
 const IMPORT = `${BUTTON} border-[#0f172a] bg-[#0f172a] font-semibold text-white hover:bg-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600`;
 
 // Words for each kind of data.
-const WORDS: Record<DataTransferKind, { noun: string; nouns: string; examples: string }> = {
+const WORDS: Record<TransferKind, { noun: string; nouns: string; examples: string }> = {
   guests: { noun: 'guest', nouns: 'guests', examples: '“Guest Name”, “Mobile No.”, or “DOB”' },
   rooms: { noun: 'room', nouns: 'rooms', examples: '“Room No”, “Category”, or “Tariff”' },
   stays: {
@@ -40,7 +43,12 @@ const WORDS: Record<DataTransferKind, { noun: string; nouns: string; examples: s
     examples: '“Guest Name”, “Room No”, “Arrival”, “Departure”, “Tariff”, or “Bill Amount”',
   },
   'in-house': { noun: 'guest in house', nouns: 'guests in house', examples: '' },
+  attendance: { noun: 'attendance day', nouns: 'attendance days', examples: '“Employee ID”, “Name”, “Date”, “In Time”, “Out Time”, or “Status” (Present or Leave)' },
+  salary: { noun: 'salary', nouns: 'salaries', examples: '“Employee ID”, “Name”, “Salary type”, “Basic Salary”, “Working Days”, or “PF %”' },
 };
+
+// True for the staff reports, whose files come from /staff-transfer.
+const isStaffKind = (kind: TransferKind) => (STAFF_TRANSFER_KINDS as readonly string[]).includes(kind);
 
 // Most problem rows listed on screen (the rest are counted).
 const SHOWN_PROBLEMS = 50;
@@ -61,8 +69,11 @@ function save(blob: Blob, fileName: string) {
 const count = (n: number, noun: string, nouns: string) => `${n} ${n === 1 ? noun : nouns}`;
 
 // The Export and Import buttons, and the import popup.
-export function DataTransferButtons({ kind, onImported, exportOnly = false }: { kind: DataTransferKind; onImported?: () => void; exportOnly?: boolean }) {
+// "month" (YYYY-MM) is the month a staff report exports.
+export function DataTransferButtons({ kind, onImported, exportOnly = false, month }: { kind: TransferKind; onImported?: () => void; exportOnly?: boolean; month?: string }) {
   const notify = useNotify();
+  const staff = isStaffKind(kind);
+  const base = staff ? `/staff-transfer/${kind}` : `/data-transfer/${kind}`;
   const { noun, nouns, examples } = WORDS[kind];
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -76,8 +87,9 @@ export function DataTransferButtons({ kind, onImported, exportOnly = false }: { 
   async function download(what: 'excel' | 'template') {
     setBusy(what);
     try {
-      if (what === 'excel') save(await apiBlob(`/data-transfer/${kind}/export?format=xlsx`), `cloudinn-${kind}-${new Date().toISOString().slice(0, 10)}.xlsx`);
-      else save(await apiBlob(`/data-transfer/${kind}/template`), `cloudinn-${kind}-template.csv`);
+      if (what === 'excel' && staff) save(await apiBlob(`${base}/export?month=${month ?? ''}`), `cloudinn-${kind}-${month}.xlsx`);
+      else if (what === 'excel') save(await apiBlob(`${base}/export?format=xlsx`), `cloudinn-${kind}-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      else save(await apiBlob(`${base}/template`), `cloudinn-${kind}-template.csv`);
     } catch (error) {
       notify(errorMessages(error).join(' '), 'error');
     } finally {
@@ -89,7 +101,7 @@ export function DataTransferButtons({ kind, onImported, exportOnly = false }: { 
   async function pdf() {
     setBusy('pdf');
     try {
-      printReport(await apiGet<DataExportTable>(`/data-transfer/${kind}/report`));
+      printReport(await apiGet<DataExportTable>(`${base}/report`));
     } catch (error) {
       notify(errorMessages(error).join(' '), 'error');
     } finally {
@@ -101,7 +113,7 @@ export function DataTransferButtons({ kind, onImported, exportOnly = false }: { 
   function send(chosen: File, dryRun: boolean): Promise<DataImportResult> {
     const form = new FormData();
     form.append('file', chosen);
-    return apiUpload<DataImportResult>(`/data-transfer/${kind}/import?dryRun=${dryRun}`, form);
+    return apiUpload<DataImportResult>(`${base}/import?dryRun=${dryRun}`, form);
   }
 
   // Checks a chosen file straight away.
@@ -153,10 +165,12 @@ export function DataTransferButtons({ kind, onImported, exportOnly = false }: { 
         <Icon name={busy === 'excel' ? 'spinner' : 'excel'} className={`h-5 w-5${busy === 'excel' ? ' animate-spin' : ''}`} />
         Excel
       </button>
-      <button type="button" className={PDF} onClick={() => void pdf()} disabled={busy !== null} aria-busy={busy === 'pdf'}>
-        <Icon name={busy === 'pdf' ? 'spinner' : 'pdf'} className={`h-5 w-5${busy === 'pdf' ? ' animate-spin' : ''}`} />
-        PDF
-      </button>
+      {!staff && (
+        <button type="button" className={PDF} onClick={() => void pdf()} disabled={busy !== null} aria-busy={busy === 'pdf'}>
+          <Icon name={busy === 'pdf' ? 'spinner' : 'pdf'} className={`h-5 w-5${busy === 'pdf' ? ' animate-spin' : ''}`} />
+          PDF
+        </button>
+      )}
       {!exportOnly && (
         <button type="button" className={IMPORT} onClick={() => setOpen(true)} disabled={busy !== null}>
           <Icon name="importFile" className="h-5 w-5" />
@@ -206,7 +220,7 @@ export function DataTransferButtons({ kind, onImported, exportOnly = false }: { 
                 </ul>
               </Alert>
             )}
-            {check && <Summary result={check} noun={noun} nouns={nouns} />}
+            {check && <Summary result={check} noun={noun} nouns={nouns} staff={staff} />}
           </div>
         </ConfirmDialog>
       )}
@@ -215,12 +229,13 @@ export function DataTransferButtons({ kind, onImported, exportOnly = false }: { 
 }
 
 // What the check found: recognised and ignored columns, and the new, skipped, and failed rows.
-function Summary({ result, noun, nouns }: { result: DataImportResult; noun: string; nouns: string }) {
+// Staff reports call the left-out rows "Skipped": besides days or salaries already in CloudInn, they include absent days.
+function Summary({ result, noun, nouns, staff }: { result: DataImportResult; noun: string; nouns: string; staff: boolean }) {
   return (
     <div className="flex flex-col gap-3" data-testid="import-check">
       <dl className="m-0 grid grid-cols-3 gap-2 text-center">
         <Figure label={`New ${nouns}`} value={result.created} tone="text-emerald-700 dark:text-emerald-300" />
-        <Figure label="Already in CloudInn" value={result.skipped.length} tone="text-slate-700 dark:text-slate-200" />
+        <Figure label={staff ? 'Skipped' : 'Already in CloudInn'} value={result.skipped.length} tone="text-slate-700 dark:text-slate-200" />
         <Figure label="With mistakes" value={result.failed.length} tone="text-red-600 dark:text-red-300" />
       </dl>
       <p className="m-0 text-sm text-slate-600 dark:text-slate-300">
@@ -235,7 +250,7 @@ function Summary({ result, noun, nouns }: { result: DataImportResult; noun: stri
         </Alert>
       )}
       <Problems title="Rows with mistakes (not imported)" problems={result.failed} tone="error" />
-      <Problems title={`Already in CloudInn (skipped; the existing ${noun} is kept)`} problems={result.skipped} tone="warning" />
+      <Problems title={staff ? 'Skipped (nothing in CloudInn is changed)' : `Already in CloudInn (skipped; the existing ${noun} is kept)`} problems={result.skipped} tone="warning" />
     </div>
   );
 }

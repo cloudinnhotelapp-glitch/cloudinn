@@ -125,6 +125,8 @@ describe('Google Business Profile (e2e)', () => {
   async function tenant(): Promise<{ t: TestTenant; admin: SessionCookies }> {
     const t = await createTenant(prisma);
     tenants.push(t);
+    // Google Business Profile is a feature the Super Admin allows per business (owner request 2026-12-13).
+    await prisma.business.update({ where: { id: t.businessId }, data: { enabledFeatures: ['googleBusiness'] } });
     const admin = await login(t.users.ADMIN);
     await api(admin).post('/auth/active-location', { locationId: t.locations[0]!.id }).expect(200);
     return { t, admin };

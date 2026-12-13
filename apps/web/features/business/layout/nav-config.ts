@@ -52,14 +52,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Enquiries', href: '/enquiries', icon: 'enquiry', permission: 'enquiries.manage', available: true },
     ],
   },
-  // Guest Engagement (owner request 2026-12-06): Admins set up the spin wheel offers. The Guest Feedback page was removed
-  // (owner request 2026-12-06 "remove guest feedback and related functionalities only keep google review link").
-  {
-    title: 'Guest Engagement',
-    items: [
-      { label: 'Spin Wheel Offers', href: '/spin-wheel', icon: 'gift', permission: 'spinWheel.manage', available: true },
-    ],
-  },
   {
     title: 'Reservations',
     items: [
@@ -101,7 +93,6 @@ export const NAV_GROUPS: NavGroup[] = [
       // Separate detailed reports, each on its own page (owner request 2026-12-12); the Payout Report is for the payouts role.
       { label: 'Revenue', href: '/reports/revenue', icon: 'insights', permission: 'reports.view', available: true },
       { label: 'Monthly GST Statement', href: '/reports/gst-statement', icon: 'receipt', permission: 'reports.view', available: true },
-      { label: 'Monthly Non-GST Statement', href: '/reports/non-gst-statement', icon: 'file', permission: 'reports.view', available: true },
       { label: 'Guest Rate Report', href: '/reports/guest-rates', icon: 'tag', permission: 'reports.view', available: true },
       { label: 'Payout Report', href: '/reports/payouts', icon: 'wallet', permission: 'payouts.manage', available: true },
       { label: 'Subscription', href: '/my-subscription', icon: 'payments', permission: 'subscription.view', available: true },
@@ -142,7 +133,7 @@ export const NAV_GROUPS: NavGroup[] = [
       // The hotel's public website, for Admins only (owner request 2026-11-29).
       { label: 'Create Website', href: '/website', icon: 'globe', permission: 'website.manage', available: true },
       // The All-in-One QR page builder, beside Create Website (owner request 2026-12-10).
-      { label: 'All-in-One QR', href: '/all-in-one', icon: 'qrCode', permission: 'website.manage', available: true },
+      { label: 'All-in-One QR', href: '/all-in-one', icon: 'qrCode', permission: 'allInOne.manage', available: true },
       // Refer & Earn (owner request 2026-12-12): the business's referral code, link, cashback wallet and referrals.
       { label: 'Refer & Earn', href: '/refer-earn', icon: 'gift', permission: 'referrals.view', available: true },
     ],
@@ -166,6 +157,15 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Settings', href: '/google-business/settings', icon: 'settings', permission: 'googleBusiness.view', available: true },
     ],
   },
+  // Guest Engagement (owner request 2026-12-06), the last section of the menu (owner request 2026-12-13 "move this menu at
+  // bottom"; Help is pinned below the list): Admins set up the spin wheel offers. The Guest Feedback page was removed
+  // (owner request 2026-12-06 "remove guest feedback and related functionalities only keep google review link").
+  {
+    title: 'Guest Engagement',
+    items: [
+      { label: 'Spin Wheel Offers', href: '/spin-wheel', icon: 'gift', permission: 'spinWheel.manage', available: true },
+    ],
+  },
   // The Help Center (video tutorials and help articles, English and Malayalam) for Admins, Managers, and Receptionists (owner request 2026-12-05).
   {
     title: 'Help',
@@ -173,7 +173,8 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-// Sidebar of the Classic Theme (owner request 2026-11-20): the same pages, grouped under plain headings the way front-desk
+// Sidebar of both themes (Classic Theme owner request 2026-11-20; the Modern Theme too since owner request 2026-12-13 "use
+// classic theme left menubar section wise in modern theme also"): the same pages, grouped under plain headings the way front-desk
 // software is usually organised, so a receptionist can scan it. Items are picked from NAV_GROUPS by address (labels,
 // icons, and permissions are unchanged); anything not placed here is listed under "More".
 const CLASSIC_LAYOUT: { title: string; hrefs: string[] }[] = [
@@ -181,16 +182,16 @@ const CLASSIC_LAYOUT: { title: string; hrefs: string[] }[] = [
   { title: 'Front Desk', hrefs: ['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries'] },
   { title: 'Rooms', hrefs: ['/room-reservation', '/group-reservation', '/availability', '/conference-hall'] },
   { title: 'Housekeeping & Inventory', hrefs: ['/housekeeping', '/inventory', '/maintenance', '/assets'] },
-  { title: 'Reports', hrefs: ['/reports', '/reports/revenue', '/reports/gst-statement', '/reports/non-gst-statement', '/reports/guest-rates', '/reports/payouts', '/payouts', '/my-subscription'] },
+  { title: 'Reports', hrefs: ['/reports', '/reports/revenue', '/reports/gst-statement', '/reports/guest-rates', '/reports/payouts', '/payouts', '/my-subscription'] },
   { title: 'Staff', hrefs: ['/attendance', '/attendance/history'] },
   { title: 'Staff Management', hrefs: ['/staff-management', '/staff-management/settings', '/staff-management/permissions', '/attendance/manage', '/attendance/report', '/salary', '/salary/report'] },
-  { title: 'Guest Engagement', hrefs: ['/spin-wheel'] },
   { title: 'Marketing', hrefs: ['/ads', '/offers', '/website', '/all-in-one', '/refer-earn'] },
   { title: 'Google Business Profile', hrefs: ['/google-business', '/google-business/profile', '/google-business/maps', '/google-business/reviews', '/google-business/media', '/google-business/posts', '/google-business/hours', '/google-business/hotel-information', '/google-business/performance', '/google-business/notifications', '/google-business/settings'] },
+  { title: 'Guest Engagement', hrefs: ['/spin-wheel'] },
   { title: 'Help', hrefs: ['/help-center'] },
 ];
 
-// The Classic Theme's sidebar groups.
+// The sidebar groups (both themes).
 export function classicNavGroups(): NavGroup[] {
   const items = new Map(NAV_GROUPS.flatMap((group) => group.items).map((item) => [item.href, item]));
   const placed = new Set<string>();

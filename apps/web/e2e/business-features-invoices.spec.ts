@@ -31,17 +31,25 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
   const features = page.getByRole('list', { name: 'Features' });
   const enquiries = features.getByRole('switch', { name: 'Enquiries' });
   await expect(enquiries).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByTestId('features-summary')).toHaveText('2 features switched off (2 new, not allowed yet).');
+  await expect(page.getByTestId('features-summary')).toHaveText('4 features switched off (4 new, not allowed yet).');
   // New features start hidden until allowed per business (owner request 2026-12-12): Refer & Earn and the AI Assistant
   // (hidden by default, owner "yes" 2026-12-12).
   await expect(page.getByText('New features are hidden from every business until you switch them on here for that business.')).toBeVisible();
-  await expect(features.getByText('New', { exact: true })).toHaveCount(2);
+  await expect(features.getByText('New', { exact: true })).toHaveCount(4);
+  // All-in-One QR has its own switch (owner request 2026-12-13), hidden until allowed.
+  await expect(features.getByRole('switch', { name: 'All-in-One QR' })).toHaveAttribute('aria-checked', 'false');
+  // The Offers switch is named Promotions, like its menu item (owner request 2026-12-13).
+  await expect(features.getByRole('switch', { name: 'Promotions' })).toHaveAttribute('aria-checked', 'true');
+  await expect(features.getByRole('switch', { name: 'Offers', exact: true })).toHaveCount(0);
+  await expect(features).toContainText('Guest promotions sent on WhatsApp.');
+  // Google Business Profile is in the list too (owner request 2026-12-13), hidden until allowed.
+  await expect(features.getByRole('switch', { name: 'Google Business Profile' })).toHaveAttribute('aria-checked', 'false');
   await expect(features.getByRole('switch', { name: 'AI Assistant' })).toHaveAttribute('aria-checked', 'false');
   await expect(features.getByRole('switch', { name: 'Refer & Earn' })).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByRole('button', { name: 'Save features' })).toBeDisabled();
   await enquiries.click();
   await expect(enquiries).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByTestId('features-summary')).toHaveText('3 features switched off (2 new, not allowed yet).');
+  await expect(page.getByTestId('features-summary')).toHaveText('5 features switched off (4 new, not allowed yet).');
   await page.getByRole('button', { name: 'Save features' }).click();
   const confirm = page.getByRole('dialog', { name: `Save features for ${featureSwitches.businessName}?` });
   await expect(confirm.getByRole('list', { name: 'Changes' })).toHaveText('Switch off: Enquiries');
@@ -51,7 +59,7 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
   // Saved: still off after a reload.
   await page.reload();
   await expect(page.getByRole('list', { name: 'Features' }).getByRole('switch', { name: 'Enquiries' })).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByTestId('features-summary')).toHaveText('3 features switched off (2 new, not allowed yet).');
+  await expect(page.getByTestId('features-summary')).toHaveText('5 features switched off (4 new, not allowed yet).');
 
   // The business's Admin no longer has Enquiries in the menu; Guests (not switchable) is still there.
   const admin = featureSwitches.users.ADMIN;

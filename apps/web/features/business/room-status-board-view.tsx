@@ -34,7 +34,7 @@ import { useT } from '@/lib/i18n/language';
 import { addDays, formatDateTimeIn, formatDay, formatMoney, hotelToday } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
-import { BOARD_STATUS_STYLES } from '@/lib/room-status';
+import { BOARD_STATUS_STYLES, DASHBOARD_CHIPS } from '@/lib/room-status';
 import { ROOM_STATUS_COLOURS } from './room-status-colours';
 
 // How often the dashboard refreshes itself.
@@ -75,6 +75,9 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
   const [roomTypeId, setRoomTypeId] = useState('');
   const [status, setStatus] = useState<RoomBoardStatus | ''>(initialStatus(searchParams.get('status')));
   const [searchInput, setSearchInput] = useState('');
+  // Phones show the filters behind one icon button (owner request 2026-12-13 "on mobile make filteration in one icon").
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilters = [floorId, roomTypeId, status].filter(Boolean).length;
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<RoomBoardRow | null>(null);
   const board = useApiQuery<RoomStatusBoard>('/rooms/status-board', { floorId, roomTypeId, status, search });
@@ -161,8 +164,8 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
 
   const content = (
     <section className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="mr-auto">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
           {embedded ? <h2 className="ui-section-title m-0">{t(title)}</h2> : <h1 className="ui-page-title">{t(title)}</h1>}
           {/* Embedded in the Classic dashboard, whose heading already names the location and the day. */}
           {!embedded && (
@@ -172,9 +175,18 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
             </p>
           )}
         </div>
-        <Button variant="secondary" onClick={reload} busy={board.loading && !!board.data}>
-          {t('Refresh')}
-        </Button>
+        {/* A round refresh icon on the right, beside the title (owner request 2026-12-13 "instead of refresh button use icon and align right side"). */}
+        <button
+          type="button"
+          onClick={reload}
+          disabled={board.loading && !!board.data}
+          aria-busy={(board.loading && !!board.data) || undefined}
+          aria-label={t('Refresh')}
+          title={t('Refresh')}
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white shadow-sm transition-colors hover:bg-slate-700 disabled:cursor-wait disabled:opacity-70 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+        >
+          <Icon name="refresh" className={`h-5 w-5 ${board.loading && board.data ? 'motion-safe:animate-spin' : ''}`} />
+        </button>
       </div>
 
       {counts && classic && (
@@ -185,8 +197,9 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
           ))}
         </ul>
       )}
+      {/* Four small square tiles per row on phones, 14px apart both ways (owner requests 2026-12-13 "make it like in mobile", "add column spacing little more", "space increase little more"). */}
       {counts && !classic && (
-        <ul aria-label="Status counts" className="m-0 grid list-none grid-cols-2 gap-4 p-0 sm:grid-cols-3 lg:grid-cols-6">
+        <ul aria-label="Status counts" className="m-0 grid list-none grid-cols-4 gap-3.5 p-0 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
           <Counter label={t('Total rooms')} count={total} look={COUNTER_TILES.TOTAL} pressed={status === ''} onClick={() => setStatus('')} />
           {SHOWN_STATUSES.map((value) => (
             <Counter key={value} label={t(BOARD_STATUS_STYLES[value].label)} count={counts[value]} look={COUNTER_TILES[value]} pressed={status === value} onClick={() => setStatus(status === value ? '' : value)} />
@@ -207,13 +220,30 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
             <Button type="submit" variant="secondary" className="rounded-full! py-2!">
               {t('Search')}
             </Button>
+            {/* Phones only: one sliders button opens the dropdowns below; the number shows how many filters are on. */}
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((open) => !open)}
+              aria-expanded={filtersOpen}
+              aria-controls={`${idPrefix}-filters`}
+              aria-label={activeFilters ? t('Filters ({count} on)', { count: activeFilters }) : t('Filters')}
+              className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors sm:hidden ${filtersOpen ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100'}`}
+            >
+              <Icon name="sliders" className="h-5 w-5" />
+              {activeFilters > 0 && (
+                <span aria-hidden="true" className="absolute -end-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-brand-600 px-1 text-[10px] font-bold leading-none text-white">
+                  {activeFilters}
+                </span>
+              )}
+            </button>
           </form>
+          <div id={`${idPrefix}-filters`} className={`${filtersOpen ? 'max-sm:grid' : 'max-sm:hidden'} w-full grid-cols-2 gap-2 sm:contents`}>
           {locations.length > 1 && (
             <>
               <label htmlFor={`${idPrefix}-location`} className="sr-only">
                 {t('Property shown')}
               </label>
-              <select id={`${idPrefix}-location`} className={compactInputClass} value={info?.activeLocationId ?? ''} onChange={(e) => void changeLocation(e.target.value)}>
+              <select id={`${idPrefix}-location`} className={`${compactInputClass} max-sm:col-span-2 max-sm:w-full`} value={info?.activeLocationId ?? ''} onChange={(e) => void changeLocation(e.target.value)}>
                 {locations.map((location) => (
                   <option key={location.id} value={location.id}>
                     {location.name}
@@ -225,7 +255,7 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
           <label htmlFor={`${idPrefix}-floor`} className="sr-only">
             {t('Floor')}
           </label>
-          <select id={`${idPrefix}-floor`} className={compactInputClass} value={floorId} onChange={(e) => setFloorId(e.target.value)}>
+          <select id={`${idPrefix}-floor`} className={`${compactInputClass} max-sm:w-full`} value={floorId} onChange={(e) => setFloorId(e.target.value)}>
             <option value="">{t('All floors')}</option>
             {facets.floors.map(([id, name]) => (
               <option key={id} value={id}>
@@ -236,7 +266,7 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
           <label htmlFor={`${idPrefix}-type`} className="sr-only">
             {t('Room type')}
           </label>
-          <select id={`${idPrefix}-type`} className={compactInputClass} value={roomTypeId} onChange={(e) => setRoomTypeId(e.target.value)}>
+          <select id={`${idPrefix}-type`} className={`${compactInputClass} max-sm:w-full`} value={roomTypeId} onChange={(e) => setRoomTypeId(e.target.value)}>
             <option value="">{t('All room types')}</option>
             {facets.types.map(([id, name]) => (
               <option key={id} value={id}>
@@ -247,7 +277,7 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
           <label htmlFor={`${idPrefix}-status`} className="sr-only">
             {t('Status')}
           </label>
-          <select id={`${idPrefix}-status`} className={compactInputClass} value={status} onChange={(e) => setStatus(e.target.value as RoomBoardStatus | '')}>
+          <select id={`${idPrefix}-status`} className={`${compactInputClass} max-sm:col-span-2 max-sm:w-full`} value={status} onChange={(e) => setStatus(e.target.value as RoomBoardStatus | '')}>
             <option value="">{t('All statuses')}</option>
             {SHOWN_STATUSES.map((value) => (
               <option key={value} value={value}>
@@ -255,6 +285,7 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
               </option>
             ))}
           </select>
+          </div>
         </div>
 
         {board.error ? <ErrorState error={board.error} onRetry={reload} /> : null}
@@ -267,8 +298,8 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
           groups.map((group) => (
           <section key={group.name ?? ''} aria-label={group.name ?? t(groups.length > 1 ? 'Other rooms' : 'Rooms')} className="flex flex-col gap-2">
             <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-slate-500">{group.name ?? t(groups.length > 1 ? 'Other rooms' : 'Rooms')}</h2>
-            {/* At most 5 room cards in a row in the Modern theme (owner request 2026-12-12 "for modern theme make it 5 in one row"; was 6 on wide screens); one per row on phones (owner request 2026-12-13 "on mobile make it one"). */}
-            <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {/* At most 5 room cards in a row in the Modern theme (owner request 2026-12-12 "for modern theme make it 5 in one row"; was 6 on wide screens); two per row on phones (owner request 2026-12-13 "make two columns in one row"; was one per row). */}
+            <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
               {group.rows.map((row) => (
                 <RoomCard key={row.id} row={row} timezone={board.data!.timezone} abilities={abilities} onOpen={() => setSelected(row)} onClean={markClean} />
               ))}
@@ -494,7 +525,7 @@ function Counter({ label, count, look, pressed, onClick }: { label: string; coun
         aria-label={`${count} ${label}`}
         className="group block w-full rounded-2xl border-0 bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
       >
-        <PastelTile tone={look.tone} icon={look.icon} value={count} label={label} selected={pressed} labelInside />
+        <PastelTile tone={look.tone} icon={look.icon} value={count} label={label} selected={pressed} labelInside compactOnPhone />
       </button>
     </li>
   );
@@ -506,7 +537,7 @@ const CARD_LOOKS: Record<RoomBoardStatus, { card: string; bar: string; chip: str
   AVAILABLE: {
     card: 'border-[#b5e2bb] bg-[#eef9ee] dark:border-green-900 dark:bg-green-950/50',
     bar: 'bg-[#1d7a2b] dark:bg-green-500',
-    chip: 'bg-[#cdeccd] text-[#1d7a2b] dark:bg-green-900/70 dark:text-green-300',
+    chip: DASHBOARD_CHIPS.green,
     icon: 'checkCircle',
     action: 'bg-[#1d7a2b] text-white hover:bg-[#17631f]',
     details: 'border-[#9fd8a6] text-[#1d7a2b] dark:border-green-700 dark:text-green-300',
@@ -514,7 +545,7 @@ const CARD_LOOKS: Record<RoomBoardStatus, { card: string; bar: string; chip: str
   RESERVED: {
     card: 'border-[#bcd4f6] bg-[#edf3fd] dark:border-blue-900 dark:bg-blue-950/50',
     bar: 'bg-[#1d5bb5] dark:bg-blue-500',
-    chip: 'bg-[#cfe2fb] text-[#1d5bb5] dark:bg-blue-900/70 dark:text-blue-300',
+    chip: DASHBOARD_CHIPS.blue,
     icon: 'calendarCheck',
     action: 'bg-[#1d5bb5] text-white hover:bg-[#174a93]',
     details: 'border-[#a9c8f3] text-[#1d5bb5] dark:border-blue-700 dark:text-blue-300',
@@ -522,7 +553,7 @@ const CARD_LOOKS: Record<RoomBoardStatus, { card: string; bar: string; chip: str
   OCCUPIED: {
     card: 'border-[#d3caf8] bg-[#f4f1fe] dark:border-violet-900 dark:bg-violet-950/50',
     bar: 'bg-[#5a3fc0] dark:bg-violet-500',
-    chip: 'bg-[#e3ddfb] text-[#5a3fc0] dark:bg-violet-900/70 dark:text-violet-300',
+    chip: DASHBOARD_CHIPS.violet,
     icon: 'bed',
     action: 'bg-[#5a3fc0] text-white hover:bg-[#4a33a0]',
     details: 'border-[#c4b8f5] text-[#5a3fc0] dark:border-violet-700 dark:text-violet-300',
@@ -530,7 +561,7 @@ const CARD_LOOKS: Record<RoomBoardStatus, { card: string; bar: string; chip: str
   NEEDS_CLEANING: {
     card: 'border-[#f4cdb6] bg-[#fdf1e9] dark:border-orange-900 dark:bg-orange-950/50',
     bar: 'bg-[#a3411c] dark:bg-orange-500',
-    chip: 'bg-[#f7dccb] text-[#a3411c] dark:bg-orange-900/70 dark:text-orange-300',
+    chip: DASHBOARD_CHIPS.orange,
     icon: 'sparkles',
     action: 'bg-[#a3411c] text-white hover:bg-[#86351a]',
     details: 'border-[#f0bea0] text-[#a3411c] dark:border-orange-700 dark:text-orange-300',
@@ -538,7 +569,7 @@ const CARD_LOOKS: Record<RoomBoardStatus, { card: string; bar: string; chip: str
   OUT_OF_SERVICE: {
     card: 'border-[#f5c1be] bg-[#fdecec] dark:border-red-900 dark:bg-red-950/50',
     bar: 'bg-[#b4232c] dark:bg-red-500',
-    chip: 'bg-[#f9d5d3] text-[#b4232c] dark:bg-red-900/70 dark:text-red-300',
+    chip: DASHBOARD_CHIPS.red,
     icon: 'alertTriangle',
     action: 'bg-[#b4232c] text-white hover:bg-[#931c24]',
     details: 'border-[#f1aeab] text-[#b4232c] dark:border-red-700 dark:text-red-300',
@@ -546,15 +577,16 @@ const CARD_LOOKS: Record<RoomBoardStatus, { card: string; bar: string; chip: str
   INACTIVE: {
     card: 'border-[#d5dde7] bg-[#f3f6f9] opacity-80 dark:border-slate-700 dark:bg-slate-900',
     bar: 'bg-[#475569] dark:bg-slate-500',
-    chip: 'bg-[#e2e8f0] text-[#475569] dark:bg-slate-800 dark:text-slate-300',
+    chip: DASHBOARD_CHIPS.slate,
     icon: 'toggleOff',
     action: 'bg-[#475569] text-white hover:bg-[#334155]',
     details: 'border-[#cbd5e1] text-[#475569] dark:border-slate-600 dark:text-slate-300',
   },
 };
 
-// Classes of the main action button of a card (it fills the row beside the round Details button).
-const ACTION_CLASS = 'inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-bold no-underline shadow-sm transition-colors';
+// Classes of the main action button of a card (it fills the row beside the round Details button; on phones it takes a full
+// line of its own, owner request 2026-12-13 "button two line full width").
+const ACTION_CLASS = 'inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-bold no-underline shadow-sm transition-colors max-sm:w-full max-sm:py-2';
 
 // One compact room card (six in a row on wide screens): a colour strip, the room number with its status icon, the room
 // type and status, a few short lines for that status, and the main action with a round Details button.
@@ -631,7 +663,7 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
           {body}
         </button>
       )}
-      <div className="flex items-center gap-1.5 px-3 pb-3">
+      <div className="flex items-center gap-1.5 px-3 pb-3 max-sm:flex-col max-sm:items-stretch">
         {checkInHere && (
           <Link onClick={(e) => checkInClick(e)} href={`/check-in/walk-in?roomId=${row.id}`} className={`${ACTION_CLASS} ${look.action}`}>
             <Icon name="key" className="h-4 w-4" />
@@ -675,10 +707,11 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
           onClick={onOpen}
           aria-label={`Details of room ${row.roomNumber}`}
           title={t('Details')}
-          className={`inline-flex h-[30px] items-center justify-center gap-1 rounded-lg border bg-white/90 text-[11px] font-bold transition-colors hover:bg-white dark:bg-slate-900/70 dark:hover:bg-slate-900 ${hasAction ? 'w-[30px] shrink-0' : 'flex-1 px-2'} ${look.details}`}
+          className={`inline-flex h-[30px] items-center justify-center gap-1 rounded-lg border bg-white/90 text-[11px] font-bold transition-colors hover:bg-white dark:bg-slate-900/70 dark:hover:bg-slate-900 ${hasAction ? 'w-[30px] shrink-0 max-sm:w-full max-sm:px-2' : 'flex-1 px-2'} ${look.details}`}
         >
           <Icon name="info" className="h-4 w-4" />
-          {!hasAction && t('Details')}
+          {/* With an action beside it the button shows only the icon, except on phones where it has its own line. */}
+          <span className={hasAction ? 'max-sm:inline sm:hidden' : ''}>{t('Details')}</span>
         </button>
       </div>
     </li>

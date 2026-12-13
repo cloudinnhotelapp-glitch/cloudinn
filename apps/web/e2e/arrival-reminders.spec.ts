@@ -41,6 +41,19 @@ test('pops up advance bookings 2 days before check-in and sends the guest a What
   await expect(items.nth(0)).toContainText(tomorrow.reservationNumber);
   await expect(items.nth(1)).toContainText(inTwoDays.guestName);
   await expect(items.nth(1)).toContainText('In 2 days');
+  // The day badge keeps its text on one line with at least 8px on each side (owner request 2026-12-13 "fix padding").
+  for (const badge of await panel.getByTestId('arrival-reminder-when').all()) {
+    const room = await badge.evaluate((el) => {
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      const inner = text.getBoundingClientRect();
+      const outer = el.getBoundingClientRect();
+      return { left: inner.left - outer.left, right: outer.right - inner.right, lines: Math.round(inner.height / parseFloat(getComputedStyle(el).lineHeight)) };
+    });
+    expect(room.left).toBeGreaterThanOrEqual(16);
+    expect(room.right).toBeGreaterThanOrEqual(16);
+    expect(room.lines).toBe(1);
+  }
   await expect(panel).not.toContainText(inThreeDays.guestName);
   await page.screenshot({ path: testInfo.outputPath('arrival-reminders-popup.png') });
 

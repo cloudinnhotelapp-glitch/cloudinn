@@ -121,8 +121,12 @@ async function main(): Promise<void> {
   const payouts = await createTenant(prisma, { roomsPerLocation: 1 });
   // Create Website: its Admin builds and publishes the hotel website (owner request 2026-11-29); one location, two rooms.
   const website = await createTenant(prisma, { roomsPerLocation: 2 });
+  // All-in-One QR, allowed for this business (its own feature since 2026-12-13, hidden until allowed).
+  await prisma.business.update({ where: { id: website.businessId }, data: { enabledFeatures: ['allInOne'] } });
   // Google Business Profile (owner request 2026-12-11): its Admin connects Google (the local stand-in) and links a location.
   const googleBusiness = await createTenant(prisma, { roomsPerLocation: 1 });
+  // Allowed for this business by the Super Admin (a new feature since 2026-12-13, hidden until allowed).
+  await prisma.business.update({ where: { id: googleBusiness.businessId }, data: { enabledFeatures: ['googleBusiness'] } });
   // Group discount: its Manager checks in a group with a percentage discount and checks one room out (owner request 2026-11-29).
   const groupDiscount = await createTenant(prisma, { roomsPerLocation: 2 });
   // Without GST: its Manager checks a guest in and out without GST (owner request 2026-11-29).

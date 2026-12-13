@@ -30,7 +30,7 @@ import {
   formatClock,
 } from '@hms/shared';
 import { Button } from '@/components/ui/button';
-import { Field, FormErrors, compactInputClass, inputClass, searchInputClass } from '@/components/ui/fields';
+import { Field, FormErrors, compactInputClass, inputClass, searchInputClass, RequiredFields } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { ErrorState, LoadingState } from '@/components/ui/states';
@@ -407,37 +407,30 @@ function ReservationFormBody({
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <Field id="new-guest-name" label="Full name" required>
-                  <input id="new-guest-name" className={inputClass} maxLength={160} value={newGuest.fullName} onChange={(e) => setNewGuest({ ...newGuest, fullName: e.target.value })} />
-                </Field>
-                <Field id="new-guest-phone" label="Mobile number" required>
-                  <PhoneInput id="new-guest-phone" required maxLength={40} value={newGuest.phone} onChange={(phone) => setNewGuest({ ...newGuest, phone })} />
-                </Field>
-                <Field id="new-guest-email" label="Email address">
-                  <input id="new-guest-email" type="email" className={inputClass} maxLength={254} value={newGuest.email} onChange={(e) => setNewGuest({ ...newGuest, email: e.target.value })} />
-                </Field>
-                <p className="m-0 text-xs text-slate-500 sm:col-span-3">More details and ID documents can be added later on the guest’s page.</p>
+              <div className="flex flex-col gap-4">
+                {/* Required fields first, in one box (owner request 2026-12-13). */}
+                <RequiredFields>
+                  <Field id="new-guest-name" label="Full name" required>
+                    <input id="new-guest-name" className={inputClass} maxLength={160} value={newGuest.fullName} onChange={(e) => setNewGuest({ ...newGuest, fullName: e.target.value })} />
+                  </Field>
+                  <Field id="new-guest-phone" label="Mobile number" required>
+                    <PhoneInput id="new-guest-phone" required maxLength={40} value={newGuest.phone} onChange={(phone) => setNewGuest({ ...newGuest, phone })} />
+                  </Field>
+                </RequiredFields>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Field id="new-guest-email" label="Email address">
+                    <input id="new-guest-email" type="email" className={inputClass} maxLength={254} value={newGuest.email} onChange={(e) => setNewGuest({ ...newGuest, email: e.target.value })} />
+                  </Field>
+                  <p className="m-0 text-xs text-slate-500 sm:col-span-2">More details and ID documents can be added later on the guest’s page.</p>
+                </div>
               </div>
             )}
           </Step>
 
           <Step number={2} title="Stay">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {!editing && (
-                <Field id="reservation-number" label="Reservation no." hint="Blank = next number, or enter your own (e.g. OTA booking no.)">
-                  <input
-                    id="reservation-number"
-                    className={inputClass}
-                    maxLength={30}
-                    placeholder="Automatic"
-                    autoComplete="off"
-                    aria-describedby="reservation-number-hint"
-                    value={reservationNo}
-                    onChange={(e) => setReservationNo(e.target.value)}
-                  />
-                </Field>
-              )}
+            {/* Required fields first, in one box (owner request 2026-12-13): how the stay is counted, the dates (or the start
+                time and hours), and the adults; the other stay details follow. */}
+            <RequiredFields className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Field id="reservation-stay-by" label="Stay by">
                 <select
                   id="reservation-stay-by"
@@ -456,9 +449,11 @@ function ReservationFormBody({
               <Field id="reservation-check-in" label={hourly ? 'Date' : 'Check-in date'} required>
                 <input id="reservation-check-in" type="date" className={inputClass} min={editing ? undefined : today} value={checkInDate} onChange={(e) => setCheckInDate(e.target.value)} />
               </Field>
-              <Field id="reservation-check-in-time" label={hourly ? 'Start time' : 'Expected arrival'} required={hourly}>
-                <input id="reservation-check-in-time" type="time" className={inputClass} value={checkInTime} onChange={(e) => setCheckInTime(e.target.value)} />
-              </Field>
+              {hourly && (
+                <Field id="reservation-check-in-time" label="Start time" required>
+                  <input id="reservation-check-in-time" type="time" className={inputClass} value={checkInTime} onChange={(e) => setCheckInTime(e.target.value)} />
+                </Field>
+              )}
               {hourly ? (
                 <Field id="reservation-hours" label="Hours" required hint="The hours start when the guest actually arrives.">
                   <select id="reservation-hours" className={inputClass} value={stayHours ?? HOURLY_MIN_HOURS} onChange={(e) => setStayHours(Number(e.target.value))}>
@@ -470,18 +465,39 @@ function ReservationFormBody({
                   </select>
                 </Field>
               ) : (
-                <>
-                  <Field id="reservation-check-out" label="Check-out date" required>
-                    <input id="reservation-check-out" type="date" className={inputClass} min={checkInDate ? addDays(checkInDate, 1) : undefined} value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} />
-                  </Field>
-                  <Field id="reservation-check-out-time" label="Expected departure">
-                    <input id="reservation-check-out-time" type="time" className={inputClass} value={checkOutTime} onChange={(e) => setCheckOutTime(e.target.value)} />
-                  </Field>
-                </>
+                <Field id="reservation-check-out" label="Check-out date" required>
+                  <input id="reservation-check-out" type="date" className={inputClass} min={checkInDate ? addDays(checkInDate, 1) : undefined} value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} />
+                </Field>
               )}
               <Field id="reservation-adults" label="Adults" required>
                 <input id="reservation-adults" type="number" min={1} max={RESERVATION_LIMITS.maxAdults} className={inputClass} value={adults} onChange={(e) => setAdults(Math.max(1, Number(e.target.value) || 1))} />
               </Field>
+            </RequiredFields>
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {!editing && (
+                <Field id="reservation-number" label="Reservation no." hint="Blank = next number, or enter your own (e.g. OTA booking no.)">
+                  <input
+                    id="reservation-number"
+                    className={inputClass}
+                    maxLength={30}
+                    placeholder="Automatic"
+                    autoComplete="off"
+                    aria-describedby="reservation-number-hint"
+                    value={reservationNo}
+                    onChange={(e) => setReservationNo(e.target.value)}
+                  />
+                </Field>
+              )}
+              {!hourly && (
+                <Field id="reservation-check-in-time" label="Expected arrival">
+                  <input id="reservation-check-in-time" type="time" className={inputClass} value={checkInTime} onChange={(e) => setCheckInTime(e.target.value)} />
+                </Field>
+              )}
+              {!hourly && (
+                <Field id="reservation-check-out-time" label="Expected departure">
+                  <input id="reservation-check-out-time" type="time" className={inputClass} value={checkOutTime} onChange={(e) => setCheckOutTime(e.target.value)} />
+                </Field>
+              )}
               <Field id="reservation-children" label="Children">
                 <input id="reservation-children" type="number" min={0} max={RESERVATION_LIMITS.maxChildren} className={inputClass} value={children} onChange={(e) => setChildren(Math.max(0, Number(e.target.value) || 0))} />
               </Field>

@@ -153,6 +153,7 @@ export const PERMISSION_GROUPS: readonly { title: string; permissions: readonly 
       { permission: 'googleBusiness.view', label: 'View the Google Business Profile (reviews, photos, posts, performance)' },
       { permission: 'googleBusiness.manage', label: 'Manage the Google Business Profile (connect, edit, reply, upload, publish)' },
       { permission: 'website.manage', label: 'Hotel website' },
+      { permission: 'allInOne.manage', label: 'All-in-One QR page' },
     ],
   },
   {

@@ -194,8 +194,14 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
       onConfirm={save}
     >
       {stay !== null && <LocationCheck action={group ? 'group booking' : 'booking'} onChoosingOther={setOtherLocation} />}
-      <fieldset className="m-0 border-0 p-0">
-        <legend className="mb-3 p-0 text-sm font-bold text-slate-800 dark:text-white">{group ? 'Group leader (main guest)' : 'Guest'}</legend>
+      {/* The required fields come first, together in one box (owner request 2026-12-13 "all form fields required fields at
+          top of the form and make it one box"): the guest (new: name and mobile; existing: the search) and the adults. The
+          optional guest and stay details follow below. */}
+      <fieldset className="m-0 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-700 dark:bg-slate-800/40" data-testid="required-fields">
+        <legend className="sr-only">{group ? 'Group leader (main guest)' : 'Guest'}</legend>
+        <p aria-hidden="true" className="m-0 mb-3 text-sm font-bold text-slate-800 dark:text-white">
+          {group ? 'Group leader (main guest)' : 'Guest'}
+        </p>
         <div role="radiogroup" aria-label="Guest" className="mb-3 flex flex-wrap gap-2">
           {(['new', 'existing'] as const).map((mode) => (
             <button
@@ -210,41 +216,47 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
             </button>
           ))}
         </div>
-        {guestMode === 'new' ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {text('name', 'Name', name, setName, { maxLength: 160, required: true, autoComplete: 'name' })}
-            {text('phone', 'Mobile no.', phone, setPhone, { type: 'tel', maxLength: 40, required: true, autoComplete: 'tel' })}
-            {text('email', 'Email', email, setEmail, { type: 'email', maxLength: 254 })}
-            <Field id={`${uid}-address`} label="Address">
-              <textarea id={`${uid}-address`} className={inputClass} rows={2} maxLength={300} value={address} onChange={(e) => setAddress(e.target.value)} />
-            </Field>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {text('guest-search', 'Search guests', guestQuery, (v) => {
-              setGuestQuery(v);
-              setGuestId('');
-            }, { maxLength: 100 })}
-            {guests.data && guests.data.items.length === 0 && <p className="m-0 text-sm text-slate-500">No guests match.</p>}
-            {guests.data && guests.data.items.length > 0 && (
-              <div role="radiogroup" aria-label="Matching guests" className="flex flex-col gap-1">
-                {guests.data.items.map((g) => (
-                  <label key={g.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">
-                    <input type="radio" name={`${uid}-guest`} className="accent-emerald-600" checked={guestId === g.id} onChange={() => setGuestId(g.id)} />
-                    <span className="font-semibold">{g.fullName}</span>
-                    <span className="text-xs text-slate-500">{[g.phone, g.email].filter(Boolean).join(' · ')}</span>
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {guestMode === 'new' ? (
+            <>
+              {text('name', 'Name', name, setName, { maxLength: 160, required: true, autoComplete: 'name' })}
+              {text('phone', 'Mobile no.', phone, setPhone, { type: 'tel', maxLength: 40, required: true, autoComplete: 'tel' })}
+            </>
+          ) : (
+            <div className="flex flex-col gap-2 sm:col-span-2">
+              {text('guest-search', 'Search guests', guestQuery, (v) => {
+                setGuestQuery(v);
+                setGuestId('');
+              }, { maxLength: 100 })}
+              {guests.data && guests.data.items.length === 0 && <p className="m-0 text-sm text-slate-500">No guests match.</p>}
+              {guests.data && guests.data.items.length > 0 && (
+                <div role="radiogroup" aria-label="Matching guests" className="flex flex-col gap-1">
+                  {guests.data.items.map((g) => (
+                    <label key={g.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">
+                      <input type="radio" name={`${uid}-guest`} className="accent-emerald-600" checked={guestId === g.id} onChange={() => setGuestId(g.id)} />
+                      <span className="font-semibold">{g.fullName}</span>
+                      <span className="text-xs text-slate-500">{[g.phone, g.email].filter(Boolean).join(' · ')}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {text('adults', 'No. of adults', adults, setAdults, { type: 'number', required: true })}
+        </div>
       </fieldset>
 
       <fieldset className="m-0 border-0 p-0">
-        <legend className="mb-3 p-0 text-sm font-bold text-slate-800 dark:text-white">Stay</legend>
+        <legend className="mb-3 p-0 text-sm font-bold text-slate-800 dark:text-white">Other details (optional)</legend>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {text('adults', 'No. of adults', adults, setAdults, { type: 'number', required: true })}
+          {guestMode === 'new' && (
+            <>
+              {text('email', 'Email', email, setEmail, { type: 'email', maxLength: 254 })}
+              <Field id={`${uid}-address`} label="Address">
+                <textarea id={`${uid}-address`} className={inputClass} rows={2} maxLength={300} value={address} onChange={(e) => setAddress(e.target.value)} />
+              </Field>
+            </>
+          )}
           {text('children', 'No. of children', children, setChildren, { type: 'number' })}
           {text('check-in-time', 'Check-in time', checkInTime, setCheckInTime, { type: 'time' })}
           {text('check-out-time', 'Check-out time', checkOutTime, setCheckOutTime, { type: 'time' })}

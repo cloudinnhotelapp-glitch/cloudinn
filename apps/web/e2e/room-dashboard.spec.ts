@@ -311,9 +311,84 @@ test.describe.serial('Room Dashboard', () => {
     }
     await phone.goto('/dashboard');
     await expect(phone.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
+    // Refresh is a round icon on the right, level with the title (owner request 2026-12-13), not a text button below it.
+    const refresh = phone.getByRole('button', { name: 'Refresh', exact: true });
+    await expect(refresh).toHaveText('refresh');
+    const [titleBox, refreshBox] = [(await phone.getByRole('heading', { name: 'Dashboard', level: 1 }).boundingBox())!, (await refresh.boundingBox())!];
+    expect(refreshBox.y).toBeLessThan(titleBox.y + titleBox.height);
+    expect(Math.round(390 - (refreshBox.x + refreshBox.width))).toBeLessThanOrEqual(24);
+    expect(Math.round(refreshBox.width)).toBe(Math.round(refreshBox.height));
     await expect(phone.getByRole('list', { name: 'Status counts' })).toBeVisible();
     await phone.waitForLoadState('networkidle');
+    // Counters on a phone (owner request 2026-12-13 "make it like in mobile"): four small tiles per row, no icon, the
+    // number above the label, and every label shown in full (wrapping onto two lines, never cut off with "…").
+    const tiles = phone.getByRole('list', { name: 'Status counts' }).getByRole('listitem');
+    await expect(tiles).toHaveCount(6);
+    const boxes = await Promise.all((await tiles.all()).map(async (tile) => (await tile.boundingBox())!));
+    expect(new Set(boxes.slice(0, 4).map((box) => Math.round(box.y))).size).toBe(1);
+    expect(boxes[4]!.y).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height);
+    expect(Math.round(boxes[4]!.x)).toBe(Math.round(boxes[0]!.x));
+    // 14px between columns and between rows (owner requests 2026-12-13 "add column spacing little more", "space increase
+    // little more").
+    for (const index of [1, 2, 3]) expect(Math.round(boxes[index]!.x - (boxes[index - 1]!.x + boxes[index - 1]!.width))).toBe(14);
+    expect(Math.round(boxes[4]!.y - (boxes[0]!.y + boxes[0]!.height))).toBe(14);
+    for (const tile of await tiles.all()) {
+      await expect(tile.locator('.pastel-tile-icon')).toBeHidden();
+      const layout = await tile.evaluate((item) => {
+        const value = item.querySelector('.pastel-tile-value')!.getBoundingClientRect();
+        const label = item.querySelector('.pastel-tile-label')! as HTMLElement;
+        return { numberAbove: value.bottom <= label.getBoundingClientRect().top, cut: label.scrollHeight > label.clientHeight + 1 || label.scrollWidth > label.clientWidth + 1 };
+      });
+      expect(layout).toEqual({ numberAbove: true, cut: false });
+    }
+    await expect(tiles.nth(2)).toContainText('Reserved today');
+    await expect(tiles.nth(4)).toContainText('Needs cleaning');
     await phone.screenshot({ path: testInfo.outputPath('room-dashboard-mobile.png'), fullPage: true });
+    // Square tiles on every phone width, with every label still in full (owner request 2026-12-13 "keep width and height
+    // equal on mobile every screen").
+    for (const width of [320, 360, 390, 430, 600]) {
+      await phone.setViewportSize({ width, height: 844 });
+      for (const tile of await phone.locator('[aria-label="Status counts"] .pastel-tile').all()) {
+        const shape = await tile.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const label = element.querySelector('.pastel-tile-label') as HTMLElement;
+          return { square: Math.abs(box.width - box.height) < 1, cut: label.scrollHeight > label.clientHeight + 1 || label.scrollWidth > label.clientWidth + 1 };
+        });
+        expect(shape, `width ${width}`).toEqual({ square: true, cut: false });
+      }
+      await phone.screenshot({ path: testInfo.outputPath(`counters-${width}.png`), clip: { x: 0, y: 0, width, height: 340 } });
+    }
+    // Wider screens keep the tiles with icons (three per row on a tablet).
+    await phone.setViewportSize({ width: 800, height: 1000 });
+    await expect(tiles.first().locator('.pastel-tile-icon')).toBeVisible();
+    const wide = await Promise.all((await tiles.all()).slice(0, 4).map(async (tile) => Math.round((await tile.boundingBox())!.y)));
+    expect(new Set(wide.slice(0, 3)).size).toBe(1);
+    expect(wide[3]).toBeGreaterThan(wide[0]!);
+    // Tablets and computers show the dropdowns directly, without the filter button.
+    await expect(phone.getByRole('button', { name: /^Filters/ })).toBeHidden();
+    await expect(phone.getByLabel('Status', { exact: true })).toBeVisible();
+    await phone.setViewportSize({ width: 390, height: 844 });
+    // Phones: the dropdowns sit behind one sliders button (owner request 2026-12-13 "on mobile make filteration in one icon").
+    const filters = phone.getByRole('button', { name: /^Filters/ });
+    await expect(filters).toBeVisible();
+    await expect(filters).toHaveAttribute('aria-expanded', 'false');
+    for (const name of ['Floor', 'Room type', 'Status']) await expect(phone.getByLabel(name, { exact: true })).toBeHidden();
+    const searchBox = (await phone.getByRole('button', { name: 'Search', exact: true }).boundingBox())!;
+    const filterBox = (await filters.boundingBox())!;
+    expect(Math.abs(filterBox.y + filterBox.height / 2 - (searchBox.y + searchBox.height / 2))).toBeLessThan(2);
+    await filters.click();
+    await expect(filters).toHaveAttribute('aria-expanded', 'true');
+    for (const name of ['Floor', 'Room type', 'Status']) await expect(phone.getByLabel(name, { exact: true })).toBeVisible();
+    await phone.getByLabel('Status', { exact: true }).selectOption('AVAILABLE');
+    await expect(filters).toHaveAccessibleName('Filters (1 on)');
+    await expect(filters).toContainText('1');
+    await phone.screenshot({ path: testInfo.outputPath('room-dashboard-filters-open.png'), clip: { x: 0, y: 300, width: 390, height: 360 } });
+    await filters.click();
+    await expect(phone.getByLabel('Status', { exact: true })).toBeHidden();
+    await expect(filters).toHaveAccessibleName('Filters (1 on)');
+    await filters.click();
+    await phone.getByLabel('Status', { exact: true }).selectOption('');
+    await expect(filters).toHaveAccessibleName('Filters');
     expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await phone.close();
   });

@@ -137,8 +137,10 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
       </div>
 
       <div className="ui-list-panel">
-        <div className="flex flex-wrap items-center gap-2">
-          <form onSubmit={applySearch} role="search" className="flex min-w-[16rem] flex-1 gap-2">
+        {/* Search, status, room type, dates, and sort sit in one line on wide screens (owner request 2026-12-13 "make table
+            filters in one line"): the selects are a little narrower, and the search box gives up its width first. */}
+        <div className="flex flex-wrap items-center gap-2 min-[1400px]:flex-nowrap" data-testid="list-filters">
+          <form onSubmit={applySearch} role="search" className="flex min-w-[14rem] flex-1 gap-2 min-[1400px]:min-w-0">
             <label htmlFor={`${page_.id}-search`} className="sr-only">
               {walkIn ? 'Search checked-in guests' : 'Search reservations'}
             </label>
@@ -157,7 +159,7 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
               Search
             </Button>
           </form>
-          <div className="w-full sm:w-40">
+          <div className="w-full shrink-0 sm:w-40">
             <label htmlFor={`${page_.id}-status-filter`} className="sr-only">
               Status
             </label>
@@ -172,7 +174,7 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
               {can('reservations.delete') && <option value="ARCHIVED">Archived</option>}
             </select>
           </div>
-          <div className="w-full sm:w-44">
+          <div className="w-full shrink-0 sm:w-40">
             <label htmlFor={`${page_.id}-room-type-filter`} className="sr-only">
               Room type
             </label>
@@ -185,7 +187,7 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
               ))}
             </select>
           </div>
-          <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
             <label htmlFor={`${page_.id}-from`} className="text-xs font-semibold text-slate-500">
               From
             </label>
@@ -195,7 +197,7 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
             </label>
             <input id={`${page_.id}-to`} type="date" className={`${compactInputClass} min-w-0 flex-1 pr-4!`} value={to} onChange={(e) => filter(setTo)(e.target.value)} />
           </div>
-          <div className="w-full sm:w-44">
+          <div className="w-full shrink-0 sm:w-40">
             <label htmlFor={`${page_.id}-sort`} className="sr-only">
               Sort by
             </label>

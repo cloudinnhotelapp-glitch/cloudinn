@@ -40,6 +40,8 @@ describe('All-in-One QR page (e2e)', () => {
 
   async function setup(name?: string) {
     const tenant = await createTenant(prisma);
+    // All-in-One QR is its own feature, allowed per business by the Super Admin (owner request 2026-12-13).
+    await prisma.business.update({ where: { id: tenant.businessId }, data: { enabledFeatures: ['allInOne'] } });
     if (name) await prisma.business.update({ where: { id: tenant.businessId }, data: { name } });
     const admin = await login(tenant.users.ADMIN);
     const view = (await get(admin, '/all-in-one').expect(200)).body as AllInOneView;
@@ -73,6 +75,16 @@ describe('All-in-One QR page (e2e)', () => {
       await uploadLogo(session).expect(403);
     }
     await server().get('/api/v1/all-in-one').expect(401);
+  });
+
+  it('is hidden until the Super Admin allows it for the business, apart from Create Website', async () => {
+    const tenant = await createTenant(prisma);
+    const admin = await login(tenant.users.ADMIN);
+    await get(admin, '/all-in-one').expect(403);
+    await get(admin, '/website').expect(200);
+    await prisma.business.update({ where: { id: tenant.businessId }, data: { enabledFeatures: ['allInOne'], disabledFeatures: ['website'] } });
+    await get(admin, '/all-in-one').expect(200);
+    await get(admin, '/website').expect(403);
   });
 
   it('fills in from the business, then saves, publishes at <address>/go, keeps edits private, and unpublishes', async () => {

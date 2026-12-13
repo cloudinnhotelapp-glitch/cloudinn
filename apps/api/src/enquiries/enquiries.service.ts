@@ -58,10 +58,12 @@ export interface EnquiryInput {
 export type EnquiryListView = 'active' | 'due' | 'booked' | 'closed' | 'all';
 
 // Checks the dates; `remindOn` is checked only when it is new or changed. Returns the problems (empty when fine).
+// The check-in and check-out dates are required (owner request 2026-12-13 "checkin and checkout date mandatory").
 export function enquiryProblems(input: EnquiryInput, today: string, previousRemindOn: string | null | undefined): string[] {
   const problems: string[] = [];
   if (input.checkInDate && input.checkOutDate && input.checkOutDate <= input.checkInDate) problems.push('The check-out date must be after the check-in date.');
-  if (input.checkOutDate && !input.checkInDate) problems.push('Choose the check-in date too.');
+  if (!input.checkInDate) problems.push('Choose the check-in date.');
+  if (!input.checkOutDate) problems.push('Choose the check-out date.');
   if (input.remindOn && input.remindOn !== previousRemindOn && input.remindOn < today) problems.push('Choose today or a later date for the reminder.');
   return problems;
 }

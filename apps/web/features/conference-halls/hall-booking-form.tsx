@@ -18,7 +18,7 @@ import {
   type HallRateType,
 } from '@hms/shared';
 import { Button } from '@/components/ui/button';
-import { Field, inputClass } from '@/components/ui/fields';
+import { Field, inputClass, RequiredFields } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
@@ -217,8 +217,9 @@ function BookingFormBody({ halls, pricing, existing }: { halls: ConferenceHallVi
             </ul>
           </div>
         )}
-        <h2 className="ui-section-title m-0">Hall and time</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {/* Every required field first, in one box (owner request 2026-12-13 "required fields at top of the form and make it
+            one box"): hall, date, booking type, times, attendees, guest name, phone, and the amount. */}
+        <RequiredFields title="Hall, time, guest, and amount" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Field id="booking-hall" label="Hall" required hint={hall ? `${hall.capacity} seats · ${hall.hourlyRate} an hour · ${hall.halfDayRate} half day · ${hall.fullDayRate} full day` : undefined}>
             <select id="booking-hall" className={inputClass} value={form.hallId} onChange={(e) => update({ hallId: e.target.value })}>
               {choices.map((h) => (
@@ -250,31 +251,12 @@ function BookingFormBody({ halls, pricing, existing }: { halls: ConferenceHallVi
           <Field id="booking-attendees" label="Attendees" required>
             <input id="booking-attendees" inputMode="numeric" className={inputClass} value={form.attendees} onChange={(e) => update({ attendees: e.target.value })} />
           </Field>
-        </div>
-
-        <h2 className="ui-section-title m-0">Guest</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Field id="booking-guest" label="Guest name" required>
             <input id="booking-guest" className={inputClass} maxLength={120} value={form.guestName} onChange={(e) => update({ guestName: e.target.value })} />
-          </Field>
-          <Field id="booking-company" label="Company">
-            <input id="booking-company" className={inputClass} maxLength={160} value={form.companyName} onChange={(e) => update({ companyName: e.target.value })} />
           </Field>
           <Field id="booking-phone" label="Phone" required>
             <PhoneInput id="booking-phone" required maxLength={30} value={form.phone} onChange={(phone) => update({ phone })} />
           </Field>
-          <Field id="booking-purpose" label="Purpose" hint="For example: meeting, training, wedding reception.">
-            <input id="booking-purpose" className={inputClass} maxLength={200} value={form.purpose} onChange={(e) => update({ purpose: e.target.value })} />
-          </Field>
-          <div className="sm:col-span-2">
-            <Field id="booking-notes" label="Notes">
-              <input id="booking-notes" className={inputClass} maxLength={500} value={form.notes} onChange={(e) => update({ notes: e.target.value })} />
-            </Field>
-          </div>
-        </div>
-
-        <h2 className="ui-section-title m-0">Charges</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Field id="booking-amount" label="Amount (before tax)" required hint={amountTyped ? 'Typed by hand.' : 'From the hall’s rates; you can change it.'}>
             <input
               id="booking-amount"
@@ -287,9 +269,6 @@ function BookingFormBody({ halls, pricing, existing }: { halls: ConferenceHallVi
               }}
             />
           </Field>
-          <Field id="booking-paid" label="Advance paid">
-            <input id="booking-paid" inputMode="decimal" className={inputClass} value={form.paidAmount} onChange={(e) => update({ paidAmount: cleanMoney(e.target.value) })} />
-          </Field>
           <div className="flex items-end">
             {amountTyped && hall && (
               <Button type="button" variant="secondary" onClick={useHallRate}>
@@ -297,7 +276,26 @@ function BookingFormBody({ halls, pricing, existing }: { halls: ConferenceHallVi
               </Button>
             )}
           </div>
+        </RequiredFields>
+
+        <h2 className="ui-section-title m-0">Other details (optional)</h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Field id="booking-company" label="Company">
+            <input id="booking-company" className={inputClass} maxLength={160} value={form.companyName} onChange={(e) => update({ companyName: e.target.value })} />
+          </Field>
+          <Field id="booking-purpose" label="Purpose" hint="For example: meeting, training, wedding reception.">
+            <input id="booking-purpose" className={inputClass} maxLength={200} value={form.purpose} onChange={(e) => update({ purpose: e.target.value })} />
+          </Field>
+          <Field id="booking-paid" label="Advance paid">
+            <input id="booking-paid" inputMode="decimal" className={inputClass} value={form.paidAmount} onChange={(e) => update({ paidAmount: cleanMoney(e.target.value) })} />
+          </Field>
+          <div className="sm:col-span-2">
+            <Field id="booking-notes" label="Notes">
+              <input id="booking-notes" className={inputClass} maxLength={500} value={form.notes} onChange={(e) => update({ notes: e.target.value })} />
+            </Field>
+          </div>
         </div>
+
         <dl className="m-0 grid max-w-md grid-cols-2 gap-x-6 gap-y-1 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800" data-testid="hall-booking-totals">
           <dt className="text-slate-500">Amount</dt>
           <dd className="m-0 text-right tabular-nums">{formatMoney(amount.toFixed(2), currency)}</dd>

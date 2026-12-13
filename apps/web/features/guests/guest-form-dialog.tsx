@@ -8,7 +8,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { GUEST_DOCUMENT_ACCEPT, GUEST_DOCUMENT_MAX_PER_GUEST, GUEST_DOCUMENT_TYPE_LABELS, GUEST_DOCUMENT_TYPES, normalizeWhatsAppPhone, type GuestDetail } from '@hms/shared';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Field, inputClass } from '@/components/ui/fields';
+import { Field, inputClass, RequiredFields } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
 import { checkFile } from './guest-documents-panel';
@@ -194,40 +194,11 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
       onClose={onClose}
       onConfirm={save}
     >
-      <Section title="Contact">
+      {/* Required details first, in one box (owner requests 2026-12-01 "mandatory fields at the top of every popup form" and
+          2026-12-13 "required fields at top of the form and make it one box"): name, mobile, ID type, and the ID files. */}
+      <RequiredFields>
         {text('fullName', 'Full name', { maxLength: 160, required: true, autoComplete: 'name' })}
         {text('phone', 'Mobile number', { type: 'tel', maxLength: 40, required: true, placeholder: '+91 98765 43210', autoComplete: 'tel' })}
-        {text('email', 'Email address', { type: 'email', maxLength: 254, placeholder: 'guest@example.com' })}
-        {text('dateOfBirth', 'Date of birth', { type: 'date', maxLength: 10 })}
-        {text('nationality', 'Nationality', { maxLength: 100 })}
-        {SHOW_WHATSAPP_CONSENT && (
-          <div className="sm:col-span-2">
-            {/* Only the short sentence is the tick box's name; the hint is its description (so "Phone" names one field only). */}
-            <div className="flex items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
-              <input
-                id={`${uid}-whatsapp-consent`}
-                type="checkbox"
-                aria-describedby={`${uid}-whatsapp-consent-hint`}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600"
-                checked={consent}
-                onChange={(e) => setConsent(e.target.checked)}
-              />
-              <div>
-                <label htmlFor={`${uid}-whatsapp-consent`} className="block font-semibold text-slate-800 dark:text-white">
-                  Agrees to receive offers on WhatsApp
-                </label>
-                <p id={`${uid}-whatsapp-consent-hint`} className="m-0 text-xs text-slate-500">
-                  Tick only when the guest has said yes. Offers go to the number in the field above, with the country code.
-                  {guest?.whatsappOffersConsentAt ? ` Agreed ${new Date(guest.whatsappOffersConsentAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}.` : ''}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-      </Section>
-      {/* Required details first (owner request 2026-12-01: mandatory fields at the top of every popup form): the ID type and
-          ID files come before the optional address. */}
-      <Section title="Identification">
         <Field id={`${uid}-idDocumentType`} label="ID type" required>
           <select id={`${uid}-idDocumentType`} className={inputClass} value={values.idDocumentType} onChange={(e) => set('idDocumentType')(e.target.value)}>
             <option value="" disabled>
@@ -311,6 +282,35 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
                 {uploadStatus}
               </p>
             )}
+          </div>
+        )}
+      </RequiredFields>
+      <Section title="Other contact details">
+        {text('email', 'Email address', { type: 'email', maxLength: 254, placeholder: 'guest@example.com' })}
+        {text('dateOfBirth', 'Date of birth', { type: 'date', maxLength: 10 })}
+        {text('nationality', 'Nationality', { maxLength: 100 })}
+        {SHOW_WHATSAPP_CONSENT && (
+          <div className="sm:col-span-2">
+            {/* Only the short sentence is the tick box's name; the hint is its description (so "Phone" names one field only). */}
+            <div className="flex items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+              <input
+                id={`${uid}-whatsapp-consent`}
+                type="checkbox"
+                aria-describedby={`${uid}-whatsapp-consent-hint`}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600"
+                checked={consent}
+                onChange={(e) => setConsent(e.target.checked)}
+              />
+              <div>
+                <label htmlFor={`${uid}-whatsapp-consent`} className="block font-semibold text-slate-800 dark:text-white">
+                  Agrees to receive offers on WhatsApp
+                </label>
+                <p id={`${uid}-whatsapp-consent-hint`} className="m-0 text-xs text-slate-500">
+                  Tick only when the guest has said yes. Offers go to the number in the field above, with the country code.
+                  {guest?.whatsappOffersConsentAt ? ` Agreed ${new Date(guest.whatsappOffersConsentAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}.` : ''}
+                </p>
+              </div>
+            </div>
           </div>
         )}
       </Section>

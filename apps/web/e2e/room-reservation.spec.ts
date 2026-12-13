@@ -203,6 +203,17 @@ test.describe.serial('Room reservation grid', () => {
     await page.getByRole('button', { name: 'Confirm group reservation' }).click();
     const popup = page.getByRole('dialog', { name: 'Group reservation details' });
     await expect(popup.getByRole('group', { name: 'Group leader (main guest)' })).toBeVisible();
+    // The required fields come first, in one box (owner request 2026-12-13): name, mobile, and adults; email, address,
+    // and children follow under "Other details (optional)".
+    const required = popup.getByTestId('required-fields');
+    for (const label of [/^Name/, /^Mobile no\./, /^No\. of adults/]) await expect(required.getByLabel(label)).toBeVisible();
+    for (const label of ['Email', 'Address', 'No. of children']) await expect(required.getByLabel(label, { exact: true })).toHaveCount(0);
+    await expect(popup.getByRole('group', { name: 'Other details (optional)' }).getByLabel('Email', { exact: true })).toBeVisible();
+    const box = await required.boundingBox();
+    const email = await popup.getByLabel('Email', { exact: true }).boundingBox();
+    expect(email!.y).toBeGreaterThan(box!.y + box!.height);
+    await expect(required).toHaveCSS('border-top-style', 'solid');
+    await required.screenshot({ path: test.info().outputPath('required-fields-box.png') });
     await expect(popup.getByRole('table', { name: 'Rooms and rates' }).getByRole('row')).toHaveCount(3);
     await popup.getByLabel(/^Name/).fill(`Group Leader ${runId}`);
     await popup.getByLabel(/^No\. of adults/).fill('4');

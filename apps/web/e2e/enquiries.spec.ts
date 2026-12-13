@@ -54,6 +54,11 @@ test('records an enquiry, reminds when it is due, and follows it up on WhatsApp 
   await form.getByRole('button', { name: 'Save enquiry' }).click();
   await expect(form.getByText('Enter the customer’s name (2 to 120 characters).')).toBeVisible();
   await expect(form.getByText('Enter the customer’s mobile number (digits, spaces, dashes, optional +).')).toBeVisible();
+  // Both dates are required (owner request 2026-12-13 "checkin and checkout date mandatory"), marked with a star.
+  await expect(form.getByText('Choose the check-in date.')).toBeVisible();
+  await expect(form.getByText('Choose the check-out date.')).toBeVisible();
+  await expect(form.getByLabel('Check-in date')).toHaveAttribute('aria-required', 'true');
+  await expect(form.getByLabel('Check-out date')).toHaveAttribute('aria-required', 'true');
   await form.getByLabel('Customer name').fill('Anil Menon');
   await form.getByLabel('Mobile / WhatsApp number').fill('+91 98450 11223');
   await form.getByLabel('Enquired by').selectOption('PHONE');

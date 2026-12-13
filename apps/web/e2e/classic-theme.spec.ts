@@ -97,8 +97,14 @@ test.describe.serial('Classic Theme', () => {
     await expect(frontDesk.getByRole('link')).toHaveCount(0);
     await frontDeskHeading.click();
     await expect(frontDesk.getByRole('link')).toHaveCount(5);
-    // The sidebar's scrollbar is light grey (owner request 2026-11-27).
-    expect(await page.locator('#business-sidebar .sidebar-scroll').evaluate((el) => getComputedStyle(el).scrollbarColor)).toMatch(/^rgb\(209, 213, 219\)/);
+    // The sidebar's scrollbar is light grey (owner request 2026-11-27), and only shows while the pointer is over the
+    // sidebar (owner request 2026-12-13).
+    const sidebarScroll = page.locator('#business-sidebar .sidebar-scroll');
+    const scrollbarColour = () => sidebarScroll.evaluate((el) => getComputedStyle(el).scrollbarColor);
+    await page.mouse.move(1000, 500);
+    await expect.poll(scrollbarColour).toMatch(/^(transparent|rgba\(0, 0, 0, 0\))/);
+    await sidebarScroll.hover();
+    await expect.poll(scrollbarColour).toMatch(/^rgb\(209, 213, 219\)/);
     // Menu names fit on one line in full, also in the Classic theme's larger text (owner request 2026-11-27).
     // Staff Management is its own section, open by default (owner request 2026-12-04); an Admin also has Staff Permissions
     // (owner request 2026-12-05).

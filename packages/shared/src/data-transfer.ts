@@ -100,9 +100,50 @@ export const IN_HOUSE_COLUMNS: readonly DataColumn[] = [
   { field: 'status', header: 'Status', aliases: [], example: '' },
 ];
 
+// Staff report transfers (owner request 2026-12-13 "remove print and add export and import option on both salary report
+// and attendance report"): each report downloads the chosen month as an Excel workbook, and imports from an old system:
+// past attendance days (present with punch times, or leave) on the Attendance report, and salary settings of staff who
+// have none yet on the Salary report. Staff are matched by Employee ID, or by name when the file has no IDs.
+export const STAFF_TRANSFER_KINDS = ['attendance', 'salary'] as const;
+
+// One kind of staff report transfer.
+export type StaffTransferKind = (typeof STAFF_TRANSFER_KINDS)[number];
+
+// Any kind of import or export.
+export type TransferKind = DataTransferKind | StaffTransferKind;
+
+// Columns naming the staff member (an Employee ID or a name is needed on every row).
+const STAFF_PERSON_COLUMNS: readonly DataColumn[] = [
+  { field: 'employeeCode', header: 'Employee ID', aliases: ['emp id', 'employee code', 'emp code', 'staff id', 'staff code', 'emp no', 'employee no', 'employee number', 'code', 'id'], example: 'EMP001' },
+  { field: 'name', header: 'Employee', aliases: ['employee name', 'name', 'staff', 'staff name', 'emp name', 'full name'], example: 'Anu Joseph' },
+];
+
+// Attendance import columns: one row per staff member per past day.
+export const ATTENDANCE_COLUMNS: readonly DataColumn[] = [
+  ...STAFF_PERSON_COLUMNS,
+  { field: 'date', header: 'Date', aliases: ['attendance date', 'day', 'work date', 'duty date'], required: true, example: '2026-11-03' },
+  { field: 'checkIn', header: 'Punch in', aliases: ['in', 'in time', 'time in', 'check in', 'checkin', 'check in time', 'entry', 'entry time', 'login', 'punch in time', 'start', 'start time'], example: '09:05' },
+  { field: 'checkOut', header: 'Punch out', aliases: ['out', 'out time', 'time out', 'check out', 'checkout', 'check out time', 'exit', 'exit time', 'logout', 'punch out time', 'end', 'end time'], example: '18:00' },
+  { field: 'status', header: 'Status', aliases: ['attendance', 'attendance status', 'present/absent', 'remark', 'remarks', 'type'], example: 'Present' },
+];
+
+// Salary import columns: one row per staff member.
+export const SALARY_COLUMNS: readonly DataColumn[] = [
+  ...STAFF_PERSON_COLUMNS,
+  { field: 'salaryType', header: 'Salary type', aliases: ['type', 'pay type', 'wage type', 'salary mode'], example: 'Monthly' },
+  { field: 'baseSalary', header: 'Base salary', aliases: ['basic', 'basic salary', 'basic pay', 'salary', 'monthly salary', 'gross', 'wage', 'daily wage', 'pay'], required: true, example: '18000.00' },
+  { field: 'expectedWorkingDays', header: 'Expected days', aliases: ['expected working days', 'working days', 'work days', 'days'], example: '26' },
+  { field: 'paidLeaveDays', header: 'Paid leave days', aliases: ['paid leave', 'paid leaves', 'leave days', 'leaves'], example: '0' },
+  { field: 'daPercent', header: 'DA %', aliases: ['da', 'da percent', 'dearness allowance', 'dearness allowance %'], example: '0' },
+  { field: 'allowancePercent', header: 'Allowance %', aliases: ['allowance', 'allowance percent', 'other allowance', 'other allowance %'], example: '0' },
+  { field: 'esiPercent', header: 'ESI %', aliases: ['esi', 'esi percent'], example: '0' },
+  { field: 'pfPercent', header: 'PF %', aliases: ['pf', 'pf percent', 'epf', 'epf %'], example: '0' },
+  { field: 'advancePercent', header: 'Advance %', aliases: ['advance', 'advance percent', 'advance recovery', 'advance recovery %'], example: '0' },
+];
+
 // The columns of one kind.
-export function dataColumns(kind: DataTransferKind): readonly DataColumn[] {
-  return { guests: GUEST_COLUMNS, rooms: ROOM_COLUMNS, stays: STAY_COLUMNS, 'in-house': IN_HOUSE_COLUMNS }[kind];
+export function dataColumns(kind: TransferKind): readonly DataColumn[] {
+  return { guests: GUEST_COLUMNS, rooms: ROOM_COLUMNS, stays: STAY_COLUMNS, 'in-house': IN_HOUSE_COLUMNS, attendance: ATTENDANCE_COLUMNS, salary: SALARY_COLUMNS }[kind];
 }
 
 // Turns a header into a comparable key: lower case, letters and digits only ("Mobile No." → "mobileno").
@@ -118,7 +159,7 @@ export interface DataImportProblem {
 
 // The answer to an import: a check (nothing saved) or the real import.
 export interface DataImportResult {
-  kind: DataTransferKind;
+  kind: TransferKind;
   dryRun: boolean;
   // Data rows in the file.
   total: number;

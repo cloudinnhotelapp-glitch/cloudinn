@@ -45,13 +45,11 @@ const NAV_HREFS = new Set(NAV_GROUPS.flatMap((group) => group.items.flatMap((ite
 
 // Renders the business sidebar; groups the user holds no permission for are left out entirely.
 export function Sidebar({ collapsed, isDesktop, mobileOpen, onCloseMobile, onToggle, ready }: SidebarProps) {
-  const { info, can, uiStyle } = useBusinessSession();
+  const { info, can } = useBusinessSession();
   const t = useT();
   const pathname = usePathname();
   const notify = useNotify();
-  // The Classic Theme groups the same entries its own way (owner request 2026-11-20); both themes show the group headings,
-  // which open and close their group (owner request 2026-12-04).
-  const classic = uiStyle === 'CLASSIC';
+  // Both themes show the group headings, which open and close their group (owner request 2026-12-04).
   const activeLocation = info?.locations.find((l) => l.id === info.activeLocationId);
 
   // The user's favourites; a choice just made shows at once, before the server answers.
@@ -86,7 +84,9 @@ export function Sidebar({ collapsed, isDesktop, mobileOpen, onCloseMobile, onTog
     [notify],
   );
 
-  const sections: ShellNavGroup[] = (classic ? classicNavGroups() : NAV_GROUPS).map((group) => ({
+  // Both themes use the Classic Theme's sections (owner request 2026-12-13 "use classic theme left menubar section wise in
+  // modern theme also"): Front Desk, Rooms, Housekeeping & Inventory, Reports, Staff, Staff Management, Marketing...
+  const sections: ShellNavGroup[] = classicNavGroups().map((group) => ({
     title: group.title,
     items: group.items
       .filter((item) => can(item.permission) && navItemInUse(item, activeLocation))

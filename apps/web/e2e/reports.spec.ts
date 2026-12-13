@@ -130,9 +130,11 @@ test.describe('Detailed reports', () => {
     await signIn(page, 'ADMIN');
     const nav = page.getByRole('navigation', { name: 'Main' });
     const reports = nav.getByRole('group', { name: 'Reports' });
-    for (const label of ['Reports', 'Revenue', 'Monthly GST Statement', 'Monthly Non-GST Statement', 'Guest Rate Report', 'Payout Report']) {
+    for (const label of ['Reports', 'Revenue', 'Monthly GST Statement', 'Guest Rate Report', 'Payout Report']) {
       await expect(reports.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
+    // The Monthly Non-GST Statement was removed (owner request 2026-12-13); its old address opens Reports.
+    await expect(nav.getByRole('link', { name: 'Monthly Non-GST Statement', exact: true })).toHaveCount(0);
 
     await reports.getByRole('link', { name: 'Revenue', exact: true }).click();
     await expect(page).toHaveURL(/\/reports\/revenue$/);
@@ -154,8 +156,8 @@ test.describe('Detailed reports', () => {
     await expect(page.locator('#report-month')).not.toHaveValue(month);
     await page.screenshot({ path: testInfo.outputPath('gst-statement.png'), fullPage: true });
 
-    await reports.getByRole('link', { name: 'Monthly Non-GST Statement', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Bills without GST' })).toBeVisible();
+    await page.goto('/reports/non-gst-statement');
+    await expect(page).toHaveURL(/\/reports$/);
 
     // The fixture's two in-house guests arrived in the last week, at 3,000.00 a night (the room's standard rate).
     await reports.getByRole('link', { name: 'Guest Rate Report', exact: true }).click();

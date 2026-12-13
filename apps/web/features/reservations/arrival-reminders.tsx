@@ -175,7 +175,8 @@ export function ArrivalReminderAlerts() {
               <ul aria-label="Due for an arrival reminder" className="m-0 list-none divide-y divide-slate-100 p-0 dark:divide-slate-800">
                 {data.items.map((reminder) => (
                   <li key={reminder.reservationId} className="flex items-center gap-3 px-4 py-2.5" data-testid={`arrival-reminder-${reminder.reservationNumber}`}>
-                    <span className="grid h-10 w-14 shrink-0 place-items-center rounded-xl bg-emerald-50 text-center text-[11px] font-bold leading-tight text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    {/* Sizes to its text with generous room on both sides, so "Tomorrow" or "In 12 days" never touches the edges (owner requests 2026-12-13 "fix padding", "add spacing"). */}
+                    <span data-testid="arrival-reminder-when" className="inline-flex h-10 min-w-[6rem] shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-emerald-50 px-4 text-center text-[11px] font-bold leading-tight text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                       {reminder.daysToCheckIn === 1 ? 'Tomorrow' : `In ${reminder.daysToCheckIn} days`}
                     </span>
                     <span className="min-w-0 flex-1">

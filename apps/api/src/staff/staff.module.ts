@@ -1,4 +1,5 @@
-// Staff module: attendance, dashboard favourites, advertisements (and sending them on WhatsApp), and salary.
+// Staff module: attendance, dashboard favourites, advertisements (and sending them on WhatsApp), salary, and the
+// export and import of the attendance and salary reports.
 import { Module } from '@nestjs/common';
 import { WhatsAppModule } from '../whatsapp/whatsapp.module.js';
 import { AdWhatsAppController, AdWhatsAppService } from './ads/ad-whatsapp.js';
@@ -9,11 +10,13 @@ import { StaffAccountsController, StaffAccountsService } from './accounts/staff-
 import { StaffSettingsController, StaffSettingsService } from './accounts/staff-settings.controller.js';
 import { FavouritesController, FavouritesService } from './favourites/favourites.controller.js';
 import { SalaryController, SalaryService } from './salary/salary.controller.js';
+import { StaffTransferController } from './transfer/staff-transfer.controller.js';
+import { StaffTransferService } from './transfer/staff-transfer.service.js';
 
 // Registers the staff services and controllers.
 @Module({
   imports: [WhatsAppModule],
-  controllers: [AttendanceController, FavouritesController, AdWhatsAppController, AdsController, SalaryController, StaffAccountsController, StaffSettingsController],
-  providers: [AttendanceService, FavouritesService, AdsService, AdWhatsAppService, SalaryService, StaffAccountsService, StaffSettingsService],
+  controllers: [AttendanceController, FavouritesController, AdWhatsAppController, AdsController, SalaryController, StaffAccountsController, StaffSettingsController, StaffTransferController],
+  providers: [AttendanceService, FavouritesService, AdsService, AdWhatsAppService, SalaryService, StaffAccountsService, StaffSettingsService, StaffTransferService],
 })
 export class StaffModule {}

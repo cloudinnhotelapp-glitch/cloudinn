@@ -212,17 +212,25 @@ test.describe('sidebar and dashboard', () => {
     await expect(nav.getByRole('button', { name: 'Reservation', exact: true })).toHaveCount(0);
     for (const label of ['All Reservations', 'Book a Room', 'Group Booking']) await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
     for (const label of ['Reservations', 'Room Reservation', 'Group Reservation', 'Check-in']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
-    expect(menuLinks.slice(menuLinks.indexOf('/reservations'), menuLinks.indexOf('/reservations') + 3)).toEqual(['/reservations', '/room-reservation', '/group-reservation']);
-    // Walk-in Check-ins is the next page after the Dashboard while nothing is starred (owner decision 2026-11-12).
-    expect(menuLinks.indexOf('/walk-ins')).toBe(menuLinks.indexOf('/dashboard') + 1);
+    // The Classic Theme's sections in the Modern Theme too (owner request 2026-12-13): after the Dashboard come Front Desk
+    // (Reservations, Check-in, Check-out, Guests, Enquiries), then Rooms (Room Reservation, Group Reservation, ...).
+    expect(menuLinks.slice(1, 8)).toEqual(['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries', '/room-reservation', '/group-reservation']);
+    // Guest Engagement (Spin Wheel Offers) is the last section of the menu, just above the pinned Help Center (owner
+    // request 2026-12-13 "move this menu at bottom").
+    const linksWithoutHelp = menuLinks.filter((href) => href !== '/help-center');
+    expect(linksWithoutHelp.at(-1)).toBe('/spin-wheel');
+    const groupNames = await nav.getByRole('group').evaluateAll((groups) => groups.map((group) => group.getAttribute('aria-label')).filter((name) => name && name !== 'Help'));
+    expect(groupNames.at(-1)).toBe('Guest Engagement');
     await expect(nav.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('aria-current', 'page');
     // Housekeeping is a working menu item now (Phase 8, owner decision 2026-11-16); no module is shown as "Soon" any more.
     await expect(nav.getByRole('link', { name: 'Housekeeping', exact: true })).toHaveAttribute('href', '/housekeeping');
     await expect(nav.locator('[aria-disabled="true"]')).toHaveCount(0);
     await expect(nav.getByText('Users', { exact: true })).toHaveCount(0);
-    // The only 'Settings' in the sidebar is the Google Business Profile section's own page (its own section, owner request 2026-12-11).
-    await expect(nav.getByText('Settings', { exact: true })).toHaveCount(1);
-    await expect(nav.getByRole('group', { name: 'Google Business Profile' }).getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute('href', '/google-business/settings');
+    // No 'Settings' in the sidebar: the only one was the Google Business Profile section's own page, and that section is
+    // hidden until the Super Admin allows the feature for the business (owner request 2026-12-13; e2e/google-business.spec.ts
+    // covers an allowed business).
+    await expect(nav.getByText('Settings', { exact: true })).toHaveCount(0);
+    await expect(nav.getByRole('group', { name: 'Google Business Profile' })).toHaveCount(0);
     // The sidebar has no footer: the theme switch, Settings, and Log out are in the account menu (owner request 2026-12-04).
     const sidebarBox = page.locator('#business-sidebar');
     await expect(sidebarBox.locator('a[href="/settings"]')).toHaveCount(0);
@@ -282,6 +290,10 @@ test.describe('sidebar and dashboard', () => {
     await expect(counters.getByRole('button', { name: /Total rooms/ })).toHaveAccessibleName(new RegExp(`^${board.rows.length}\\s*Total rooms$`));
     await expect(counters.getByRole('button', { name: /Available/ })).toHaveAccessibleName(new RegExp(`^${board.counts.AVAILABLE}\\s*Available$`));
     for (const row of board.rows) await expect(page.getByTestId(`room-tile-${row.roomNumber}`)).toBeVisible();
+    // Counter and Quick Link tiles are plain colour, with no diagonal stripes (owner request 2026-12-13).
+    const tiles = page.locator('.pastel-tile');
+    expect(await tiles.count()).toBeGreaterThanOrEqual(6);
+    for (const tile of await tiles.all()) await expect(tile).toHaveCSS('background-image', 'none');
     // The board comes before the rest of the dashboard.
     const boardTop = (await counters.boundingBox())!.y;
     expect(boardTop).toBeLessThan((await page.getByRole('region', { name: 'Today', exact: true }).boundingBox())!.y);
@@ -304,13 +316,70 @@ test.describe('sidebar and dashboard', () => {
     await page.setViewportSize({ width: 1920, height: 1000 });
     const roomGrid = page.getByTestId(`room-tile-${board.rows[0]!.roomNumber}`).locator('xpath=ancestor::ul[1]');
     await expect.poll(() => roomGrid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(5);
-    // One room card per row on a phone (owner request 2026-12-13 "on mobile make it one").
+    // Two room cards per row on a phone (owner request 2026-12-13 "make two columns in one row"; was one).
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect.poll(() => roomGrid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
+    await expect.poll(() => roomGrid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(2);
+    // On a phone each card's buttons sit on two full-width lines: the main action, then Details with its label.
+    const card = page.getByTestId(`room-tile-${board.rows[0]!.roomNumber}`);
+    const details = card.getByRole('button', { name: /^Details of room/ });
+    await expect(details).toContainText('Details');
+    const cardBox = (await card.boundingBox())!;
+    const buttons = await Promise.all((await details.locator('xpath=../*').all()).map(async (button) => (await button.boundingBox())!));
+    for (const [index, box] of buttons.entries()) {
+      // The card's 1px border plus its 12px side padding.
+      expect(Math.round(box.x - cardBox.x)).toBe(13);
+      expect(Math.round(cardBox.x + cardBox.width - (box.x + box.width))).toBe(13);
+      if (index > 0) expect(box.y).toBeGreaterThanOrEqual(buttons[index - 1]!.y + buttons[index - 1]!.height - 1);
+    }
   });
 
   // Proves the page content is a centred column at most 1220px wide on a wide screen, like Ordello's pages (owner request
   // 2026-12-08 "outer box width same as given image"; from 2026-11-19 it used the full width), in both themes.
+  // Proves every pagination bar joins the table right above it, on every list page and in both themes, however the page
+  // spaces its parts (owner request 2026-12-13 "fix pagination bar spacing between tables site wide").
+  // The Check-in and Reservations filters sit in one line on a wide screen (owner request 2026-12-13 "make table filters in
+  // one line"), and still wrap on a narrower one.
+  test('check-in and reservation filters sit in one line', async ({ page }, testInfo) => {
+    await signInWithLocation(page, fixture().hotel.users.ADMIN);
+    const tops = () =>
+      page.getByTestId('list-filters').evaluate((row) => [...row.children].map((child) => Math.round(child.getBoundingClientRect().top + child.getBoundingClientRect().height / 2)));
+    for (const width of [1440, 1600, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const path of ['/walk-ins', '/reservations']) {
+        await page.goto(path);
+        await expect(page.getByLabel('Sort by')).toBeVisible();
+        const centres = await tops();
+        expect(Math.max(...centres) - Math.min(...centres), `${path} at ${width}px: ${centres.join(', ')}`).toBeLessThanOrEqual(2);
+        // Nothing sticks out of the panel.
+        const overflow = await page.getByTestId('list-filters').evaluate((row) => row.scrollWidth - row.clientWidth);
+        expect(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(0);
+        if (width === 1600) await page.screenshot({ path: testInfo.outputPath(`filters${path.replace('/', '-')}.png`), clip: { x: 0, y: 0, width, height: 260 } });
+      }
+    }
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto('/walk-ins');
+    await expect(page.getByLabel('Sort by')).toBeVisible();
+    const narrow = await tops();
+    expect(Math.max(...narrow) - Math.min(...narrow)).toBeGreaterThan(2);
+  });
+
+  test('pagination bars join their tables on every list page', async ({ page }, testInfo) => {
+    await signInWithLocation(page, fixture().hotel.users.ADMIN);
+    const pages = ['/guests', '/reservations', '/walk-ins', '/check-out', '/enquiries', '/property/rooms', '/property/floors', '/property/room-types', '/payouts', '/assets', '/attendance/report', '/salary', '/salary/report', '/staff-management', '/conference-hall', '/spin-wheel'];
+    let joined = 0;
+    for (const path of pages) {
+      await page.goto(path);
+      await page.waitForLoadState('networkidle');
+      const gaps = await page.locator('.ui-table-wrap + .ui-table-footer').evaluateAll((footers) =>
+        footers.filter((footer) => (footer as HTMLElement).offsetParent !== null).map((footer) => Math.round(footer.getBoundingClientRect().top - footer.previousElementSibling!.getBoundingClientRect().bottom)),
+      );
+      expect(gaps.every((gap) => gap === 0), `${path}: ${gaps.join(', ')}`).toBe(true);
+      joined += gaps.length;
+      if (path === '/salary/report') await page.screenshot({ path: testInfo.outputPath('salary-report-pagination.png'), fullPage: true });
+    }
+    expect(joined).toBeGreaterThanOrEqual(8);
+  });
+
   test('pages are a centred column at most 1220px wide', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1920, height: 1000 });
     await signInWithLocation(page, fixture().hotel.users.MANAGER);
@@ -360,10 +429,14 @@ test.describe('sidebar and dashboard', () => {
     await expect.poll(() => chip.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(226, 242, 233)');
     await page.mouse.move(700, 500);
     const nav = page.getByRole('navigation', { name: 'Main' });
-    for (const heading of ['Overview', 'Guest Management', 'Operations', 'Marketing']) await expect(nav.getByRole('button', { name: heading, exact: true })).toHaveAttribute('aria-expanded', 'true');
+    // The Modern Theme uses the Classic Theme's sections (owner request 2026-12-13).
+    for (const heading of ['Front Desk', 'Rooms', 'Housekeeping & Inventory', 'Marketing']) await expect(nav.getByRole('button', { name: heading, exact: true })).toHaveAttribute('aria-expanded', 'true');
     for (const link of ['Dashboard', 'Guests', 'Reservations', 'Housekeeping', 'Reports']) await expect(nav.getByRole('link', { name: link, exact: true })).toBeVisible();
+    await expect(nav.getByRole('group', { name: 'Front Desk', exact: true }).getByRole('link')).toHaveText([/Reservations$/, /Check-in$/, /Check-out$/, /Guests$/, /Enquiries$/]);
+    await expect(nav.getByRole('group', { name: 'Rooms', exact: true }).getByRole('link').first()).toHaveAccessibleName('Room Reservation');
+    await expect(nav.getByRole('group', { name: 'Housekeeping & Inventory', exact: true }).getByRole('link').first()).toHaveAccessibleName('Housekeeping');
     // Headings are plain grey text, not menu rows.
-    const guestHeading = nav.getByRole('button', { name: 'Guest Management', exact: true });
+    const guestHeading = nav.getByRole('button', { name: 'Front Desk', exact: true });
     expect(await guestHeading.evaluate((el) => getComputedStyle(el).textTransform)).toBe('none');
     expect(await guestHeading.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
     // Closing a group hides its pages and turns the chevron; the choice survives a reload; opening shows them again.
@@ -378,30 +451,30 @@ test.describe('sidebar and dashboard', () => {
     await expect(nav.getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('sidebar-group-closed.png') });
     await page.reload();
-    await expect(nav.getByRole('button', { name: 'Guest Management', exact: true })).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav.getByRole('button', { name: 'Front Desk', exact: true })).toHaveAttribute('aria-expanded', 'false');
     await expect(nav.getByRole('link', { name: 'Guests', exact: true })).toHaveCount(0);
     // The collapsed icon rail has no headings and shows every entry, closed groups included.
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
-    await expect(nav.getByRole('button', { name: 'Guest Management', exact: true })).toHaveCount(0);
+    await expect(nav.getByRole('button', { name: 'Front Desk', exact: true })).toHaveCount(0);
     await expect(nav.getByRole('link', { name: 'Guests', exact: true })).toHaveCount(1);
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
-    await nav.getByRole('button', { name: 'Guest Management', exact: true }).click();
+    await nav.getByRole('button', { name: 'Front Desk', exact: true }).click();
     await expect(nav.getByRole('link', { name: 'Guests', exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('sidebar-group-headings.png') });
     // A closed group opens again after log out and the next login (owner request 2026-12-04).
-    await nav.getByRole('button', { name: 'Operations', exact: true }).click();
-    await expect(nav.getByRole('button', { name: 'Operations', exact: true })).toHaveAttribute('aria-expanded', 'false');
+    await nav.getByRole('button', { name: 'Housekeeping & Inventory', exact: true }).click();
+    await expect(nav.getByRole('button', { name: 'Housekeeping & Inventory', exact: true })).toHaveAttribute('aria-expanded', 'false');
     await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Log out' }).click();
     await expect(page).toHaveURL(/\/login$/);
     expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('hms.sidebar.closedGroups')))).toEqual([]);
     await signInWithLocation(page, fixture().hotel.users.MANAGER);
-    await expect(nav.getByRole('button', { name: 'Operations', exact: true })).toHaveAttribute('aria-expanded', 'true');
+    await expect(nav.getByRole('button', { name: 'Housekeeping & Inventory', exact: true })).toHaveAttribute('aria-expanded', 'true');
     await expect(nav.getByRole('link', { name: 'Housekeeping', exact: true })).toBeVisible();
     // Also when the session ended without a log out: signing in again opens every group.
-    await nav.getByRole('button', { name: 'Operations', exact: true }).click();
+    await nav.getByRole('button', { name: 'Housekeeping & Inventory', exact: true }).click();
     await page.context().clearCookies();
     await signInWithLocation(page, fixture().hotel.users.MANAGER);
-    await expect(nav.getByRole('button', { name: 'Operations', exact: true })).toHaveAttribute('aria-expanded', 'true');
+    await expect(nav.getByRole('button', { name: 'Housekeeping & Inventory', exact: true })).toHaveAttribute('aria-expanded', 'true');
   });
 
   // Proves page titles have no explanatory line under them (owner request 2026-11-19 "remove subheading like this").
@@ -431,7 +504,7 @@ test.describe('sidebar and dashboard', () => {
       // Starring moves the page to the Favourites section at the top and out of its own section.
       await star.click();
       await expect(favourites.getByRole('link', { name: 'Guests', exact: true })).toBeVisible();
-      await expect(nav.getByRole('group', { name: 'Guest Management', exact: true }).getByRole('link', { name: 'Guests', exact: true })).toHaveCount(0);
+      await expect(nav.getByRole('group', { name: 'Front Desk', exact: true }).getByRole('link', { name: 'Guests', exact: true })).toHaveCount(0);
       await expect(nav.getByRole('link', { name: 'Guests', exact: true })).toHaveCount(1);
       await expect(nav.getByRole('button', { name: 'Unstar Guests', exact: true })).toHaveAttribute('aria-pressed', 'true');
       await nav.getByRole('link', { name: 'Housekeeping', exact: true }).hover();
@@ -462,12 +535,12 @@ test.describe('sidebar and dashboard', () => {
       // Unstarring puts the page back in its own section, and the tiles follow at once.
       await favourites.getByRole('link', { name: 'Guests', exact: true }).hover();
       await nav.getByRole('button', { name: 'Unstar Guests', exact: true }).click();
-      await expect(nav.getByRole('group', { name: 'Guest Management', exact: true }).getByRole('link', { name: 'Guests', exact: true })).toBeVisible();
+      await expect(nav.getByRole('group', { name: 'Front Desk', exact: true }).getByRole('link', { name: 'Guests', exact: true })).toBeVisible();
       await expect(tiles.getByRole('link')).toHaveText([/Housekeeping$/]);
       await favourites.getByRole('link', { name: 'Housekeeping', exact: true }).hover();
       await nav.getByRole('button', { name: 'Unstar Housekeeping', exact: true }).click();
       await expect(favourites).toHaveCount(0);
-      await expect(nav.getByRole('group', { name: 'Operations', exact: true }).getByRole('link', { name: 'Housekeeping', exact: true })).toBeVisible();
+      await expect(nav.getByRole('group', { name: 'Housekeeping & Inventory', exact: true }).getByRole('link', { name: 'Housekeeping', exact: true })).toBeVisible();
     } finally {
       await saveFavourites([]);
     }

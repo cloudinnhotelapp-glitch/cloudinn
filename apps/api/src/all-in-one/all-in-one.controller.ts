@@ -1,5 +1,5 @@
 // Routes of the All-in-One QR builder (owner request 2026-12-10).
-// /api/v1/all-in-one: the signed-in Admin's own page (the website permission, "website.manage"); no route takes a business
+// /api/v1/all-in-one: the signed-in Admin's own page (its own permission "allInOne.manage", apart from the website since 2026-12-13); no route takes a business
 // or page id, so an Admin cannot reach another business's page by changing an address. Images are addressed by id and
 // checked against the session's business.
 // /api/v1/public/all-in-one/:slug: the published page for visitors (no sign-in): the page, its logo, and its contact card.
@@ -22,7 +22,7 @@ const SLUG_PARAM = /^[a-z0-9-]{1,63}$/;
 @ApiTags('all-in-one')
 @ApiCookieAuth(SESSION_COOKIES.businessUser.session)
 @UseGuards(BusinessSessionGuard)
-@RequirePermissions('website.manage')
+@RequirePermissions('allInOne.manage')
 @Controller('all-in-one')
 export class AllInOneController {
   constructor(private readonly pages: AllInOneService) {}

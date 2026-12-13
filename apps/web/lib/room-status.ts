@@ -29,3 +29,33 @@ export const OPERATIONAL_LABELS: Record<string, string> = {
 export function operationalLabel(status: string): string {
   return OPERATIONAL_LABELS[status] ?? OPERATIONAL_LABELS.OUT_OF_SERVICE!;
 }
+
+// The Room Dashboard's card colours (soft chip background, dark text), shared so the room list's status columns match the
+// dashboard cards (owner request 2026-12-13 "use this status with dashboard colors").
+export const DASHBOARD_CHIPS = {
+  green: 'bg-[#cdeccd] text-[#1d7a2b] dark:bg-green-900/70 dark:text-green-300',
+  blue: 'bg-[#cfe2fb] text-[#1d5bb5] dark:bg-blue-900/70 dark:text-blue-300',
+  violet: 'bg-[#e3ddfb] text-[#5a3fc0] dark:bg-violet-900/70 dark:text-violet-300',
+  orange: 'bg-[#f7dccb] text-[#a3411c] dark:bg-orange-900/70 dark:text-orange-300',
+  red: 'bg-[#f9d5d3] text-[#b4232c] dark:bg-red-900/70 dark:text-red-300',
+  slate: 'bg-[#e2e8f0] text-[#475569] dark:bg-slate-800 dark:text-slate-300',
+} as const;
+
+// Dashboard colour of each value in the room list's Operational, Occupancy and Housekeeping columns: Active, Vacant and
+// Clean are green (Available); Occupied is violet; Dirty is orange (Needs cleaning); Cleaning, in progress, is blue;
+// Maintenance is red. Anything unexpected is slate.
+const ROOM_COLUMN_CHIPS: Record<string, keyof typeof DASHBOARD_CHIPS> = {
+  ACTIVE: 'green',
+  OUT_OF_SERVICE: 'red',
+  INACTIVE: 'red',
+  VACANT: 'green',
+  OCCUPIED: 'violet',
+  CLEAN: 'green',
+  DIRTY: 'orange',
+  CLEANING: 'blue',
+};
+
+// The chip classes for one room status value.
+export function roomColumnChip(status: string): string {
+  return DASHBOARD_CHIPS[ROOM_COLUMN_CHIPS[status] ?? 'slate'];
+}

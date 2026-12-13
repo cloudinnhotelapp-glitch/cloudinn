@@ -17,7 +17,7 @@ import { useApiQuery } from '@/hooks/use-api-query';
 import { ArchivedTable, superAdminLocationId } from '@/features/archive/archived-list-view';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { titleCase } from '@/lib/format';
-import { OPERATIONAL_LABELS, operationalLabel } from '@/lib/room-status';
+import { OPERATIONAL_LABELS, operationalLabel, roomColumnChip } from '@/lib/room-status';
 import type { PropertyManagerProps } from './floors-manager';
 import { cleanMoney } from '@/lib/money-input';
 
@@ -254,9 +254,15 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
                   </td>
                   <td className="tabular-nums">{room.standardRate}</td>
                   <td className="tabular-nums">{room.extraBedRate}</td>
-                  <td>{operationalLabel(room.operationalStatus)}</td>
-                  <td>{titleCase(room.occupancyStatus)}</td>
-                  <td>{titleCase(room.housekeepingStatus)}</td>
+                  <td>
+                    <RoomStatusChip status={room.operationalStatus} label={operationalLabel(room.operationalStatus)} />
+                  </td>
+                  <td>
+                    <RoomStatusChip status={room.occupancyStatus} label={titleCase(room.occupancyStatus)} />
+                  </td>
+                  <td>
+                    <RoomStatusChip status={room.housekeepingStatus} label={titleCase(room.housekeepingStatus)} />
+                  </td>
                   {canManage && (
                     <td className="text-right">
                       <div className="inline-flex items-center gap-1.5">
@@ -384,5 +390,14 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
       </ConfirmDialog>
       {canDelete && <DeleteRecordDialog target={deleting} onClose={() => setDeleting(null)} onDeleted={rooms.reload} />}
     </section>
+  );
+}
+
+// One status in the room list, in the Room Dashboard's card colours, always with its text (owner request 2026-12-13).
+function RoomStatusChip({ status, label }: { status: string; label: string }) {
+  return (
+    <span data-testid="room-status-chip" data-status={status} className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${roomColumnChip(status)}`}>
+      {label}
+    </span>
   );
 }

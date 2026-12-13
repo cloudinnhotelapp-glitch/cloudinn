@@ -136,6 +136,8 @@ export const AR: Readonly<Record<string, string>> = {
   'All room types': 'جميع أنواع الغرف',
   Status: 'الحالة',
   'All statuses': 'جميع الحالات',
+  'Filters ({count} on)': 'عوامل التصفية ({count} مفعّلة)',
+  'Filters': 'عوامل التصفية',
   'No rooms match these filters.': 'لا توجد غرف تطابق عوامل التصفية هذه.',
   Room: 'الغرفة',
   'GRC No': 'رقم GRC',

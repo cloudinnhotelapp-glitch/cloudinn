@@ -9,7 +9,7 @@ import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, payoutTotals, type PaymentMetho
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DeleteRecordDialog, type DeleteTarget } from '@/components/ui/delete-record';
-import { compactInputClass, Field, FormErrors, inputClass, SearchField } from '@/components/ui/fields';
+import { compactInputClass, Field, FormErrors, inputClass, SearchField, RequiredFields } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { DEFAULT_PAGE_SIZE, Pagination } from '@/components/ui/pagination';
@@ -190,7 +190,9 @@ function PayoutsPage() {
         </h2>
         {options.error ? <ErrorState error={options.error} onRetry={options.reload} /> : null}
         <form onSubmit={save} noValidate className="flex flex-col gap-4" aria-label="Payout details">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {/* Every required field first, in one box (owner request 2026-12-13 "required fields at top of the form and make it
+              one box"); the optional mobile and description follow. */}
+          <RequiredFields className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field id="payout-date" label="Date" required>
               <input id="payout-date" type="date" className={inputClass} max={today || undefined} value={date} onChange={(e) => set('payoutDate', e.target.value)} />
             </Field>
@@ -223,6 +225,8 @@ function PayoutsPage() {
                 ))}
               </select>
             </Field>
+          </RequiredFields>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* Optional fields after the required ones (owner request 2026-12-01). */}
             <Field id="payout-mobile" label="Mobile">
               <PhoneInput id="payout-mobile" maxLength={20} value={form.mobile} onChange={(value) => set('mobile', value)} />

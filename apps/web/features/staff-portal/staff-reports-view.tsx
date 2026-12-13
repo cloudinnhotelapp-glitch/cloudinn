@@ -1,13 +1,16 @@
-// Staff Attendance Report (/attendance/report) and Staff Salary Report (/salary/report): printable monthly tables of figures the server calculates. Nothing is calculated in the browser.
+// Staff Attendance Report (/attendance/report) and Staff Salary Report (/salary/report): monthly tables of figures the server calculates. Nothing is calculated in the browser.
+// Each report has the Excel and Import buttons of the Import & Export feature in place of its Print button (owner request
+// 2026-12-13 "remove print and add export and import option on both salary report and attendance report"): Excel
+// downloads the chosen month; Import adds past attendance days (Attendance report, for those who review attendance) or
+// the salaries of staff who have none yet (Salary report).
 'use client';
 
 import { useState } from 'react';
 import { PagedRows } from '@/components/ui/paged-rows';
 import { SALARY_TYPE_LABELS, type AttendanceReport, type SalaryReport } from '@hms/shared';
-import { Button } from '@/components/ui/button';
 import { Field, inputClass } from '@/components/ui/fields';
-import { Icon } from '@/components/ui/icons';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
+import { DataTransferButtons } from '@/features/data-transfer/data-transfer-buttons';
 import { useBusinessSession } from '@/features/business/business-session';
 import { formatMoney, hotelToday } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
@@ -19,8 +22,8 @@ const hours = (minutes: number) => `${Math.floor(minutes / 60)}h ${String(minute
 // The month name of a "YYYY-MM" month.
 const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-// Month picker and print button shared by both reports.
-function ReportHeader({ title, month, onMonth, location }: { title: string; month: string; onMonth: (month: string) => void; location?: string }) {
+// Month picker and the export and import buttons shared by both reports.
+function ReportHeader({ title, month, onMonth, location, children }: { title: string; month: string; onMonth: (month: string) => void; location?: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
@@ -30,14 +33,11 @@ function ReportHeader({ title, month, onMonth, location }: { title: string; mont
           {location ? ` · ${location}` : ''}
         </p>
       </div>
-      <div className="flex items-end gap-2 print:hidden">
+      <div className="flex flex-wrap items-end gap-2">
         <Field id="report-month" label="Month">
           <input id="report-month" type="month" className={inputClass} value={month} onChange={(e) => e.target.value && onMonth(e.target.value)} />
         </Field>
-        <Button variant="secondary" className="min-h-11" onClick={() => window.print()}>
-          <Icon name="download" className="h-5 w-5" />
-          Print
-        </Button>
+        {children}
       </div>
     </div>
   );
@@ -49,17 +49,19 @@ export function AttendanceReportView() {
   if (!info) return <LoadingState />;
   if (!can('attendance.viewStaff')) return <EmptyState message="You do not have access to the attendance report." />;
   const timezone = info.locations.find((l) => l.id === info.activeLocationId)?.timezone;
-  return <AttendanceReportBody key={info.activeLocationId} startMonth={hotelToday(timezone).slice(0, 7)} />;
+  return <AttendanceReportBody key={info.activeLocationId} startMonth={hotelToday(timezone).slice(0, 7)} canImport={can('attendance.review')} />;
 }
 
 // One month of attendance figures per employee.
-function AttendanceReportBody({ startMonth }: { startMonth: string }) {
+function AttendanceReportBody({ startMonth, canImport }: { startMonth: string; canImport: boolean }) {
   const [month, setMonth] = useState(startMonth);
   const report = useApiQuery<AttendanceReport>('/attendance/report', { month });
   const data = report.data;
   return (
     <section className="flex flex-col gap-5">
-      <ReportHeader title="Staff Attendance Report" month={month} onMonth={setMonth} location={data?.location.name} />
+      <ReportHeader title="Staff Attendance Report" month={month} onMonth={setMonth} location={data?.location.name}>
+        <DataTransferButtons kind="attendance" month={month} exportOnly={!canImport} onImported={report.reload} />
+      </ReportHeader>
       <p className="m-0 text-xs text-slate-500">Present counts punched-out or corrected days; Late is the total time late, with the number of late days; incomplete days have a punch-in without a punch-out. Weekly days off are not tracked, so they appear as absent.</p>
       {report.error ? <ErrorState error={report.error} onRetry={report.reload} /> : null}
       {report.loading && !data ? <LoadingState /> : null}
@@ -132,7 +134,9 @@ function SalaryReportBody({ startMonth }: { startMonth: string }) {
   const data = report.data;
   return (
     <section className="flex flex-col gap-5">
-      <ReportHeader title="Staff Salary Report" month={month} onMonth={setMonth} location={data?.location.name} />
+      <ReportHeader title="Staff Salary Report" month={month} onMonth={setMonth} location={data?.location.name}>
+        <DataTransferButtons kind="salary" month={month} onImported={report.reload} />
+      </ReportHeader>
       {report.error ? <ErrorState error={report.error} onRetry={report.reload} /> : null}
       {report.loading && !data ? <LoadingState /> : null}
       {data && data.rows.length === 0 && <EmptyState message="No staff at this location." />}
