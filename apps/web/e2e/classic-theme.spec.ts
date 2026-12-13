@@ -204,6 +204,9 @@ test.describe.serial('Classic Theme', () => {
     const viewport = page.viewportSize();
     await page.setViewportSize({ width: 1920, height: 1080 });
     await expect.poll(() => roomList.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(5);
+    // One room box per row on a phone (owner request 2026-12-13 "on mobile make it one").
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => roomList.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
     if (viewport) await page.setViewportSize(viewport);
     // A clicked field shows one border only, no outline or glow around it (owner request 2026-11-27).
     const search = page.getByPlaceholder('Room, guest, GRC, or reservation').filter({ visible: true });

@@ -335,8 +335,8 @@ function Assistant({ status }: { status: AssistantStatus }) {
           </div>
         </header>
 
-        {/* The messages and the box below the header; the voice call covers only this part, so the header (Text / Voice
-            and the language) stays visible and usable during a call (owner report 2026-12-12: "tab is missing"). */}
+        {/* The messages and the box below the header. The voice call covers the whole screen (owner request 2026-12-13)
+            and has its own language menu, so nothing in this header is needed during a call. */}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4" aria-live="polite" aria-busy={sending || loadingConversation}>
             {loadingConversation ? (
@@ -388,7 +388,7 @@ function Assistant({ status }: { status: AssistantStatus }) {
               <Icon name="send" className="h-5 w-5" />
             </Button>
           </form>
-          {/* The voice call opens inside the chat box (owner request 2026-12-12). */}
+          {/* The voice call covers the whole screen in black (owner request 2026-12-13; it was inside the chat box from 2026-12-12). */}
           {calling && (
             <VoiceCall
               server={status.transcription}
@@ -401,6 +401,10 @@ function Assistant({ status }: { status: AssistantStatus }) {
               onError={(message) => notify(message, 'error')}
               actionCard={ActionCard}
               onClose={() => setCalling(false)}
+              onLanguageChange={(value) => {
+                setLanguage(value);
+                saveSetting(LANGUAGE_KEY, value);
+              }}
             />
           )}
         </div>

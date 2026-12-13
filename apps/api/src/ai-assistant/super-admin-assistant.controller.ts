@@ -5,14 +5,14 @@ import { Body, Controller, Get, HttpCode, Post, Put, Req, UseGuards } from '@nes
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Request } from 'express';
-import { SESSION_COOKIES, type AssistantKeyTestResult, type AssistantSettingsView } from '@hms/shared';
+import { SESSION_COOKIES, type AssistantKeyReveal, type AssistantKeyTestResult, type AssistantSettingsView } from '@hms/shared';
 import type { SuperAdminAuthContext } from '../auth/auth-context.js';
 import { CurrentSuperAdmin } from '../auth/decorators/auth.decorators.js';
 import { getClientMeta } from '../common/http/client-meta.js';
 import { SuperAdminSessionGuard } from '../super-admin/auth/super-admin-session.guard.js';
 import { superAdminActor } from '../super-admin/super-admin-audit.js';
 import { AssistantSettingsService } from './assistant-settings.service.js';
-import { SaveAssistantSettingsDto, TestAssistantKeyDto } from './dto/assistant.dto.js';
+import { RevealAssistantKeyDto, SaveAssistantSettingsDto, TestAssistantKeyDto } from './dto/assistant.dto.js';
 import { GeminiClient } from './gemini.client.js';
 
 @ApiTags('Super Admin: AI Assistant')
@@ -35,6 +35,16 @@ export class SuperAdminAssistantController {
   @ApiOperation({ summary: 'Save the Gemini key (empty keeps the saved one), model and voice settings' })
   save(@Body() body: SaveAssistantSettingsDto, @CurrentSuperAdmin() auth: SuperAdminAuthContext, @Req() req: Request): Promise<AssistantSettingsView> {
     return this.settings.save(body, { ...superAdminActor(auth, getClientMeta(req)), name: auth.name });
+  }
+
+  // Throttled like a login, since it checks a password.
+  @Post('settings/reveal-key')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ login: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Show the full Gemini key saved here, after the Super Admin re-enters their password (audited)' })
+  reveal(@Body() body: RevealAssistantKeyDto, @CurrentSuperAdmin() auth: SuperAdminAuthContext, @Req() req: Request): Promise<AssistantKeyReveal> {
+    return this.settings.revealKey(body.password, superAdminActor(auth, getClientMeta(req)));
   }
 
   @Post('settings/test')

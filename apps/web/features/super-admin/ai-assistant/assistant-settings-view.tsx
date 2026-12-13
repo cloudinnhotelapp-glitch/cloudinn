@@ -3,11 +3,14 @@
 // Gemini API instead of other api"; saved encrypted on the server, afterwards only "AIza…abcd" is shown), can test it with
 // Gemini before saving, remove it, and choose the chat model, voice input, spoken
 // replies, and the voice. A key saved here is used instead of the server's GEMINI_API_KEY; changes apply within seconds.
+// "Show full key" (owner request 2026-12-13 "view full key display here") shows the saved key after the Super Admin
+// re-enters their password; it hides again after a minute, and every showing is audited on the server.
 'use client';
 
-import { ASSISTANT_CHAT_MODELS, ASSISTANT_TTS_VOICES, type AssistantKeyTestResult, type AssistantSettingsView as Settings } from '@hms/shared';
-import { useState } from 'react';
+import { ASSISTANT_CHAT_MODELS, ASSISTANT_TTS_VOICES, type AssistantKeyReveal, type AssistantKeyTestResult, type AssistantSettingsView as Settings } from '@hms/shared';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, FormErrors, inputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
@@ -50,6 +53,33 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
   const [testing, setTesting] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [test, setTest] = useState<AssistantKeyTestResult | null>(null);
+  // Showing the full saved key: the password dialog, and the key while it is shown.
+  const [asking, setAsking] = useState(false);
+  const [password, setPassword] = useState('');
+  const [fullKey, setFullKey] = useState<string | null>(null);
+
+  // The shown key hides again by itself after a minute.
+  useEffect(() => {
+    if (!fullKey) return;
+    const timer = window.setTimeout(() => setFullKey(null), 60_000);
+    return () => window.clearTimeout(timer);
+  }, [fullKey]);
+
+  async function reveal() {
+    const result = await apiRequest<AssistantKeyReveal>('POST', '/super-admin/ai-assistant/settings/reveal-key', { body: { password } });
+    setPassword('');
+    setFullKey(result.apiKey);
+  }
+
+  async function copyKey() {
+    if (!fullKey) return;
+    try {
+      await navigator.clipboard.writeText(fullKey);
+      notify('Key copied.', 'success');
+    } catch {
+      notify('Could not copy. Select the key and copy it.', 'error');
+    }
+  }
   const models: string[] = (ASSISTANT_CHAT_MODELS as readonly string[]).includes(model) ? [...ASSISTANT_CHAT_MODELS] : [model, ...ASSISTANT_CHAT_MODELS];
   const voices: string[] = (ASSISTANT_TTS_VOICES as readonly string[]).includes(voice) ? [...ASSISTANT_TTS_VOICES] : [voice, ...ASSISTANT_TTS_VOICES];
 
@@ -85,6 +115,7 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
   }
 
   return (
+    <>
     <form
       className="flex flex-col gap-4"
       aria-label="AI Assistant settings"
@@ -104,7 +135,34 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
         <dl className="m-0 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
           <dt className="text-slate-500 dark:text-slate-400">Key in use</dt>
           <dd className="m-0 font-medium text-slate-900 dark:text-white" data-testid="assistant-key-status">
-            {settings.keyHint ? <span className="font-mono">{settings.keyHint}</span> : '—'} <span className="font-normal text-slate-500">({SOURCE_TEXT[settings.keySource]})</span>
+            {fullKey ? (
+              <span className="font-mono break-all" data-testid="assistant-full-key">
+                {fullKey}
+              </span>
+            ) : settings.keyHint ? (
+              <span className="font-mono">{settings.keyHint}</span>
+            ) : (
+              '—'
+            )}{' '}
+            <span className="font-normal text-slate-500">({SOURCE_TEXT[settings.keySource]})</span>
+            {settings.keySource === 'console' && (
+              <span className="mt-1 flex flex-wrap gap-2">
+                {fullKey ? (
+                  <>
+                    <Button variant="secondary" size="sm" onClick={() => void copyKey()}>
+                      <Icon name="copy" className="mr-1.5 h-4 w-4" /> Copy key
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => setFullKey(null)}>
+                      <Icon name="eyeOff" className="mr-1.5 h-4 w-4" /> Hide key
+                    </Button>
+                  </>
+                ) : (
+                  <Button variant="secondary" size="sm" onClick={() => setAsking(true)}>
+                    <Icon name="eye" className="mr-1.5 h-4 w-4" /> Show full key
+                  </Button>
+                )}
+              </span>
+            )}
           </dd>
           {settings.updatedAt && (
             <>
@@ -116,7 +174,7 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
             </>
           )}
         </dl>
-        <Field id="assistant-api-key" label={settings.keySource === 'console' ? 'New API key (leave empty to keep the saved key)' : 'API key'} hint="Create one at aistudio.google.com/apikey (it starts with AIza or AQ.). It is saved encrypted and never shown again.">
+        <Field id="assistant-api-key" label={settings.keySource === 'console' ? 'New API key (leave empty to keep the saved key)' : 'API key'} hint="Create one at aistudio.google.com/apikey (it starts with AIza or AQ.). It is saved encrypted; Show full key displays it after your password.">
           <PasswordInput id="assistant-api-key" className={inputClass} value={apiKey} onChange={(event) => setApiKey(event.target.value)} autoComplete="off" spellCheck={false} placeholder="AIza..." />
         </Field>
         <div className="flex flex-wrap items-center gap-2">
@@ -180,5 +238,24 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
         </Button>
       </div>
     </form>
+    {/* Outside the form, so Enter in the password box does not save the settings. */}
+    <ConfirmDialog
+      open={asking}
+      title="Show the full API key?"
+      description="Enter your password to see the saved Gemini key. It hides again after a minute, and the showing is recorded in the audit log."
+      confirmLabel="Show key"
+      icon="key"
+      confirmDisabled={!password}
+      onConfirm={reveal}
+      onClose={() => {
+        setAsking(false);
+        setPassword('');
+      }}
+    >
+      <Field id="assistant-reveal-password" label="Your password">
+        <PasswordInput id="assistant-reveal-password" className={inputClass} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" />
+      </Field>
+    </ConfirmDialog>
+    </>
   );
 }

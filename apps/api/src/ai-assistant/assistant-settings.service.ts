@@ -5,10 +5,11 @@
 // GEMINI_API_KEY; a key saved before the switch to Gemini (an OpenAI key) is ignored, as are model and voice names Gemini
 // does not have;
 // without one, the server's environment settings apply. Changes apply within seconds, without a restart.
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ASSISTANT_CHAT_MODELS, ASSISTANT_TTS_VOICES, type AssistantSettingsView, type SaveAssistantSettingsInput } from '@hms/shared';
+import { ASSISTANT_CHAT_MODELS, ASSISTANT_TTS_VOICES, type AssistantKeyReveal, type AssistantSettingsView, type SaveAssistantSettingsInput } from '@hms/shared';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
+import { verifyPassword } from '../auth/password/argon2id.js';
 import type { Env } from '../config/env.validation.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -123,6 +124,22 @@ export class AssistantSettingsService {
       updatedAt: row?.updatedAt.toISOString() ?? null,
       updatedBy: stored.updatedBy ?? null,
     };
+  }
+
+  // The full key saved in the console, for the Super Admin to see (owner request 2026-12-13 "view full key display here").
+  // Only after they re-enter their own password; every showing and every wrong password is audited, never with the key.
+  // A key from the server's environment (GEMINI_API_KEY) is not shown: it stays with whoever runs the server.
+  async revealKey(password: string, actor: SuperAdminActor): Promise<AssistantKeyReveal> {
+    const admin = await this.prisma.superAdmin.findUniqueOrThrow({ where: { id: actor.superAdminId ?? '' } });
+    if (!(await verifyPassword(admin.passwordHash, password))) {
+      await this.audit.recordSafely({ ...actor, action: 'ai_assistant.key_reveal_refused', entityType: 'AssistantSettings', entityId: null, metadata: { reason: 'wrong_password' } });
+      throw new BadRequestException('Password is incorrect.');
+    }
+    const stored = forGemini((await this.stored())?.value ?? {});
+    const apiKey = stored.apiKeyEncrypted ? decryptToken(this.secret, stored.apiKeyEncrypted, KEY_INFO) : null;
+    if (!apiKey) throw new NotFoundException('No key is saved here to show.');
+    await this.audit.record({ ...actor, action: 'ai_assistant.key_revealed', entityType: 'AssistantSettings', entityId: null, metadata: { keyHint: stored.keyHint ?? null } });
+    return { apiKey };
   }
 
   async save(input: SaveAssistantSettingsInput, actor: SuperAdminActor & { name: string }): Promise<AssistantSettingsView> {

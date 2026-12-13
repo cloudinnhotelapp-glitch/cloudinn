@@ -97,19 +97,28 @@ test('books a room by chat after confirmation, and answers by voice', async ({ p
 // Voice call (owner request 2026-12-12, "chatbot and speaking like this"): a hands-free call screen. The user speaks (the
 // fake microphone), the end of speech is found by the pause after it or by tapping the circle, the server writes it down,
 // the answer appears as a bubble and is read aloud, and it listens again; Mute and End work.
-test('talks hands-free in a voice call', async ({ page }) => {
+test('talks hands-free in a voice call', async ({ page }, testInfo) => {
   await fetch(`${FAKE}/control/reset`, { method: 'POST' });
   await receptionistLogin(page);
   await page.goto('/ai-assistant');
   await queue({ text: 'അതെ, room 102 നാളെ ഒഴിവുണ്ട്.' });
   await page.getByRole('button', { name: 'Voice call' }).click();
-  const call = page.getByRole('region', { name: 'Voice conversation' });
+  const call = page.getByRole('dialog', { name: 'Voice conversation' });
   await expect(call.getByRole('status')).toHaveText(/Listening/);
   await expect(call.getByRole('button', { name: 'Mute' })).toBeFocused();
-  // The header stays visible during the call: Text / Voice, the language, and End call.
-  await expect(page.getByRole('radio', { name: 'Voice' })).toBeVisible();
-  await expect(page.getByLabel('Language for replies and voice')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'End call' })).toBeVisible();
+  // The call covers the whole screen in black again (owner request 2026-12-13 "like previous one black screen full"), with
+  // its own top bar holding the language for replies and voice, since the chat header is covered.
+  const viewport = page.viewportSize()!;
+  const box = (await call.boundingBox())!;
+  expect(box).toMatchObject({ x: 0, y: 0, width: viewport.width, height: viewport.height });
+  // A dark gradient that ends in pure black.
+  expect(await call.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/^linear-gradient\(.*rgb\(0, 0, 0\) 100%\)$/);
+  const callLanguage = call.getByLabel('Language for replies and voice');
+  await expect(callLanguage).toHaveValue('auto');
+  await callLanguage.selectOption('ml');
+  await expect(page.locator('#assistant-language')).toHaveValue('ml');
+  await callLanguage.selectOption('auto');
+  await page.screenshot({ path: testInfo.outputPath('voice-call.png') });
   await page.waitForTimeout(800);
   // The pause may already have ended the sentence; otherwise tapping the circle sends it.
   await call.getByRole('button', { name: 'Done speaking' }).click({ timeout: 2000 }).catch(() => undefined);
@@ -156,6 +165,24 @@ test('the Super Admin sets, tests and removes the Gemini key', async ({ page, br
   await expect(page.getByTestId('assistant-key-status')).toContainText('Key saved here');
   await expect(page.getByLabel('New API key (leave empty to keep the saved key)')).toHaveValue('');
   await expect(page.getByText(goodKey)).toHaveCount(0);
+
+  // Show full key (owner request 2026-12-13): only after the Super Admin's password; Hide puts the short form back.
+  await page.getByRole('button', { name: 'Show full key' }).click();
+  const ask = page.getByRole('dialog', { name: 'Show the full API key?' });
+  await expect(ask.getByRole('button', { name: 'Show key' })).toBeDisabled();
+  await ask.getByLabel('Your password').fill('not-my-password');
+  await ask.getByRole('button', { name: 'Show key' }).click();
+  await expect(ask).toContainText('Password is incorrect.');
+  await expect(page.getByTestId('assistant-full-key')).toHaveCount(0);
+  await ask.getByLabel('Your password').fill(consoleAdmin.password);
+  await ask.getByLabel('Your password').press('Enter');
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Show key' }).click();
+  await expect(ask).toBeHidden();
+  await expect(page.getByTestId('assistant-full-key')).toHaveText(goodKey);
+  await page.getByRole('button', { name: 'Hide key' }).click();
+  await expect(page.getByTestId('assistant-full-key')).toHaveCount(0);
+  await expect(page.getByTestId('assistant-key-status')).toContainText('AIza…WXYZ');
 
   // The hotel's assistant now uses the saved key and model.
   await fetch(`${FAKE}/control/reset`, { method: 'POST' });

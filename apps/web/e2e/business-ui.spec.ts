@@ -304,6 +304,9 @@ test.describe('sidebar and dashboard', () => {
     await page.setViewportSize({ width: 1920, height: 1000 });
     const roomGrid = page.getByTestId(`room-tile-${board.rows[0]!.roomNumber}`).locator('xpath=ancestor::ul[1]');
     await expect.poll(() => roomGrid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(5);
+    // One room card per row on a phone (owner request 2026-12-13 "on mobile make it one").
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => roomGrid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
   });
 
   // Proves the page content is a centred column at most 1220px wide on a wide screen, like Ordello's pages (owner request

@@ -54,6 +54,15 @@ const GEMINI_KEY = /^[A-Za-z0-9._~+/=-]{20,300}$/;
 const keyText = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.replace(/\s+/g, '') : value);
 const KEY_MESSAGE = 'This does not look like a Gemini API key. Copy it from aistudio.google.com/apikey.';
 
+// The Super Admin's own password, asked again before the full key is shown.
+export class RevealAssistantKeyDto {
+  @ApiProperty({ description: 'The signed-in Super Admin’s password' })
+  @IsString()
+  @MinLength(1, { message: 'Enter your password.' })
+  @MaxLength(200)
+  password!: string;
+}
+
 export class SaveAssistantSettingsDto {
   @ApiPropertyOptional({ description: 'A new Google Gemini API key; leave empty to keep the saved one.' })
   @IsOptional()

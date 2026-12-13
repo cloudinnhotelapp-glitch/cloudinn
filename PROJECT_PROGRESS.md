@@ -3803,6 +3803,26 @@ Owner request: "http://localhost:3000/home add request demo then 1-Day Demo: Gen
 - Tests: API `business-location.e2e-spec` has a new test (set all 10 from form text, audit, clear with empty fields), and the refused list gained invalid attendance values (incomplete area, latitude 91, reversed window, grace 241, retention 0, unknown policy). Playwright `location-settings.spec` checks the section shows, the inline errors, saving, and the values after a reload.
 - Checks run: shared build, API tsc/oxlint, API integration business-location + staff-features + staff-accounts + hourly-and-24-hour 78 passed, web tsc/eslint, web build, Playwright location-settings + super-admin + staff-features + hourly-stays + business-setup 57 passed.
 
+## 425. AI Assistant settings: Show full key (owner request 2026-12-13 "view full key display here")
+
+- On /super-admin/ai-assistant, when a Gemini key is saved in the console, a **Show full key** button asks for the Super Admin's own password, then shows the whole key in place of "AQ.A…CHkg", with **Copy key** and **Hide key**. The key hides again by itself after 60 seconds. The password dialog sits outside the settings form, so Enter there never saves the settings.
+- API: `POST /super-admin/ai-assistant/settings/reveal-key {password}` (Super Admin session, throttled 5 a minute) checks the password with argon2id. A wrong password gives 400 "Password is incorrect." and an `ai_assistant.key_reveal_refused` audit entry. Success decrypts the saved key, returns `{ apiKey }` (`AssistantKeyReveal` in `@hms/shared`) and writes `ai_assistant.key_revealed` with only the key hint, never the key. A key from the server's environment (`GEMINI_API_KEY`) is never shown (404 "No key is saved here to show.").
+- Tests: API `ai-assistant.e2e-spec` checks 404 with only the server key, 401 for a business user, 400 for a missing or wrong password (audited), 200 with the exact key, an audit entry without the key, and 404 after the key is removed. Playwright `ai-assistant.spec` checks the wrong password message, that Enter does not close or save, showing the key, and hiding it.
+- Checks run: shared build, API tsc/oxlint, API integration ai-assistant 14 passed, web tsc/eslint, web build, Playwright ai-assistant 3 passed.
+
+## 426. Room cards: one per row on phones (owner request 2026-12-13 "on mobile make it one")
+
+- On the room board, phones (below 640px wide) now show one room card per row instead of two, in both the Classic and Modern themes (`features/business/room-status-board-view.tsx`: `grid-cols-1` instead of `grid-cols-2`). From 640px up nothing changes: 3, 4 and then at most 5 per row.
+- Tests: `e2e/business-ui.spec.ts` (Modern) and `e2e/classic-theme.spec.ts` (Classic) now also check 1 column at 390px, next to the existing 5 columns at 1920px. Playwright business-ui + classic-theme: 18 passed (after a fresh web build). Web tsc/eslint clean.
+
+## 427. AI Assistant voice call: full black screen again (owner request 2026-12-13 "change ai voice call section like previous one black screen full")
+
+- The voice call is back to the first design of item 412: it covers the whole screen on a dark gradient that ends in black (`fixed inset-0`), with the glowing round badge and sound bars, the hint line, dark conversation bubbles, and the Mute and End buttons. It no longer sits inside the chat box on white (`features/ai-assistant/voice-call.tsx`). The page behind does not scroll during a call, and Esc still ends it.
+- Because the chat header is covered, the call has its own top bar, "AI Assistant · Voice call", with the **language for replies and voice** menu (Auto / മലയാളം / English). Changing it there also changes and remembers the chat's language (`onLanguageChange`). This keeps the 2026-12-12 "tab is missing" fix: the language can still be changed during a call.
+- The call is a modal dialog named "Voice conversation".
+- Test: Playwright `ai-assistant.spec` "talks hands-free in a voice call" checks that the call fills the screen, the background ends in black, and the language menu in the call updates the chat's language. The rest of the call flow (transcribe, answer, speech, Mute, End) is unchanged. Playwright ai-assistant: 3 passed (a first run had 2 sign-in timeouts while the machine was slow; the rerun passed). Screenshot at 1280px reviewed. Web tsc/eslint clean, web build OK.
+- Phone check (run): a temporary screenshot test at 390 and 320 px (2 passed, then deleted) confirmed the call fills the screen with no sideways scroll. At 320 px the title wraps onto two lines next to the language menu. Screenshots reviewed.
+
 ---
 
 ## 15. Exact next task

@@ -3,12 +3,13 @@
 // bubbles, and Mute and End buttons). The user just talks: the microphone stays open, the end of a sentence is found by
 // the pause after it, the speech is written down by the server (or the browser's own recognition), sent, and the answer
 // is read aloud; then it listens again. Tapping the badge sends at once (useful in a noisy lobby) or stops the reading.
-// A prepared change still needs a tap on Confirm in its card: nothing is changed by voice alone. It opens inside the chat
-// box, like a chatbot widget (owner request 2026-12-12: "this layout inside like chat bot"), not over the whole screen, on a
-// white background (owner request 2026-12-12: "make it white background"; dark when the app is in dark mode).
+// A prepared change still needs a tap on Confirm in its card: nothing is changed by voice alone. It covers the whole screen
+// in black again (owner request 2026-12-13 "change ai voice call section like previous one black screen full"; it had
+// been moved inside the chat box on a white background on 2026-12-12). Because the chat header is covered, the call has
+// its own top bar with the language for replies and voice (owner report 2026-12-12: "tab is missing").
 'use client';
 
-import { ASSISTANT_SPEECH_LANG, type AssistantActionView, type AssistantLanguage, type AssistantMessageView } from '@hms/shared';
+import { ASSISTANT_LANGUAGE_LABELS, ASSISTANT_LANGUAGES, ASSISTANT_SPEECH_LANG, type AssistantActionView, type AssistantLanguage, type AssistantMessageView } from '@hms/shared';
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { Icon } from '@/components/ui/icons';
 import { apiUpload, errorMessages } from '@/lib/api-client';
@@ -73,9 +74,11 @@ export interface VoiceCallProps {
   /** The card of a prepared change (with its Confirm and Cancel buttons). */
   actionCard: ComponentType<{ action: AssistantActionView; onDecide: (action: AssistantActionView, decision: 'confirm' | 'cancel') => Promise<void> }>;
   onClose: () => void;
+  /** Changes the language for replies and voice (the menu in the call's top bar). */
+  onLanguageChange: (language: AssistantLanguage) => void;
 }
 
-export function VoiceCall({ server, language, messages, onSend, onDecide, speak, stopSpeaking, onError, actionCard: ActionCard, onClose }: VoiceCallProps) {
+export function VoiceCall({ server, language, messages, onSend, onDecide, speak, stopSpeaking, onError, actionCard: ActionCard, onClose, onLanguageChange }: VoiceCallProps) {
   const [phase, setPhaseState] = useState<Phase>('starting');
   const [muted, setMuted] = useState(false);
   const phaseRef = useRef<Phase>('starting');
@@ -357,23 +360,54 @@ export function VoiceCall({ server, language, messages, onSend, onDecide, speak,
     listenRef.current();
   };
 
+  // The page behind does not scroll while the call covers the screen.
+  useEffect(() => {
+    const before = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = before;
+    };
+  }, []);
+
   const listening = phase === 'listening' || phase === 'hearing';
   const badgeLabel = phase === 'speaking' ? 'Stop speaking' : listening ? 'Done speaking' : PHASE_TEXT[phase];
   const recent = messages.slice(-8);
 
   return (
-    <section aria-label="Voice conversation" className="absolute inset-0 z-20 flex flex-col items-center overflow-hidden rounded-b-2xl bg-white px-4 pb-4 pt-6 text-slate-900 sm:pt-8 dark:bg-slate-900 dark:text-white">
+    <div role="dialog" aria-modal="true" aria-label="Voice conversation" className="fixed inset-0 z-[60] flex flex-col items-center overflow-y-auto bg-gradient-to-b from-slate-900 via-slate-950 to-black px-4 pb-6 text-white">
+      {/* Top bar: what this is, and the language for replies and voice. */}
+      <div className="flex w-full max-w-xl shrink-0 items-center justify-between gap-3 py-3">
+        <span className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+          <Icon name="assistant" className="h-5 w-5 text-sky-300" /> AI Assistant · Voice call
+        </span>
+        <label htmlFor="voice-call-language" className="sr-only">
+          Language for replies and voice
+        </label>
+        <select
+          id="voice-call-language"
+          value={language}
+          onChange={(event) => onLanguageChange(event.target.value as AssistantLanguage)}
+          className="h-9 rounded-full border border-white/20 bg-white/10 px-3 text-sm text-white outline-none focus-visible:ring-4 focus-visible:ring-sky-400/50 [&>option]:text-slate-900"
+        >
+          {ASSISTANT_LANGUAGES.map((l) => (
+            <option key={l} value={l}>
+              {l === 'auto' ? 'Auto language' : ASSISTANT_LANGUAGE_LABELS[l]}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <button
         type="button"
         onClick={tapBadge}
         disabled={!listening && phase !== 'speaking'}
         aria-label={badgeLabel}
-        className="relative flex h-32 w-32 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-4 focus-visible:ring-sky-400/60 sm:h-36 sm:w-36"
+        className="relative mt-6 flex h-36 w-36 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-4 focus-visible:ring-sky-400/60 sm:mt-10 sm:h-40 sm:w-40"
       >
-        <div ref={ring} className={`absolute inset-0 rounded-full border-2 transition-colors duration-300 ${phase === 'muted' ? 'border-slate-300 dark:border-slate-600' : phase === 'speaking' ? 'border-sky-400 shadow-[0_0_48px_rgba(14,165,233,0.35)]' : 'border-sky-300 shadow-[0_0_36px_rgba(14,165,233,0.22)]'}`} />
-        <div className="absolute inset-3 rounded-full border border-sky-100 bg-gradient-to-b from-sky-50 to-white dark:border-white/10 dark:from-slate-800 dark:to-slate-950" />
+        <div ref={ring} className={`absolute inset-0 rounded-full border-2 transition-colors duration-300 ${phase === 'muted' ? 'border-slate-600' : phase === 'speaking' ? 'border-sky-300 shadow-[0_0_60px_rgba(56,189,248,0.45)]' : 'border-sky-400/70 shadow-[0_0_44px_rgba(56,189,248,0.3)]'}`} />
+        <div className="absolute inset-3 rounded-full border border-white/10 bg-slate-950" />
         <span className="relative flex flex-col items-center gap-2">
-          <Icon name="assistant" className="h-11 w-11 text-sky-600 dark:text-sky-300" />
+          <Icon name="assistant" className="h-11 w-11 text-sky-300" />
           <span className="flex h-6 items-end gap-1" aria-hidden="true">
             {Array.from({ length: BARS }, (_, i) => (
               <span
@@ -381,7 +415,7 @@ export function VoiceCall({ server, language, messages, onSend, onDecide, speak,
                 ref={(element) => {
                   bars.current[i] = element;
                 }}
-                className={`h-6 w-1.5 origin-bottom rounded-full ${phase === 'muted' ? 'bg-slate-300 dark:bg-slate-500' : 'bg-sky-500 dark:bg-sky-300'}`}
+                className={`h-6 w-1.5 origin-bottom rounded-full ${phase === 'muted' ? 'bg-slate-500' : 'bg-sky-300'}`}
                 style={{ transform: 'scaleY(0.15)' }}
               />
             ))}
@@ -392,7 +426,7 @@ export function VoiceCall({ server, language, messages, onSend, onDecide, speak,
       <p className="m-0 mt-5 text-lg font-semibold" role="status" aria-live="polite">
         {PHASE_TEXT[phase]}
       </p>
-      <p className="m-0 mt-1 max-w-sm text-center text-sm text-slate-500 dark:text-slate-400">
+      <p className="m-0 mt-1 max-w-sm text-center text-sm text-slate-400">
         {phase === 'unavailable'
           ? 'Allow the microphone, or use a browser that supports voice (Chrome, Edge or Safari).'
           : phase === 'speaking'
@@ -402,13 +436,13 @@ export function VoiceCall({ server, language, messages, onSend, onDecide, speak,
               : 'Talk in Malayalam, English or Manglish.'}
       </p>
 
-      <div ref={transcript} className="mt-5 flex min-h-0 w-full max-w-xl flex-1 flex-col gap-2 overflow-y-auto rounded-2xl border border-slate-100 bg-slate-50 p-3 sm:p-4 dark:border-white/10 dark:bg-white/[0.04]" aria-label="Conversation" aria-live="polite">
+      <div ref={transcript} className="mt-6 flex max-h-[45vh] w-full max-w-xl flex-col gap-2 overflow-y-auto rounded-2xl border border-white/10 bg-white/[0.04] p-3 sm:p-4" aria-label="Conversation" aria-live="polite">
         {recent.length === 0 ? (
-          <p className="m-0 py-6 text-center text-sm text-slate-500 dark:text-slate-400">ഹലോ! എന്താണ് അറിയേണ്ടത്? — Hello, how can I help?</p>
+          <p className="m-0 py-6 text-center text-sm text-slate-400">ഹലോ! എന്താണ് അറിയേണ്ടത്? — Hello, how can I help?</p>
         ) : (
           recent.map((m) => (
             <div key={m.id} className={`flex flex-col gap-2 ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
-              <p className={`m-0 max-w-[85%] whitespace-pre-line rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${m.role === 'user' ? 'rounded-br-md bg-sky-500 text-white' : 'rounded-bl-md border border-slate-200 bg-white text-slate-800 shadow-sm dark:border-transparent dark:bg-white/10 dark:text-slate-100'}`} data-testid={`voice-call-${m.role}`}>
+              <p className={`m-0 max-w-[85%] whitespace-pre-line rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${m.role === 'user' ? 'rounded-br-md bg-sky-500 text-white' : 'rounded-bl-md bg-white/10 text-slate-100'}`} data-testid={`voice-call-${m.role}`}>
                 {m.text.replace(/\*\*/g, '')}
               </p>
               {m.action && <div className="w-full max-w-md text-slate-900 dark:text-slate-100"><ActionCard action={m.action} onDecide={decide} /></div>}
@@ -417,14 +451,14 @@ export function VoiceCall({ server, language, messages, onSend, onDecide, speak,
         )}
       </div>
 
-      <div className="mt-4 flex shrink-0 items-center gap-4">
+      <div className="mt-6 flex shrink-0 items-center gap-4">
         <button
           ref={muteButton}
           type="button"
           onClick={toggleMute}
           aria-pressed={muted}
           disabled={phase === 'unavailable'}
-          className={`flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-semibold outline-none focus-visible:ring-4 focus-visible:ring-sky-400/50 disabled:opacity-50 ${muted ? 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-300/60 dark:bg-amber-300/15 dark:text-amber-200' : 'border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-50 dark:border-white/20 dark:bg-white/10 dark:text-white dark:hover:bg-white/15'}`}
+          className={`flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-semibold outline-none focus-visible:ring-4 focus-visible:ring-sky-400/50 disabled:opacity-50 ${muted ? 'border-amber-300/60 bg-amber-300/15 text-amber-200' : 'border-white/20 bg-white/10 text-white hover:bg-white/15'}`}
         >
           <Icon name={muted ? 'volumeOff' : 'mic'} className="h-4 w-4" /> {muted ? 'Unmute' : 'Mute'}
         </button>
@@ -432,6 +466,6 @@ export function VoiceCall({ server, language, messages, onSend, onDecide, speak,
           <Icon name="stop" className="h-4 w-4" /> End
         </button>
       </div>
-    </section>
+    </div>
   );
 }

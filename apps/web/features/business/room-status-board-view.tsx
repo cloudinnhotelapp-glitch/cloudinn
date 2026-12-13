@@ -267,8 +267,8 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
           groups.map((group) => (
           <section key={group.name ?? ''} aria-label={group.name ?? t(groups.length > 1 ? 'Other rooms' : 'Rooms')} className="flex flex-col gap-2">
             <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-slate-500">{group.name ?? t(groups.length > 1 ? 'Other rooms' : 'Rooms')}</h2>
-            {/* At most 5 room cards in a row in the Modern theme (owner request 2026-12-12 "for modern theme make it 5 in one row"; was 6 on wide screens). */}
-            <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {/* At most 5 room cards in a row in the Modern theme (owner request 2026-12-12 "for modern theme make it 5 in one row"; was 6 on wide screens); one per row on phones (owner request 2026-12-13 "on mobile make it one"). */}
+            <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
               {group.rows.map((row) => (
                 <RoomCard key={row.id} row={row} timezone={board.data!.timezone} abilities={abilities} onOpen={() => setSelected(row)} onClean={markClean} />
               ))}
@@ -335,7 +335,8 @@ function ClassicRoomCards({
   onClean: (row: RoomBoardRow) => Promise<void>;
 }) {
   return (
-    <ul aria-label="Rooms" className="m-0 grid list-none grid-cols-2 gap-3 pb-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+    // One room per row on phones (owner request 2026-12-13 "on mobile make it one"); 3 to 5 from 640px up.
+    <ul aria-label="Rooms" className="m-0 grid list-none grid-cols-1 gap-3 pb-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
       {rows.map((row) => (
         <ClassicRoomCard key={row.id} row={row} timezone={timezone} abilities={abilities} onOpen={() => onOpen(row)} onClean={onClean} />
       ))}

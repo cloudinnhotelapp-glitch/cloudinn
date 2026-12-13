@@ -28,6 +28,7 @@ describe('AI Assistant (e2e)', () => {
   const sessions = {} as Record<BusinessRole, SessionCookies>;
   let otherAdmin: SessionCookies;
   let superAdmin: SessionCookies;
+  let superAdminPassword: string;
   // Back to "use the server settings" (the test database is shared with the browser tests).
   const resetSettings = () => prisma.platformSetting.upsert({ where: { key: 'ai_assistant' }, create: { key: 'ai_assistant', value: {} }, update: { value: {} } });
 
@@ -68,6 +69,7 @@ describe('AI Assistant (e2e)', () => {
     for (const role of ['ADMIN', 'MANAGER', 'RECEPTIONIST'] as const) sessions[role] = await login(tenant, role);
     otherAdmin = await login(other, 'ADMIN');
     const sa = await createSuperAdmin(prisma, false);
+    superAdminPassword = sa.password;
     superAdmin = captureSession(await request(app.getHttpServer()).post('/api/v1/super-admin/auth/login').send({ email: sa.email, password: sa.password }).expect(200), SESSION_COOKIES.superAdmin);
     await resetSettings();
   });
@@ -342,6 +344,10 @@ describe('AI Assistant (e2e)', () => {
     const before = (await as(superAdmin).get(settingsUrl).expect(200)).body as AssistantSettingsView;
     expect(before).toMatchObject({ configured: true, keySource: 'server', keyHint: 'test…-key', keyUnreadable: false, model: 'gemini-3.5-flash-lite', voiceInput: true, spokenReplies: true, voice: 'Kore' });
     await as('ADMIN').get(settingsUrl).expect(401);
+    // The full key is shown only for a key saved here, after the Super Admin's password (owner request 2026-12-13): the
+    // server's own key is never shown, and a business user cannot ask.
+    expect((await as(superAdmin).post(`${settingsUrl}/reveal-key`, { password: superAdminPassword }).expect(404)).body.message).toBe('No key is saved here to show.');
+    await as('ADMIN').post(`${settingsUrl}/reveal-key`, { password: superAdminPassword }).expect(401);
 
     // Checks: a malformed key, a key Google refuses, and a good one.
     const malformed = await as(superAdmin).put(settingsUrl, { apiKey: 'abc', model: 'gemini-3.8-flash', voiceInput: true, spokenReplies: true, voice: 'Kore' }).expect(400);
@@ -373,6 +379,15 @@ describe('AI Assistant (e2e)', () => {
     expect(audit.metadata).toMatchObject({ key: 'replaced', keyHint: 'AIza…WXYZ', after: { model: 'gemini-3.8-flash', voiceInput: false } });
     expect(JSON.stringify(audit.metadata)).not.toContain(consoleKey);
 
+    // Showing the full key: refused without the right password (audited), then shown and audited without the key itself.
+    await as(superAdmin).post(`${settingsUrl}/reveal-key`, {}).expect(400);
+    expect((await as(superAdmin).post(`${settingsUrl}/reveal-key`, { password: 'wrong-password' }).expect(400)).body.message).toBe('Password is incorrect.');
+    expect(await prisma.auditLog.findFirst({ where: { action: 'ai_assistant.key_reveal_refused' }, orderBy: { createdAt: 'desc' } })).toMatchObject({ metadata: { reason: 'wrong_password' } });
+    expect((await as(superAdmin).post(`${settingsUrl}/reveal-key`, { password: superAdminPassword }).expect(200)).body).toEqual({ apiKey: consoleKey });
+    const shown = await prisma.auditLog.findFirstOrThrow({ where: { action: 'ai_assistant.key_revealed' }, orderBy: { createdAt: 'desc' } });
+    expect(shown.metadata).toEqual({ keyHint: 'AIza…WXYZ' });
+    expect(JSON.stringify(shown)).not.toContain(consoleKey);
+
     // The hotel's assistant now uses the saved key and model, with voice input off.
     fake.queue({ text: 'hello' });
     await chat('ADMIN', 'hi');
@@ -388,6 +403,7 @@ describe('AI Assistant (e2e)', () => {
     expect(kept).toMatchObject({ keySource: 'console', keyHint: 'AIza…WXYZ', model: 'gemini-3.5-flash-lite' });
     const removed = (await as(superAdmin).put(settingsUrl, { removeKey: true, model: 'gemini-3.5-flash-lite', voiceInput: true, spokenReplies: true, voice: 'Kore' }).expect(200)).body as AssistantSettingsView;
     expect(removed).toMatchObject({ keySource: 'server', keyHint: 'test…-key' });
+    await as(superAdmin).post(`${settingsUrl}/reveal-key`, { password: superAdminPassword }).expect(404);
     fake.queue({ text: 'hello again' });
     await chat('ADMIN', 'hi again');
     expect(fake.keys.at(-1)).toBe('test-gemini-key');

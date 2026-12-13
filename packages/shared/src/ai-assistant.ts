@@ -180,3 +180,9 @@ export interface AssistantKeyTestResult {
   ok: boolean;
   message: string;
 }
+
+// The full Gemini key saved in the console, returned only after the Super Admin re-enters their password (owner request
+// 2026-12-13 "view full key display here").
+export interface AssistantKeyReveal {
+  apiKey: string;
+}
