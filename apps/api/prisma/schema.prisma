@@ -1502,6 +1502,9 @@ model SalaryStatement {
   attendanceAmount    Decimal  @db.Decimal(12, 2)
   attendanceDeduction Decimal  @db.Decimal(12, 2)
   lateDeduction       Decimal  @db.Decimal(12, 2)
+  /// The total time late over the late days, in minutes, and the rule used for the late deduction (PER_DAY or PER_HOUR).
+  lateMinutes         Int      @default(0)
+  lateDeductionMode   String   @default("PER_DAY") @db.VarChar(10)
   salaryType          String   @default("MONTHLY") @db.VarChar(10)
   paidLeaveDays       Int      @default(0)
   /// Amounts the month's percentages produced: DA and allowance added; ESI, PF, and advance deducted (never below zero).
@@ -1852,6 +1855,11 @@ model StaffSalary {
   /// Amount deducted per late arrival beyond the allowed number; empty = lateness does not affect salary.
   lateDeductionPerDay  Decimal?            @db.Decimal(12, 2)
   lateAllowedDays      Int                 @default(0)
+  /// "PER_DAY" (lateDeductionPerDay for each late day) or "PER_HOUR" (lateDeductionPerHour for the time late, counted by the
+  /// minute). The first lateAllowedDays late days of a month are not cut either way.
+  lateDeductionMode    String              @default("PER_DAY") @db.VarChar(10)
+  /// Amount per hour late, used by PER_HOUR; empty = lateness does not affect salary.
+  lateDeductionPerHour Decimal?            @db.Decimal(12, 2)
   /// "MONTHLY" (baseSalary is the month's salary) or "DAILY" (baseSalary is the pay per paid day).
   salaryType           String              @default("MONTHLY") @db.VarChar(10)
   /// Earlier fixed monthly amounts; no longer used since the percentages below (kept, never dropped).

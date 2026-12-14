@@ -10,12 +10,20 @@ export interface ReportDay {
   date: string;
   /** Bookings arriving that day (cancelled and no-show bookings are not counted). */
   arrivals: number;
-  /** Bookings due to leave that day. */
+  /** Rooms actually checked out that day (owner request 2026-12-14: matches the Checked-out list; it used to count
+   *  bookings due to leave). */
   departures: number;
   /** Rooms booked for that night. */
   occupiedRooms: number;
   /** Payments received that day, less reversals. */
   payments: string;
+  /** Total of the bills made that day (checkouts), as on the Checked-out list (owner request 2026-12-14). */
+  bills: string;
+  /** Advance payments received that day (before check-in or checkout), less their reversals; part of payments (owner
+   *  request 2026-12-14). */
+  advances: string;
+  /** Money given back to guests that day; already taken off payments (owner request 2026-12-14). */
+  refunds: string;
 }
 
 // The report of one location for one range of hotel dates (both ends included). Amounts are decimal strings in the

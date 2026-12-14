@@ -9,7 +9,6 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { CloudInnLogo, PRODUCT_NAME } from '@/components/brand/cloudinn-brand';
 import { Icon } from '@/components/ui/icons';
-import { ZoomControl } from '@/components/ui/zoom-control';
 
 // One breadcrumb step; the last step is the current page and has no link.
 export interface Crumb {
@@ -84,10 +83,6 @@ export function HeaderBar({ sidebarId, sidebarExpanded, onToggleSidebar, title, 
       </div>
       {/* On phones this side may shrink (the location switcher narrows) so the header never widens the page. */}
       <div className="flex min-w-0 shrink items-center gap-2 sm:shrink-0 sm:gap-4">
-        {/* Phones have no room beside the location switcher and profile, and zoom with a pinch instead. */}
-        <div className="hidden sm:block">
-          <ZoomControl />
-        </div>
         {children}
       </div>
     </header>

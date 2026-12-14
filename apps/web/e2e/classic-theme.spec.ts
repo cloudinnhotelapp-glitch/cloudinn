@@ -366,13 +366,13 @@ test.describe.serial('Classic Theme', () => {
     await page.goto('/dashboard');
     await expect(page.getByRole('region', { name: "Today's Operations" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    // The header keeps the page title readable beside its controls (menu button, zoom, location, theme, user).
+    // The header keeps the page title readable beside its controls (menu button on the left; location and user on the right; zoom is in the account menu since 2026-12-14).
     const title = await page.getByTestId('page-title').boundingBox();
     const menu = await page.getByRole('banner').getByRole('button', { name: 'Toggle sidebar' }).boundingBox();
-    const zoom = await page.getByRole('banner').getByRole('button', { name: /zoom out/i }).boundingBox();
+    const controls = await page.getByRole('banner').locator(':scope > div').last().boundingBox();
     expect(title!.width).toBeGreaterThan(60);
     expect(menu!.x + menu!.width).toBeLessThanOrEqual(title!.x + 1);
-    expect(title!.x + title!.width).toBeLessThanOrEqual(zoom!.x + 1);
+    expect(title!.x + title!.width).toBeLessThanOrEqual(controls!.x + 1);
     await page.screenshot({ path: testInfo.outputPath('classic-tablet.png'), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1000 });
 

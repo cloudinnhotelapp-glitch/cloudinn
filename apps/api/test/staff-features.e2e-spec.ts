@@ -870,6 +870,48 @@ describe('Staff features (e2e)', () => {
       expect(await rowFor(session, staff.id)).toMatchObject({ attendedDays: 8, approvedLeaveDays: 1, lateDays: 2, calculation: { absentDays: 1, unpaidAbsentDays: 1, deduction: '1000.00', attendanceAmount: '9000.00', lateDeduction: '100.25', totalDeduction: '1100.25', finalSalary: '8899.75' } });
     });
 
+    // Proves the per-hour late rule (owner request 2026-12-14 "late hours connect to salary cut"): the time late is cut by
+    // the minute after the first allowed late day, only the chosen rule's amount is kept, a finalized month keeps its late
+    // minutes and rule, and switching back to per day works.
+    it('cuts late time per hour when chosen', async () => {
+      const tenant = await tenantWithAreas();
+      const staff = tenant.users.RECEPTIONIST;
+      const period = previousMonth();
+      const admin = await loginAt(tenant.users.ADMIN, tenant.locations[0]!.id);
+      await attended(tenant, staff, 0, [1, 2, 3, 4, 5, 6, 7, 8], period);
+      for (const [day, minutes] of [['01', 15], ['02', 90], ['03', 45]] as const) {
+        await prisma.attendanceRecord.updateMany({ where: { userId: staff.id, attendanceDate: new Date(`${period}-${day}`) }, data: { lateMinutes: minutes } });
+      }
+      const body = { baseSalary: '10000', expectedWorkingDays: 8, paidLeaveDays: 0, deductionMode: 'NONE', lateAllowedDays: 1 };
+      await as(admin).put(`/salary/staff/${staff.id}`, { ...body, lateDeductionMode: 'PER_MONTH', lateDeductionPerHour: '60.00' }).expect(400);
+      await as(admin).put(`/salary/staff/${staff.id}`, { ...body, lateDeductionMode: 'PER_HOUR', lateDeductionPerHour: '60.5x' }).expect(400);
+      // A per-day amount sent along is not kept: only the chosen rule's amount counts.
+      await as(admin).put(`/salary/staff/${staff.id}`, { ...body, lateDeductionMode: 'PER_HOUR', lateDeductionPerHour: '60.00', lateDeductionPerDay: '999.00' }).expect(200);
+      // The first late day (15 minutes) is allowed; 90 + 45 = 135 minutes at 60 an hour = 135.00.
+      expect(await rowFor(admin, staff.id, period)).toMatchObject({
+        lateDays: 3,
+        lateMinutes: 150,
+        settings: { lateDeductionMode: 'PER_HOUR', lateDeductionPerHour: '60.00', lateDeductionPerDay: null, lateAllowedDays: 1 },
+        calculation: { chargedLateMinutes: 135, lateDeduction: '135.00', totalDeduction: '135.00', finalSalary: '9865.00' },
+      });
+      const saved = await prisma.auditLog.findFirstOrThrow({ where: { action: 'salary.settings_saved', businessId: tenant.businessId }, orderBy: { createdAt: 'desc' } });
+      expect(saved.metadata).toMatchObject({ lateDeductionMode: 'PER_HOUR' });
+
+      await as(admin).post(`/salary/staff/${staff.id}/finalize`, { period }).expect(201);
+      expect((await rowFor(admin, staff.id, period))!.statement).toMatchObject({ lateDays: 3, lateMinutes: 150, lateDeductionMode: 'PER_HOUR', lateDeduction: '135.00', finalSalary: '9865.00' });
+
+      // Back to per day: 3 late days, 1 allowed, 100 a day = 200.00; the finalized month keeps its figures.
+      await as(admin).put(`/salary/staff/${staff.id}`, { ...body, lateDeductionMode: 'PER_DAY', lateDeductionPerDay: '100.00', lateDeductionPerHour: '60.00' }).expect(200);
+      expect(await rowFor(admin, staff.id, period)).toMatchObject({
+        settings: { lateDeductionMode: 'PER_DAY', lateDeductionPerDay: '100.00', lateDeductionPerHour: null },
+        calculation: { chargedLateMinutes: 0, lateDeduction: '200.00' },
+        statement: { lateDeductionMode: 'PER_HOUR', lateDeduction: '135.00', differsFromAttendance: true },
+      });
+      // Settings saved before this feature (no rule sent) stay per day.
+      await as(admin).put(`/salary/staff/${staff.id}`, { ...body, lateDeductionPerDay: '50.00' }).expect(200);
+      expect((await rowFor(admin, staff.id, period))!.settings).toMatchObject({ lateDeductionMode: 'PER_DAY', lateDeductionPerDay: '50.00' });
+    });
+
     // Proves a day with a punch-in but no punch-out stays incomplete: no checkout is invented, it is neither paid nor counted absent, it blocks finalizing, and an approved correction makes it count.
     it('holds back an incomplete day until it is corrected', async () => {
       const tenant = await tenantWithAreas();

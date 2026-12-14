@@ -18,15 +18,15 @@ import { apiRequest, errorMessages } from '@/lib/api-client';
 import { BasicSalarySettings } from './basic-salary-settings';
 import { AssignShiftSettings, ShiftDetailsSettings, ShiftSettings } from './staff-shift-settings';
 
-// The setting tabs, in the reference's order.
+// The setting tabs, in the reference's order, with Leave Settings above Basic Salary (owner request 2026-12-14).
 const TABS = [
   { id: 'department', label: 'Department' },
   { id: 'designation', label: 'Designation' },
   { id: 'shift', label: 'Shift' },
   { id: 'assign-shift', label: 'Assign Shift' },
   { id: 'shift-details', label: 'Shift Details' },
-  { id: 'basic-salary', label: 'Basic Salary' },
   { id: 'leave-settings', label: 'Leave Settings' },
+  { id: 'basic-salary', label: 'Basic Salary' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 

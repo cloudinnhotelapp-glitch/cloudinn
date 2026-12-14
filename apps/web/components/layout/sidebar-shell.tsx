@@ -124,7 +124,7 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star }:
       // The count is announced as a description, so the entry keeps its name.
       aria-description={badge ? `${badge} new` : undefined}
       {...tipHandlers(collapsed, badge ? `${item.label} (${badge} new)` : item.label, onTip)}
-      className={`${ITEM} ${spacing} ${showStar ? 'pe-9' : ''} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+      className={`${ITEM} ${spacing} ${collapsed || nested ? '' : 'sidebar-item-flush'} ${showStar ? 'pe-9' : ''} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
         item.active ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/10' : 'text-slate-700 hover:bg-emerald-100/40 hover:text-slate-900 dark:text-slate-300'
       }`}
     >

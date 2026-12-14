@@ -186,8 +186,8 @@ test.describe.serial('Staff Settings tabs', () => {
       ['shift', 'Shift'],
       ['assign-shift', 'Assign Shift'],
       ['shift-details', 'Shift Details'],
-      ['basic-salary', 'Basic Salary'],
       ['leave-settings', 'Leave Settings'],
+      ['basic-salary', 'Basic Salary'],
     ] as const) {
       await expect(await openTab(page, tab, title)).toBeVisible();
       expect(await fitsWidth(page), tab).toBe(true);

@@ -6,7 +6,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { PagedRows } from '@/components/ui/paged-rows';
-import { SALARY_COMPONENT_FIELDS, SALARY_DEDUCTION_LABELS, SALARY_DEDUCTION_MODES, SALARY_TYPE_LABELS, SALARY_TYPES, type SalaryDeductionMode, type SalaryReport, type SalaryRow, type SalaryType, type StaffDepartmentSummary } from '@hms/shared';
+import { SALARY_COMPONENT_FIELDS, SALARY_DEDUCTION_LABELS, SALARY_DEDUCTION_MODES, SALARY_TYPE_LABELS, SALARY_TYPES, type LateDeductionMode, type SalaryDeductionMode, type SalaryReport, type SalaryRow, type SalaryType, type StaffDepartmentSummary } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { FormErrors, inputClass } from '@/components/ui/fields';
@@ -25,6 +25,9 @@ type ComponentKey = (typeof COMPONENTS)[number]['key'];
 // A percentage from 0 to 100 with up to 2 decimals.
 const PERCENT = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
 
+// How late arrivals cut the salary (owner request 2026-12-14 "late hours connect to salary cut").
+const LATE_MODE_LABELS: Record<LateDeductionMode, string> = { PER_DAY: 'Per late day', PER_HOUR: 'Per hour late (counted by the minute)' };
+
 // Shows a stored percentage without needless zeros ("12.00" → "12", "0.75" stays).
 const shortPercent = (value: string) => String(Number(value));
 
@@ -36,6 +39,7 @@ interface SalaryForm {
   paidLeave: string;
   mode: SalaryDeductionMode;
   fixed: string;
+  lateMode: LateDeductionMode;
   lateAmount: string;
   lateAllowed: string;
   amounts: Record<ComponentKey, string>;
@@ -52,7 +56,8 @@ function formFor(row: SalaryRow | undefined): SalaryForm {
     paidLeave: String(settings?.personalPaidLeaveDays ?? 0),
     mode: settings?.deductionMode ?? 'PRO_RATA',
     fixed: settings?.fixedDeductionPerDay ?? '',
-    lateAmount: settings?.lateDeductionPerDay ?? '',
+    lateMode: settings?.lateDeductionMode ?? 'PER_DAY',
+    lateAmount: (settings?.lateDeductionMode === 'PER_HOUR' ? settings.lateDeductionPerHour : settings?.lateDeductionPerDay) ?? '',
     lateAllowed: String(settings?.lateAllowedDays ?? 0),
     amounts: { da: zero(settings?.daPercent), allowance: zero(settings?.allowancePercent), esi: zero(settings?.esiPercent), pf: zero(settings?.pfPercent), advance: zero(settings?.advancePercent) },
   };
@@ -104,7 +109,8 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
       ...(designationLeave === null ? { paidLeaveDays: Number(form.paidLeave) } : {}),
       deductionMode: form.salaryType === 'DAILY' ? 'NONE' : form.mode,
       lateAllowedDays: Number(form.lateAllowed),
-      ...(form.lateAmount.trim() ? { lateDeductionPerDay: form.lateAmount.trim() } : {}),
+      lateDeductionMode: form.lateMode,
+      ...(form.lateAmount.trim() ? { [form.lateMode === 'PER_HOUR' ? 'lateDeductionPerHour' : 'lateDeductionPerDay']: form.lateAmount.trim() } : {}),
       ...(form.salaryType === 'MONTHLY' && form.mode === 'FIXED_PER_DAY' ? { fixedDeductionPerDay: form.fixed.trim() } : {}),
       ...Object.fromEntries(COMPONENTS.map(({ key, percent }) => [percent, form.amounts[key].trim() || '0'])),
     };
@@ -219,12 +225,26 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
                 <input id="salary-fixed" inputMode="decimal" className={inputClass} value={form.fixed} onChange={(e) => set('fixed', cleanMoney(e.target.value))} />
               </SettingRow>
             )}
-            <SettingRow id="salary-late-amount" label={`Late deduction per day (${currency}, optional)`}>
+            <SettingRow id="salary-late-mode" label="Late deduction">
+              <select id="salary-late-mode" className={inputClass} value={form.lateMode} onChange={(e) => set('lateMode', e.target.value as LateDeductionMode)}>
+                {(Object.keys(LATE_MODE_LABELS) as LateDeductionMode[]).map((option) => (
+                  <option key={option} value={option}>
+                    {LATE_MODE_LABELS[option]}
+                  </option>
+                ))}
+              </select>
+            </SettingRow>
+            <SettingRow id="salary-late-amount" label={`Late deduction per ${form.lateMode === 'PER_HOUR' ? 'hour' : 'day'} (${currency}, optional)`}>
               <input id="salary-late-amount" inputMode="decimal" className={inputClass} value={form.lateAmount} onChange={(e) => set('lateAmount', cleanMoney(e.target.value))} />
             </SettingRow>
             <SettingRow id="salary-late-allowed" label="Late days allowed">
               <input id="salary-late-allowed" inputMode="numeric" className={`${inputClass} max-w-32`} value={form.lateAllowed} onChange={(e) => set('lateAllowed', e.target.value)} />
             </SettingRow>
+            <p className="m-0 text-xs text-slate-500 md:pl-52" data-testid="salary-late-hint">
+              {form.lateMode === 'PER_HOUR'
+                ? 'Minutes late are counted after the shift start and the late grace. The first allowed late days of the month are not cut; after that, every minute late is cut at the hourly amount (for example 30 minutes = half the amount).'
+                : 'Each late day beyond the allowed number is cut by the amount, however late it was.'}
+            </p>
           </>
         )}
         <FormErrors messages={errors} />

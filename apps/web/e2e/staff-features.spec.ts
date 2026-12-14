@@ -778,6 +778,43 @@ test.describe('Salary', () => {
     await expect(card).toContainText('recalculated 1 time(s)');
   });
 
+  // Proves the late deduction can be set per hour late (owner request 2026-12-14 "late hours connect to salary cut"): the
+  // amount's label and help follow the rule, the choice is kept, and Salary Details shows the time late and the rate. The
+  // arithmetic is covered by the API tests.
+  test('sets the late deduction per hour late', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { office } = fixture();
+    const name = `${office.users.RECEPTIONIST.role} User`;
+    await signIn(page, office.users.ADMIN, office.locations[0]!.name);
+    await page.goto('/staff-management/settings?tab=basic-salary');
+    const panel = page.getByRole('region', { name: 'Basic Salary' });
+    await panel.locator('#salary-staff').selectOption({ label: name });
+    await panel.locator('#salary-base').fill('26000');
+    await expect(panel.getByLabel('Late deduction', { exact: true })).toHaveValue('PER_DAY');
+    await expect(panel.getByTestId('salary-late-hint')).toContainText('however late it was');
+    await panel.getByLabel('Late deduction', { exact: true }).selectOption({ label: 'Per hour late (counted by the minute)' });
+    await panel.getByLabel('Late deduction per hour (INR, optional)').fill('60');
+    await panel.getByLabel('Late days allowed').fill('2');
+    await expect(panel.getByTestId('salary-late-hint')).toContainText('every minute late is cut at the hourly amount');
+    await page.screenshot({ path: testInfo.outputPath('salary-late-per-hour.png'), fullPage: true });
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText(`Salary saved for ${name}.`)).toBeVisible();
+
+    // Opening the person again (after a reload, so the saved values are read back from the server) shows the rule and amount.
+    await page.reload();
+    await panel.locator('#salary-staff').selectOption({ label: name });
+    await expect(panel.getByLabel('Late deduction', { exact: true })).toHaveValue('PER_HOUR');
+    await expect(panel.getByLabel('Late deduction per hour (INR, optional)')).toHaveValue('60.00');
+    await expect(panel.getByLabel('Late days allowed')).toHaveValue('2');
+
+    await page.goto('/salary');
+    await page.getByRole('button', { name: `Details for ${name}` }).click();
+    const card = page.getByRole('region', { name: `Salary details: ${name}` });
+    await expect(card.getByText('Time late', { exact: true }).locator('..')).toContainText(/\d+h \d{2}m/);
+    await expect(card.getByText(/^Late deduction \(\d+h \d{2}m at ₹60\.00\/hour\)$/)).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('salary-late-card.png'), fullPage: true });
+  });
+
   // Proves a Manager has access, and a Receptionist has neither the link nor the data.
   test('limits access by role', async ({ browser }) => {
     const { office } = fixture();

@@ -120,12 +120,12 @@ export class DetailedReportsService {
     const [bills, credits, payments] = await Promise.all([
       this.finalizedBills(scope, period),
       this.prisma.creditNote.findMany({ where: { ...scope, createdAt: { gte: period.start, lt: period.end }, bill: notDeleted }, select: { amount: true, createdAt: true } }),
-      this.prisma.payment.findMany({ where: { ...scope, receivedAt: { gte: period.start, lt: period.end }, reservation: { deletedAt: null } }, select: { entryType: true, amount: true, receivedAt: true } }),
+      this.prisma.payment.findMany({ where: { ...scope, receivedAt: { gte: period.start, lt: period.end }, reservation: { deletedAt: null } }, select: { entryType: true, amount: true, receivedAt: true, isAdvance: true, reversesPayment: { select: { isAdvance: true } } } }),
     ]);
-    type Day = { bills: number; room: number; discount: number; services: number; other: number; tax: number; total: number; credits: number; collected: number };
+    type Day = { bills: number; room: number; discount: number; services: number; other: number; tax: number; total: number; credits: number; advance: number; refunds: number; collected: number };
     const days = new Map<string, Day>();
     for (let index = 0; index < daysBetween(period.from, period.to); index += 1) {
-      days.set(addDays(period.from, index), { bills: 0, room: 0, discount: 0, services: 0, other: 0, tax: 0, total: 0, credits: 0, collected: 0 });
+      days.set(addDays(period.from, index), { bills: 0, room: 0, discount: 0, services: 0, other: 0, tax: 0, total: 0, credits: 0, advance: 0, refunds: 0, collected: 0 });
     }
     const dayOf = (moment: Date) => days.get(todayInTimeZone(location.timezone, moment));
     for (const bill of bills) {
@@ -148,12 +148,18 @@ export class DetailedReportsService {
     }
     for (const payment of payments) {
       const day = dayOf(payment.receivedAt);
-      if (day) day.collected += payment.entryType === 'PAYMENT' ? toCents(payment.amount) : -toCents(payment.amount);
+      if (!day) continue;
+      day.collected += payment.entryType === 'PAYMENT' ? toCents(payment.amount) : -toCents(payment.amount);
+      // Advance received (less reversed advances) and money given back, as in Reports → Day by day (owner request 2026-12-14
+      // "add advance amount and refund amount to this table"); both are already part of Collected.
+      if (payment.entryType === 'PAYMENT' && payment.isAdvance) day.advance += toCents(payment.amount);
+      if (payment.entryType === 'REVERSAL' && payment.reversesPayment?.isAdvance) day.advance -= toCents(payment.amount);
+      if (payment.entryType === 'REFUND') day.refunds -= toCents(payment.amount);
     }
-    const sum = { bills: 0, room: 0, discount: 0, services: 0, other: 0, tax: 0, total: 0, credits: 0, collected: 0 } satisfies Day;
+    const sum = { bills: 0, room: 0, discount: 0, services: 0, other: 0, tax: 0, total: 0, credits: 0, advance: 0, refunds: 0, collected: 0 } satisfies Day;
     const rows = [...days].map(([date, day]) => {
       for (const key of Object.keys(sum) as (keyof Day)[]) sum[key] += day[key];
-      return [date, String(day.bills), fromCents(day.room), fromCents(day.discount), fromCents(day.services), fromCents(day.other), fromCents(day.tax), fromCents(day.total), fromCents(day.credits), fromCents(day.total - day.credits), fromCents(day.collected)];
+      return [date, String(day.bills), fromCents(day.room), fromCents(day.discount), fromCents(day.services), fromCents(day.other), fromCents(day.tax), fromCents(day.total), fromCents(day.credits), fromCents(day.total - day.credits), fromCents(day.advance), fromCents(day.refunds), fromCents(day.collected)];
     });
     return {
       summary: [
@@ -166,15 +172,16 @@ export class DetailedReportsService {
       sections: [
         {
           title: 'Day by day',
-          columns: [col('Date', 'date'), col('Bills', 'number'), col('Room charges', 'money'), col('Discounts', 'money'), col('Food & services', 'money'), col('Other charges', 'money'), col('Tax', 'money'), col('Total billed', 'money'), col('Credit notes', 'money'), col('Net revenue', 'money'), col('Collected', 'money')],
+          columns: [col('Date', 'date'), col('Bills', 'number'), col('Room charges', 'money'), col('Discounts', 'money'), col('Food & services', 'money'), col('Other charges', 'money'), col('Tax', 'money'), col('Total billed', 'money'), col('Credit notes', 'money'), col('Net revenue', 'money'), col('Advance', 'money'), col('Refunds', 'money'), col('Collected', 'money')],
           rows,
-          totals: ['Total', String(sum.bills), fromCents(sum.room), fromCents(sum.discount), fromCents(sum.services), fromCents(sum.other), fromCents(sum.tax), fromCents(sum.total), fromCents(sum.credits), fromCents(sum.total - sum.credits), fromCents(sum.collected)],
+          totals: ['Total', String(sum.bills), fromCents(sum.room), fromCents(sum.discount), fromCents(sum.services), fromCents(sum.other), fromCents(sum.tax), fromCents(sum.total), fromCents(sum.credits), fromCents(sum.total - sum.credits), fromCents(sum.advance), fromCents(sum.refunds), fromCents(sum.collected)],
           empty: 'No days in this range.',
         },
       ],
       notes: [
         'Revenue is counted on the day each bill was finalized (at checkout). Room charges include extra beds; discounts are shown as negative amounts.',
         'Net revenue is the total billed less credit notes issued that day. Collected is payments received that day, less reversals and refunds.',
+        'Advance is advance payments received that day (less reversed advances); Refunds is money given back to guests that day, shown as a negative amount. Both are already included in Collected.',
       ],
     };
   }

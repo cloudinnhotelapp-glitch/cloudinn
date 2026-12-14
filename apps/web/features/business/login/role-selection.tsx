@@ -22,6 +22,10 @@ import { LanguageSwitch } from '@/lib/i18n/language-scope';
 import { ROLE_OPTIONS, safeNextPath } from './business-roles';
 import { RoleCard, StaffCard } from './role-card';
 
+// The 'Learn more about CloudInn' arrow at the foot of the screen is hidden for now (owner request 2026-12-14 "hide link for
+// now"). Set to true to show it again; the landing page itself (/home) is unchanged.
+const SHOW_LANDING_LINK = false;
+
 // Nothing to subscribe to: the value only changes from the server render to the first browser render.
 const subscribe = () => () => {};
 
@@ -88,7 +92,7 @@ export function RoleSelection({ next }: { next: string | null }) {
               <CloudInnLogo className="h-11 w-11 rounded-2xl!" />
               <div className="min-w-0 flex-1">
                 <h1 id={titleId} className="m-0 text-lg font-extrabold tracking-tight text-slate-800">
-                  {t('Welcome to CloudInn')}
+                  {t('Welcome to CloudMyHotel')}
                 </h1>
               </div>
               {/* The language switch (owner request 2026-12-08). */}
@@ -117,15 +121,17 @@ export function RoleSelection({ next }: { next: string | null }) {
             page at the bottom like this"). Inside the dialog so it can be clicked while the popup is modal; fixed, so it
             sits at the foot of the screen on the green, not in the card. Hidden on very short screens, where the card
             needs the room. */}
-        <Link
-          href="/home"
-          data-testid="landing-arrow"
-          className="fixed inset-x-0 bottom-4 z-10 mx-auto hidden w-fit flex-col items-center gap-0.5 rounded-2xl px-4 py-1.5 text-white/85 no-underline transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white [@media(min-height:560px)]:flex"
-        >
-          <span className="text-xs font-semibold tracking-wide">{t('Learn more about CloudInn')}</span>
-          {/* A large, thin chevron, as in the example. */}
-          <Icon name="chevronDown" className="-my-2 h-16 w-16 motion-safe:animate-bounce" style={{ fontVariationSettings: "'FILL' 0, 'wght' 200, 'GRAD' 0, 'opsz' 48" }} />
-        </Link>
+        {SHOW_LANDING_LINK && (
+          <Link
+            href="/home"
+            data-testid="landing-arrow"
+            className="fixed inset-x-0 bottom-4 z-10 mx-auto hidden w-fit flex-col items-center gap-0.5 rounded-2xl px-4 py-1.5 text-white/85 no-underline transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white [@media(min-height:560px)]:flex"
+          >
+            <span className="text-xs font-semibold tracking-wide">{t('Learn more about CloudInn')}</span>
+            {/* A large, thin chevron, as in the example. */}
+            <Icon name="chevronDown" className="-my-2 h-16 w-16 motion-safe:animate-bounce" style={{ fontVariationSettings: "'FILL' 0, 'wght' 200, 'GRAD' 0, 'opsz' 48" }} />
+          </Link>
+        )}
       </dialog>
     </>
   );

@@ -104,7 +104,10 @@ test.describe.serial('Staff accounts and Staff login', () => {
 
     // The reference's "Choose items" list: Department is open first.
     const items = page.getByRole('group', { name: 'Choose items' });
-    for (const label of ['Department', 'Designation', 'Shift', 'Assign Shift', 'Shift Details', 'Basic Salary', 'Leave Settings']) await expect(items.getByRole('radio', { name: label, exact: true })).toBeVisible();
+    // In this order, with Leave Settings above Basic Salary (owner request 2026-12-14).
+    const order = ['Department', 'Designation', 'Shift', 'Assign Shift', 'Shift Details', 'Leave Settings', 'Basic Salary'];
+    for (const label of order) await expect(items.getByRole('radio', { name: label, exact: true })).toBeVisible();
+    expect(await items.getByRole('radio').evaluateAll((radios) => radios.map((radio) => radio.closest('label')?.textContent?.trim()))).toEqual(order);
     await expect(items.getByRole('radio', { name: 'Department', exact: true })).toBeChecked();
     const department = page.getByRole('region', { name: 'Department' });
     await department.getByLabel('Department name').fill(positions.department);
@@ -250,21 +253,12 @@ test.describe.serial('Staff accounts and Staff login', () => {
     // Editing again: the login is there, a new password replaces it, and the role cannot change.
     await page.getByRole('button', { name: `Edit ${staff.name}` }).click();
     await expect(login.getByLabel('Username')).toHaveValue(staff.username);
-    // The saved password shows as dots only (it is stored as a hash and cannot be read back); Change password opens the
-    // new-password box, and Keep current password closes it again (owner request 2026-12-14).
+    // No saved-password box or eye (owner request 2026-12-14 "remove this password field for staff edit"): Change password
+    // opens the new-password box, and Keep current password closes it again.
     await expect(login.getByTestId('login-help')).toContainText('Has a login. Choose Change password');
-    const current = login.getByLabel('Password', { exact: true });
-    await expect(current).toHaveAttribute('readonly', '');
-    await expect(current).not.toHaveValue(staff.temporary);
+    await expect(login.getByLabel('Password', { exact: true })).toHaveCount(0);
     await expect(login.getByLabel('New password', { exact: true })).toHaveCount(0);
-    // An Admin views the saved password with the eye, and hides it again (owner request 2026-12-14).
-    await expect(login.getByText('Saved. Choose the eye to view it.')).toBeVisible();
-    await login.getByRole('button', { name: 'Show password' }).click();
-    await expect(current).toHaveValue(staff.temporary);
-    await expect(current).toHaveAttribute('type', 'text');
-    await login.getByRole('button', { name: 'Hide password' }).click();
-    await expect(current).toHaveAttribute('type', 'password');
-    await expect(current).not.toHaveValue(staff.temporary);
+    await expect(login.getByRole('button', { name: /^(Show|Hide) password$/ })).toHaveCount(0);
     await expect(page.getByRole('radio', { name: /^Receptionist/ })).toBeDisabled();
     await expect(page.getByText('This employee has a login. Remove the login below to change the role.')).toBeVisible();
     await login.getByRole('button', { name: 'Change password' }).click();
@@ -430,11 +424,11 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await openStaffMenu(manager, 'Staff Registration');
     await expect(manager.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Staff Permissions', exact: true })).toHaveCount(0);
     await expect(manager.getByRole('table', { name: 'Registered staff' }).getByRole('row').filter({ hasText: staff.name })).toBeVisible();
-    // A Manager sees the saved password as dots only, with no eye (owner request 2026-12-14: Admins only).
+    // A Manager has no password box either, only Change password (owner request 2026-12-14).
     await manager.getByRole('button', { name: `Edit ${staff.name}` }).click();
     const managerLogin = manager.getByRole('group', { name: 'Login' });
-    await expect(managerLogin.getByText('Saved. Only an Admin can view it')).toBeVisible();
-    await expect(managerLogin.getByRole('button', { name: 'Show password' })).toHaveCount(0);
+    await expect(managerLogin.getByLabel('Password', { exact: true })).toHaveCount(0);
+    await expect(managerLogin.getByRole('button', { name: 'Change password' })).toBeVisible();
     await manager.getByRole('button', { name: 'Cancel edit' }).click();
     // Today's punch-in without a punch-out is still in progress: neither present nor incomplete until the day is over.
     // Late shows the total time late with the late days (owner request 2026-12-13): the staff member has no finished late day

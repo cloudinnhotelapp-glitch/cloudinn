@@ -121,9 +121,28 @@ describe('Detailed reports (e2e)', () => {
     const revenue = await report(admin, 'revenue?from=2026-03-01&to=2026-03-10');
     const [days] = revenue.sections;
     expect(days!.rows).toHaveLength(10);
-    expect(days!.rows.find((row) => row[0] === '2026-03-05')).toEqual(['2026-03-05', '1', '9000.00', '0.00', '500.00', '200.00', '1140.00', '10840.00', '0.00', '10840.00', '10840.00']);
-    expect(days!.totals).toEqual(['Total', '2', '10500.00', '0.00', '500.00', '200.00', '1140.00', '12340.00', '1120.00', '11220.00', '11840.00']);
+    expect(days!.columns.map((column) => column.label).slice(-4)).toEqual(['Net revenue', 'Advance', 'Refunds', 'Collected']);
+    expect(days!.rows.find((row) => row[0] === '2026-03-05')).toEqual(['2026-03-05', '1', '9000.00', '0.00', '500.00', '200.00', '1140.00', '10840.00', '0.00', '10840.00', '0.00', '0.00', '10840.00']);
+    expect(days!.totals).toEqual(['Total', '2', '10500.00', '0.00', '500.00', '200.00', '1140.00', '12340.00', '1120.00', '11220.00', '0.00', '0.00', '11840.00']);
     expect(revenue.summary[0]).toEqual({ label: 'Total billed', value: '12340.00', kind: 'money' });
+  });
+
+  // Advance and Refunds columns (owner request 2026-12-14 "add advance amount and refund amount to this table"): advances
+  // received less reversed advances, and refunds as a negative amount; both already part of Collected.
+  it('shows advances and refunds in the Revenue report', async () => {
+    const location = tenant.locations[0]!;
+    const reservation = await prisma.reservation.findFirstOrThrow({ where: { businessId: tenant.businessId } });
+    const base = { businessId: tenant.businessId, locationId: location.id, reservationId: reservation.id, method: 'CASH' as const, currencyCode: 'INR', receivedAt: new Date('2026-03-09T06:00:00Z'), recordedByUserId: tenant.users.ADMIN.id };
+    const advance = await prisma.payment.create({ data: { ...base, amount: '2000.00', isAdvance: true } });
+    const mistaken = await prisma.payment.create({ data: { ...base, amount: '300.00', isAdvance: true } });
+    await prisma.payment.create({ data: { ...base, amount: '300.00', entryType: 'REVERSAL', reversesPaymentId: mistaken.id } });
+    await prisma.payment.create({ data: { ...base, amount: '500.00', entryType: 'REFUND', refundsPaymentId: advance.id } });
+    const revenue = await report(admin, 'revenue?from=2026-03-01&to=2026-03-10');
+    const [days] = revenue.sections;
+    // 9 March: advance 2000 + 300 - 300 reversed = 2000; refund -500; collected 2000 + 300 - 300 - 500 = 1500.
+    expect(days!.rows.find((row) => row[0] === '2026-03-09')!.slice(-3)).toEqual(['2000.00', '-500.00', '1500.00']);
+    expect(days!.totals!.slice(-3)).toEqual(['2000.00', '-500.00', '13340.00']);
+    expect(revenue.notes.join(' ')).toContain('Both are already included in Collected');
   });
 
   it('builds the Guest Rate Report against the standard rate', async () => {

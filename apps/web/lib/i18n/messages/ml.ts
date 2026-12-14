@@ -44,6 +44,7 @@ export const ML: Readonly<Record<string, string>> = {
   'Signed in as': 'സൈൻ ഇൻ ചെയ്തത്',
   Mode: 'മോഡ്',
   Theme: 'തീം',
+  Zoom: 'സൂം',
   'Light theme': 'ലൈറ്റ് തീം',
   'Dark theme': 'ഡാർക്ക് തീം',
   Modern: 'മോഡേൺ',

@@ -8,7 +8,7 @@
 import { useState, type FormEvent } from 'react';
 import { PagedRows } from '@/components/ui/paged-rows';
 import Link from 'next/link';
-import { SALARY_COMPONENT_FIELDS, SALARY_TYPE_LABELS, type SalaryReport, type SalaryRow, type StaffDepartmentSummary } from '@hms/shared';
+import { SALARY_COMPONENT_FIELDS, SALARY_TYPE_LABELS, type LateDeductionMode, type SalaryReport, type SalaryRow, type StaffDepartmentSummary } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass } from '@/components/ui/fields';
@@ -20,6 +20,7 @@ import { formatMoney, hotelToday } from '@/features/reservations/reservation-for
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { titleCase } from '@/lib/format';
+import { formatDuration as hoursMinutes } from '@/features/attendance/attendance-parts';
 
 // Where salaries are set.
 const SETTINGS_HREF = '/staff-management/settings?tab=basic-salary';
@@ -188,6 +189,13 @@ function Salary({ currentMonth }: { currentMonth: string }) {
   );
 }
 
+// The late deduction's label: with the per-hour rule it names the time cut and the rate (owner request 2026-12-14);
+// a finalized month shows only the rule, as its rate may have changed since.
+function lateDeductionLabel(mode: LateDeductionMode, perHour: string | null, chargedMinutes: number, currency: string): string {
+  if (mode !== 'PER_HOUR') return 'Late deduction';
+  return perHour ? `Late deduction (${hoursMinutes(chargedMinutes)} at ${formatMoney(perHour, currency)}/hour)` : 'Late deduction (per hour late)';
+}
+
 // One label and value.
 function Fact({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
@@ -230,11 +238,13 @@ function SalaryDetails({ row, currency, period, monthEnded, onFinalize, onClose 
           <Fact label={`Paid leave days${!statement && settings.paidLeaveSource === 'DESIGNATION' ? ' (designation)' : ''}`} value={String(statement?.paidLeaveDays ?? settings.paidLeaveDays)} />
           <Fact label="Unpaid absent days" value={String(statement?.unpaidAbsentDays ?? calculation.unpaidAbsentDays)} />
           <Fact label="Late days" value={String(statement?.lateDays ?? row.lateDays)} />
+          {/* The total time late; with the per-hour rule the late deduction is worked out from it (owner request 2026-12-14). */}
+          <Fact label="Time late" value={hoursMinutes(statement?.lateMinutes ?? row.lateMinutes)} />
           <Fact label="Incomplete days" value={String(row.incompleteDays)} />
-          <Fact label="Valid working hours" value={`${Math.floor(row.workingMinutes / 60)}h ${String(row.workingMinutes % 60).padStart(2, '0')}m`} />
+          <Fact label="Valid working hours" value={hoursMinutes(row.workingMinutes)} />
           <Fact label="Attendance amount" value={formatMoney(statement?.attendanceAmount ?? calculation.attendanceAmount, currency)} />
           <Fact label="Deduction" value={formatMoney(statement?.deduction ?? calculation.deduction, currency)} />
-          <Fact label="Late deduction" value={formatMoney(statement?.lateDeduction ?? calculation.lateDeduction, currency)} />
+          <Fact label={lateDeductionLabel(statement?.lateDeductionMode ?? settings.lateDeductionMode, statement ? null : settings.lateDeductionPerHour, calculation.chargedLateMinutes, currency)} value={formatMoney(statement?.lateDeduction ?? calculation.lateDeduction, currency)} />
           {SALARY_COMPONENT_FIELDS.map(({ key, percent, label }) => (
             <Fact key={key} label={`${label} (${Number(statement?.[percent] ?? settings[percent])}%)`} value={formatMoney(statement?.[key] ?? calculation.components[key], currency)} />
           ))}

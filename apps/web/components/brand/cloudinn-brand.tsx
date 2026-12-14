@@ -29,7 +29,7 @@ export function CloudInnLogo({ inverted = false, className = 'h-10 w-10' }: { in
 export function CloudInnWordmark({ inverted = false, className = 'text-base' }: { inverted?: boolean; className?: string }) {
   return (
     <span className={`font-bold tracking-tight ${inverted ? 'text-white' : 'text-slate-900 dark:text-white'} ${className}`}>
-      Cloud<span className={inverted ? 'text-accent-300' : 'text-brand-700 dark:text-brand-300'}>Inn</span>
+      Cloud<span className={inverted ? 'text-accent-300' : 'text-brand-700 dark:text-brand-300'}>My</span>Hotel
     </span>
   );
 }

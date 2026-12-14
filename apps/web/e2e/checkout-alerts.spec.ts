@@ -107,7 +107,7 @@ test.describe('Check-outs today notification', () => {
     await page.getByLabel('Password', { exact: true }).fill(consoleAdmin.password);
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page).toHaveURL(/\/super-admin$/);
-    await expect(page.getByRole('banner').getByRole('group', { name: 'Zoom' })).toBeVisible();
+    await expect(page.getByRole('banner')).toBeVisible();
     await expect(bell(page)).toHaveCount(0);
   });
 });

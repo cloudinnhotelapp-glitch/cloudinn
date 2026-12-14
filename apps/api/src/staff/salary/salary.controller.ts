@@ -4,7 +4,7 @@ import { ApiCookieAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags 
 import { Transform, Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import type { Request } from 'express';
-import { SALARY_DEDUCTION_MODES, attendanceRoles, SALARY_TYPES, SESSION_COOKIES, type SalaryDeductionMode, type SalaryReport, type SalaryRow, type SalaryType } from '@hms/shared';
+import { LATE_DEDUCTION_MODES, SALARY_DEDUCTION_MODES, attendanceRoles, SALARY_TYPES, SESSION_COOKIES, type LateDeductionMode, type SalaryDeductionMode, type SalaryReport, type SalaryRow, type SalaryType } from '@hms/shared';
 import { AuditLogService } from '../../audit-logs/audit-log.service.js';
 import type { BusinessAuthContext } from '../../auth/auth-context.js';
 import { BusinessSessionGuard } from '../../auth/business-session.guard.js';
@@ -104,6 +104,17 @@ export class SaveSalaryDto {
   @Max(31)
   lateAllowedDays?: number;
 
+  @ApiPropertyOptional({ enum: LATE_DEDUCTION_MODES, description: 'PER_DAY (default): lateDeductionPerDay for each late day beyond the allowance. PER_HOUR: lateDeductionPerHour for the time late, by the minute, on the late days after the first allowed ones.' })
+  @IsOptional()
+  @IsIn(LATE_DEDUCTION_MODES)
+  lateDeductionMode?: LateDeductionMode;
+
+  @ApiPropertyOptional({ example: '60.00', description: 'Deducted per hour late (PER_HOUR); empty means lateness does not affect salary' })
+  @Transform(moneyInput)
+  @IsOptional()
+  @Matches(MONEY_PATTERN, { message: `lateDeductionPerHour ${MONEY_MESSAGE}` })
+  lateDeductionPerHour?: string | null;
+
   @ApiPropertyOptional({ example: '10', description: 'Dearness allowance, added, a percentage (0 to 100) of the basic salary, or of the wages earned for daily wages' })
   @Transform(moneyInput)
   @IsOptional()
@@ -144,7 +155,7 @@ type SalaryPerson = Awaited<ReturnType<SalaryService['staffOfLocation']>>[number
 // The stored settings with the paid leave in effect: the designation's Leave Settings when set, otherwise the person's own value.
 function effectiveSettings(row: Prisma.StaffSalaryGetPayload<object>, person: SalaryPerson): SalarySettings & { paidLeaveSource: 'DESIGNATION' | 'PERSON' } {
   const fromDesignation = person.staffDesignation?.leavesPerMonth ?? null;
-  return { ...row, salaryType: row.salaryType as SalaryType, percents: percentsOf(row), paidLeaveDays: fromDesignation ?? row.paidLeaveDays, paidLeaveSource: fromDesignation === null ? 'PERSON' : 'DESIGNATION' };
+  return { ...row, salaryType: row.salaryType as SalaryType, lateDeductionMode: row.lateDeductionMode as LateDeductionMode, percents: percentsOf(row), paidLeaveDays: fromDesignation ?? row.paidLeaveDays, paidLeaveSource: fromDesignation === null ? 'PERSON' : 'DESIGNATION' };
 }
 
 // The public form of a person.
@@ -170,7 +181,7 @@ export class SalaryService {
       const figures = attendanceFigures(inputs, user.id);
       const row = inputs.settings.find((item) => item.userId === user.id);
       const effective = row ? effectiveSettings(row, user) : null;
-      const calculation = effective ? calculateSalary(effective, figures.attendedDays, { approvedLeaveDays: figures.approvedLeaveDays, lateDays: figures.lateDays, incompleteDays: figures.incompleteDays }) : null;
+      const calculation = effective ? calculateSalary(effective, figures.attendedDays, { approvedLeaveDays: figures.approvedLeaveDays, lateDays: figures.lateDays, lateMinutesByDay: figures.lateMinutesByDay, incompleteDays: figures.incompleteDays }) : null;
       const statement = inputs.statements.find((item) => item.userId === user.id);
       return {
         user: personSummary(user),
@@ -188,12 +199,15 @@ export class SalaryService {
                 fixedDeductionPerDay: row.fixedDeductionPerDay?.toFixed(2) ?? null,
                 lateDeductionPerDay: row.lateDeductionPerDay?.toFixed(2) ?? null,
                 lateAllowedDays: row.lateAllowedDays,
+                lateDeductionMode: row.lateDeductionMode as LateDeductionMode,
+                lateDeductionPerHour: row.lateDeductionPerHour?.toFixed(2) ?? null,
                 ...percentStrings(row),
               }
             : null,
         attendedDays: figures.attendedDays,
         approvedLeaveDays: figures.approvedLeaveDays,
         lateDays: figures.lateDays,
+        lateMinutes: figures.lateMinutes,
         incompleteDays: figures.incompleteDays,
         workingMinutes: figures.workingMinutes,
         pendingCorrections: inputs.pending.filter((item) => item.userId === user.id).length,
@@ -206,6 +220,7 @@ export class SalaryService {
               attendanceAmount: calculation.attendanceAmount.toFixed(2),
               deduction: calculation.deduction.toFixed(2),
               lateDeduction: calculation.lateDeduction.toFixed(2),
+              chargedLateMinutes: calculation.chargedLateMinutes,
               components: { da: calculation.components.da.toFixed(2), allowance: calculation.components.allowance.toFixed(2), esi: calculation.components.esi.toFixed(2), pf: calculation.components.pf.toFixed(2), advance: calculation.components.advance.toFixed(2) },
               additions: calculation.additions.toFixed(2),
               otherDeductions: calculation.otherDeductions.toFixed(2),
@@ -230,6 +245,8 @@ export class SalaryService {
               absentDays: statement.absentDays,
               unpaidAbsentDays: statement.unpaidAbsentDays,
               lateDays: statement.lateDays,
+              lateMinutes: statement.lateMinutes,
+              lateDeductionMode: statement.lateDeductionMode as LateDeductionMode,
               baseSalary: statement.baseSalary.toFixed(2),
               attendanceAmount: statement.attendanceAmount.toFixed(2),
               deduction: statement.attendanceDeduction.toFixed(2),
@@ -266,6 +283,8 @@ export class SalaryService {
     // A daily wage is paid per paid day, so the monthly absence deduction rule does not apply.
     const deductionMode: SalaryDeductionMode = salaryType === 'DAILY' ? 'NONE' : dto.deductionMode;
     if (deductionMode === 'FIXED_PER_DAY' && !dto.fixedDeductionPerDay) throw new BadRequestException(['Enter the amount to deduct per unpaid day.']);
+    // Only the amount for the chosen late rule is kept, so switching rules never leaves a hidden second cut.
+    const lateDeductionMode: LateDeductionMode = dto.lateDeductionMode ?? 'PER_DAY';
     if (dto.paidLeaveDays !== undefined && dto.paidLeaveDays > dto.expectedWorkingDays) throw new BadRequestException(['Paid leave days cannot be more than the expected working days.']);
     const data = {
       salaryType,
@@ -274,14 +293,16 @@ export class SalaryService {
       ...(dto.paidLeaveDays !== undefined ? { paidLeaveDays: dto.paidLeaveDays } : {}),
       deductionMode,
       fixedDeductionPerDay: deductionMode === 'FIXED_PER_DAY' ? new Prisma.Decimal(dto.fixedDeductionPerDay!) : null,
-      lateDeductionPerDay: dto.lateDeductionPerDay ? new Prisma.Decimal(dto.lateDeductionPerDay) : null,
+      lateDeductionPerDay: lateDeductionMode === 'PER_DAY' && dto.lateDeductionPerDay ? new Prisma.Decimal(dto.lateDeductionPerDay) : null,
       lateAllowedDays: dto.lateAllowedDays ?? 0,
+      lateDeductionMode,
+      lateDeductionPerHour: lateDeductionMode === 'PER_HOUR' && dto.lateDeductionPerHour ? new Prisma.Decimal(dto.lateDeductionPerHour) : null,
       ...Object.fromEntries(SALARY_COMPONENTS.map((key) => [percentField(key), new Prisma.Decimal(dto[percentField(key)] || 0)])),
       updatedByUserId: auth.userId,
     };
     await this.prisma.$transaction(async (tx) => {
       const row = await tx.staffSalary.upsert({ where: { userId }, create: { ...data, businessId: scope.businessId, userId }, update: data });
-      await this.audit.record({ ...businessUserActor(auth, meta), ...scope, action: 'salary.settings_saved', entityType: 'StaffSalary', entityId: row.id, metadata: { staffUserId: userId, salaryType, deductionMode } }, tx);
+      await this.audit.record({ ...businessUserActor(auth, meta), ...scope, action: 'salary.settings_saved', entityType: 'StaffSalary', entityId: row.id, metadata: { staffUserId: userId, salaryType, deductionMode, lateDeductionMode } }, tx);
     });
   }
 
@@ -320,7 +341,7 @@ export class SalaryService {
     if (inputs.pending.length > 0) throw new ConflictException('Decide the pending attendance corrections for this month first.');
     const days = attendanceFigures(inputs, userId);
     if (days.incompleteDays > 0) throw new ConflictException(`${days.incompleteDays} day(s) this month have a punch-in without a punch-out. Have them corrected first.`);
-    const result = calculateSalary(settings, days.attendedDays, { approvedLeaveDays: days.approvedLeaveDays, lateDays: days.lateDays });
+    const result = calculateSalary(settings, days.attendedDays, { approvedLeaveDays: days.approvedLeaveDays, lateDays: days.lateDays, lateMinutesByDay: days.lateMinutesByDay });
     return {
       scope,
       figures: {
@@ -333,6 +354,8 @@ export class SalaryService {
         absentDays: result.absentDays,
         unpaidAbsentDays: result.unpaidAbsentDays,
         lateDays: days.lateDays,
+        lateMinutes: days.lateMinutes,
+        lateDeductionMode: stored.lateDeductionMode,
         attendanceAmount: result.attendanceAmount,
         attendanceDeduction: result.deduction,
         lateDeduction: result.lateDeduction,
@@ -389,7 +412,15 @@ function statementOtherDeductions(statement: { attendanceAmount: Prisma.Decimal;
 function attendanceFigures(inputs: Awaited<ReturnType<SalaryService['loadInputs']>>, userId: string) {
   const records = inputs.attendance.filter((record) => record.userId === userId);
   const attended = new Set(records.map((record) => formatDateOnly(record.attendanceDate)));
-  const lateDates = new Set(records.filter((record) => record.lateMinutes > 0).map((record) => formatDateOnly(record.attendanceDate)));
+  // Minutes late per late day (a day worked at two locations adds both), in date order.
+  const lateByDate = new Map<string, number>();
+  for (const record of [...records].sort((a, b) => a.attendanceDate.getTime() - b.attendanceDate.getTime())) {
+    if (record.lateMinutes > 0) {
+      const date = formatDateOnly(record.attendanceDate);
+      lateByDate.set(date, (lateByDate.get(date) ?? 0) + record.lateMinutes);
+    }
+  }
+  const lateMinutesByDay = [...lateByDate.values()];
   const leaveDates = new Set(inputs.leave.filter((row) => row.userId === userId).map((row) => formatDateOnly(row.leaveDate)).filter((date) => !attended.has(date)));
   const incompleteDates = new Set(inputs.incomplete.filter((row) => row.userId === userId).map((row) => formatDateOnly(row.attendanceDate)).filter((date) => !attended.has(date) && !leaveDates.has(date)));
   const byLocation = new Map<string, { locationId: string; locationName: string; days: number }>();
@@ -400,7 +431,7 @@ function attendanceFigures(inputs: Awaited<ReturnType<SalaryService['loadInputs'
   }
   // Actual punched or corrected time only; an incomplete day adds nothing because it has no punch-out.
   const workingMinutes = records.reduce((sum, record) => sum + Math.max(0, Math.floor((record.checkOutAt!.getTime() - record.checkInAt.getTime()) / 60_000)), 0);
-  return { attendedDays: attended.size, lateDays: lateDates.size, approvedLeaveDays: leaveDates.size, incompleteDays: incompleteDates.size, workingMinutes, byLocation: [...byLocation.values()] };
+  return { attendedDays: attended.size, lateDays: lateByDate.size, lateMinutes: lateMinutesByDay.reduce((sum, minutes) => sum + minutes, 0), lateMinutesByDay, approvedLeaveDays: leaveDates.size, incompleteDays: incompleteDates.size, workingMinutes, byLocation: [...byLocation.values()] };
 }
 
 // Salary pages of the active location.

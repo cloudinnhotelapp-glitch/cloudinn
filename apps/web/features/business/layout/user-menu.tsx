@@ -29,7 +29,7 @@ export function UserMenu({ onLogout, variant = 'header' }: { onLogout: () => voi
         { label: 'Settings', icon: 'settings', href: '/settings' },
         { label: 'Change password', icon: 'key', href: '/change-password' },
         // Rate the app at any time (owner request 2026-12-11; the same form as the monthly popup).
-        { label: 'Rate CloudInn', icon: 'star', onSelect: openAppFeedback },
+        { label: 'Rate CloudMyHotel', icon: 'star', onSelect: openAppFeedback },
         { label: 'Log out', icon: 'logOut', onSelect: onLogout, danger: true },
       ]}
     />

@@ -299,6 +299,11 @@ export const SALARY_DEDUCTION_LABELS: Record<SalaryDeductionMode, string> = {
 export const SALARY_TYPES = ['MONTHLY', 'DAILY'] as const;
 export type SalaryType = (typeof SALARY_TYPES)[number];
 
+// How late arrivals cut the salary (owner request 2026-12-14): a set amount per late day, or an amount per hour late counted
+// by the minute. The first allowed late days of a month are not cut either way.
+export const LATE_DEDUCTION_MODES = ['PER_DAY', 'PER_HOUR'] as const;
+export type LateDeductionMode = (typeof LATE_DEDUCTION_MODES)[number];
+
 // Names of the salary types, for the screens.
 export const SALARY_TYPE_LABELS: Record<SalaryType, string> = { MONTHLY: 'Monthly', DAILY: 'Daily wages' };
 
@@ -334,11 +339,13 @@ export interface SalaryRow {
   user: { id: string; name: string; role: AccountRole; departmentId: string | null; designationId: string | null; department: string | null; designation: string | null };
   configured: boolean;
   /** paidLeaveDays is the one in effect: the designation's Leave Settings when set (paidLeaveSource DESIGNATION), otherwise the person's own value. */
-  settings: ({ salaryType: SalaryType; baseSalary: string; expectedWorkingDays: number; paidLeaveDays: number; paidLeaveSource: 'DESIGNATION' | 'PERSON'; personalPaidLeaveDays: number; deductionMode: SalaryDeductionMode; fixedDeductionPerDay: string | null; lateDeductionPerDay: string | null; lateAllowedDays: number } & SalaryComponentPercents) | null;
+  settings: ({ salaryType: SalaryType; baseSalary: string; expectedWorkingDays: number; paidLeaveDays: number; paidLeaveSource: 'DESIGNATION' | 'PERSON'; personalPaidLeaveDays: number; deductionMode: SalaryDeductionMode; fixedDeductionPerDay: string | null; lateDeductionPerDay: string | null; lateAllowedDays: number; lateDeductionMode: LateDeductionMode; lateDeductionPerHour: string | null } & SalaryComponentPercents) | null;
   /** Days with a confirmed (punched out or corrected) attendance record. */
   attendedDays: number;
   approvedLeaveDays: number;
   lateDays: number;
+  /** The total time late over the late days, in minutes. */
+  lateMinutes: number;
   /** Past days with a punch-in but no punch-out: neither paid nor counted as absent until corrected. */
   incompleteDays: number;
   /** Working minutes of confirmed (punched-out or corrected) days only; shown for reference, salary is paid by days. */
@@ -347,9 +354,9 @@ export interface SalaryRow {
   pendingCorrections: number;
   attendanceByLocation: { locationId: string; locationName: string; days: number }[];
   /** paidDays is used for daily wages; components are the amounts from the percentages; additions = DA + allowance; otherDeductions = ESI + PF + advance as applied (never more than what is left to pay). */
-  calculation: { absentDays: number; unpaidAbsentDays: number; paidDays: number; attendanceAmount: string; deduction: string; lateDeduction: string; components: SalaryComponents; additions: string; otherDeductions: string; totalDeduction: string; finalSalary: string } | null;
+  calculation: { absentDays: number; unpaidAbsentDays: number; paidDays: number; attendanceAmount: string; deduction: string; lateDeduction: string; /** Late minutes cut (PER_HOUR); 0 for PER_DAY. */ chargedLateMinutes: number; components: SalaryComponents; additions: string; otherDeductions: string; totalDeduction: string; finalSalary: string } | null;
   /** Present once the month is finalized; its figures do not change except by an audited recalculation. */
-  statement: ({ salaryType: SalaryType; presentDays: number; approvedLeaveDays: number; paidLeaveDays: number; absentDays: number; unpaidAbsentDays: number; lateDays: number; baseSalary: string; attendanceAmount: string; deduction: string; lateDeduction: string; additions: string; otherDeductions: string; totalDeduction: string; finalSalary: string; finalizedAt: string; recalculationCount: number; differsFromAttendance: boolean } & SalaryComponents & SalaryComponentPercents) | null;
+  statement: ({ salaryType: SalaryType; presentDays: number; approvedLeaveDays: number; paidLeaveDays: number; absentDays: number; unpaidAbsentDays: number; lateDays: number; lateMinutes: number; lateDeductionMode: LateDeductionMode; baseSalary: string; attendanceAmount: string; deduction: string; lateDeduction: string; additions: string; otherDeductions: string; totalDeduction: string; finalSalary: string; finalizedAt: string; recalculationCount: number; differsFromAttendance: boolean } & SalaryComponents & SalaryComponentPercents) | null;
 }
 
 // Salaries of the staff of the active location for one month.

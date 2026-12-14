@@ -40,6 +40,20 @@ test.describe('Reports', () => {
     await expect(days.getByRole('row')).toHaveCount(8);
     await expect(page.getByRole('region', { name: 'Room types' })).toContainText('Deluxe');
     await page.screenshot({ path: testInfo.outputPath('reports.png'), fullPage: true });
+    // The header stays on top with a solid background while the table scrolls (owner report 2026-12-14): 30 days scroll.
+    await ranges.getByRole('button', { name: 'Last 30 days' }).click();
+    const wrap = days.locator('.ui-table-wrap');
+    await wrap.evaluate((el) => el.scrollTo(0, 400));
+    const head = days.getByRole('columnheader', { name: 'Date' });
+    const headBox = (await head.boundingBox())!;
+    const wrapBox = (await wrap.boundingBox())!;
+    expect(Math.abs(headBox.y - wrapBox.y)).toBeLessThanOrEqual(2);
+    const background = await head.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(background).not.toMatch(/rgba\(.*, 0\)|transparent/);
+    expect(background).not.toMatch(/\/ 0\.\d|, 0\.\d+\)/);
+    await days.screenshot({ path: testInfo.outputPath('day-by-day-scrolled.png') });
+    await ranges.getByRole('button', { name: 'Last 7 days' }).click();
+    await expect(days.getByRole('row')).toHaveCount(8);
 
     // The table downloads as a CSV file.
     const download = page.waitForEvent('download');
@@ -143,6 +157,10 @@ test.describe('Detailed reports', () => {
     await expect(reports.getByRole('link', { name: 'Reports', exact: true })).not.toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('region', { name: 'Key figures' })).toContainText('Total billed');
     await expect(page.getByRole('region', { name: 'Day by day' })).toBeVisible();
+    // Advance and Refunds columns before Collected (owner request 2026-12-14).
+    const revenueDays = page.getByRole('region', { name: 'Day by day' });
+    for (const column of ['Net revenue', 'Advance', 'Refunds', 'Collected']) await expect(revenueDays.getByRole('columnheader', { name: column, exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('revenue-day-by-day.png'), fullPage: true });
 
     await reports.getByRole('link', { name: 'Monthly GST Statement', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Monthly GST Statement', level: 1 })).toBeVisible();

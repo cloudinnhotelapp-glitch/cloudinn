@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { AppLanguage, UiStyle } from '@hms/shared';
 import { Icon, type IconName } from '@/components/ui/icons';
+import { ZoomControl } from '@/components/ui/zoom-control';
 import { useT } from '@/lib/i18n/language';
 import { LanguageSwitch } from '@/lib/i18n/language-scope';
 
@@ -115,6 +116,15 @@ export function ProfileMenu({ initials, name, subtitle, detailLines, items, vari
       danger ? 'text-slate-600 hover:bg-red-50 hover:text-red-500' : 'text-slate-600 hover:bg-shell-line/60 hover:text-slate-900'
     }`;
 
+  // Zoom, under Theme (owner request 2026-12-14; it used to sit in the header). Not in the phone tab menu: phones zoom
+  // with a pinch.
+  const zoomRow = tab ? null : (
+    <div className="flex items-center justify-between gap-3 px-3 py-1.5">
+      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{t('Zoom')}</span>
+      <ZoomControl inMenu />
+    </div>
+  );
+
   const avatar = (size: string) => (
     <span className={`flex shrink-0 items-center justify-center rounded-full border-2 border-white bg-slate-100 font-bold text-slate-600 shadow-[0_1px_2px_#0000000d] dark:border-slate-800 dark:bg-slate-800 dark:text-slate-200 ${size}`}>{initials}</span>
   );
@@ -189,12 +199,19 @@ export function ProfileMenu({ initials, name, subtitle, detailLines, items, vari
                   { label: t('Classic'), name: t('Classic theme'), icon: 'list', checked: appearance.uiStyle === 'CLASSIC', onSelect: () => appearance.onUiStyle('CLASSIC') },
                 ]}
               />
+              {zoomRow}
               {appearance.onLanguage && (
                 <div className="flex flex-col gap-1.5 px-3 py-1.5">
                   <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{t('Language')}</span>
                   <LanguageSwitch onChange={appearance.onLanguage} className="self-start" />
                 </div>
               )}
+              <div className="mx-2 my-1 h-px bg-shell-line" />
+            </>
+          )}
+          {!appearance && zoomRow && (
+            <>
+              {zoomRow}
               <div className="mx-2 my-1 h-px bg-shell-line" />
             </>
           )}

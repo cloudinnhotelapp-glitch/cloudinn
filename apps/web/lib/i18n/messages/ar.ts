@@ -45,6 +45,7 @@ export const AR: Readonly<Record<string, string>> = {
   'Signed in as': 'مسجّل الدخول باسم',
   Mode: 'الوضع',
   Theme: 'المظهر',
+  Zoom: 'التكبير',
   'Light theme': 'المظهر الفاتح',
   'Dark theme': 'المظهر الداكن',
   Modern: 'حديث',

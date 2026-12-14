@@ -187,15 +187,35 @@ describe('Reports (e2e)', () => {
 
     expect(summary.daily).toHaveLength(10);
     const day = (date: string) => summary.daily.find((entry) => entry.date === date);
-    expect(day('2026-03-01')).toEqual({ date: '2026-03-01', arrivals: 0, departures: 0, occupiedRooms: 1, payments: '500.00' });
-    expect(day('2026-03-02')).toEqual({ date: '2026-03-02', arrivals: 1, departures: 0, occupiedRooms: 2, payments: '6000.00' });
-    expect(day('2026-03-03')).toEqual({ date: '2026-03-03', arrivals: 0, departures: 1, occupiedRooms: 1, payments: '0.00' });
-    expect(day('2026-03-05')).toEqual({ date: '2026-03-05', arrivals: 0, departures: 1, occupiedRooms: 0, payments: '4500.00' });
-    expect(day('2026-03-09')).toEqual({ date: '2026-03-09', arrivals: 1, departures: 0, occupiedRooms: 1, payments: '0.00' });
-    expect(day('2026-03-10')).toEqual({ date: '2026-03-10', arrivals: 0, departures: 0, occupiedRooms: 1, payments: '0.00' });
+    // Departures are rooms actually checked out, and Bills the bills made, that day (owner request 2026-12-14): the stay in
+    // house due to leave on 3 March is not counted until it is checked out.
+    expect(day('2026-03-01')).toEqual({ date: '2026-03-01', arrivals: 0, departures: 0, occupiedRooms: 1, payments: '500.00', bills: '0.00', advances: '0.00', refunds: '0.00' });
+    expect(day('2026-03-02')).toEqual({ date: '2026-03-02', arrivals: 1, departures: 0, occupiedRooms: 2, payments: '6000.00', bills: '0.00', advances: '0.00', refunds: '0.00' });
+    expect(day('2026-03-03')).toEqual({ date: '2026-03-03', arrivals: 0, departures: 0, occupiedRooms: 1, payments: '0.00', bills: '0.00', advances: '0.00', refunds: '0.00' });
+    expect(day('2026-03-05')).toEqual({ date: '2026-03-05', arrivals: 0, departures: 1, occupiedRooms: 0, payments: '4500.00', bills: '11760.00', advances: '0.00', refunds: '0.00' });
+    expect(day('2026-03-09')).toEqual({ date: '2026-03-09', arrivals: 1, departures: 0, occupiedRooms: 1, payments: '0.00', bills: '0.00', advances: '0.00', refunds: '0.00' });
+    expect(day('2026-03-10')).toEqual({ date: '2026-03-10', arrivals: 0, departures: 0, occupiedRooms: 1, payments: '0.00', bills: '0.00', advances: '0.00', refunds: '0.00' });
   });
 
   // Proves Managers may see reports and Receptionists may not.
+  // Owner request 2026-12-14 "advance and refund amount also add in this table".
+  it('shows each day\'s advances (less their reversals) and refunds, which are part of its payments', async () => {
+    const ahead = await booking(tenant, 0, 2, { status: 'CONFIRMED', from: '2026-04-10', to: '2026-04-12', rate: '2000.00' });
+    const base = { businessId: tenant.businessId, locationId: tenant.locations[0]!.id, reservationId: ahead.reservation.id, currencyCode: 'INR', recordedByUserId: tenant.users.ADMIN.id };
+    // 2 April (hotel time): advances of 1500 and 500, the 500 reversed the same day; a payment that is not an advance.
+    const kept = await prisma.payment.create({ data: { ...base, method: 'UPI', amount: '1500.00', isAdvance: true, receivedAt: new Date('2026-04-02T05:00:00Z') } });
+    const wrong = await prisma.payment.create({ data: { ...base, method: 'CASH', amount: '500.00', isAdvance: true, receivedAt: new Date('2026-04-02T06:00:00Z') } });
+    await prisma.payment.create({ data: { ...base, method: 'CASH', amount: '500.00', entryType: 'REVERSAL', reversesPaymentId: wrong.id, receivedAt: new Date('2026-04-02T07:00:00Z') } });
+    await prisma.payment.create({ data: { ...base, method: 'CASH', amount: '200.00', receivedAt: new Date('2026-04-02T08:00:00Z') } });
+    // 3 April: 400 of the advance given back.
+    await prisma.payment.create({ data: { ...base, method: 'UPI', amount: '400.00', entryType: 'REFUND', refundsPaymentId: kept.id, receivedAt: new Date('2026-04-03T05:00:00Z') } });
+    const summary = await report(admin, '?from=2026-04-01&to=2026-04-05');
+    const day = (date: string) => summary.daily.find((entry) => entry.date === date);
+    expect(day('2026-04-02')).toMatchObject({ advances: '1500.00', refunds: '0.00', payments: '1700.00' });
+    expect(day('2026-04-03')).toMatchObject({ advances: '0.00', refunds: '400.00', payments: '-400.00' });
+    expect(day('2026-04-01')).toMatchObject({ advances: '0.00', refunds: '0.00', payments: '0.00' });
+  });
+
   it('is open to Admins and Managers only', async () => {
     expect((await report(manager, '?from=2026-03-01&to=2026-03-10')).occupancy.soldRoomNights).toBe(7);
     await report(receptionist, '?from=2026-03-01&to=2026-03-10', 403);

@@ -4193,6 +4193,84 @@ Owner report: Next.js dev overlay "A tree hydrated but some attributes of the se
 - Fix: a table is labelled only once React has taken it over (React marks the element with a `__reactFiber…` key). Tables not hydrated yet are checked again after 150 ms, because hydration changes nothing the MutationObserver sees. Labels, the phone card layout, and wide screens are unchanged.
 - Checks: web tsc/eslint clean; Playwright mobile-table-cards + check-out 6 passed. React only reports this mismatch in dev mode, so the production-build tests cannot show it; it was not reproduced or re-checked in the dev overlay.
 
+## 469. Staff edit: no saved-password box (2026-12-14)
+
+Owner request: "then remove this password field for staff edit" (after learning that a password set before item 452, or changed outside Staff Management, cannot be shown).
+
+- `features/staff-portal/staff-management-view.tsx`: when editing an employee who has a login, the read-only dots box, the Admin eye, and its hints are gone. The Login section shows "Change password" (next to Remove login). It opens the New password box, and "Keep current password" closes it again. Adding a login, or a new employee, still shows the Password box.
+- Not changed: the API still saves the encrypted copy and still has `GET /staff-accounts/:id/password` (Admins only, audited) from item 452; nothing on the page uses it now.
+- Tests: `staff-portal.spec.ts` checks there is no Password box or eye for an Admin or a Manager, and keeps the Change / Keep current password flow. Web tsc/eslint clean; Playwright staff-portal 11 passed.
+
+## 470. Reports "Day by day": actual check-outs, bills, advance, refunds (2026-12-14)
+
+Owner report: the 14 Dec row (Departures 2, Payments ₹37,200) did not match the Checked-out list (3 checkouts, bills ₹37,800). Then: "advance and refund amount also add in this table".
+
+- Why (confirmed with a read-only query on the live database, approved by the owner; nothing changed there):
+  - Departures counted bookings *due* to leave that day: ERN-R6 (confirmed, never checked in) and ERN-R5. None of the three rooms checked out on 14 Dec was due that day (ERN-R2 due 25 Nov, R9 due 15 Dec, R10 due 16 Dec).
+  - Payments counts money received that day: 34,800 + 800 + 1,000 for the checkouts, plus 600 from ERN-R8 (not a checkout) = 37,200. ERN-R2's bill of 36,000 had 1,200 paid on 24 Nov. So 37,800 − 1,200 + 600 = 37,200.
+- Changes:
+  - API `reports.service.ts`:
+    - Each day's `departures` is now the rooms actually checked out that day (`stay.checkedOutAt`, hotel date).
+    - New per-day fields: `bills` (total of bills finalized that day), `advances` (advance payments received that day, less their reversals) and `refunds` (REFUND entries that day).
+    - `payments` is unchanged (all money received, less reversals and refunds).
+    - Shared `ReportDay` updated.
+  - Web `reports-view.tsx`: the Day by day table and CSV have the columns Date, Arrivals, Check-outs, Rooms occupied, Bills, Advance, Refunds, Payments. Refunds show with a minus sign. The note under the table explains each column.
+  - Arrivals still count bookings due to arrive (not actual check-ins).
+- Tests: API reports e2e updated (3 March no longer counts the in-house stay due to leave; 5 March has the 11,760.00 bill). A new April test checks advances (1,500 after a 500 reversal), refunds (400) and payments (1,700 / -400). API tsc/oxlint and web tsc/eslint clean; API reports e2e 5 passed; Playwright reports 7 passed. Screenshot checked.
+
+## 471. Sticky table headers: solid background while scrolling (2026-12-14)
+
+Owner report: "fix table scroll issue" (Reports Day by day: rows showed through the header while scrolling).
+
+- `app/globals.css`: the sticky header (`.ui-table thead.sticky`) sits above the rows (z-10), and its cells get a solid background: slate-50, slate-800 in dark mode, and the classic header colour in the classic look. The bottom line is an inset shadow, because a collapsed border does not stay with a sticky header. This covers both tables that use a sticky header: Reports Day by day and the Detailed report.
+- Tests: `reports.spec.ts` switches to the last 30 days, scrolls the table, and checks the header is at the top of the scroll area with a solid background (screenshot checked). Playwright reports 7 passed.
+
+## 472. Zoom moved into the account menu, under Theme (2026-12-14)
+
+Owner request: "zoom option move to right side dropdown under theme".
+
+- `components/layout/header-bar.tsx`: the zoom buttons are gone from the header.
+- `components/layout/profile-menu.tsx`: a "Zoom" row (label + zoom out / level / zoom in) right under the Theme switch in the account dropdown; alone with a divider when there is no theme switch. Zooming keeps the menu open.
+- `components/ui/zoom-control.tsx`: `ZoomControl inMenu` renders the three buttons as menu items in a pill box. The Staff app header (no dropdown there) keeps its own zoom control; phones have none.
+- i18n: "Zoom" in Arabic and Malayalam.
+- Tests: `zoom.spec.ts` opens the account menu, checks the Theme then Zoom order and that the header has no zoom (screenshot), and steps the levels; `checkout-alerts.spec.ts` no longer looks for zoom in the header.
+
+## 473. Modern sidebar: active item as a flush-left green tab (2026-12-14)
+
+Owner request: "modern theme left side bar style like this" (reference: the active item is a solid green tab touching the sidebar's left edge, rounded only on the right).
+
+- `components/layout/sidebar-shell.tsx`: top-level sidebar links (not nested, not collapsed) get `sidebar-item-flush`.
+- `app/globals.css` (Modern only, not Classic): those links reach the sidebar's left edge (negative start margin equal to the nav padding), keep their text position, lose the left-side rounding, and the current page is semibold. The active colour stays green. A section's item list (which hides overflow for its open/close animation) also reaches the edge, so the tab is not cut 8px short.
+- Tests: `business-ui.spec.ts` checks the active Dashboard tab starts at the sidebar's left edge, is square on the left and rounded on the right, and is under the sidebar's first pixel (screenshot); it also lists the zoom items in the account menu. `classic-theme.spec.ts` measures the header title against the right-side controls instead of the old header zoom.
+- `listing-ui.spec.ts` row-menu test closes the menu by clicking the page heading instead of x=5 (that point is now a sidebar link).
+
+## 474. Login screen: "Learn more about CloudInn" link hidden for now (2026-12-14)
+
+Owner request: "hide link for now" (the bouncing arrow under the role-selection popup that opens the landing page).
+
+- `features/business/login/role-selection.tsx`: the arrow link is behind `SHOW_LANDING_LINK = false`; set it to true to show it again. The landing page (/home) is unchanged.
+- Tests: `listing-ui.spec.ts` checks the popup has no Learn more link on desktop and phone, and /home still opens.
+
+## 475. Salary: late deduction per hour late (2026-12-14)
+
+Owner question: "how i sett staff attendance and late hours connect to salary cut"; offered a per-hour option, owner said "yes".
+
+- Before: a late day (punch-in after the shift start + late grace) cost a set amount per day beyond the allowed late days, however late it was. The time late was shown in the Attendance Report only.
+- Now Staff Management → Settings → Basic Salary → Attendance rules has **Late deduction**: "Per late day" (as before, the default) or "Per hour late (counted by the minute)". The amount's label follows the choice ("Late deduction per hour (INR, optional)"), with a help line under Late days allowed.
+- Per hour: the first *Late days allowed* late days of the month (in date order) are free; every minute late on the later late days is cut at the hourly amount, rounded half up to 2 decimals, never more than the pay earned. Example: 15, 90, 45 minutes late, 1 day allowed, ₹60/hour → (90 + 45) minutes = ₹135.00.
+- Only the chosen rule's amount is stored, so switching rules never leaves a hidden second cut. Existing salaries stay "Per late day" with unchanged figures.
+- Salary Details shows **Time late** and, for per hour, "Late deduction (2h 15m at ₹60.00/hour)". A finalized month keeps its late minutes and rule.
+- **Database (additive migration `20261214120000_late_deduction_per_hour`):** `staff_salaries.lateDeductionMode` (default PER_DAY) and `lateDeductionPerHour`; `salary_statements.lateMinutes` (default 0) and `lateDeductionMode` (default PER_DAY). Applied to the local dev and test databases; schema diff empty. **Not applied to Neon (needs owner approval).**
+- Files: `prisma/schema.prisma`, `src/staff/salary/salary-rules.ts`, `src/staff/salary/salary.controller.ts`, `packages/shared/src/staff.ts`, `features/staff-portal/basic-salary-settings.tsx`, `features/salary/salary-view.tsx`.
+- Tests: unit (`staff-rules.spec.ts`, per-hour rule, rounding, allowance, cap) 274/274; API integration `staff-features`, `staff-settings`, `staff-transfer` 63 passed (new: per-hour cut, validation, only the chosen amount kept, finalized month keeps minutes and rule, switch back to per day, audit); Playwright `staff-settings` + `staff-features` 43 passed (new: per-hour form, label, hint, saved values, Salary Details label; screenshots checked).
+
+## 476. Staff Settings: Leave Settings above Basic Salary (2026-12-14)
+
+Owner request: "move leave setting to above basic salary" (the "Choose items" list in Staff Management → Settings).
+
+- `features/staff-portal/staff-settings-view.tsx`: the list is now Department, Designation, Shift, Assign Shift, Shift Details, Leave Settings, Basic Salary. Links with `?tab=` are unchanged.
+- Tests: `staff-portal.spec.ts` checks the exact order; `staff-settings.spec.ts` opens the tabs in the new order. Playwright staff-portal + staff-settings 16 passed.
+
 ---
 
 ## 15. Exact next task

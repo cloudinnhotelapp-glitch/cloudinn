@@ -86,13 +86,16 @@ function BarRow({ label, value, share, detail }: { label: string; value: string;
 // Saves the day-by-day table as a CSV file.
 function downloadCsv(report: ReportSummary) {
   const rows = [
-    ['Date', 'Arrivals', 'Departures', 'Rooms occupied', `Occupancy %`, `Payments (${report.location.currencyCode})`],
+    ['Date', 'Arrivals', 'Check-outs', 'Rooms occupied', `Occupancy %`, `Bills (${report.location.currencyCode})`, `Advance (${report.location.currencyCode})`, `Refunds (${report.location.currencyCode})`, `Payments (${report.location.currencyCode})`],
     ...report.daily.map((day) => [
       day.date,
       day.arrivals,
       day.departures,
       day.occupiedRooms,
       report.occupancy.rooms ? ((day.occupiedRooms / report.occupancy.rooms) * 100).toFixed(1) : '0.0',
+      day.bills,
+      day.advances,
+      day.refunds,
       day.payments,
     ]),
   ];
@@ -264,8 +267,13 @@ export function ReportsView() {
                   <tr>
                     <th scope="col">Date</th>
                     <th scope="col" className="text-right">Arrivals</th>
-                    <th scope="col" className="text-right">Departures</th>
+                    {/* Check-outs and Bills match the Checked-out list; Advance and Refunds are shown on their own (owner
+                        requests 2026-12-14). */}
+                    <th scope="col" className="text-right">Check-outs</th>
                     <th scope="col">Rooms occupied</th>
+                    <th scope="col" className="text-right">Bills</th>
+                    <th scope="col" className="text-right">Advance</th>
+                    <th scope="col" className="text-right">Refunds</th>
                     <th scope="col" className="text-right">Payments</th>
                   </tr>
                 </thead>
@@ -287,6 +295,9 @@ export function ReportsView() {
                             </span>
                           </span>
                         </td>
+                        <td className="whitespace-nowrap text-right tabular-nums">{money(day.bills)}</td>
+                        <td className="whitespace-nowrap text-right tabular-nums">{money(day.advances)}</td>
+                        <td className="whitespace-nowrap text-right tabular-nums">{Number(day.refunds) > 0 ? `-${money(day.refunds)}` : money(day.refunds)}</td>
                         <td className="whitespace-nowrap text-right tabular-nums">{money(day.payments)}</td>
                       </tr>
                     );
@@ -296,8 +307,9 @@ export function ReportsView() {
             </div>
           </Panel>
           <p className="text-xs text-slate-500">
-            Booked nights count reservations that are confirmed, in house, or checked out; cancelled and no-show bookings are left out. Payments and bills follow the hotel&apos;s
-            own time zone.
+            Booked nights count reservations that are confirmed, in house, or checked out; cancelled and no-show bookings are left out. Check-outs and Bills are the rooms
+            checked out and the bills made that day. Payments is all money received that day, advances included, less reversals and refunds. Payments and bills follow
+            the hotel&apos;s own time zone.
           </p>
         </div>
       )}

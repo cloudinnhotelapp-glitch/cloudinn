@@ -268,7 +268,7 @@ function Assistant({ status }: { status: AssistantStatus }) {
             <Icon name="assistant" className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-auto">
-            <h2 className="m-0 text-base font-bold text-slate-900 dark:text-white">CloudInn AI Assistant</h2>
+            <h2 className="m-0 text-base font-bold text-slate-900 dark:text-white">CloudMyHotel AI Assistant</h2>
             <p className="m-0 text-xs text-slate-500 dark:text-slate-400">മലയാളം · English · Manglish — type or speak</p>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">

@@ -101,25 +101,19 @@ test.describe('Sign-in pages', () => {
     await page.screenshot({ path: testInfo.outputPath('role-popup-tablet.png') });
   });
 
-  // Proves the arrow at the foot of the role-selection screen (owner request 2026-12-09 "add landing page at the bottom
-  // like this") sits below the popup card, on the green, and opens the landing page; also on a phone.
-  test('the arrow below the role popup opens the landing page', async ({ page }, testInfo) => {
+  // The arrow at the foot of the role-selection screen (owner request 2026-12-09) is hidden for now (owner request 2026-12-14
+  // "hide link for now"); the landing page itself still opens at /home.
+  test('the role popup has no Learn more link for now; /home still opens', async ({ page }) => {
     for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(size);
       await page.goto('/login');
       const popup = page.getByRole('dialog', { name: 'Welcome to CloudInn' });
-      const arrow = popup.getByRole('link', { name: 'Learn more about CloudInn' });
-      await expect(arrow).toBeVisible();
-      const card = (await popup.boundingBox())!;
-      const arrowBox = (await arrow.boundingBox())!;
-      expect(arrowBox.y).toBeGreaterThanOrEqual(card.y + card.height);
-      expect(arrowBox.y + arrowBox.height).toBeLessThanOrEqual(size.height);
-      expect(Math.abs(arrowBox.x + arrowBox.width / 2 - size.width / 2)).toBeLessThan(4);
-      await page.screenshot({ path: testInfo.outputPath(`role-popup-arrow-${size.width}.png`) });
-      await arrow.click();
-      await expect(page).toHaveURL((url) => url.pathname === '/home');
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(popup).toBeVisible();
+      await expect(page.getByTestId('landing-arrow')).toHaveCount(0);
+      await expect(page.getByText('Learn more about CloudInn')).toHaveCount(0);
     }
+    await page.goto('/home');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 
   // Proves links and clickable controls show the pointer cursor site-wide, and disabled controls show "not allowed".
@@ -243,7 +237,8 @@ test.describe.serial('List pages', () => {
 
     await first.click();
     await expect(menu).toBeVisible();
-    await page.mouse.click(5, 450);
+    // A click elsewhere (the page heading; the sidebar's items reach its left edge since 2026-12-14) closes it.
+    await page.getByRole('heading', { level: 1 }).click();
     await expect(menu).toHaveCount(0);
 
     // Near the bottom of the window the menu opens above its button instead of being cut off.

@@ -41,7 +41,7 @@ export class ReportsService {
     const endMoment = zonedDateTime(addDays(to, 1), '00:00', location.timezone);
     const booked = { in: ['RESERVED' as const, 'CHECKED_IN' as const, 'CHECKED_OUT' as const] };
 
-    const [rooms, bookings, reservations, payments, finalized, outstanding, credited] = await this.prisma.$transaction([
+    const [rooms, bookings, reservations, payments, finalized, outstanding, credited, checkedOut, dayBills] = await this.prisma.$transaction([
       this.prisma.room.count({ where: { ...scope, operationalStatus: { not: 'INACTIVE' } } }),
       // Booked rooms with at least one night in the range.
       this.prisma.reservationRoom.findMany({
@@ -55,18 +55,22 @@ export class ReportsService {
       }),
       this.prisma.payment.findMany({
         where: { ...scope, receivedAt: { gte: startMoment, lt: endMoment }, reservation: { deletedAt: null } },
-        select: { entryType: true, method: true, amount: true, receivedAt: true },
+        select: { entryType: true, method: true, amount: true, receivedAt: true, isAdvance: true, reversesPayment: { select: { isAdvance: true } } },
       }),
       this.prisma.bill.aggregate({ where: { ...scope, status: 'FINALIZED', finalizedAt: { gte: startMoment, lt: endMoment }, stay: { reservationRoom: { reservation: { deletedAt: null } } } }, _count: { _all: true }, _sum: { grandTotal: true } }),
       this.prisma.bill.aggregate({ where: { ...scope, status: 'FINALIZED', balanceDue: { gt: 0 }, stay: { reservationRoom: { reservation: { deletedAt: null } } } }, _count: { _all: true }, _sum: { balanceDue: true } }),
       // Credit notes issued in the range (owner request 2026-12-02).
       this.prisma.creditNote.aggregate({ where: { ...scope, createdAt: { gte: startMoment, lt: endMoment }, bill: { stay: { reservationRoom: { reservation: { deletedAt: null } } } } }, _count: { _all: true }, _sum: { amount: true } }),
+      // Rooms checked out, and the bills made, in the range (owner request 2026-12-14: the day table matches the
+      // Checked-out list).
+      this.prisma.stay.findMany({ where: { ...scope, checkedOutAt: { gte: startMoment, lt: endMoment }, reservationRoom: { reservation: { deletedAt: null } } }, select: { checkedOutAt: true } }),
+      this.prisma.bill.findMany({ where: { ...scope, status: 'FINALIZED', finalizedAt: { gte: startMoment, lt: endMoment }, stay: { reservationRoom: { reservation: { deletedAt: null } } } }, select: { finalizedAt: true, grandTotal: true } }),
     ]);
 
-    const daily = new Map<string, ReportDay & { paymentCents: number }>();
+    const daily = new Map<string, ReportDay & { paymentCents: number; billCents: number; advanceCents: number; refundCents: number }>();
     for (let index = 0; index < days; index += 1) {
       const date = addDays(from, index);
-      daily.set(date, { date, arrivals: 0, departures: 0, occupiedRooms: 0, payments: '0.00', paymentCents: 0 });
+      daily.set(date, { date, arrivals: 0, departures: 0, occupiedRooms: 0, payments: '0.00', paymentCents: 0, bills: '0.00', billCents: 0, advances: '0.00', advanceCents: 0, refunds: '0.00', refundCents: 0 });
     }
 
     // Booked nights, room revenue, and the rooms occupied each night.
@@ -91,12 +95,11 @@ export class ReportsService {
       }
     }
 
-    // Arrivals by what happened to them, and the arrivals and departures of each day.
+    // Arrivals by what happened to them, and the arrivals of each day.
     const counts = { arrivals: 0, confirmed: 0, checkedIn: 0, checkedOut: 0, cancelled: 0, noShow: 0, guests: 0 };
     for (const reservation of reservations) {
       const kept = reservation.status !== 'CANCELLED' && reservation.status !== 'NO_SHOW';
       const arrival = daily.get(formatDateOnly(reservation.checkInDate));
-      const departure = daily.get(formatDateOnly(reservation.checkOutDate));
       if (arrival) {
         counts.arrivals += 1;
         if (reservation.status === 'CONFIRMED') counts.confirmed += 1;
@@ -109,7 +112,15 @@ export class ReportsService {
           counts.guests += reservation.adults + reservation.children;
         }
       }
-      if (departure && kept) departure.departures += 1;
+    }
+    // Rooms checked out and bills made each day, by the hotel's own date.
+    for (const stay of checkedOut) {
+      const day = daily.get(todayInTimeZone(location.timezone, stay.checkedOutAt!));
+      if (day) day.departures += 1;
+    }
+    for (const bill of dayBills) {
+      const day = bill.finalizedAt ? daily.get(todayInTimeZone(location.timezone, bill.finalizedAt)) : undefined;
+      if (day) day.billCents += cents(bill.grandTotal);
     }
 
     // Payments less reversals and refunds, per method and per day; reversals and refunds also on their own (owner request
@@ -131,7 +142,13 @@ export class ReportsService {
         paymentCount += 1;
       }
       const day = daily.get(todayInTimeZone(location.timezone, payment.receivedAt));
-      if (day) day.paymentCents += signed;
+      if (day) {
+        day.paymentCents += signed;
+        // Advances (and their reversals) and refunds of the day, shown on their own (owner request 2026-12-14).
+        if (payment.entryType === 'PAYMENT' && payment.isAdvance) day.advanceCents += cents(payment.amount);
+        if (payment.entryType === 'REVERSAL' && payment.reversesPayment?.isAdvance) day.advanceCents -= cents(payment.amount);
+        if (payment.entryType === 'REFUND') day.refundCents += cents(payment.amount);
+      }
     }
 
     const availableRoomNights = rooms * days;
@@ -168,7 +185,7 @@ export class ReportsService {
       roomTypes: [...byType]
         .map(([name, value]) => ({ name, roomNights: value.roomNights, revenue: amount(value.revenueCents) }))
         .sort((a, b) => b.roomNights - a.roomNights || a.name.localeCompare(b.name)),
-      daily: [...daily.values()].map(({ paymentCents: dayCents, ...day }) => ({ ...day, payments: amount(dayCents) })),
+      daily: [...daily.values()].map(({ paymentCents: dayCents, billCents, advanceCents, refundCents: dayRefunds, ...day }) => ({ ...day, payments: amount(dayCents), bills: amount(billCents), advances: amount(advanceCents), refunds: amount(dayRefunds) })),
     };
   }
 

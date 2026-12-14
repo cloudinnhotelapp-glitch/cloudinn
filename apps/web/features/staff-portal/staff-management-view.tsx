@@ -10,7 +10,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { PagedRows } from '@/components/ui/paged-rows';
-import type { ManagedAccountRole, StaffAccount, StaffDepartmentSummary, StaffPasswordView } from '@hms/shared';
+import type { ManagedAccountRole, StaffAccount, StaffDepartmentSummary } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, FormErrors, inputClass, RequiredFields } from '@/components/ui/fields';
@@ -75,10 +75,6 @@ function StaffRegistration() {
   const [confirmation, setConfirmation] = useState<{ kind: 'removeLogin' | 'status'; account: StaffAccount } | null>(null);
   // Editing an employee with a login: the password box opens only after "Change password" (owner request 2026-12-14).
   const [changingPassword, setChangingPassword] = useState(false);
-  // The saved password an Admin has chosen to view (owner request 2026-12-14 "add icon to view password"), or why it
-  // cannot be shown. Kept only while this employee is open; never stored in the browser.
-  const [revealed, setRevealed] = useState<{ password: string | null; busy: boolean } | null>(null);
-  const isAdmin = info?.user.role === 'ADMIN';
   const [addingDesignation, setAddingDesignation] = useState(false);
   const [addingDepartment, setAddingDepartment] = useState(false);
   const [newDepartment, setNewDepartment] = useState('');
@@ -91,31 +87,15 @@ function StaffRegistration() {
   function edit(account: StaffAccount) {
     setEditing(account);
     setChangingPassword(false);
-    setRevealed(null);
     setErrors([]);
     setForm({ role: account.role, departmentId: account.departmentId ?? '', designationId: account.designationId ?? '', name: account.name, phone: account.phone ?? '', email: account.email ?? '', joiningDate: account.joiningDate ?? '', employeeCode: account.employeeCode ?? '', locationIds: account.locations.map((l) => l.id), username: account.username ?? '', password: '' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  // Shows or hides the saved password (Admins only; the API checks again and audits each view).
-  async function togglePassword(account: StaffAccount) {
-    if (revealed) return setRevealed(null);
-    if (!account.passwordViewable) return setRevealed({ password: null, busy: false });
-    setRevealed({ password: null, busy: true });
-    try {
-      const view = await apiRequest<StaffPasswordView>('GET', `/staff-accounts/${account.id}/password`);
-      setRevealed({ password: view.password, busy: false });
-    } catch (error) {
-      setRevealed(null);
-      notify(errorMessages(error).join(' '), 'error');
-    }
   }
 
   // Clears the form.
   function reset() {
     setEditing(null);
     setChangingPassword(false);
-    setRevealed(null);
     setErrors([]);
     setForm(emptyForm(info?.activeLocationId ?? null));
   }
@@ -317,56 +297,9 @@ function StaffRegistration() {
                 <input id="reg-username" autoCapitalize="none" autoComplete="off" spellCheck={false} className={inputClass} maxLength={60} placeholder="For example ravi.k" value={form.username} onChange={(e) => set('username', e.target.value)} />
               </Field>
             )}
-            {editing?.loginEnabled && !changingPassword ? (
-              // The saved password shows as dots, with Change password (owner request 2026-12-14 "fill password on password
-              // field and also change password option also").
-              // An Admin can view a password set here with the eye (owner request 2026-12-14); it is kept encrypted and
-              // shown only while it is still the login's password.
-              <Field
-                id="reg-current-password"
-                label="Password"
-                hint={
-                  !isAdmin
-                    ? 'Saved. Only an Admin can view it; give them a new one if they forgot it.'
-                    : revealed && !revealed.busy && revealed.password === null
-                      ? 'This password cannot be shown: it was set before passwords could be viewed, or changed outside Staff Management. Use Change password to set one you can view.'
-                      : 'Saved. Choose the eye to view it.'
-                }
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative min-w-0 flex-1" data-capitalize="off">
-                    <input
-                      id="reg-current-password"
-                      type={revealed?.password ? 'text' : 'password'}
-                      readOnly
-                      className={`${inputClass} ${isAdmin ? 'pr-11' : ''} bg-slate-50 text-slate-500`}
-                      value={revealed?.password ?? '************'}
-                      aria-readonly="true"
-                      autoComplete="off"
-                    />
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => void togglePassword(editing)}
-                        disabled={revealed?.busy}
-                        aria-label={revealed ? 'Hide password' : 'Show password'}
-                        aria-pressed={Boolean(revealed)}
-                        className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent p-0 text-slate-400 transition-colors hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:cursor-wait"
-                      >
-                        <Icon name={revealed ? 'eyeOff' : 'eye'} className="h-5 w-5" />
-                      </button>
-                    )}
-                  </div>
-                  <Button variant="secondary" size="sm" className="min-h-11" onClick={() => {
-                      setRevealed(null);
-                      setChangingPassword(true);
-                    }}
-                  >
-                    Change password
-                  </Button>
-                </div>
-              </Field>
-            ) : (
+            {/* The saved password is not shown (owner request 2026-12-14 "remove this password field for staff edit"): a
+                login that has one only offers Change password below. */}
+            {(!editing?.loginEnabled || changingPassword) && (
               <Field id="reg-password" label={editing?.loginEnabled ? 'New password' : 'Password'}
                 // Staff cannot choose or change their own password (owner request 2026-12-09).
                 hint={form.role === 'STAFF' ? 'At least 12 characters. Give it to them in person; Staff cannot change it themselves.' : 'At least 12 characters. Give it to them in person.'}>
@@ -376,7 +309,7 @@ function StaffRegistration() {
           </div>
           {editing?.loginEnabled && (
             <div className="flex flex-wrap gap-2">
-              {changingPassword && (
+              {changingPassword ? (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -386,6 +319,10 @@ function StaffRegistration() {
                   }}
                 >
                   Keep current password
+                </Button>
+              ) : (
+                <Button variant="secondary" size="sm" onClick={() => setChangingPassword(true)}>
+                  Change password
                 </Button>
               )}
               <Button variant="softDanger" size="sm" onClick={() => setConfirmation({ kind: 'removeLogin', account: editing })}>

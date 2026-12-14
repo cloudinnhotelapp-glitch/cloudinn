@@ -1,4 +1,4 @@
-// Browser tests for the header's zoom control (owner request 2026-11-16: zoom in and zoom out for the Super Admin and every
+// Browser tests for the zoom control (in the account menu since 2026-12-14) (owner request 2026-11-16: zoom in and zoom out for the Super Admin and every
 // user). The Staff app's control is checked in staff-portal.spec.ts.
 import { expect, test, type Page } from '@playwright/test';
 import { openAccountMenu } from './helpers';
@@ -13,9 +13,12 @@ async function signIn(page: Page, user: FixtureUser) {
   await expect(page).toHaveURL(/\/(dashboard|select-location)$/);
 }
 
-// The zoom group in the header, and its level button.
-const zoomGroup = (page: Page) => page.getByRole('banner').getByRole('group', { name: 'Zoom' });
-const level = (page: Page) => zoomGroup(page).getByTestId('zoom-level');
+// The zoom group, now in the account menu under Theme (owner request 2026-12-14 "zoom option move to right side dropdown
+// under theme"), opened when needed, and its level button. Zooming keeps the menu open.
+async function zoomGroup(page: Page) {
+  return (await openAccountMenu(page)).getByRole('group', { name: 'Zoom' });
+}
+const level = async (page: Page) => (await zoomGroup(page)).getByTestId('zoom-level');
 
 test.describe('Header zoom', () => {
   // Proves the control steps through the levels, stops at both ends, resets, survives a reload, and keeps the sidebar one
@@ -27,18 +30,23 @@ test.describe('Header zoom', () => {
     if (/select-location$/.test(page.url())) await page.getByRole('button', { name: hotel.locations[0]!.name }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
     const html = page.locator('html');
-    await expect(level(page)).toHaveText('100%');
+    // Not in the header any more: in the account menu, right under Theme.
+    await expect(page.getByRole('group', { name: 'Zoom' })).toHaveCount(0);
+    await expect(await level(page)).toHaveText('100%');
+    const rows = (await openAccountMenu(page)).locator('span', { hasText: /^(Theme|Zoom)$/ });
+    await expect(rows).toHaveText(['Theme', 'Zoom']);
+    await page.screenshot({ path: testInfo.outputPath('zoom-menu.png') });
 
-    await zoomGroup(page).getByRole('button', { name: 'Zoom in' }).click();
-    await expect(level(page)).toHaveText('110%');
-    await zoomGroup(page).getByRole('button', { name: 'Zoom in' }).click();
-    await expect(level(page)).toHaveText('125%');
+    await (await zoomGroup(page)).getByRole('menuitem', { name: 'Zoom in' }).click();
+    await expect(await level(page)).toHaveText('110%');
+    await (await zoomGroup(page)).getByRole('menuitem', { name: 'Zoom in' }).click();
+    await expect(await level(page)).toHaveText('125%');
     await expect(html).toHaveCSS('zoom', '1.25');
     await page.screenshot({ path: testInfo.outputPath('zoom-125.png') });
 
     // The level is kept for this browser.
     await page.reload();
-    await expect(level(page)).toHaveText('125%');
+    await expect(await level(page)).toHaveText('125%');
     await expect(html).toHaveCSS('zoom', '1.25');
 
     // The sidebar still ends at the bottom of the screen; Log out (in the account menu) stays on screen.
@@ -59,20 +67,20 @@ test.describe('Header zoom', () => {
     expect(Math.abs(list.y - (button.y + button.height)) < 12 || Math.abs(list.y + list.height - button.y) < 12).toBe(true);
     await page.keyboard.press('Escape');
 
-    await zoomGroup(page).getByRole('button', { name: 'Zoom in' }).click();
-    await expect(level(page)).toHaveText('150%');
-    await expect(zoomGroup(page).getByRole('button', { name: 'Zoom in' })).toBeDisabled();
-    await level(page).click();
-    await expect(level(page)).toHaveText('100%');
+    await (await zoomGroup(page)).getByRole('menuitem', { name: 'Zoom in' }).click();
+    await expect(await level(page)).toHaveText('150%');
+    await expect((await zoomGroup(page)).getByRole('menuitem', { name: 'Zoom in' })).toBeDisabled();
+    await (await level(page)).click();
+    await expect(await level(page)).toHaveText('100%');
     await expect(html).not.toHaveCSS('zoom', '1.5');
     for (const expected of ['90%', '80%']) {
-      await zoomGroup(page).getByRole('button', { name: 'Zoom out' }).click();
-      await expect(level(page)).toHaveText(expected);
+      await (await zoomGroup(page)).getByRole('menuitem', { name: 'Zoom out' }).click();
+      await expect(await level(page)).toHaveText(expected);
     }
-    await expect(zoomGroup(page).getByRole('button', { name: 'Zoom out' })).toBeDisabled();
+    await expect((await zoomGroup(page)).getByRole('menuitem', { name: 'Zoom out' })).toBeDisabled();
     await page.screenshot({ path: testInfo.outputPath('zoom-80.png') });
-    await level(page).click();
-    await expect(level(page)).toHaveText('100%');
+    await (await level(page)).click();
+    await expect(await level(page)).toHaveText('100%');
   });
 
   // Proves the Super Admin console has the same control.
@@ -83,13 +91,13 @@ test.describe('Header zoom', () => {
     await page.getByLabel('Password', { exact: true }).fill(consoleAdmin.password);
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page).toHaveURL(/\/super-admin$/);
-    await zoomGroup(page).getByRole('button', { name: 'Zoom in' }).click();
-    await expect(level(page)).toHaveText('110%');
+    await (await zoomGroup(page)).getByRole('menuitem', { name: 'Zoom in' }).click();
+    await expect(await level(page)).toHaveText('110%');
     await expect(page.locator('html')).toHaveCSS('zoom', '1.1');
-    await zoomGroup(page).getByRole('button', { name: 'Zoom out' }).click();
-    await zoomGroup(page).getByRole('button', { name: 'Zoom out' }).click();
-    await expect(level(page)).toHaveText('90%');
-    await level(page).click();
-    await expect(level(page)).toHaveText('100%');
+    await (await zoomGroup(page)).getByRole('menuitem', { name: 'Zoom out' }).click();
+    await (await zoomGroup(page)).getByRole('menuitem', { name: 'Zoom out' }).click();
+    await expect(await level(page)).toHaveText('90%');
+    await (await level(page)).click();
+    await expect(await level(page)).toHaveText('100%');
   });
 });

@@ -222,6 +222,16 @@ test.describe('sidebar and dashboard', () => {
     const groupNames = await nav.getByRole('group').evaluateAll((groups) => groups.map((group) => group.getAttribute('aria-label')).filter((name) => name && name !== 'Help'));
     expect(groupNames.at(-1)).toBe('Guest Engagement');
     await expect(nav.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('aria-current', 'page');
+    // Modern Theme: the active item is a green tab flush with the sidebar's left edge, square on the left and rounded on the
+    // right (owner request 2026-12-14 "modern theme left side bar style like this").
+    const activeTab = nav.getByRole('link', { name: 'Dashboard', exact: true });
+    const [tabBox, barBox] = [(await activeTab.boundingBox())!, (await page.locator('#business-sidebar').boundingBox())!];
+    expect(Math.abs(tabBox.x - barBox.x)).toBeLessThan(2);
+    // Not cut short by a wrapper: the tab itself is under the sidebar's first pixel.
+    expect(await activeTab.evaluate((el, x) => document.elementFromPoint(x + 1, el.getBoundingClientRect().y + 10)?.closest('a') === el, barBox.x)).toBe(true);
+    await expect(activeTab).toHaveCSS('border-top-left-radius', '0px');
+    await expect(activeTab).not.toHaveCSS('border-top-right-radius', '0px');
+    await page.locator('#business-sidebar').screenshot({ path: testInfo.outputPath('sidebar-active-tab.png') });
     // Housekeeping is a working menu item now (Phase 8, owner decision 2026-11-16); no module is shown as "Soon" any more.
     await expect(nav.getByRole('link', { name: 'Housekeeping', exact: true })).toHaveAttribute('href', '/housekeeping');
     await expect(nav.locator('[aria-disabled="true"]')).toHaveCount(0);
@@ -238,9 +248,9 @@ test.describe('sidebar and dashboard', () => {
     await expect(sidebarBox.locator('.sidebar-footer')).toHaveCount(0);
     await expect(page.locator('#business-sidebar').getByRole('link', { name: 'Change Password', exact: true })).toHaveCount(0);
     const accountMenu = await openAccountMenu(page);
-    // Light | Dark and Modern | Classic switches (owner request 2026-12-04), then the entries.
+    // Light | Dark and Modern | Classic switches (owner request 2026-12-04), then zoom out / level / zoom in (owner request 2026-12-14), then the entries.
     await expect(accountMenu.getByRole('menuitemradio')).toHaveText(['light_mode', 'dark_mode', /Modern$/, /Classic$/]);
-    await expect(accountMenu.getByRole('menuitem')).toHaveText([/Settings$/, /Change password$/, /Rate CloudInn$/, /Log out$/]);
+    await expect(accountMenu.getByRole('menuitem')).toHaveText(['remove', '100%', 'add', /Settings$/, /Change password$/, /Rate CloudInn$/, /Log out$/]);
     await page.keyboard.press('Escape');
     const openSettings = async () => (await openAccountMenu(page)).getByRole('menuitem', { name: 'Settings' }).click();
     await page.screenshot({ path: testInfo.outputPath('admin-dashboard.png'), fullPage: true });

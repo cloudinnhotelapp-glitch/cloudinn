@@ -228,6 +228,14 @@ body {
   .ui-table th {
     @apply whitespace-nowrap border-b border-gray-100 px-4 py-3 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:text-slate-300;
   }
+  /* A header that stays on top while the table scrolls (sticky) needs a solid background, or the rows show through it
+     (owner report 2026-12-14, Reports Day by day). */
+  .ui-table thead.sticky {
+    @apply z-10;
+  }
+  .ui-table thead.sticky th {
+    @apply bg-slate-50 shadow-[inset_0_-1px_0_var(--color-gray-200)] dark:bg-slate-800 dark:shadow-[inset_0_-1px_0_var(--color-slate-700)];
+  }
   .ui-table td {
     @apply border-b border-gray-50 px-4 py-3 align-middle text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300;
   }
@@ -563,6 +571,25 @@ body {
    lightgrey", in both themes; it was mint #cbe8d8). It is invisible until the pointer is over the sidebar, or a keyboard
    user is moving through its links (owner request 2026-12-13 "by default scrollbar hide, when I hover left sidebar only
    show scrollbar"). The space it takes stays the same, so nothing shifts when it appears; scrolling works either way. */
+/* Modern look: a main menu link reaches the sidebar's left edge and is rounded on the right only, the current page as a
+   solid green tab with semibold white text (owner request 2026-12-14 "modern theme left side bar style like this").
+   Sub-menu links and the collapsed rail keep their rounded pills; the Classic look has its own rules. */
+:root:not([data-ui="classic"]) .sidebar-item-flush {
+  margin-inline-start: -0.75rem;
+  padding-inline-start: 1.5rem;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+:root:not([data-ui="classic"]) .sidebar-item-flush[aria-current="page"] {
+  font-weight: 600;
+}
+/* A section's item list hides its overflow (for the open/close animation); it reaches the sidebar edge too, so the tab is
+   not cut short there. */
+:root:not([data-ui="classic"]) .sidebar-group-items-inner {
+  margin-inline-start: -0.75rem;
+  padding-inline-start: 0.75rem;
+}
+
 .sidebar-scroll {
   --sidebar-scroll-thumb: transparent;
   scrollbar-width: thin;
@@ -1168,6 +1195,9 @@ select:not([multiple]):not([size]) {
   color: var(--classic-text);
 }
 :root[data-ui="classic"] :is(.business-app, .console-app) .ui-table thead {
+  background: var(--classic-head);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) .ui-table thead.sticky th {
   background: var(--classic-head);
 }
 :root[data-ui="classic"] :is(.business-app, .console-app) .ui-table th {

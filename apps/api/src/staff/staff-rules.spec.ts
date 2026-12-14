@@ -112,6 +112,27 @@ describe('salary calculation', () => {
     expect(calculateSalary(settings({ baseSalary: D('100.00'), lateDeductionPerDay: D('500.00') }), 26, { lateDays: 2 }).finalSalary.toFixed(2)).toBe('0.00');
   });
 
+  // Proves the per-hour late rule (owner request 2026-12-14): the time late is cut by the minute, the first allowed late
+  // days (in date order) are free, a per-day amount left behind is ignored, and the cut never exceeds the pay earned.
+  it('applies the per-hour late rule', () => {
+    const lateMinutesByDay = [15, 90, 45, 20];
+    const perHour = settings({ lateDeductionMode: 'PER_HOUR', lateDeductionPerHour: D('60.00'), lateAllowedDays: 1, lateDeductionPerDay: D('999.00') });
+    const result = calculateSalary(perHour, 26, { lateDays: 4, lateMinutesByDay });
+    // The first late day (15 minutes) is free: 90 + 45 + 20 = 155 minutes at 60 an hour.
+    expect(result.chargedLateMinutes).toBe(155);
+    expect(result.lateDeduction.toFixed(2)).toBe('155.00');
+    expect(result.finalSalary.toFixed(2)).toBe('25845.00');
+    // Rounded half up to 2 decimals: 7 minutes at 100 an hour = 11.666… → 11.67.
+    expect(calculateSalary(settings({ lateDeductionMode: 'PER_HOUR', lateDeductionPerHour: D('100.00') }), 26, { lateDays: 1, lateMinutesByDay: [7] }).lateDeduction.toFixed(2)).toBe('11.67');
+    // No hourly amount: lateness costs nothing; all late days allowed: nothing either.
+    expect(calculateSalary(settings({ lateDeductionMode: 'PER_HOUR' }), 26, { lateDays: 4, lateMinutesByDay }).lateDeduction.toFixed(2)).toBe('0.00');
+    expect(calculateSalary(settings({ lateDeductionMode: 'PER_HOUR', lateDeductionPerHour: D('60.00'), lateAllowedDays: 4 }), 26, { lateDays: 4, lateMinutesByDay }).lateDeduction.toFixed(2)).toBe('0.00');
+    // Capped at the pay earned.
+    expect(calculateSalary(settings({ baseSalary: D('100.00'), lateDeductionMode: 'PER_HOUR', lateDeductionPerHour: D('1000.00') }), 26, { lateDays: 1, lateMinutesByDay: [60] }).finalSalary.toFixed(2)).toBe('0.00');
+    // Per-day rule unchanged and reports no charged minutes.
+    expect(calculateSalary(settings({ lateDeductionPerDay: D('100.00') }), 26, { lateDays: 2, lateMinutesByDay: [30, 30] })).toMatchObject({ chargedLateMinutes: 0 });
+  });
+
   // Proves an incomplete day is neither paid as present nor deducted as absent.
   it('holds back incomplete days', () => {
     const held = calculateSalary(settings(), 24, { incompleteDays: 2 });
