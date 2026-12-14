@@ -30,10 +30,21 @@ type CellState = 'past' | 'available' | 'reserved' | 'checkedIn' | 'blocked';
 
 // Colours and legend labels of each state (light and dark themes).
 const CELL_STYLES: Record<Exclude<CellState, 'past'>, { label: string; cell: string; swatch: string }> = {
-  available: { label: 'Available', cell: 'bg-emerald-500 hover:bg-emerald-600 text-white', swatch: 'bg-emerald-500' },
+  // Free days are pale green with a dashed edge, booked days solid (owner request 2026-12-14 "change room reservation and
+  // group reservation style like this").
+  available: {
+    label: 'Available',
+    cell: 'border border-dashed border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:border-emerald-400 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50',
+    swatch: 'border border-dashed border-emerald-200 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/40',
+  },
   checkedIn: { label: 'Checked in', cell: 'bg-rose-500 hover:bg-rose-600 text-white', swatch: 'bg-rose-500' },
   reserved: { label: 'Reserved', cell: 'bg-blue-500 hover:bg-blue-600 text-white', swatch: 'bg-blue-500' },
-  blocked: { label: 'Maintenance', cell: 'bg-slate-300 text-slate-600 dark:bg-slate-700 dark:text-slate-300', swatch: 'bg-slate-300 dark:bg-slate-700' },
+  // The amber of the "Plan ends in … days" badge (owner request 2026-12-14 "use this color for maintenance").
+  blocked: {
+    label: 'Maintenance',
+    cell: 'border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200',
+    swatch: 'border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/50',
+  },
 };
 
 // Every "YYYY-MM-DD" day of a month.
@@ -145,21 +156,11 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
   const tickedRooms = new Set([...ticked].map((key) => key.split('|')[0])).size;
 
   return (
-    <section className="flex flex-col gap-5">
+    // At least the screen's height, so the action bar (mt-auto) sits at the bottom of the screen even with few rooms.
+    <section className="flex flex-col gap-5 sm:min-h-[calc(100dvh-6.5rem)]">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="ui-page-title">{group ? 'Group Reservation' : 'Room Reservation'}</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {ticked.size > 0 && (
-            <span className="text-sm text-slate-500" data-testid={`${idp}-selection`}>
-              {tickedRooms} room{tickedRooms === 1 ? '' : 's'} · {ticked.size} night{ticked.size === 1 ? '' : 's'} ticked
-            </span>
-          )}
-          <Button onClick={confirm}>
-            <Icon name="calendarCheck" className="h-5 w-5" />
-            {group ? 'Confirm group reservation' : 'Confirm reservation'}
-          </Button>
         </div>
       </div>
 
@@ -231,7 +232,7 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
           // A spaced, fixed-layout table: every day column has the same width and gap, so the cells line up with the day
           // headings; the panel's padding keeps the last column off the edge, and narrow screens scroll the grid sideways.
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] table-fixed border-separate border-spacing-1 text-sm text-slate-700 dark:text-slate-200" aria-label={`Rooms for ${MONTHS[month]} ${year}`}>
+            <table className="w-full min-w-[920px] table-fixed border-separate border-spacing-1.5 text-sm text-slate-700 dark:text-slate-200" aria-label={`Rooms for ${MONTHS[month]} ${year}`}>
               <colgroup>
                 <col className="w-24" />
                 {days.map((day) => (
@@ -243,8 +244,8 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
                   <th className="sticky left-0 z-10 bg-white p-0 pr-2 text-left text-xs font-semibold text-slate-600 dark:bg-slate-900 dark:text-slate-300">Room</th>
                   {days.map((day) => (
                     <th key={day} className={`p-0 pb-1 text-center text-xs font-semibold ${day === today ? 'text-brand-700 dark:text-brand-300' : 'text-slate-600 dark:text-slate-300'}`} aria-label={formatDay(day)}>
-                      <div className="text-[10px] font-medium text-slate-400">{WEEKDAYS[new Date(Date.parse(`${day}T00:00:00Z`)).getUTCDay()]}</div>
-                      <div>{Number(day.slice(8))}</div>
+                      <div className="text-[11px] font-medium text-slate-400">{WEEKDAYS[new Date(Date.parse(`${day}T00:00:00Z`)).getUTCDay()]}</div>
+                      <div className="text-sm font-bold">{Number(day.slice(8))}</div>
                     </th>
                   ))}
                 </tr>
@@ -268,6 +269,30 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
           </div>
         )}
       </div>
+      {/* The confirm button sits in a bar fixed to the bottom of the screen, like the Add Promotion page (owner request
+          2026-12-14 "button fixed at bottom like add promotion page style"). Its right side is kept clear for the floating
+          AI Assistant button; on phones it stays above the bottom tab bar. */}
+      <div
+        className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 -mx-1 mt-auto flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 py-3 ps-4 pe-20 shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.18)] backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 sm:bottom-0 sm:pe-24"
+        role="region"
+        aria-label="Reservation actions"
+      >
+        <div className="w-full min-w-0 text-sm text-slate-500 sm:w-auto sm:flex-1 dark:text-slate-400">
+          {ticked.size > 0 ? (
+            <span data-testid={`${idp}-selection`}>
+              {tickedRooms} room{tickedRooms === 1 ? '' : 's'} · {ticked.size} night{ticked.size === 1 ? '' : 's'} ticked
+            </span>
+          ) : group ? (
+            'Tick the free days of two or more rooms.'
+          ) : (
+            'Tick the free days of one or more rooms.'
+          )}
+        </div>
+        <Button onClick={confirm}>
+          <Icon name="calendarCheck" className="h-5 w-5" />
+          {group ? 'Confirm group reservation' : 'Confirm reservation'}
+        </Button>
+      </div>
       <ReservationDetailsDialog
         group={group}
         stay={stay}
@@ -288,7 +313,9 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
 
 // One room day: a tick box when free, a link to the reservation when booked, or a plain block otherwise.
 function Cell({ room, day, cell, checked, onToggle }: { room: CalendarRoom; day: string; cell: { state: CellState; booking?: CalendarBooking }; checked: boolean; onToggle: () => void }) {
-  const base = 'flex h-9 w-full items-center justify-center rounded-md text-xs transition-colors';
+  // Boxes 2.25rem tall (h-9, owner request 2026-12-14 "use h-9 for small box") and as wide as the day column, with even gaps, the whole month across the panel (owner reference
+  // 2026-12-14 "same box size spacing everything").
+  const base = 'flex h-9 w-full items-center justify-center rounded-lg text-xs transition-colors';
   const name = `Room ${room.roomNumber}, ${formatDay(day)}`;
   if (cell.state === 'past') return <div className={`${base} border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900`} aria-label={`${name}: past`} />;
   const style = CELL_STYLES[cell.state];
@@ -306,7 +333,7 @@ function Cell({ room, day, cell, checked, onToggle }: { room: CalendarRoom; day:
   if (cell.state === 'blocked') return <div className={`${base} ${style.cell}`} title={style.label} aria-label={`${name}: ${style.label}`} />;
   return (
     <label
-      className={`${base} relative has-focus-visible:ring-2 has-focus-visible:ring-brand-400 ${checked ? 'bg-emerald-700 ring-2 ring-emerald-300 ring-offset-1 dark:ring-offset-slate-900' : style.cell} cursor-pointer`}
+      className={`${base} relative has-focus-visible:ring-2 has-focus-visible:ring-brand-400 ${checked ? 'bg-emerald-500 ring-2 ring-emerald-300 ring-offset-1 dark:ring-offset-slate-900' : style.cell} cursor-pointer`}
       title={`${name}: available`}
     >
       {/* Invisible tick box covering the whole cell, so the cell itself is the control. */}

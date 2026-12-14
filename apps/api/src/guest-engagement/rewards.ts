@@ -4,7 +4,7 @@
 import { randomInt } from 'node:crypto';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { rewardDescription, type GuestRewardState, type PublicRewardView, type SpinOfferKind, type SpinOfferScope } from '@hms/shared';
-import type { DraftBill } from '../billing/billing-rules.js';
+import { SPIN_DISCOUNT_LINE, type DraftBill } from '../billing/billing-rules.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { formatDateOnly } from '../common/time/location-date.js';
 
@@ -76,7 +76,7 @@ export function publicReward(reward: RewardRow, today: string): PublicRewardView
 }
 
 // Finds a reward of this location by its code (another location's or business's code is simply not found).
-export async function findRewardByCode(db: Pick<Prisma.TransactionClient, 'guestReward'>, scope: { businessId: string; locationId: string }, code: string): Promise<RewardRow> {
+export async function findRewardByCode(db: Pick<Prisma.TransactionClient, 'guestReward'>, scope: { businessId: string; locationId: string }, code: string): Promise<RewardRow & { feedbackId: string; createdAt: Date }> {
   const reward = await db.guestReward.findFirst({ where: { code: code.trim().toUpperCase(), businessId: scope.businessId, locationId: scope.locationId } });
   if (!reward) throw new NotFoundException('No reward with this code was found at this hotel.');
   return reward;
@@ -109,7 +109,7 @@ export function assertRewardFitsBill(reward: RewardRow, bill: DraftBill, roomTyp
 }
 
 // The reward line's amount on a worked-out bill (0 when the bill has none), as a positive number.
-export function rewardLineAmount(bill: DraftBill, code: string): Prisma.Decimal {
-  const line = bill.lines.find((l) => l.type === 'DISCOUNT' && l.description.startsWith(`Reward ${code} `));
+export function rewardLineAmount(bill: DraftBill): Prisma.Decimal {
+  const line = bill.lines.find((l) => l.type === 'DISCOUNT' && l.description.startsWith(`${SPIN_DISCOUNT_LINE} · `));
   return line ? line.amount.neg() : new Prisma.Decimal(0);
 }

@@ -96,6 +96,13 @@ export class SpinWheelController {
   redeem(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('rewardId', ParseUUIDPipe) id: string, @Req() req: Request): Promise<SpinWheelRewardRow> {
     return this.feedback.markRewardRedeemed(businessPropertyScope(auth), id, businessUserActor(auth, getClientMeta(req)));
   }
+
+  @Delete('rewards/:rewardId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Delete a reward that was never used (a redeemed reward is kept)' })
+  deleteReward(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('rewardId', ParseUUIDPipe) id: string, @Req() req: Request): Promise<void> {
+    return this.feedback.deleteReward(businessPropertyScope(auth), id, businessUserActor(auth, getClientMeta(req)));
+  }
 }
 
 // Recording that WhatsApp was opened with the link belongs to checkout work (the checkout page's "Send review & spin wheel

@@ -7,7 +7,6 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { PublicFeedbackPage, PublicRewardView, SpinResult } from '@hms/shared';
-import { Icon } from '@/components/ui/icons';
 import { rotationFor, SpinWheelGraphic } from './spin-wheel-graphic';
 
 const SPIN_MS = 5200;
@@ -157,17 +156,27 @@ export function PublicFeedbackPageView({ token }: { token: string }) {
                 <span className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-900/85 text-3xl shadow-lg">🔒</span>
               </div>
             )}
+            {/* The Start button sits on the wheel's centre and does not turn with it (owner request 2026-12-14). */}
+            {(canSpin || spinning) && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <button
+                  type="button"
+                  onClick={() => void spin()}
+                  disabled={spinning}
+                  aria-label={spinning ? 'Spinning' : 'Start'}
+                  className="pointer-events-auto flex h-[76px] w-[76px] items-center justify-center rounded-full border-4 border-slate-900 bg-white text-base font-extrabold uppercase tracking-wide text-slate-900 shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400 active:scale-95 disabled:cursor-default disabled:hover:scale-100"
+                >
+                  {spinning ? '…' : 'Start'}
+                </button>
+              </div>
+            )}
           </div>
-          {locked && (
-            <button type="button" disabled className="w-full cursor-not-allowed rounded-xl bg-slate-200 px-4 py-3.5 text-base font-bold text-slate-500">
-              🔒 Spin the wheel
-            </button>
+          {canSpin && !spinning && wheel.spinsLeft > 1 && (
+            <p className="m-0 text-center text-sm text-slate-600" data-testid="spins-left">
+              {wheel.spinsLeft} spins left
+            </p>
           )}
-          {canSpin || spinning ? (
-            <button type="button" onClick={() => void spin()} disabled={spinning} className="w-full rounded-xl bg-slate-900 px-4 py-3.5 text-base font-bold text-white disabled:opacity-60">
-              {spinning ? 'Spinning…' : `Spin the wheel${wheel.spinsLeft > 1 ? ` (${wheel.spinsLeft} spins left)` : ''}`}
-            </button>
-          ) : (
+          {canSpin || spinning ? null : (
             !revealed && (
               <p className="m-0 text-center text-sm text-slate-600" role="status" data-testid="wheel-locked">
                 {wheel.lockedReason}
@@ -197,6 +206,7 @@ export function PublicFeedbackPageView({ token }: { token: string }) {
   );
 }
 
+// No code is shown (owner request 2026-12-14 "remove coupon code concept"): the hotel applies the discount at checkout.
 function RewardCard({ reward, highlight = false }: { reward: PublicRewardView; highlight?: boolean }) {
   const used = reward.state !== 'ISSUED';
   return (
@@ -204,59 +214,9 @@ function RewardCard({ reward, highlight = false }: { reward: PublicRewardView; h
       {highlight && <p className="m-0 text-sm font-semibold uppercase tracking-wide opacity-90">🎉 Congratulations!</p>}
       <p className="m-0 mt-1 text-xl font-extrabold">{reward.title}</p>
       <p className={`m-0 mt-1 text-sm ${highlight ? 'opacity-90' : 'text-slate-600'}`}>{reward.description}</p>
-      {/* The code with a copy button (owner request 2026-12-06 "add copy icon to copy code"). */}
-      <div className="mx-auto mt-3 flex w-fit items-center gap-2">
-        <p className={`m-0 rounded-xl border-2 border-dashed px-4 py-2 font-mono text-2xl font-bold tracking-widest ${highlight ? 'border-white/70' : 'border-slate-300'}`} data-testid="reward-code">
-          {reward.code}
-        </p>
-        <CopyCodeButton code={reward.code} highlight={highlight} />
-      </div>
-      <p className={`m-0 mt-2 text-sm ${highlight ? 'opacity-90' : 'text-slate-600'}`}>{used ? (reward.state === 'REDEEMED' ? 'Already used. Thank you!' : `Expired on ${formatDate(reward.expiresOn)}.`) : `Valid until ${formatDate(reward.expiresOn)}. Show this code at the hotel.`}</p>
+      <p className={`m-0 mt-2 text-sm ${highlight ? 'opacity-90' : 'text-slate-600'}`}>{used ? (reward.state === 'REDEEMED' ? 'Already used. Thank you!' : `Expired on ${formatDate(reward.expiresOn)}.`) : `Valid until ${formatDate(reward.expiresOn)}. The discount is added to your bill at checkout; no code needed.`}</p>
       {reward.terms && <p className={`m-0 mt-2 text-xs ${highlight ? 'opacity-80' : 'text-slate-500'}`}>{reward.terms}</p>}
     </section>
-  );
-}
-
-// Copies the reward code. The clipboard API needs a secure page (https); otherwise a hidden text box is copied instead.
-function CopyCodeButton({ code, highlight }: { code: string; highlight: boolean }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    let ok = false;
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(code);
-        ok = true;
-      }
-    } catch {
-      // Falls back below.
-    }
-    if (!ok) {
-      const box = document.createElement('textarea');
-      box.value = code;
-      box.setAttribute('readonly', '');
-      box.style.position = 'fixed';
-      box.style.opacity = '0';
-      document.body.appendChild(box);
-      box.select();
-      ok = document.execCommand('copy');
-      box.remove();
-    }
-    if (ok) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  }
-  return (
-    <button
-      type="button"
-      onClick={() => void copy()}
-      aria-label={copied ? 'Code copied' : `Copy code ${code}`}
-      className={`flex h-12 min-w-12 shrink-0 items-center justify-center gap-1 rounded-xl border-0 px-3 text-sm font-semibold ${highlight ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'}`}
-      data-testid="copy-reward-code"
-    >
-      <Icon name={copied ? 'check' : 'copy'} className="h-5 w-5" />
-      {copied && <span role="status">Copied</span>}
-    </button>
   );
 }
 

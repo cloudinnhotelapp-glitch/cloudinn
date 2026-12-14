@@ -21,10 +21,11 @@ import { useBusinessSession } from '@/features/business/business-session';
 import { StayConsumptionPanel } from '@/features/inventory/stay-consumption-panel';
 import { StayServicesPanel } from '@/features/stay-services/stay-services-panel';
 import { FeedbackInviteButton } from '@/features/guest-engagement/feedback-invite-button';
+import { feedbackUrl } from '@/features/billing/bill-whatsapp';
 import { KeptWithoutGstNote, Item, MONEY, NO_CHOICE, paymentBody, paymentProblems, paymentTotal, PaymentsEditor, Step, type PaymentChoice } from '@/features/check-in/check-in-parts';
 import { formatDateTimeIn, formatDay, formatGuests, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
-import { apiRequest, errorMessages } from '@/lib/api-client';
+import { apiRequest } from '@/lib/api-client';
 import { cleanMoney } from '@/lib/money-input';
 
 // Most additional charges one checkout may add (as on the server).
@@ -44,6 +45,12 @@ export function CheckOutView() {
 }
 
 // The checkout form for one stay.
+// A spin wheel discount typed in at checkout (owner request 2026-12-14).
+interface EnteredDiscount {
+  kind: 'PERCENT_DISCOUNT' | 'AMOUNT_DISCOUNT';
+  value: string;
+}
+
 function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: () => void }) {
   const uid = useId();
   const { can } = useBusinessSession();
@@ -65,11 +72,24 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
   const gst = { without: preview.withoutGst };
   // The review and spin wheel tick left the checkout confirmation (owner request 2026-12-06 "remove from checkout"): the
   // link is sent with "Send review & spin wheel link" in the Totals panel, and the bill's popup still offers the Google link.
-  // A spin wheel reward code (owner request 2026-12-06), checked by the server before it is applied.
-  const [rewardInput, setRewardInput] = useState('');
-  const [reward, setReward] = useState<RewardCheck | null>(null);
-  const [rewardErrors, setRewardErrors] = useState<string[]>([]);
-  const [checkingReward, setCheckingReward] = useState(false);
+  // The spin wheel discount the guest won (owner request 2026-12-14 "remove coupon code concept ... add discount amount or
+  // percentage ... directly"): the server lists the guest's unused discounts that fit this bill, and the first (the one
+  // won from this stay, else the one expiring soonest) is applied without typing a code. Staff can remove it or pick
+  // another. `undefined` means the default (the first); null means removed.
+  const guestRewards = useApiQuery<RewardCheck[]>(`/check-out/stays/${stay.stayId}/rewards`);
+  const [rewardChoice, setRewardChoice] = useState<string | null | undefined>(undefined);
+  const rewardOptions = guestRewards.data ?? [];
+  const reward = rewardChoice === null ? null : ((rewardChoice === undefined ? rewardOptions[0] : rewardOptions.find((r) => r.code === rewardChoice)) ?? null);
+  // What the guest won, entered by staff when no won discount is applied (owner request 2026-12-14 "just enter what win
+  // offer on checkout page"): a percentage or an amount off the room charges, before tax. Needs billing.manage.
+  const canEnterDiscount = can('billing.manage');
+  const [entered, setEntered] = useState<EnteredDiscount>({ kind: 'PERCENT_DISCOUNT', value: '' });
+  const enteredValid = MONEY.test(entered.value) && Number(entered.value) > 0 && (entered.kind === 'AMOUNT_DISCOUNT' || Number(entered.value) <= 100);
+  const useEntered = !reward && canEnterDiscount && enteredValid;
+  const enteredOff = useEntered ? rewardDiscountCents({ kind: entered.kind, value: entered.value, maxDiscountAmount: null }, toCents(p.roomChargesNet)) / 100 : 0;
+  const enteredDescription = entered.kind === 'PERCENT_DISCOUNT' ? `${Number(entered.value)}% off room charges` : `${money(Number(entered.value) || 0)} off room charges`;
+  // The spin wheel link the guest was sent: the one the applied discount was won on, else this stay's link.
+  const sentLink = reward?.linkPath ?? p.feedbackInvite?.link ?? null;
   // Whether the guest agrees to receive offers on WhatsApp (owner request 2026-12-07 "while checkout add check box for
   // receiving offers"): starts as recorded on the guest; shown to users who can edit guests.
   const canConsent = can('guests.manage');
@@ -90,7 +110,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
   const taxableBefore = roomLines.filter((l) => l.type !== 'RESTAURANT').reduce((sum, l) => sum + Number(l.amount), 0) + additional;
   // The reward discount: on room charges as the server worked it out, or on the whole bill (taxable lines) with the
   // charges added here. It is a discount before tax; the server works it out again at checkout.
-  const rewardOff = !reward ? 0 : reward.appliesTo === 'ROOM_CHARGES' ? Number(reward.discount) : rewardDiscountCents(reward, toCents(Math.max(taxableBefore, 0).toFixed(2))) / 100;
+  const rewardOff = !reward ? enteredOff : reward.appliesTo === 'ROOM_CHARGES' ? Number(reward.discount) : rewardDiscountCents(reward, toCents(Math.max(taxableBefore, 0).toFixed(2))) / 100;
   const subtotal = Number(p.subtotal) + additional - rewardOff;
   const taxable = taxableBefore - rewardOff;
   const tax = gst.without ? 0 : Math.round(taxable * Number(p.taxRatePercent)) / 100;
@@ -114,6 +134,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
       if (extra.discount && !MONEY.test(extra.discount)) problems.push('Enter the extra-hour discount as an amount, for example 100.00.');
       else if (extraLines.discount > extraLines.charge + 0.0001) problems.push(`The extra-hour discount cannot be more than the extra-hour charge (${money(extraLines.charge)}).`);
     }
+    if (!reward && canEnterDiscount && entered.value.trim() && !enteredValid) problems.push(entered.kind === 'PERCENT_DISCOUNT' ? 'Enter the spin wheel discount as a percentage from 0.01 to 100.' : 'Enter the spin wheel discount as an amount more than 0.');
     if (afterCredit > 0 && p.allowed.recordPayments) problems.push(...paymentProblems(payment, afterCredit));
     if (balance > 0.0001) {
       if (!p.allowed.leaveBalance) problems.push(`Collect the balance of ${money(balance)} before checkout, or ask an Admin or Manager to check the guest out.`);
@@ -128,28 +149,9 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
     ...(charges.length > 0 ? { additionalCharges: charges.map((c) => ({ description: c.description.trim(), amount: c.amount })) } : {}),
     ...(payment.mode === 'received' ? { payments: paymentBody(payment).payments } : {}),
     ...(balance > 0.0001 && reason.trim() ? { outstandingReason: reason.trim() } : {}),
-    ...(reward ? { rewardCode: reward.code } : {}),
+    ...(reward ? { rewardCode: reward.code } : useEntered ? { spinDiscount: { kind: entered.kind, value: entered.value } } : {}),
     ...(canConsent ? { offersConsent } : {}),
   };
-
-  // Checks a reward code with the server and applies it when it can be used on this bill.
-  async function applyReward() {
-    const code = rewardInput.trim().toUpperCase();
-    if (!code) {
-      setRewardErrors(['Enter the reward code.']);
-      return;
-    }
-    setCheckingReward(true);
-    setRewardErrors([]);
-    try {
-      setReward(await apiRequest<RewardCheck>('POST', `/check-out/stays/${stay.stayId}/reward-check`, { body: { code } }));
-    } catch (error) {
-      setReward(null);
-      setRewardErrors(errorMessages(error));
-    } finally {
-      setCheckingReward(false);
-    }
-  }
 
   return (
     <section className="flex flex-col gap-5">
@@ -339,61 +341,84 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
           </Step>
 
           <Step number={3} title="Payment">
-            <div className="mb-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700" role="region" aria-label="Reward code">
-              {reward ? (
+            {/* The spin wheel discount (owner requests 2026-12-14): the discount the guest won is applied by itself; otherwise
+                staff enter what the guest won (a percentage or an amount off the room charges). No code is typed. The link the
+                guest was sent is shown with it. */}
+            {(rewardOptions.length > 0 || canEnterDiscount || sentLink) && (
+              <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900 dark:bg-emerald-950/30" role="region" aria-label="Spin wheel discount">
                 <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-                  <span>
-                    <span className="font-semibold">Reward {reward.code}</span> · {reward.description}
-                    <span className="block text-xs text-slate-500">
-                      {money(rewardOff)} off before tax · valid until {formatDay(reward.expiresOn)}
-                      {reward.terms ? ` · ${reward.terms}` : ''}
+                  <span className="flex min-w-0 items-start gap-2.5">
+                    <Icon name="gift" className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                    <span className="min-w-0">
+                      <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Spin wheel discount</span>
+                      {reward ? (
+                        <>
+                          <span className="font-semibold" data-testid="spin-discount">
+                            {reward.description} · -{money(rewardOff)}
+                          </span>
+                          <span className="block text-xs text-slate-500">
+                            Applied before tax · won {formatDateTimeIn(reward.wonAt, p.location.timezone)} · valid until {formatDay(reward.expiresOn)}
+                            {reward.terms ? ` · ${reward.terms}` : ''}
+                          </span>
+                        </>
+                      ) : rewardOptions.length > 0 ? (
+                        <span className="block text-slate-600 dark:text-slate-300">Not applied. The guest won {rewardOptions[0]!.description}.</span>
+                      ) : enteredOff > 0 ? (
+                        <span className="font-semibold" data-testid="spin-discount">
+                          {enteredDescription} · -{money(enteredOff)}
+                        </span>
+                      ) : (
+                        <span className="block text-slate-600 dark:text-slate-300">Enter what the guest won on the spin wheel, if anything.</span>
+                      )}
+                      {sentLink && (
+                        <span className="mt-1 block text-xs text-slate-500">
+                          Sent link:{' '}
+                          <a href={sentLink} target="_blank" rel="noreferrer" className="break-all font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-300" data-testid="spin-discount-link">
+                            {feedbackUrl(sentLink)}
+                          </a>
+                        </span>
+                      )}
                     </span>
                   </span>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setReward(null);
-                      setRewardInput('');
-                    }}
-                  >
-                    Remove reward
-                  </Button>
-                </div>
-              ) : (
-                // The label above and the hint below the box and button, so the button lines up with the box (owner request
-                // 2026-12-06 "fix alignment").
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor={`${uid}-reward`} className="ui-field-label text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Spin wheel reward code
-                  </label>
-                  <div className="flex flex-wrap items-stretch gap-2">
-                    <input
-                      id={`${uid}-reward`}
-                      maxLength={20}
-                      autoComplete="off"
-                      aria-describedby={`${uid}-reward-hint`}
-                      className={`${inputClass} min-w-[200px] flex-1 uppercase`}
-                      value={rewardInput}
-                      onChange={(e) => setRewardInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          void applyReward();
-                        }
-                      }}
-                    />
-                    <Button variant="secondary" busy={checkingReward} onClick={() => void applyReward()} className="self-stretch">
-                      Apply code
+                  {reward ? (
+                    <Button variant="secondary" size="sm" onClick={() => setRewardChoice(null)}>
+                      Remove discount
                     </Button>
-                  </div>
-                  <p id={`${uid}-reward-hint`} className="m-0 text-[12px] leading-snug text-slate-400">
-                    Optional: the code the guest won, for example CI-7KQ4M9XP
-                  </p>
+                  ) : rewardOptions.length > 0 ? (
+                    <Button variant="secondary" size="sm" onClick={() => setRewardChoice(undefined)}>
+                      Apply won discount
+                    </Button>
+                  ) : null}
                 </div>
-              )}
-              <FormErrors messages={rewardErrors} />
-            </div>
+                {reward && rewardOptions.length > 1 && (
+                  <div className="mt-3">
+                    <Field id={`${uid}-reward-choice`} label="The guest won more than one discount; use">
+                      <select id={`${uid}-reward-choice`} className={inputClass} value={reward.code} onChange={(e) => setRewardChoice(e.target.value)}>
+                        {rewardOptions.map((r) => (
+                          <option key={r.code} value={r.code}>
+                            {r.description} · won {formatDateTimeIn(r.wonAt, p.location.timezone)} (valid until {formatDay(r.expiresOn)})
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+                )}
+                {/* Entered by staff when no won discount is applied. */}
+                {!reward && canEnterDiscount && (
+                  <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,12rem)]">
+                    <Field id={`${uid}-spin-kind`} label="Discount type">
+                      <select id={`${uid}-spin-kind`} className={inputClass} value={entered.kind} onChange={(e) => setEntered({ ...entered, kind: e.target.value as EnteredDiscount['kind'] })}>
+                        <option value="PERCENT_DISCOUNT">Percentage (%)</option>
+                        <option value="AMOUNT_DISCOUNT">Amount ({currency})</option>
+                      </select>
+                    </Field>
+                    <Field id={`${uid}-spin-value`} label={entered.kind === 'PERCENT_DISCOUNT' ? 'Discount (%)' : `Discount (${currency})`}>
+                      <input id={`${uid}-spin-value`} inputMode="decimal" placeholder={entered.kind === 'PERCENT_DISCOUNT' ? '10' : '0.00'} className={inputClass} value={entered.value} onChange={(e) => setEntered({ ...entered, value: cleanMoney(e.target.value) })} />
+                    </Field>
+                  </div>
+                )}
+              </div>
+            )}
             {afterCredit > 0 ? (
               p.allowed.recordPayments ? (
                 <PaymentsEditor value={payment} onChange={setPayment} currency={currency} outstanding={afterCredit} />
@@ -427,7 +452,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
         <aside aria-label="Totals" className="ui-card flex flex-col gap-3 p-5 xl:sticky xl:top-4">
           <h2 className="ui-section-title m-0">Totals</h2>
           <dl className="m-0 flex flex-col gap-2 text-sm">
-            {reward && <Line label={`Reward ${reward.code}`}>-{money(rewardOff)}</Line>}
+            {rewardOff > 0 && <Line label="Spin wheel discount">-{money(rewardOff)}</Line>}
             <Line label={`Subtotal (${stayLength(p)})`}>{money(subtotal)}</Line>
             <Line label={gst.without ? 'Without GST' : `Tax (${Number(p.taxRatePercent)}%)`}>{money(tax)}</Line>
             <Line label="Total" strong>
@@ -486,11 +511,11 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
               </dd>
             </>
           )}
-          {reward && (
+          {rewardOff > 0 && (
             <>
-              <dt className="text-slate-500">Reward</dt>
+              <dt className="text-slate-500">Spin wheel discount</dt>
               <dd className="m-0">
-                {reward.code} · -{money(rewardOff)}
+                {reward ? reward.description : enteredDescription} · -{money(rewardOff)}
               </dd>
             </>
           )}

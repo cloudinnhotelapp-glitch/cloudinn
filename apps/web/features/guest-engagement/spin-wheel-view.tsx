@@ -1,6 +1,7 @@
-// Spin Wheel Offers page (/spin-wheel, owner request 2026-12-06), for Admins: the offers (discounts, free items, "no
-// prize"), the wheel (segments with label, colour, offer, and chance totalling 100%, a preview with a test spin, and
-// publishing), the rewards guests won (free items are marked as given here; owner request 2026-12-06, after the Guest
+// Spin Wheel Offers page (/spin-wheel, owner request 2026-12-06), for Admins: the wheel (segments with label, colour,
+// offer, and chance totalling 100%, a preview with a test spin, and publishing), where each segment's offer (a discount,
+// a free item, or "no prize") is chosen, added, or edited right in the segment (owner request 2026-12-14: no separate
+// offer list; the Wheel tab comes first), the rewards guests won (free items are marked as given here; owner request 2026-12-06, after the Guest
 // Feedback page was removed), and the report for a date range with a CSV export (opens in Excel). The server checks
 // everything again.
 'use client';
@@ -10,8 +11,6 @@ import {
   GUEST_REWARD_STATE_LABELS,
   SPIN_OFFER_KIND_LABELS,
   SPIN_OFFER_KINDS,
-  SPIN_OFFER_SCOPE_LABELS,
-  SPIN_OFFER_SCOPES,
   SPIN_REWARD_LIMIT_LABELS,
   SPIN_REWARD_LIMITS,
   SPIN_SEGMENT_COLORS,
@@ -23,7 +22,6 @@ import {
   rewardDescription,
   toCents,
   type SpinOfferKind,
-  type SpinOfferScope,
   type SpinRewardLimit,
   type SpinWheelOfferInput,
   type SpinWheelOfferView,
@@ -34,21 +32,20 @@ import {
 } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DeleteButton } from '@/components/ui/delete-record';
 import { Field, FormErrors, inputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { DEFAULT_PAGE_SIZE, Pagination } from '@/components/ui/pagination';
-import { RowActions, type RowAction } from '@/components/ui/row-actions';
-import { Alert, EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
 import { formatDateTimeIn, formatDay, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
-import { apiRequest, errorMessages, FormValidationError } from '@/lib/api-client';
+import { apiRequest, errorMessages } from '@/lib/api-client';
 import { SpinWheelGraphic, useWheelRotation } from './spin-wheel-graphic';
 
-type Tab = 'offers' | 'wheel' | 'rewards' | 'report';
+type Tab = 'wheel' | 'rewards' | 'report';
 const TABS: [Tab, string][] = [
-  ['offers', 'Offers'],
   ['wheel', 'Wheel'],
   ['rewards', 'Rewards'],
   ['report', 'Report'],
@@ -60,7 +57,7 @@ const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
 export function SpinWheelView() {
   const { info, can } = useBusinessSession();
   const allowed = can('spinWheel.manage');
-  const [tab, setTab] = useState<Tab>('offers');
+  const [tab, setTab] = useState<Tab>('wheel');
   const wheel = useApiQuery<SpinWheelView>(allowed ? '/spin-wheel' : null);
   if (!info) return <LoadingState />;
   if (!allowed) return <EmptyState message="Only Admins can manage the spin wheel." />;
@@ -88,7 +85,6 @@ export function SpinWheelView() {
       </div>
       {wheel.error ? <ErrorState error={wheel.error} onRetry={wheel.reload} /> : null}
       {!wheel.data && !wheel.error ? <LoadingState /> : null}
-      {wheel.data && tab === 'offers' && <OffersTab view={wheel.data} reload={wheel.reload} />}
       {wheel.data && tab === 'wheel' && <WheelTab key={wheel.data.publishedAt ?? 'draft'} view={wheel.data} reload={wheel.reload} timezone={location?.timezone ?? 'UTC'} />}
       {wheel.data && tab === 'rewards' && <RewardsTab timezone={location?.timezone ?? 'UTC'} />}
       {wheel.data && tab === 'report' && <ReportTab today={wheel.data.today} />}
@@ -96,314 +92,41 @@ export function SpinWheelView() {
   );
 }
 
-// ——— Offers ———
+// ——— Offers (set in each wheel segment) ———
 
-function offerSummary(offer: SpinWheelOfferView, currency: string): string {
-  return rewardDescription({ ...offer, title: offer.name }, currency);
-}
+// Each segment sets its offer's type and discount right in the segment (owner request 2026-12-14 "type and discount
+// fields directly add to segment section no need edit popup"). Saving the wheel creates or updates the offer behind each
+// segment; an existing offer keeps its other settings (maximum discount, dates, terms...). Won rewards keep their own
+// copy of the title, type, and value, so editing an offer never changes a reward already won.
 
-function OffersTab({ view, reload }: { view: SpinWheelView; reload: () => void }) {
-  const notify = useNotify();
-  const [editing, setEditing] = useState<SpinWheelOfferView | 'new' | null>(null);
-  const [deleting, setDeleting] = useState<SpinWheelOfferView | null>(null);
+// Whether a type takes a discount value.
+const hasValue = (kind: SpinOfferKind) => kind === 'PERCENT_DISCOUNT' || kind === 'AMOUNT_DISCOUNT';
 
-  async function toggle(offer: SpinWheelOfferView) {
-    try {
-      await apiRequest('PUT', `/spin-wheel/offers/${offer.id}`, { body: { ...offerInput(offer), isActive: !offer.isActive } });
-      notify(offer.isActive ? `${offer.name} deactivated.` : `${offer.name} activated.`);
-    } catch (error) {
-      notify(errorMessages(error).join(' '), 'error');
-    }
-    reload();
-  }
-
-  return (
-    <div className="ui-list-panel">
-      <div className="flex justify-end">
-        <Button onClick={() => setEditing('new')}>
-          <Icon name="plus" className="h-[18px] w-[18px]" />
-          Add offer
-        </Button>
-      </div>
-      {view.offers.length === 0 ? (
-        <EmptyState message="No offers yet." hint="Add offers such as 10% off the next stay, a free welcome drink, or Better luck next time." icon="gift" />
-      ) : (
-        <div className="ui-table-wrap">
-          <table className="ui-table" aria-label="Offers">
-            <thead>
-              <tr>
-                <th>Offer</th>
-                <th>Type</th>
-                <th>Conditions</th>
-                <th>Winners</th>
-                <th>Status</th>
-                <th className="text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.offers.map((offer) => {
-                const actions: RowAction[] = [
-                  { label: 'Edit', icon: 'edit', tone: 'blue', onSelect: () => setEditing(offer) },
-                  { label: offer.isActive ? 'Deactivate' : 'Activate', icon: offer.isActive ? 'toggleOff' : 'toggleOn', tone: 'amber', onSelect: () => void toggle(offer) },
-                ];
-                if (!offer.inUse) actions.push({ label: 'Delete', icon: 'trash', tone: 'red', onSelect: () => setDeleting(offer) });
-                return (
-                  <tr key={offer.id}>
-                    <td>
-                      <div className="font-semibold">{offer.name}</div>
-                      <div className="text-xs text-slate-500">{offerSummary(offer, view.currencyCode)}</div>
-                    </td>
-                    <td className="text-sm">{SPIN_OFFER_KIND_LABELS[offer.kind]}</td>
-                    <td className="text-xs text-slate-600 dark:text-slate-300">
-                      {[
-                        offer.validFrom || offer.validUntil ? `Offer ${offer.validFrom ? formatDay(offer.validFrom) : '…'} – ${offer.validUntil ? formatDay(offer.validUntil) : '…'}` : null,
-                        offer.kind !== 'NO_PRIZE' ? `Reward valid ${offer.rewardValidDays} days` : null,
-                        offer.roomTypeIds.length ? `Room types: ${offer.roomTypeIds.map((id) => view.roomTypes.find((t) => t.id === id)?.name ?? '?').join(', ')}` : null,
-                        offer.kind === 'PERCENT_DISCOUNT' || offer.kind === 'AMOUNT_DISCOUNT' ? (offer.combinable ? 'Can combine with other discounts' : 'Not with other discounts') : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ') || '—'}
-                    </td>
-                    <td className="text-sm tabular-nums">
-                      {offer.kind === 'NO_PRIZE' ? '—' : offer.winners}
-                      {offer.maxWinners !== null ? ` / ${offer.maxWinners}` : ''}
-                    </td>
-                    <td>
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${offer.isActive ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-200' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{offer.isActive ? 'Active' : 'Inactive'}</span>
-                    </td>
-                    <td className="text-right">
-                      <RowActions label={`Actions for offer ${offer.name}`} actions={actions} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {editing !== null && (
-        <OfferDialog
-          offer={editing === 'new' ? null : editing}
-          view={view}
-          onClose={() => setEditing(null)}
-          onSaved={(name, created) => {
-            notify(created ? `Offer ${name} added.` : `Offer ${name} saved.`);
-            reload();
-          }}
-        />
-      )}
-      <ConfirmDialog
-        open={deleting !== null}
-        tone="danger"
-        icon="trash"
-        title={`Delete offer ${deleting?.name ?? ''}?`}
-        confirmLabel="Delete offer"
-        onClose={() => setDeleting(null)}
-        onConfirm={async () => {
-          await apiRequest('DELETE', `/spin-wheel/offers/${deleting!.id}`);
-          notify(`Offer ${deleting!.name} deleted.`);
-          reload();
-        }}
-      />
-    </div>
-  );
-}
-
-// The fields an offer is saved with.
-function offerInput(offer: SpinWheelOfferView): SpinWheelOfferInput {
+// The offer to save for a segment: the existing offer's settings (or the defaults for a new one) with the segment's
+// name, type, and discount.
+function offerBody(existing: SpinWheelOfferView | undefined, name: string, kind: SpinOfferKind, value: string): SpinWheelOfferInput {
   return {
-    name: offer.name,
-    kind: offer.kind,
-    value: offer.value,
-    maxDiscountAmount: offer.maxDiscountAmount,
-    minBillAmount: offer.minBillAmount,
-    appliesTo: offer.appliesTo,
-    roomTypeIds: offer.roomTypeIds,
-    combinable: offer.combinable,
-    validFrom: offer.validFrom,
-    validUntil: offer.validUntil,
-    rewardValidDays: offer.rewardValidDays,
-    maxWinners: offer.maxWinners,
-    terms: offer.terms,
-    isActive: offer.isActive,
+    name,
+    kind,
+    value: hasValue(kind) ? value : null,
+    maxDiscountAmount: kind === 'PERCENT_DISCOUNT' ? (existing?.maxDiscountAmount ?? null) : null,
+    minBillAmount: hasValue(kind) ? (existing?.minBillAmount ?? null) : null,
+    appliesTo: existing?.appliesTo ?? 'ROOM_CHARGES',
+    roomTypeIds: hasValue(kind) ? (existing?.roomTypeIds ?? []) : [],
+    combinable: hasValue(kind) ? (existing?.combinable ?? false) : false,
+    validFrom: existing?.validFrom ?? null,
+    validUntil: existing?.validUntil ?? null,
+    rewardValidDays: existing?.rewardValidDays ?? 90,
+    maxWinners: kind === 'NO_PRIZE' ? null : (existing?.maxWinners ?? null),
+    terms: existing?.terms ?? null,
+    isActive: true,
   };
 }
 
-interface OfferForm {
-  name: string;
-  kind: SpinOfferKind;
-  value: string;
-  maxDiscountAmount: string;
-  minBillAmount: string;
-  appliesTo: SpinOfferScope;
-  roomTypeIds: string[];
-  combinable: boolean;
-  validFrom: string;
-  validUntil: string;
-  rewardValidDays: string;
-  maxWinners: string;
-  terms: string;
-  isActive: boolean;
-}
-
-function OfferDialog({ offer, view, onClose, onSaved }: { offer: SpinWheelOfferView | null; view: SpinWheelView; onClose: () => void; onSaved: (name: string, created: boolean) => void }) {
-  const [form, setForm] = useState<OfferForm>(() => ({
-    name: offer?.name ?? '',
-    kind: offer?.kind ?? 'PERCENT_DISCOUNT',
-    value: offer?.value ? String(Number(offer.value)) : '',
-    maxDiscountAmount: offer?.maxDiscountAmount ?? '',
-    minBillAmount: offer?.minBillAmount ?? '',
-    appliesTo: offer?.appliesTo ?? 'ROOM_CHARGES',
-    roomTypeIds: offer?.roomTypeIds ?? [],
-    combinable: offer?.combinable ?? false,
-    validFrom: offer?.validFrom ?? '',
-    validUntil: offer?.validUntil ?? '',
-    rewardValidDays: String(offer?.rewardValidDays ?? 90),
-    maxWinners: offer?.maxWinners !== null && offer?.maxWinners !== undefined ? String(offer.maxWinners) : '',
-    terms: offer?.terms ?? '',
-    isActive: offer?.isActive ?? true,
-  }));
-  const set = <K extends keyof OfferForm>(key: K, value: OfferForm[K]) => setForm((f) => ({ ...f, [key]: value }));
-  const discount = form.kind === 'PERCENT_DISCOUNT' || form.kind === 'AMOUNT_DISCOUNT';
-  const currency = view.currencyCode;
-
-  function problems(): string[] {
-    const list: string[] = [];
-    if (form.name.trim().length < 2) list.push('Enter the offer name (at least 2 characters).');
-    if (discount && (!MONEY.test(form.value) || Number(form.value) <= 0)) list.push('Enter the discount value (more than 0).');
-    if (form.kind === 'PERCENT_DISCOUNT' && Number(form.value) > 100) list.push('A percentage discount can be at most 100%.');
-    if (form.maxDiscountAmount && !MONEY.test(form.maxDiscountAmount)) list.push('Enter the maximum discount as an amount.');
-    if (form.minBillAmount && !MONEY.test(form.minBillAmount)) list.push('Enter the minimum bill as an amount.');
-    if (!/^\d{1,3}$/.test(form.rewardValidDays) || Number(form.rewardValidDays) < 1 || Number(form.rewardValidDays) > 365) list.push('A reward can be valid for 1 to 365 days.');
-    if (form.maxWinners && (!/^\d{1,6}$/.test(form.maxWinners) || Number(form.maxWinners) < 1)) list.push('Most winners must be a whole number of at least 1.');
-    if (form.validFrom && form.validUntil && form.validUntil < form.validFrom) list.push('The offer end date must be on or after its start date.');
-    return list;
-  }
-
-  return (
-    <ConfirmDialog
-      open
-      size="lg"
-      title={offer ? `Edit offer ${offer.name}` : 'Add offer'}
-      confirmLabel={offer ? 'Save offer' : 'Add offer'}
-      onClose={onClose}
-      onConfirm={async () => {
-        const list = problems();
-        if (list.length) throw new FormValidationError(list);
-        const body: SpinWheelOfferInput = {
-          name: form.name.trim(),
-          kind: form.kind,
-          value: discount ? form.value : null,
-          maxDiscountAmount: form.kind === 'PERCENT_DISCOUNT' && form.maxDiscountAmount ? form.maxDiscountAmount : null,
-          minBillAmount: discount && form.minBillAmount ? form.minBillAmount : null,
-          appliesTo: form.appliesTo,
-          roomTypeIds: discount ? form.roomTypeIds : [],
-          combinable: discount && form.combinable,
-          validFrom: form.validFrom || null,
-          validUntil: form.validUntil || null,
-          rewardValidDays: Number(form.rewardValidDays),
-          maxWinners: form.kind !== 'NO_PRIZE' && form.maxWinners ? Number(form.maxWinners) : null,
-          terms: form.terms.trim() || null,
-          isActive: form.isActive,
-        };
-        if (offer) await apiRequest('PUT', `/spin-wheel/offers/${offer.id}`, { body });
-        else await apiRequest('POST', '/spin-wheel/offers', { body });
-        onSaved(body.name, !offer);
-      }}
-    >
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field id="offer-name" label="Offer name">
-          <input id="offer-name" className={inputClass} maxLength={80} value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="10% off your next stay" />
-        </Field>
-        <Field id="offer-kind" label="Type">
-          <select id="offer-kind" className={inputClass} value={form.kind} onChange={(e) => set('kind', e.target.value as SpinOfferKind)}>
-            {SPIN_OFFER_KINDS.map((kind) => (
-              <option key={kind} value={kind}>
-                {SPIN_OFFER_KIND_LABELS[kind]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {discount && (
-          <>
-            <Field id="offer-value" label={form.kind === 'PERCENT_DISCOUNT' ? 'Discount (%)' : `Discount (${currency})`}>
-              <input id="offer-value" inputMode="decimal" className={inputClass} value={form.value} onChange={(e) => set('value', e.target.value.trim())} />
-            </Field>
-            {form.kind === 'PERCENT_DISCOUNT' ? (
-              <Field id="offer-max" label={`Maximum discount (${currency})`} hint="Optional">
-                <input id="offer-max" inputMode="decimal" className={inputClass} value={form.maxDiscountAmount} onChange={(e) => set('maxDiscountAmount', e.target.value.trim())} />
-              </Field>
-            ) : (
-              <span className="hidden sm:block" />
-            )}
-            <Field id="offer-min" label={`Minimum bill before tax (${currency})`} hint="Optional">
-              <input id="offer-min" inputMode="decimal" className={inputClass} value={form.minBillAmount} onChange={(e) => set('minBillAmount', e.target.value.trim())} />
-            </Field>
-            <Field id="offer-scope" label="Applies to">
-              <select id="offer-scope" className={inputClass} value={form.appliesTo} onChange={(e) => set('appliesTo', e.target.value as SpinOfferScope)}>
-                {SPIN_OFFER_SCOPES.map((scope) => (
-                  <option key={scope} value={scope}>
-                    {SPIN_OFFER_SCOPE_LABELS[scope]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </>
-        )}
-        <Field id="offer-from" label="Offer starts" hint="Optional: guests can win it from this day">
-          <input id="offer-from" type="date" className={inputClass} value={form.validFrom} onChange={(e) => set('validFrom', e.target.value)} />
-        </Field>
-        <Field id="offer-until" label="Offer ends" hint="Optional: last day it can be won">
-          <input id="offer-until" type="date" className={inputClass} value={form.validUntil} onChange={(e) => set('validUntil', e.target.value)} />
-        </Field>
-        {form.kind !== 'NO_PRIZE' && (
-          <>
-            <Field id="offer-days" label="Reward valid for (days)">
-              <input id="offer-days" inputMode="numeric" className={inputClass} value={form.rewardValidDays} onChange={(e) => set('rewardValidDays', e.target.value.trim())} />
-            </Field>
-            <Field id="offer-winners" label="Most winners" hint="Optional: once reached, this offer cannot be won">
-              <input id="offer-winners" inputMode="numeric" className={inputClass} value={form.maxWinners} onChange={(e) => set('maxWinners', e.target.value.trim())} />
-            </Field>
-          </>
-        )}
-      </div>
-      {discount && (
-        <div className="mt-4 flex flex-col gap-3">
-          {view.roomTypes.length > 0 && (
-            <fieldset className="m-0 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Room types (none ticked: all room types)</legend>
-              <div className="flex flex-wrap gap-3">
-                {view.roomTypes.map((type) => (
-                  <label key={type.id} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 accent-emerald-600"
-                      checked={form.roomTypeIds.includes(type.id)}
-                      onChange={(e) => set('roomTypeIds', e.target.checked ? [...form.roomTypeIds, type.id] : form.roomTypeIds.filter((id) => id !== type.id))}
-                    />
-                    {type.name}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="h-4 w-4 accent-emerald-600" checked={form.combinable} onChange={(e) => set('combinable', e.target.checked)} />
-            Can be combined with other discounts on the bill
-          </label>
-        </div>
-      )}
-      <div className="mt-4">
-        <Field id="offer-terms" label="Terms shown to the guest" hint="Optional">
-          <textarea id="offer-terms" rows={2} maxLength={500} className={inputClass} value={form.terms} onChange={(e) => set('terms', e.target.value)} />
-        </Field>
-      </div>
-      <label className="mt-3 flex items-center gap-2 text-sm">
-        <input type="checkbox" className="h-4 w-4 accent-emerald-600" checked={form.isActive} onChange={(e) => set('isActive', e.target.checked)} />
-        Active
-      </label>
-    </ConfirmDialog>
-  );
+// Whether an offer already matches a segment's name, type, and discount (and is active).
+function offerMatches(offer: SpinWheelOfferView | undefined, name: string, kind: SpinOfferKind, value: string): boolean {
+  if (!offer || !offer.isActive || offer.name !== name || offer.kind !== kind) return false;
+  return hasValue(kind) ? Number(offer.value) === Number(value) : true;
 }
 
 // ——— Wheel ———
@@ -412,7 +135,10 @@ interface SegmentForm {
   key: number;
   label: string;
   color: string;
+  /** The offer behind the segment ('' until the wheel is saved). */
   offerId: string;
+  kind: SpinOfferKind;
+  value: string;
   probabilityPercent: string;
 }
 
@@ -423,7 +149,12 @@ function WheelTab({ view, reload, timezone }: { view: SpinWheelView; reload: () 
   const [spins, setSpins] = useState(String(view.spinsPerFeedback));
   const [limit, setLimit] = useState<SpinRewardLimit>(view.rewardLimit);
   const [message, setMessage] = useState(view.thankYouMessage ?? '');
-  const [segments, setSegments] = useState<SegmentForm[]>(() => view.segments.map((s) => ({ key: segmentKey++, label: s.label, color: s.color, offerId: s.offerId, probabilityPercent: String(Number(s.probabilityPercent)) })));
+  const [segments, setSegments] = useState<SegmentForm[]>(() =>
+    view.segments.map((s) => {
+      const offer = view.offers.find((o) => o.id === s.offerId);
+      return { key: segmentKey++, label: s.label, color: s.color, offerId: s.offerId, kind: offer?.kind ?? 'PERCENT_DISCOUNT', value: offer?.value ? String(Number(offer.value)) : '', probabilityPercent: String(Number(s.probabilityPercent)) };
+    }),
+  );
   const [errors, setErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
@@ -435,15 +166,15 @@ function WheelTab({ view, reload, timezone }: { view: SpinWheelView; reload: () 
   const update = (key: number, patch: Partial<SegmentForm>) => setSegments((list) => list.map((s) => (s.key === key ? { ...s, ...patch } : s)));
 
   function addSegment() {
-    const offer = offers.find((o) => o.isActive) ?? offers[0];
-    setSegments((list) => [...list, { key: segmentKey++, label: offer ? offer.name.slice(0, 40) : '', color: SPIN_SEGMENT_COLORS[list.length % SPIN_SEGMENT_COLORS.length]!, offerId: offer?.id ?? '', probabilityPercent: '' }]);
+    setSegments((list) => [...list, { key: segmentKey++, label: '', color: SPIN_SEGMENT_COLORS[list.length % SPIN_SEGMENT_COLORS.length]!, offerId: '', kind: 'PERCENT_DISCOUNT', value: '', probabilityPercent: '' }]);
   }
 
   function problems(): string[] {
     const list: string[] = [];
     if (!/^\d$/.test(spins) || Number(spins) < 1 || Number(spins) > SPIN_WHEEL_MAX_SPINS) list.push(`Spins per feedback must be 1 to ${SPIN_WHEEL_MAX_SPINS}.`);
     if (segments.some((s) => !s.label.trim())) list.push('Give every segment a label.');
-    if (segments.some((s) => !s.offerId)) list.push('Choose an offer for every segment.');
+    if (segments.some((s) => hasValue(s.kind) && (!MONEY.test(s.value) || Number(s.value) <= 0))) list.push('Enter the discount for every discount segment (more than 0).');
+    if (segments.some((s) => s.kind === 'PERCENT_DISCOUNT' && Number(s.value) > 100)) list.push('A percentage discount can be at most 100%.');
     if (segments.some((s) => !PERCENT.test(s.probabilityPercent) || Number(s.probabilityPercent) > 100)) list.push('Enter each chance as a percentage from 0 to 100 (at most two decimals).');
     else if (segments.length > 0 && !totalOk) list.push(`The chances must total exactly 100% (now ${total.toFixed(2)}%).`);
     return list;
@@ -455,12 +186,24 @@ function WheelTab({ view, reload, timezone }: { view: SpinWheelView; reload: () 
     if (list.length) return;
     setSaving(true);
     try {
+      // The offer behind each segment: kept when it already matches; updated when only this segment uses it; otherwise
+      // a new offer (so segments that shared an offer can differ).
+      const offerIds: string[] = [];
+      for (const s of segments) {
+        const name = s.label.trim();
+        const existing = offerById.get(s.offerId);
+        const value = hasValue(s.kind) ? s.value : '';
+        if (existing && offerMatches(existing, name, s.kind, value)) offerIds.push(existing.id);
+        else if (existing && segments.filter((x) => x.offerId === existing.id).length === 1) offerIds.push((await apiRequest<SpinWheelOfferView>('PUT', `/spin-wheel/offers/${existing.id}`, { body: offerBody(existing, name, s.kind, value) })).id);
+        else offerIds.push((await apiRequest<SpinWheelOfferView>('POST', '/spin-wheel/offers', { body: offerBody(existing, name, s.kind, value) })).id);
+      }
+      setSegments((list) => list.map((s, i) => ({ ...s, offerId: offerIds[i] ?? s.offerId })));
       await apiRequest('PUT', '/spin-wheel', {
         body: {
           spinsPerFeedback: Number(spins),
           rewardLimit: limit,
           thankYouMessage: message.trim() || null,
-          segments: segments.map((s) => ({ label: s.label.trim(), color: s.color, offerId: s.offerId, probabilityPercent: s.probabilityPercent })),
+          segments: segments.map((s, i) => ({ label: s.label.trim(), color: s.color, offerId: offerIds[i]!, probabilityPercent: s.probabilityPercent })),
         },
       });
       notify('Spin wheel saved.');
@@ -495,8 +238,8 @@ function WheelTab({ view, reload, timezone }: { view: SpinWheelView; reload: () 
     setTimeout(() => setTestResult(segments[index]?.label ?? null), 4200);
   }
 
-  if (offers.length === 0) return <Alert tone="info" title="Add offers first">Add a few offers in the Offers tab, then put them on the wheel here.</Alert>;
-  const savedSame = JSON.stringify(segments.map((s) => ({ label: s.label, color: s.color, offerId: s.offerId, probabilityPercent: Number(s.probabilityPercent) }))) === JSON.stringify(view.segments.map((s) => ({ label: s.label, color: s.color, offerId: s.offerId, probabilityPercent: Number(s.probabilityPercent) })));
+  const offersSame = segments.every((s) => offerMatches(offerById.get(s.offerId), s.label.trim(), s.kind, s.value));
+  const savedSame = offersSame && JSON.stringify(segments.map((s) => ({ label: s.label, color: s.color, offerId: s.offerId, probabilityPercent: Number(s.probabilityPercent) }))) === JSON.stringify(view.segments.map((s) => ({ label: s.label, color: s.color, offerId: s.offerId, probabilityPercent: Number(s.probabilityPercent) })));
 
   return (
     <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -528,34 +271,37 @@ function WheelTab({ view, reload, timezone }: { view: SpinWheelView; reload: () 
         {segments.length === 0 && <p className="m-0 text-sm text-slate-500">No segments yet. A wheel needs {SPIN_WHEEL_MIN_SEGMENTS} to {SPIN_WHEEL_MAX_SEGMENTS}.</p>}
         <ol className="m-0 flex list-none flex-col gap-3 p-0" aria-label="Segments">
           {segments.map((s, index) => {
-            const offer = offerById.get(s.offerId);
             return (
-              <li key={s.key} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-[auto_minmax(0,1.2fr)_minmax(0,1.4fr)_7rem_auto] sm:items-end dark:border-slate-700">
+              <li key={s.key} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-[auto_minmax(0,1.2fr)_minmax(0,1.3fr)_7rem_6rem_auto] sm:items-end dark:border-slate-700">
                 <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
                   Colour
                   <input type="color" aria-label={`Colour of segment ${index + 1}`} className="h-10 w-12 cursor-pointer rounded border border-slate-200 bg-transparent p-0.5" value={s.color} onChange={(e) => update(s.key, { color: e.target.value })} />
                 </label>
                 <Field id={`segment-label-${s.key}`} label={`Segment ${index + 1} label`}>
-                  <input id={`segment-label-${s.key}`} className={inputClass} maxLength={40} value={s.label} onChange={(e) => update(s.key, { label: e.target.value })} />
+                  <input id={`segment-label-${s.key}`} className={inputClass} maxLength={40} placeholder="10% OFF" value={s.label} onChange={(e) => update(s.key, { label: e.target.value })} />
                 </Field>
-                <Field id={`segment-offer-${s.key}`} label="Offer">
-                  <select id={`segment-offer-${s.key}`} className={inputClass} value={s.offerId} onChange={(e) => update(s.key, { offerId: e.target.value })}>
-                    <option value="">Choose…</option>
-                    {offers.map((o) => (
-                      <option key={o.id} value={o.id} disabled={!o.isActive && o.id !== s.offerId}>
-                        {o.name}
-                        {o.isActive ? '' : ' (inactive)'}
+                <Field id={`segment-type-${s.key}`} label="Type">
+                  <select id={`segment-type-${s.key}`} className={inputClass} value={s.kind} onChange={(e) => update(s.key, { kind: e.target.value as SpinOfferKind })}>
+                    {SPIN_OFFER_KINDS.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {SPIN_OFFER_KIND_LABELS[kind]}
                       </option>
                     ))}
                   </select>
                 </Field>
+                {hasValue(s.kind) ? (
+                  <Field id={`segment-value-${s.key}`} label={s.kind === 'PERCENT_DISCOUNT' ? 'Discount (%)' : `Discount (${view.currencyCode})`}>
+                    <input id={`segment-value-${s.key}`} inputMode="decimal" className={inputClass} value={s.value} onChange={(e) => update(s.key, { value: e.target.value.trim() })} />
+                  </Field>
+                ) : (
+                  <span className="hidden sm:block" aria-hidden="true" />
+                )}
                 <Field id={`segment-chance-${s.key}`} label="Chance %">
                   <input id={`segment-chance-${s.key}`} inputMode="decimal" className={inputClass} value={s.probabilityPercent} onChange={(e) => update(s.key, { probabilityPercent: e.target.value.trim() })} />
                 </Field>
                 <Button variant="secondary" size="sm" aria-label={`Remove segment ${index + 1}`} onClick={() => setSegments((list) => list.filter((x) => x.key !== s.key))}>
                   <Icon name="trash" className="h-4 w-4" />
                 </Button>
-                {offer && !offer.isActive && <p className="col-span-full m-0 text-xs text-red-600">This offer is inactive: choose another before publishing.</p>}
               </li>
             );
           })}
@@ -612,6 +358,7 @@ function RewardsTab({ timezone }: { timezone: string }) {
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const list = useApiQuery<SpinWheelRewardList>('/spin-wheel/rewards', { search: search || undefined, page, pageSize });
   const [giving, setGiving] = useState<SpinWheelRewardRow | null>(null);
+  const [deleting, setDeleting] = useState<SpinWheelRewardRow | null>(null);
   const data = list.data;
 
   function apply(event: FormEvent) {
@@ -678,14 +425,18 @@ function RewardsTab({ timezone }: { timezone: string }) {
                     </div>
                   </td>
                   <td className="text-right">
-                    {row.kind === 'FREE_ITEM' && row.state === 'ISSUED' ? (
-                      <Button size="sm" variant="secondary" onClick={() => setGiving(row)}>
-                        <Icon name="gift" className="h-4 w-4" />
-                        Mark given
-                      </Button>
-                    ) : (
-                      <span className="text-xs text-slate-400">{row.kind !== 'FREE_ITEM' && row.state === 'ISSUED' ? 'Used at checkout' : '—'}</span>
-                    )}
+                    <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                      {row.kind === 'FREE_ITEM' && row.state === 'ISSUED' ? (
+                        <Button size="sm" variant="secondary" onClick={() => setGiving(row)}>
+                          <Icon name="gift" className="h-4 w-4" />
+                          Mark given
+                        </Button>
+                      ) : row.kind !== 'FREE_ITEM' && row.state === 'ISSUED' ? (
+                        <span className="text-xs text-slate-400">Used at checkout</span>
+                      ) : null}
+                      {/* A redeemed reward is part of a bill and of the report, so only unused ones can be deleted. */}
+                      {row.state === 'REDEEMED' ? <span className="text-xs text-slate-400">—</span> : <DeleteButton small kind="reward" name={row.code} onClick={() => setDeleting(row)} />}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -705,6 +456,23 @@ function RewardsTab({ timezone }: { timezone: string }) {
           }}
         />
       )}
+      <ConfirmDialog
+        open={deleting !== null}
+        tone="danger"
+        icon="trash"
+        title={`Delete reward ${deleting?.code ?? ''}?`}
+        description={deleting ? `${deleting.title} for ${deleting.guest.fullName}. The code will stop working and the reward is removed from this list. This cannot be undone.` : undefined}
+        confirmLabel="Delete reward"
+        onClose={() => setDeleting(null)}
+        onConfirm={async () => {
+          try {
+            await apiRequest('DELETE', `/spin-wheel/rewards/${deleting!.id}`);
+            notify(`Reward ${deleting!.code} deleted.`);
+          } finally {
+            list.reload();
+          }
+        }}
+      />
       <ConfirmDialog
         open={giving !== null}
         title={`Mark ${giving?.code ?? ''} as given?`}
@@ -792,11 +560,11 @@ function ReportTab({ today }: { today: string }) {
       {valid && !data && !report.error ? <LoadingState /> : null}
       {data && (
         <>
-          <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 lg:grid-cols-5" aria-label="Spin wheel figures">
+          <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 lg:grid-cols-6" aria-label="Spin wheel figures">
             {cards.map(([label, value]) => (
-              <li key={label} className="ui-card p-4">
-                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</div>
-                <div className="mt-1 text-2xl font-bold tabular-nums">{value}</div>
+              <li key={label} className="ui-card min-w-0 p-4">
+                <div className="truncate text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</div>
+                <div className="mt-1 truncate text-2xl font-bold tabular-nums" title={String(value)}>{value}</div>
               </li>
             ))}
           </ul>

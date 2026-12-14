@@ -165,6 +165,8 @@ export interface DraftLine {
 // A worked-out bill.
 export interface DraftBill {
   lines: DraftLine[];
+  /** Room nights and extra beds after any group discount: what a spin wheel discount on room charges is taken from. */
+  roomNet: Prisma.Decimal;
   subtotal: Prisma.Decimal;
   tax: Prisma.Decimal;
   total: Prisma.Decimal;
@@ -180,6 +182,10 @@ export interface BillRewardInput {
   maxDiscountAmount: string | null;
   appliesTo: SpinOfferScope;
 }
+
+// The bill line of a spin wheel discount (owner request 2026-12-14 "remove coupon code concept": the line names the
+// offer, not a code). Bills made before keep their "Reward CI-... · title" lines.
+export const SPIN_DISCOUNT_LINE = 'Spin wheel discount';
 
 // Most additional charges one checkout may add.
 export const MAX_ADDITIONAL_CHARGES = 10;
@@ -265,7 +271,7 @@ export function draftBill(
     const base = reward.appliesTo === 'ROOM_CHARGES' ? roomNet : lines.filter((line) => line.isTaxable).reduce((sum, line) => sum.add(line.amount), zero);
     const off = new Prisma.Decimal(rewardDiscountCents(reward, Math.round(base.toNumber() * 100))).div(100);
     if (off.gt(0)) {
-      lines.push({ type: 'DISCOUNT', description: `Reward ${reward.code} · ${reward.title}`.slice(0, 200), quantity: new Prisma.Decimal(1), unitAmount: off.neg(), amount: off.neg(), isTaxable: true, rateOverridden: false, overrideReason: null });
+      lines.push({ type: 'DISCOUNT', description: `${SPIN_DISCOUNT_LINE} · ${reward.title}`.slice(0, 200), quantity: new Prisma.Decimal(1), unitAmount: off.neg(), amount: off.neg(), isTaxable: true, rateOverridden: false, overrideReason: null });
     }
   }
   const subtotal = lines.reduce((sum, line) => sum.add(line.amount), zero);
@@ -274,7 +280,7 @@ export function draftBill(
   if (tax.gt(0)) {
     lines.push({ type: 'TAX', description: `Tax ${taxRatePercent.toFixed(2)}%`, quantity: new Prisma.Decimal(1), unitAmount: tax, amount: tax, isTaxable: false, rateOverridden: false, overrideReason: null });
   }
-  return { lines, subtotal, tax, total: subtotal.add(tax) };
+  return { lines, roomNet, subtotal, tax, total: subtotal.add(tax) };
 }
 
 // Nights an extra bed added on `fromDate` is charged when the guest leaves on `today`: from that night to the checkout

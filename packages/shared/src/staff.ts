@@ -22,6 +22,8 @@ export interface StaffAccount {
   status: 'ACTIVE' | 'INACTIVE';
   /** False until a login is added (a temporary password in Staff Registration). */
   loginEnabled: boolean;
+  /** True when an Admin can view the login's password (it was set in Staff Management after 2026-12-14). */
+  passwordViewable: boolean;
   mustChangePassword: boolean;
   lastLoginAt: string | null;
   locations: { id: string; name: string }[];
@@ -413,4 +415,10 @@ export interface AttendanceReport {
   month: string;
   location: { id: string; name: string };
   rows: AttendanceReportRow[];
+}
+
+// An employee's password as an Admin views it (owner request 2026-12-14); null when it cannot be shown (set before
+// passwords could be viewed, or changed outside Staff Management since).
+export interface StaffPasswordView {
+  password: string | null;
 }

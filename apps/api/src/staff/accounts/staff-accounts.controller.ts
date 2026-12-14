@@ -1,27 +1,33 @@
-// Staff Management (/api/v1/staff-accounts): Admins and Managers register employees, give them a login (Staff or Receptionist) as a separate step, edit, activate or deactivate, reset passwords, and remove employees, for their own locations. Accounts are found through the session's active location, a location can be assigned only if the manager works there, and passwords are never returned or logged.
-import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
+// Staff Management (/api/v1/staff-accounts): Admins and Managers register employees, give them a login (Staff or Receptionist) as a separate step, edit, activate or deactivate, reset passwords, and remove employees, for their own locations. Accounts are found through the session's active location, a location can be assigned only if the manager works there, and passwords are never logged; only an Admin can view a password set here (owner request 2026-12-14, audited).
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiCookieAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import type { Request } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { MANAGED_ACCOUNT_ROLES, SESSION_COOKIES, type ManagedAccountRole, type StaffAccount } from '@hms/shared';
+import { MANAGED_ACCOUNT_ROLES, SESSION_COOKIES, type ManagedAccountRole, type StaffAccount, type StaffPasswordView } from '@hms/shared';
 import { AuditLogService } from '../../audit-logs/audit-log.service.js';
 import type { BusinessAuthContext } from '../../auth/auth-context.js';
 import { BusinessAuthService } from '../../auth/business-auth.service.js';
 import { BusinessSessionGuard } from '../../auth/business-session.guard.js';
 import { CurrentBusinessUser, RequireActiveLocation, RequirePermissions } from '../../auth/decorators/auth.decorators.js';
-import { hashPassword } from '../../auth/password/argon2id.js';
+import { hashPassword, verifyPassword } from '../../auth/password/argon2id.js';
 import { checkPasswordPolicy, PASSWORD_MAX_LENGTH } from '../../auth/password/password-policy.js';
 import { trimOrNull } from '../../businesses/dto/business.dto.js';
 import { isUniqueViolation } from '../../common/database/prisma-errors.js';
 import { getClientMeta, type ClientMeta } from '../../common/http/client-meta.js';
 import { MONEY_MESSAGE, MONEY_PATTERN, moneyInput } from '../../common/http/validation.js';
 import { businessUserActor } from '../../common/tenancy/property-scope.js';
+import type { Env } from '../../config/env.validation.js';
 import { locationScope } from '../../common/tenancy/tenant-scope.js';
 import { dateOnly, formatDateOnly } from '../../common/time/location-date.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { decryptToken, encryptToken } from '../../whatsapp/whatsapp-token-crypto.js';
+
+// Separate key label for staff passwords an Admin can view (owner request 2026-12-14).
+const PASSWORD_KEY_INFO = 'cloudinn:staff-password:v1';
 
 // Internal login name given to an employee registered without an email and without a login yet. The database requires an
 // email or a username on every account; this placeholder can never sign in (the login stays disabled) and is never shown.
@@ -202,7 +208,26 @@ export class StaffAccountsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogService,
     private readonly authService: BusinessAuthService,
+    private readonly config: ConfigService<Env, true>,
   ) {}
+
+  // The password, encrypted for viewing by an Admin later.
+  private seal(password: string): string {
+    return encryptToken(this.config.get('SESSION_SECRET', { infer: true }), password, PASSWORD_KEY_INFO);
+  }
+
+  // Shows an employee's login password to an Admin (owner request 2026-12-14 "add icon to view password"). Only a password
+  // set in Staff Management can be shown, and only while it is still the login's password (checked against the hash), so a
+  // password changed elsewhere is never shown. Every view is audited; the password itself is never logged.
+  async viewPassword(auth: BusinessAuthContext, id: string, meta: ClientMeta): Promise<StaffPasswordView> {
+    if (auth.role !== 'ADMIN') throw new ForbiddenException('Only an Admin can view passwords.');
+    const existing = await this.findManaged(auth, id);
+    if (!existing.loginEnabled) throw new ConflictException('This employee has no login.');
+    const sealed = existing.passwordSealed ? decryptToken(this.config.get('SESSION_SECRET', { infer: true }), existing.passwordSealed, PASSWORD_KEY_INFO) : null;
+    const password = sealed && (await verifyPassword(existing.passwordHash, sealed)) ? sealed : null;
+    await this.audit.record({ ...businessUserActor(auth, meta), ...locationScope(auth), action: 'staff_account.password_viewed', entityType: 'BusinessUser', entityId: id, metadata: { shown: password !== null } });
+    return { password };
+  }
 
   // Employees (Staff and Receptionists) assigned to the manager's active location, active and inactive.
   async list(auth: BusinessAuthContext): Promise<StaffAccount[]> {
@@ -249,6 +274,7 @@ export class StaffAccountsService {
             joiningDate: dto.joiningDate ? dateOnly(dto.joiningDate) : null,
             status: dto.status ?? 'ACTIVE',
             passwordHash,
+            passwordSealed: withLogin ? this.seal(dto.temporaryPassword!) : null,
             loginEnabled: withLogin,
             // Staff never choose their own password (owner request 2026-12-09); the password set here is the password.
             mustChangePassword: false,
@@ -344,6 +370,7 @@ export class StaffAccountsService {
             role,
             ...(isEmail ? { email: dto.identifier, username: null } : { username: dto.identifier }),
             passwordHash,
+            passwordSealed: this.seal(dto.temporaryPassword),
             loginEnabled: true,
             mustChangePassword: false,
             failedLoginCount: 0,
@@ -365,7 +392,7 @@ export class StaffAccountsService {
     const existing = await this.findManaged(auth, id);
     if (!existing.loginEnabled) throw new ConflictException('This employee has no login.');
     const updated = await this.prisma.$transaction(async (tx) => {
-      const row = await tx.businessUser.update({ where: { id }, data: { loginEnabled: false, passwordHash: await hashPassword(randomBytes(32).toString('base64url')) }, include: WITH_DETAILS });
+      const row = await tx.businessUser.update({ where: { id }, data: { loginEnabled: false, passwordHash: await hashPassword(randomBytes(32).toString('base64url')), passwordSealed: null }, include: WITH_DETAILS });
       await tx.businessUserSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'login_removed' } });
       await this.audit.record({ ...businessUserActor(auth, meta), ...locationScope(auth), action: 'staff_account.login_removed', entityType: 'BusinessUser', entityId: id }, tx);
       return row;
@@ -393,7 +420,7 @@ export class StaffAccountsService {
     assertPassword(temporaryPassword, { name: existing.name, email: existing.email, username: existing.username });
     const passwordHash = await hashPassword(temporaryPassword);
     await this.prisma.$transaction(async (tx) => {
-      await tx.businessUser.update({ where: { id }, data: { passwordHash, mustChangePassword: false, failedLoginCount: 0, lockedUntil: null } });
+      await tx.businessUser.update({ where: { id }, data: { passwordHash, passwordSealed: this.seal(temporaryPassword), mustChangePassword: false, failedLoginCount: 0, lockedUntil: null } });
       await tx.businessUserSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'password_reset' } });
       await this.audit.record({ ...businessUserActor(auth, meta), ...locationScope(auth), action: 'staff_account.password_reset', entityType: 'BusinessUser', entityId: id }, tx);
     });
@@ -404,7 +431,7 @@ export class StaffAccountsService {
   async remove(auth: BusinessAuthContext, id: string, meta: ClientMeta): Promise<void> {
     await this.findManaged(auth, id);
     await this.prisma.$transaction(async (tx) => {
-      await tx.businessUser.update({ where: { id }, data: { archivedAt: new Date(), status: 'INACTIVE', loginEnabled: false } });
+      await tx.businessUser.update({ where: { id }, data: { archivedAt: new Date(), status: 'INACTIVE', loginEnabled: false, passwordSealed: null } });
       await tx.businessUserSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'archived' } });
       await this.audit.record({ ...businessUserActor(auth, meta), ...locationScope(auth), action: 'staff_account.removed', entityType: 'BusinessUser', entityId: id }, tx);
     });
@@ -471,6 +498,7 @@ function toAccount(row: AccountRow, myLocations: string[]): StaffAccount {
     joiningDate: row.joiningDate ? formatDateOnly(row.joiningDate) : null,
     status: row.status,
     loginEnabled: row.loginEnabled,
+    passwordViewable: row.loginEnabled && row.passwordSealed !== null,
     mustChangePassword: row.loginEnabled && row.role === 'STAFF' && row.mustChangePassword,
     lastLoginAt: row.lastLoginAt?.toISOString() ?? null,
     locations: locations.filter((location) => myLocations.includes(location.id)),
@@ -547,6 +575,14 @@ export class StaffAccountsController {
   @ApiOperation({ summary: 'Deactivate an employee' })
   deactivate(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('accountId', ParseUUIDPipe) accountId: string, @Req() req: Request): Promise<StaffAccount> {
     return this.accounts.setStatus(auth, accountId, 'INACTIVE', getClientMeta(req));
+  }
+
+  // Shows an employee's password to an Admin (audited; never cached).
+  @Get(':accountId/password')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'View an employee’s password (Admins only; audited)' })
+  viewPassword(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('accountId', ParseUUIDPipe) accountId: string, @Req() req: Request): Promise<StaffPasswordView> {
+    return this.accounts.viewPassword(auth, accountId, getClientMeta(req));
   }
 
   // Sets a new temporary password.

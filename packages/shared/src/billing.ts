@@ -103,6 +103,9 @@ export interface CheckOutPreview {
   suggestedExtraHourRate: string | null;
   /** Draft lines before additional charges and tax. */
   lines: BillLine[];
+  /** Room nights and extra beds after any group discount: what a spin wheel discount entered at checkout is taken from
+   *  (owner request 2026-12-14). */
+  roomChargesNet: string;
   subtotal: string;
   tax: string;
   total: string;

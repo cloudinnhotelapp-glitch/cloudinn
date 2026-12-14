@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { ACCOUNT_KIND_HEADER, SESSION_COOKIES, type AttendanceLocationCheck, type SalaryReport, type StaffAccount } from '@hms/shared';
+import { hashPassword } from '../src/auth/password/argon2id.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
 import { createSuperAdmin, createTenant, randomPassword, type TestTenant, type TestUser } from './support/fixtures.js';
 import { captureSession, sessionHeaders, type SessionCookies } from './support/http.js';
@@ -311,6 +312,44 @@ describe('Staff accounts and Staff login (e2e)', () => {
     await as(foreign).post(`/staff-accounts/${account.id}/reset-password`, { temporaryPassword: randomPassword() }).expect(404);
     const report = (await as(foreign).get('/salary?period=2031-03').expect(200)).body as SalaryReport;
     expect(report.rows.map((row) => row.user.id)).not.toContain(account.id);
+  });
+
+  // Proves an Admin can view a password set in Staff Management (owner request 2026-12-14), stored only encrypted; a
+  // Manager and another business cannot; a password changed elsewhere is never shown; each view is audited without the
+  // password; removing the login clears it.
+  it('shows an Admin the password set in Staff Management', async () => {
+    const tenant = await tenantWithArea({ assignments: { MANAGER: [0] } });
+    const other = await createTenant(prisma);
+    const { account, password } = await readyStaff(tenant);
+    const admin = await login(tenant.users.ADMIN, tenant.locations[0]!.id);
+    const manager = await login(tenant.users.MANAGER);
+    const listed = ((await as(admin).get('/staff-accounts').expect(200)).body as StaffAccount[]).find((a) => a.id === account.id)!;
+    expect(listed.passwordViewable).toBe(true);
+    const stored = await prisma.businessUser.findUniqueOrThrow({ where: { id: account.id } });
+    expect(stored.passwordSealed).toBeTruthy();
+    expect(stored.passwordSealed).not.toContain(password);
+
+    const viewed = await as(admin).get(`/staff-accounts/${account.id}/password`).expect(200);
+    expect(viewed.body).toEqual({ password });
+    expect(viewed.headers['cache-control']).toBe('no-store');
+    expect((await as(manager).get(`/staff-accounts/${account.id}/password`).expect(403)).body.message).toBe('Only an Admin can view passwords.');
+    await as(await login(other.users.ADMIN)).get(`/staff-accounts/${account.id}/password`).expect(404);
+
+    // A new password set here is shown; one changed outside Staff Management is not.
+    const next = randomPassword();
+    await as(admin).post(`/staff-accounts/${account.id}/reset-password`, { temporaryPassword: next }).expect(204);
+    expect((await as(admin).get(`/staff-accounts/${account.id}/password`).expect(200)).body).toEqual({ password: next });
+    await prisma.businessUser.update({ where: { id: account.id }, data: { passwordHash: await hashPassword(randomPassword()) } });
+    expect((await as(admin).get(`/staff-accounts/${account.id}/password`).expect(200)).body).toEqual({ password: null });
+
+    const views = await prisma.auditLog.findMany({ where: { entityId: account.id, action: 'staff_account.password_viewed' } });
+    expect(views.map((entry) => entry.metadata)).toEqual([{ shown: true }, { shown: true }, { shown: false }]);
+    expect(JSON.stringify(await prisma.auditLog.findMany({ where: { entityId: account.id } }))).not.toContain(next);
+
+    // Removing the login clears the stored copy.
+    await as(admin).post(`/staff-accounts/${account.id}/login/disable`).expect(200);
+    expect((await prisma.businessUser.findUniqueOrThrow({ where: { id: account.id } })).passwordSealed).toBeNull();
+    await as(admin).get(`/staff-accounts/${account.id}/password`).expect(409);
   });
 
   // Proves an employee can be registered without a login, cannot sign in, and later gets a Staff login from Add Staff Login.

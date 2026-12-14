@@ -216,6 +216,7 @@ export class CheckOutService {
       // The room's price per extra hour (its own or its room type's), offered for the extra-hour charge of a nightly stay.
       suggestedExtraHourRate: charging.hourly ? null : ((allocation.room.hourlyExtraRate ?? allocation.room.roomType.hourlyExtraRate)?.toFixed(2) ?? null),
       lines: bill.lines.map(lineView),
+      roomChargesNet: bill.roomNet.toFixed(2),
       subtotal: bill.subtotal.toFixed(2),
       tax: bill.tax.toFixed(2),
       total: bill.total.toFixed(2),
@@ -265,7 +266,42 @@ export class CheckOutService {
     const today = todayInTimeZone(location.timezone);
     const stay = await this.findStay(access, stayId);
     const reward = await findRewardByCode(this.prisma, scopeOf(access), code);
+    return this.rewardOnBill(access, stay, location, today, reward);
+  }
+
+  // The spin wheel discounts this stay's guest can use on the bill now (owner request 2026-12-14 "remove coupon code
+  // concept ... add discount directly"): unused, not expired, a discount, and fitting the bill. The reward won from this
+  // stay's own link comes first, then the one that expires soonest. Checkout applies the first one without a code being
+  // typed; it is checked again when the guest is checked out.
+  async guestRewards(access: ReservationAccess, stayId: string): Promise<RewardCheck[]> {
+    const location = await this.location(access);
+    const today = todayInTimeZone(location.timezone);
+    const stay = await this.findStay(access, stayId);
+    const candidates = await this.prisma.guestReward.findMany({
+      where: { ...scopeOf(access), guestId: stay.reservationRoom.reservation.guest.id, status: 'ISSUED', kind: { in: ['PERCENT_DISCOUNT', 'AMOUNT_DISCOUNT'] }, expiresOn: { gte: new Date(`${today}T00:00:00Z`) } },
+      include: { feedback: { select: { stayId: true } } },
+      orderBy: [{ expiresOn: 'asc' }, { createdAt: 'asc' }],
+    });
+    const ordered = [...candidates.filter((r) => r.feedback.stayId === stayId), ...candidates.filter((r) => r.feedback.stayId !== stayId)];
+    const usable: RewardCheck[] = [];
+    for (const { feedback: _feedback, ...reward } of ordered) {
+      try {
+        usable.push(await this.rewardOnBill(access, stay, location, today, reward));
+      } catch (error) {
+        // A reward that does not fit this bill (room type, smallest bill, currency...) is simply not offered.
+        if (error instanceof BadRequestException || error instanceof ConflictException) continue;
+        throw error;
+      }
+    }
+    return usable;
+  }
+
+  // One reward checked against the stay's bill as it stands now, with its discount worked out.
+  private async rewardOnBill(access: ReservationAccess, stay: StayRow, location: CheckOutLocation, today: string, reward: RewardRow & { feedbackId: string; createdAt: Date }): Promise<RewardCheck> {
+    const stayId = stay.id;
     assertUsableAtCheckout(reward, today, location.currencyCode);
+    // The link the guest was sent and won it on, shown on the checkout page.
+    const link = await this.prisma.guestFeedback.findUniqueOrThrow({ where: { id: reward.feedbackId }, select: { token: true } });
     const charging = chargingOf(stay, location, today, timeInTimeZone(location.timezone), new Date());
     const nights = charging.nights;
     const services = await unpaidServiceCharges(this.prisma, access, stayId);
@@ -285,8 +321,10 @@ export class CheckOutService {
       combinable: reward.combinable,
       expiresOn: formatDateOnly(reward.expiresOn),
       terms: reward.terms,
-      discount: rewardLineAmount(withReward, reward.code).toFixed(2),
+      discount: rewardLineAmount(withReward).toFixed(2),
       description: rewardDescription(terms, reward.currencyCode),
+      wonAt: reward.createdAt.toISOString(),
+      linkPath: feedbackPath(link.token),
     };
   }
 
@@ -296,6 +334,14 @@ export class CheckOutService {
     if (dto.payments?.length) requirePermission(access, 'payments.record', 'You do not have permission to record payments.');
     for (const payment of dto.payments ?? []) {
       if (!new Prisma.Decimal(payment.amount).gt(0)) throw new BadRequestException(['Each payment amount must be more than 0.']);
+    }
+    // A spin wheel discount entered at checkout (owner request 2026-12-14): a price change, so it needs billing.manage.
+    if (dto.spinDiscount) {
+      requirePermission(access, 'billing.manage', 'You do not have permission to give a discount.');
+      if (dto.rewardCode) throw new BadRequestException(['Use either the guest\'s won discount or one entered here, not both.']);
+      const value = new Prisma.Decimal(dto.spinDiscount.value);
+      if (!value.gt(0)) throw new BadRequestException(['Enter the spin wheel discount (more than 0).']);
+      if (dto.spinDiscount.kind === 'PERCENT_DISCOUNT' && value.gt(100)) throw new BadRequestException(['A percentage discount can be at most 100%.']);
     }
     const location = await this.location(access);
     const today = todayInTimeZone(location.timezone);
@@ -355,7 +401,9 @@ export class CheckOutService {
             assertUsableAtCheckout(reward, today, location.currencyCode);
             assertRewardFitsBill(reward, draftBill(roomInput(found, nights, today, charging.hourly), dto.additionalCharges ?? [], taxRate, services, extraHours), found.reservationRoom.room.roomTypeId, location.currencyCode);
           }
-          const draft = draftBill(roomInput(found, nights, today, charging.hourly), dto.additionalCharges ?? [], taxRate, services, extraHours, reward ? billReward(reward) : undefined);
+          // Or a discount entered by staff: off the room charges, before tax, never more than them.
+          const entered: BillRewardInput | undefined = dto.spinDiscount ? enteredDiscount(dto.spinDiscount, location.currencyCode) : undefined;
+          const draft = draftBill(roomInput(found, nights, today, charging.hourly), dto.additionalCharges ?? [], taxRate, services, extraHours, reward ? billReward(reward) : entered);
           const billNumber = formatBillNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'BILL'));
           const bill = await tx.bill.create({
             data: {
@@ -395,7 +443,7 @@ export class CheckOutService {
           });
 
           if (reward) {
-            const amount = rewardLineAmount(draft, reward.code);
+            const amount = rewardLineAmount(draft);
             const used = await tx.guestReward.updateMany({
               where: { id: reward.id, ...scopeOf(access), status: 'ISSUED' },
               data: { status: 'REDEEMED', redeemedAt: now, redeemedByUserId: actor.businessUserId!, redeemedBillId: bill.id, redeemedAmount: amount },
@@ -534,6 +582,7 @@ export class CheckOutService {
                 ...(balance.gt(0) ? { outstandingReason: dto.outstandingReason } : {}),
                 ...(gst.taxExempt ? { withoutGst: true, withoutGstReason: gst.taxExemptReason } : {}),
                 ...(reward ? { rewardCode: reward.code } : {}),
+                ...(dto.spinDiscount ? { spinDiscount: { kind: dto.spinDiscount.kind, value: new Prisma.Decimal(dto.spinDiscount.value).toFixed(2), amount: rewardLineAmount(draft).toFixed(2) } } : {}),
                 ...(feedback ? { feedbackInvite: feedback.id } : {}),
               },
             },
@@ -709,4 +758,11 @@ function toInHouse(row: StayRow, location: CheckOutLocation, today: string): InH
     hourly: row.reservationRoom.hourly ? { hours: row.reservationRoom.bookedHours!, endAt: row.reservationRoom.endAt!.toISOString() } : null,
     twentyFourHour: row.twentyFourHour,
   };
+}
+
+// A spin wheel discount typed in at checkout, as a bill discount on the room charges (owner request 2026-12-14).
+function enteredDiscount(input: { kind: 'PERCENT_DISCOUNT' | 'AMOUNT_DISCOUNT'; value: string }, currencyCode: string): BillRewardInput {
+  const value = new Prisma.Decimal(input.value).toFixed(2);
+  const terms = { kind: input.kind, value, maxDiscountAmount: null, minBillAmount: null, appliesTo: 'ROOM_CHARGES' as const, title: '' };
+  return { code: '', title: rewardDescription(terms, currencyCode), kind: input.kind, value, maxDiscountAmount: null, appliesTo: 'ROOM_CHARGES' };
 }

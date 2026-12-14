@@ -1,6 +1,7 @@
 // Reservations page of the business app (/reservations: booked reservations only) and the Walk-in Check-ins page
-// (/walk-ins: walk-in check-ins only; owner request 2026-11-12), for the active location: search by reservation number, guest
-// name, or phone; filter by status, stay dates, and room type; sort; paginate; and view, edit, record an advance, or
+// (/walk-ins: walk-in check-ins only; owner request 2026-11-12), for the active location. A booking leaves the
+// Reservations page once its guest checks in (owner request 2026-12-14); the Check-in and Check-out pages list it from then
+// on. Search by reservation number, guest name, or phone; filter by status, stay dates, and room type; sort; paginate; and view, edit, record an advance, or
 // cancel from the row menu (each offered only when the role and status allow it; the API checks again). No guest ID
 // details are shown here.
 //
@@ -166,7 +167,8 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
             <select id={`${page_.id}-status-filter`} className={`${compactInputClass} w-full`} value={status} onChange={(e) => filter(setStatus)(e.target.value)}>
               <option value="">{walkIn ? 'Checked in now' : 'All statuses'}</option>
               {!walkIn &&
-                RESERVATION_STATUSES.map((value) => (
+                // Checked-in and checked-out bookings are on the Check-in and Check-out pages (owner request 2026-12-14).
+                RESERVATION_STATUSES.filter((value) => value !== 'CHECKED_IN' && value !== 'CHECKED_OUT').map((value) => (
                   <option key={value} value={value}>
                     {RESERVATION_STATUS_LABELS[value]}
                   </option>

@@ -66,9 +66,31 @@ test.describe.serial('Room reservation grid', () => {
     await expect(page.locator('#room-reservation-month')).toHaveValue(String(Number(today.slice(5, 7)) - 1));
     const legend = page.getByRole('list', { name: 'Legend' });
     for (const label of ['Available', 'Checked in', 'Reserved', 'Maintenance', 'Past day']) await expect(legend).toContainText(label);
+    // Maintenance uses the amber of the plan badge (owner request 2026-12-14).
+    await expect(legend.getByRole('listitem').filter({ hasText: 'Maintenance' }).locator('span')).toHaveClass(/bg-amber-50/);
     const grid = page.getByRole('table', { name: /^Rooms for / });
     await expect(grid.getByRole('rowheader')).toHaveCount(3);
     if (today.slice(8) !== '01') await expect(grid.getByLabel(`${cellName('101', `${today.slice(0, 8)}01`)}: past`)).toBeVisible();
+    // Free days are pale green with a dashed edge (owner request 2026-12-14).
+    const free = grid.locator('label').first();
+    await expect(free).toHaveCSS('border-top-style', 'dashed');
+    // Boxes are 36 px tall (h-9) and fill their day column (owner requests 2026-12-14).
+    const cellBox = (await free.boundingBox())!;
+    expect(Math.round(cellBox.height)).toBe(36);
+    expect(cellBox.width).toBeGreaterThanOrEqual(24);
+    // The confirm button sits in a bar fixed to the bottom of the screen (owner request 2026-12-14), like the Add
+    // Promotion page: it stays in view while the page is scrolled to the top.
+    const bar = page.getByRole('region', { name: 'Reservation actions' });
+    await expect(bar.getByRole('button', { name: 'Confirm reservation' })).toBeVisible();
+    await expect(bar).toContainText('Tick the free days of one or more rooms.');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(bar).toHaveCSS('position', 'sticky');
+    await expect(bar).toHaveCSS('bottom', '0px');
+    await expect(bar).toBeInViewport();
+    // Even with only three rooms, the bar sits at the bottom of the screen.
+    const box = (await bar.boundingBox())!;
+    expect(box.y + box.height).toBeGreaterThan(page.viewportSize()!.height - 48);
+    await page.screenshot({ path: testInfo.outputPath('room-reservation-viewport.png') });
     await page.screenshot({ path: testInfo.outputPath('room-reservation.png'), fullPage: true });
   });
 
@@ -177,6 +199,7 @@ test.describe.serial('Room reservation grid', () => {
       const cell = await centre(await grid.getByLabel(new RegExp(`^${cellName('102', day)}: `)).boundingBox());
       expect(Math.abs(heading - cell)).toBeLessThan(1.5);
     }
+    // The whole month fits across the panel without scrolling.
     const panel = (await page.locator('.ui-list-panel').filter({ has: grid }).boundingBox())!;
     const last = (await grid.getByLabel(new RegExp(`^${cellName('102', lastDay)}: `)).boundingBox())!;
     expect(last.x + last.width).toBeLessThan(panel.x + panel.width - 8);
@@ -235,6 +258,13 @@ test.describe.serial('Room reservation grid', () => {
     await phone.goto('/room-reservation');
     await expect(phone.getByRole('table', { name: /^Rooms for / })).toBeVisible();
     await phone.screenshot({ path: testInfo.outputPath('room-reservation-mobile.png'), fullPage: true });
+    // On a phone the action bar stays in view above the bottom tab bar, not under it.
+    const bar = phone.getByRole('region', { name: 'Reservation actions' });
+    await expect(bar).toBeInViewport();
+    const barBox = (await bar.boundingBox())!;
+    const tabs = (await phone.getByRole('navigation', { name: 'Quick menu' }).boundingBox())!;
+    expect(barBox.y + barBox.height).toBeLessThanOrEqual(tabs.y + 1);
+    await phone.screenshot({ path: testInfo.outputPath('room-reservation-mobile-viewport.png') });
     expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await phone.close();
   });

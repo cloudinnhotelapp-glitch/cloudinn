@@ -175,7 +175,7 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
             </p>
           )}
         </div>
-        {/* A round refresh icon on the right, beside the title (owner request 2026-12-13 "instead of refresh button use icon and align right side"). */}
+        {/* A round refresh icon on the right, beside the title (owner request 2026-12-13 "instead of refresh button use icon and align right side"). In the Dark theme it is slate, like the other dark buttons, not white (2026-12-14). */}
         <button
           type="button"
           onClick={reload}
@@ -183,7 +183,7 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
           aria-busy={(board.loading && !!board.data) || undefined}
           aria-label={t('Refresh')}
           title={t('Refresh')}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white shadow-sm transition-colors hover:bg-slate-700 disabled:cursor-wait disabled:opacity-70 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white shadow-sm transition-colors hover:bg-slate-700 disabled:cursor-wait disabled:opacity-70 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600"
         >
           <Icon name="refresh" className={`h-5 w-5 ${board.loading && board.data ? 'motion-safe:animate-spin' : ''}`} />
         </button>

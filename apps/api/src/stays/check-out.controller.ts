@@ -53,6 +53,13 @@ export class CheckOutController {
     return this.checkOut.preview(access(auth), stayId);
   }
 
+  // The spin wheel discounts the guest won and can use on this bill (owner request 2026-12-14: applied without a code).
+  @Get('stays/:stayId/rewards')
+  @ApiOperation({ summary: "The guest's unused spin wheel discounts that fit this stay's bill, best first" })
+  rewards(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('stayId', ParseUUIDPipe) stayId: string): Promise<RewardCheck[]> {
+    return this.checkOut.guestRewards(access(auth), stayId);
+  }
+
   // Checks a spin wheel reward code for this stay (owner request 2026-12-06); nothing is saved.
   @Post('stays/:stayId/reward-check')
   @HttpCode(200)

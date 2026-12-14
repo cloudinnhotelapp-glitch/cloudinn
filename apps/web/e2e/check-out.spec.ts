@@ -6,6 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { fixture, type FixtureUser } from './fixture';
+import { rowAction } from './helpers';
 
 // Short unique text for records created in this run.
 const runId = randomBytes(3).toString('hex').toUpperCase();
@@ -186,6 +187,10 @@ test.describe.serial('Check-out', () => {
     await expect(out).toContainText('₹3,472.00');
     await expect(out).toContainText('Paid');
     await expect(out.getByRole('link', { name: new RegExp(`View bill .* of room ${room}`) })).toBeVisible();
+    // Each row has an actions menu with View details (owner request 2026-12-14), which opens the stay's page.
+    await rowAction(page, `Actions for room ${room}, ${guestName}`, 'View details');
+    await expect(page).toHaveURL(/\/reservations\/[0-9a-f-]+$/);
+    await expect(page.getByText(guestName).first()).toBeVisible();
     await page.goto('/walk-ins');
     await page.getByLabel('Search checked-in guests').fill(guestName);
     await page.getByRole('button', { name: 'Search', exact: true }).click();

@@ -215,6 +215,20 @@ test.describe.serial('Check-in', () => {
     await expect(page.getByRole('link', { name: 'Check in', exact: true })).toHaveCount(0);
     await page.goto('/dashboard');
     await expect(page.getByTestId(`room-tile-${checkedInRoom}`).filter({ visible: true })).toContainText('Occupied');
+
+    // The booking has left the Reservations list (owner request 2026-12-14) and is on the Check-in list instead; the
+    // Reservations status filter no longer offers Checked in or Checked out.
+    await page.goto('/reservations');
+    await page.getByLabel('Search reservations').fill(reservationNumber);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('No reservations match these filters.')).toBeVisible();
+    const statuses = await page.getByLabel('Status', { exact: true }).locator('option').allTextContents();
+    expect(statuses).not.toContain('Checked in');
+    expect(statuses).not.toContain('Checked out');
+    await page.goto('/walk-ins');
+    await page.getByLabel('Search checked-in guests').fill(reservationNumber);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByRole('row').filter({ hasText: reservationNumber })).toBeVisible();
   });
 
   // Proves a walk-in is checked in without a reservation: only free rooms are offered, the chosen room's details come

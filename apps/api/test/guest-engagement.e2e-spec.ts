@@ -331,6 +331,12 @@ describe('Spin wheel (e2e)', () => {
     const check = (await as('RECEPTIONIST').post(`/check-out/stays/${next.stayId}/reward-check`, { code: code.toLowerCase() }).expect(200)).body;
     expect(check).toMatchObject({ code, discount: '500.00', kind: 'PERCENT_DISCOUNT' });
     await as('RECEPTIONIST').post(`/check-out/stays/${next.stayId}/reward-check`, { code: 'CI-NOPE2345' }).expect(404);
+    // Owner request 2026-12-14: checkout lists the guest's own unused discounts, so no code is typed.
+    const offered = (await as('RECEPTIONIST').get(`/check-out/stays/${next.stayId}/rewards`).expect(200)).body;
+    expect(offered).toEqual([expect.objectContaining({ code, discount: '500.00', kind: 'PERCENT_DISCOUNT', linkPath: `/spin/${guest.token}`, wonAt: expect.any(String) })]);
+    // Another guest's stay is not offered this guest's reward.
+    const stranger = await inHouse();
+    expect((await as('RECEPTIONIST').get(`/check-out/stays/${stranger.stayId}/rewards`).expect(200)).body).toEqual([]);
     // Another business cannot check or use the code.
     const theirs = await (async () => {
       const g = await prisma.guest.create({ data: { businessId: other.businessId, fullName: 'Other Guest', idDocumentType: 'PASSPORT', idDocumentNumber: `O${uniqueSuffix().toUpperCase()}` } });
@@ -355,7 +361,9 @@ describe('Spin wheel (e2e)', () => {
       ['DISCOUNT', '-500.00'],
       ['TAX', '660.00'],
     ]);
-    expect(bill.lines[1].description).toContain(code);
+    // The line names the offer, not the code (owner request 2026-12-14 "remove coupon code concept").
+    expect(bill.lines[1].description).toBe("Spin wheel discount · 10% off next stay");
+    expect(bill.lines[1].description).not.toContain(code);
     const reward = await prisma.guestReward.findUniqueOrThrow({ where: { code } });
     expect(reward).toMatchObject({ status: 'REDEEMED', redeemedBillId: done.billId });
     expect(reward.redeemedAmount?.toFixed(2)).toBe('500.00');
@@ -363,6 +371,7 @@ describe('Spin wheel (e2e)', () => {
     const third = await inHouse(undefined, guest.guestId);
     await as('RECEPTIONIST').post(`/check-out/stays/${third.stayId}/reward-check`, { code }).expect(409);
     await checkOut(third.stayId, { rewardCode: code }).expect(409);
+    expect((await as('RECEPTIONIST').get(`/check-out/stays/${third.stayId}/rewards`).expect(200)).body).toEqual([]);
 
     // An expired reward is refused.
     const late = await invited();
@@ -390,6 +399,35 @@ describe('Spin wheel (e2e)', () => {
     expect((await offer({ name: 'This room type only', kind: 'AMOUNT_DISCOUNT', value: '100', roomTypeIds: [roomTypeId] })).id).toEqual(expect.any(String));
   });
 
+  // Owner request 2026-12-14 "just enter what win offer on checkout page": staff enter the discount the guest won.
+  it('applies a spin wheel discount entered at checkout (percentage or amount off the room charges)', async () => {
+    // 2 nights at 3000 = 6000; 15% = 900 off; tax 12% on 5100 = 612; total 5712.
+    const stay = await inHouse();
+    const preview = (await as('RECEPTIONIST').get(`/check-out/stays/${stay.stayId}`).expect(200)).body;
+    expect(preview.roomChargesNet).toBe('6000.00');
+    await checkOut(stay.stayId, { spinDiscount: { kind: 'PERCENT_DISCOUNT', value: '150' } }).expect(400);
+    await checkOut(stay.stayId, { spinDiscount: { kind: 'PERCENT_DISCOUNT', value: '0' } }).expect(400);
+    await checkOut(stay.stayId, { spinDiscount: { kind: 'FREE_ITEM', value: '10' } }).expect(400);
+    await checkOut(stay.stayId, { spinDiscount: { kind: 'PERCENT_DISCOUNT', value: '10' }, rewardCode: 'CI-ABCDEFGH' }).expect(400);
+    // It changes the price, so it needs billing.manage.
+    const refused = await as(restricted).post(`/check-out/stays/${stay.stayId}`, { outstandingReason: 'Company pays later', spinDiscount: { kind: 'PERCENT_DISCOUNT', value: '10' } });
+    expect(refused.status).toBe(403);
+    const done = (await checkOut(stay.stayId, { spinDiscount: { kind: 'PERCENT_DISCOUNT', value: '15' } }).expect(201)).body;
+    expect(done).toMatchObject({ total: '5712.00' });
+    const bill = (await as('MANAGER').get(`/bills/${done.billId}`).expect(200)).body;
+    expect(bill.lines.map((l: { type: string; description: string; amount: string }) => [l.type, l.description, l.amount])).toEqual([
+      ['ROOM', expect.any(String), '6000.00'],
+      ['DISCOUNT', 'Spin wheel discount · 15% off room charges', '-900.00'],
+      ['TAX', expect.any(String), '612.00'],
+    ]);
+    const logged = await prisma.auditLog.findFirstOrThrow({ where: { action: 'reservation.checked_out', metadata: { path: ['billNumber'], equals: done.billNumber } } });
+    expect(logged.metadata).toMatchObject({ spinDiscount: { kind: 'PERCENT_DISCOUNT', value: '15.00', amount: '900.00' } });
+
+    // An amount, never more than the room charges: 9000 off 6000 → 6000 off; total 0.
+    const other = await inHouse();
+    expect((await checkOut(other.stayId, { spinDiscount: { kind: 'AMOUNT_DISCOUNT', value: '9000' } }).expect(201)).body).toMatchObject({ total: '0.00' });
+  });
+
   it('marks free items given from the Rewards list, never twice, and never for discounts', async () => {
     await wheel([
       [freeDrink.id, '100'],
@@ -412,6 +450,32 @@ describe('Spin wheel (e2e)', () => {
 
     const discount = await prisma.guestReward.findFirstOrThrow({ where: { kind: 'PERCENT_DISCOUNT', businessId: tenant.businessId } });
     await as('ADMIN').post(`/spin-wheel/rewards/${discount.id}/redeem`).expect(400);
+
+    // A redeemed reward stays: it is on a bill or was handed over, and counts in the report.
+    await as('ADMIN').delete(`/spin-wheel/rewards/${reward.id}`).expect(409);
+    expect(await prisma.guestReward.count({ where: { id: reward.id } })).toBe(1);
+  });
+
+  it('deletes a reward that was never used, from the Rewards list (Admins of its hotel only)', async () => {
+    await wheel([
+      [freeDrink.id, '100'],
+      [noPrize.id, '0'],
+    ]);
+    const guest = await invited();
+    const code = (await publicApi.spin(guest.token).expect(200)).body.reward.code as string;
+    const reward = await prisma.guestReward.findUniqueOrThrow({ where: { code } });
+    await as(otherAdmin).delete(`/spin-wheel/rewards/${reward.id}`).expect(404);
+    await as('RECEPTIONIST').delete(`/spin-wheel/rewards/${reward.id}`).expect(403);
+    await as('ADMIN').delete(`/spin-wheel/rewards/${reward.id}`).expect(204);
+    expect(await prisma.guestReward.count({ where: { id: reward.id } })).toBe(0);
+    expect((await as('ADMIN').get(`/spin-wheel/rewards?search=${code}`).expect(200)).body.total).toBe(0);
+    // The code no longer works, and the spin is kept (the guest does not get it back).
+    const stay = await inHouse();
+    await as('RECEPTIONIST').post(`/check-out/stays/${stay.stayId}/reward-check`, { code }).expect(404);
+    expect(await prisma.guestSpin.count({ where: { feedbackId: reward.feedbackId } })).toBe(1);
+    await as('ADMIN').delete(`/spin-wheel/rewards/${reward.id}`).expect(404);
+    const logged = await prisma.auditLog.findFirstOrThrow({ where: { entityId: reward.id, action: 'guest_reward.deleted' } });
+    expect(logged.metadata).toMatchObject({ code, kind: 'FREE_ITEM' });
   });
 
   it('allows one reward per guest when the wheel says so', async () => {

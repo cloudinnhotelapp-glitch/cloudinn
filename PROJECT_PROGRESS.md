@@ -3993,6 +3993,206 @@ Owner request: "use classic theme left menubar section wise in modern theme also
 - `features/business/layout/sidebar.tsx` builds the menu from `classicNavGroups()` in both themes: Dashboard on top, then Front Desk (Reservations, Check-in, Check-out, Guests, Enquiries), Rooms (Room Reservation, Group Reservation, Room Availability, Conference Hall), Housekeeping & Inventory (Housekeeping, Inventory, Maintenance, Assets), Reports (with Payouts), Staff, Staff Management, Marketing, Google Business Profile, Guest Engagement, and the pinned Help. The Modern look (colours, icons, open/close sections, stars) is unchanged. `NAV_GROUPS` stays as the list of pages the Classic layout picks from.
 - Tests: `business-ui.spec.ts` now expects the new section names and order in the Modern Theme (Front Desk links in order; Rooms starts with Room Reservation). business-ui 16 passed; classic-theme, help-center, mobile-layout, staff-portal, google-business, spin-wheel, check-in passed. business-features-invoices still fails only at the Super Admin subscription search (the known, unfixed bug).
 
+## 449. Check-out list: View details for each checked-out guest (2026-12-14)
+
+Owner request: "after checkout view details option to this list".
+
+- `features/check-out/check-out-list-view.tsx` has a new Actions column with the same row menu as the Check-in and Reservations lists (`RowActions`). **View details** opens the stay's page (`/reservations/:id`, with the guest, rooms, payments and bills). **View bill** appears when the stay has a bill. The existing GRC/Booking no. and Bill links stay.
+- Tests: `check-out.spec.ts` opens the row's menu after check-out, chooses View details, and checks that the stay page opens with the guest's name. Web tsc and eslint are clean; Playwright check-out + business-ui: 21 passed.
+
+## 450. Reservations list hides bookings once the guest checks in (2026-12-14)
+
+Owner request: "removed from this list if reservated guests checkin and checkout".
+
+- API `ReservationsService.list`: with `kind=BOOKED` (the Reservations page), bookings with status CHECKED_IN or CHECKED_OUT are left out, whatever status filter is sent. Once the guest checks in, the booking is on the Check-in list (`/walk-ins`, status CHECKED_IN, no kind), and after check-out on the Check-out list. Lists without `kind` (Check-in list, other callers) are unchanged. Nothing is deleted; the booking's own page still opens from those lists.
+- Web `reservations-list-view.tsx`: the Reservations status filter no longer offers Checked in or Checked out (Confirmed, Cancelled, No show, and Archived for Admins remain).
+- Tests: `check-in.e2e-spec.ts` checks that a checked-in booking is missing from `kind=BOOKED` (even with `status=CHECKED_IN`) and is listed with `status=CHECKED_IN`. `check-in.spec.ts` (Playwright) checks that the booking is not found on /reservations, the filter has no Checked in/Checked out options, and the booking is on the Check-in list. API tsc/oxlint clean; API e2e check-in, reservation-deletion, reservations, check-out: 41 passed. Web tsc/eslint clean; Playwright check-in, reservations, check-out, room-reservation, calendar, booking-deletion, archived, refunds, checkout-alerts: 42 passed.
+
+## 451. Staff edit: saved password shown as dots, with Change password (2026-12-14)
+
+Owner request: "staff edit fill password on password field and also change password option also".
+
+- Passwords are stored only as an Argon2id hash, so the real password cannot be read back or filled in. When editing an employee who has a login, `staff-management-view.tsx` now shows a read-only **Password** box with dots and the hint "Saved. It cannot be shown; give them a new one if they forgot it.", next to a **Change password** button. The button opens the New password box (focused). **Keep current password** closes it and clears what was typed. Remove login stays. Adding an employee, or editing one without a login, shows the Password box as before. Nothing changed in the API.
+- Tests: `staff-portal.spec.ts` checks the dots box is read-only and does not hold the password, that New password is hidden until Change password is chosen, that Keep current password clears it, and that the new password is saved. Web tsc/eslint clean. Playwright staff-portal, staff-features, staff-permissions, staff-settings, required-fields: 54 passed, 1 failed. The failure is staff-features "covers every business page": the Dashboard Refresh button turns white in the Dark theme (`dark:bg-white` in `room-status-board-view.tsx`, from the 2026-12-13 commit), which is not part of this change and was not fixed.
+
+## 452. Admins can view a staff password with the eye (2026-12-14)
+
+Owner request: "add icon to view password" (after being told the saved password is a one-way hash; chosen over keeping it hidden).
+
+- Migration `20261214010000_staff_viewable_password`: one nullable column `business_users.passwordSealed` (VARCHAR 512; additive only). Applied with `prisma migrate deploy` to local `hotel_management_dev` and `hotel_management_test` (no reset). **Applied to Neon on 2026-12-14 (owner approval; see item 455).**
+- API (`staff-accounts.controller.ts`):
+  - Creating an employee with a password, adding a login, and resetting the password in Staff Management also store the password encrypted. This reuses the WhatsApp/AI-key scheme: AES-256-GCM with a key derived from SESSION_SECRET and its own label, `cloudinn:staff-password:v1`. No new secret, and no `.env` change.
+  - Removing the login or the employee clears the stored copy. The Argon2id hash still does the sign-in.
+  - New `GET /staff-accounts/:id/password` → `{ password }`. Admins only (403 for Managers), within the active location's employees (404 otherwise), `Cache-Control: no-store`.
+  - The stored copy is shown only if it still matches the hash, so a password changed elsewhere (Super Admin reset, own change) gives `null`.
+  - Each view is audited as `staff_account.password_viewed` with `{ shown }`, never with the password.
+  - `StaffAccount.passwordViewable` added (shared).
+- Web (`staff-management-view.tsx`):
+  - For Admins, the saved-password box has an eye button that shows and hides the password. When it cannot be shown (set before this change, or changed elsewhere), the box says so and suggests Change password.
+  - Managers see the dots with "Only an Admin can view it".
+  - Passwords set before this change cannot be shown until they are changed.
+- Tests:
+  - API `staff-accounts.e2e-spec.ts`, new test: the Admin sees the password, the Manager gets 403 and another business 404; it is stored encrypted, not in plain text; a reset password is shown; a password changed outside Staff Management gives null; views are audited without the password; Remove login clears it.
+  - Playwright `staff-portal.spec.ts`: the Admin eye shows and hides the password; a Manager has no eye.
+  - API tsc/oxlint clean; API e2e staff-accounts, staff-features, staff-permissions: 72 passed, 1 failed. The failure is staff-permissions "sets a Receptionist's permissions": it expects `assistant.use` from the AI Assistant work in the 2026-12-13 commit, is unrelated, and was not fixed.
+  - Web tsc/eslint clean; Playwright staff-portal, staff-permissions, staff-settings, required-fields: 18 passed.
+
+## 453. Room and Group Reservation: new grid style and a confirm bar fixed at the bottom (2026-12-14)
+
+Owner requests: "change room reservation and group reservation style like this" (a grid with pale green dashed free days and solid booked days), and "button fixed at bottom like add promotion page style".
+
+- `features/room-reservation/room-reservation-view.tsx` (used by both pages):
+  - Free days are pale green with a dashed green edge (dark mode has matching colours); ticked days are solid green with a white tick.
+  - Reserved stays solid blue, checked in stays rose, past days are white boxes.
+  - Cells are taller (h-11) with rounder corners (rounded-lg) and wider gaps. The day number in the heading is bold, under the weekday.
+  - The legend swatch for Available matches.
+- Confirm reservation / Confirm group reservation moved from the page header into a bar fixed to the bottom of the screen, styled like the Add Promotion action bar. On the left it shows the ticked rooms and nights, or "Tick the free days of one (two) or more rooms."; on the right, the button. The bar's right side is kept clear for the AI Assistant button.
+  - The page is at least the screen's height, so the bar is at the bottom even with few rooms.
+  - On phones the bar stays above the bottom tab bar, with the note above the button.
+- Tests: `room-reservation.spec.ts` checks that free cells have a dashed border, the bar is sticky and visible with the button at the bottom of the screen, and on a phone the bar sits above the tab bar. Web tsc/eslint clean; Playwright room-reservation 6 passed. An earlier run of room-reservation + mobile-layout + staff-features gave 44 passed, 1 failed: the known Dashboard Refresh button dark-theme failure (see item 451), not part of this change. Screenshots checked (desktop and phone).
+
+## 454. Settings "Save Location Details" refused the attendance fields ("should not exist") (2026-12-14)
+
+Owner report: Settings → Save Location Details showed "property attendanceLatitude should not exist" and nine more lines, one for each attendance field (local dev, business "Hayyat hotel").
+
+- Cause: the code was right. The business `PATCH /location` accepts the fields in `BUSINESS_LOCATION_EDITABLE_FIELDS` (`packages/shared/src/property.ts`), and the attendance fields were added there on 2026-12-13. But the API reads `@hms/shared` from its built copy (`packages/shared/dist`), which was only rebuilt after install or by hand, so the running dev API still had the old list and refused the new fields. The shared package was rebuilt during item 452, and the running API now accepts all 10 attendance fields (checked in its OpenAPI schema).
+- Fix so it cannot recur: root `package.json` `dev` and `dev:api` now run `pnpm build:shared` first. `dev:web` does not, so two builds never write the same files at once. No app code changed.
+- Checks: API e2e `business-location.e2e-spec.ts` 5 passed (the Admin saves the attendance fields); the API restarted with the new script (shared built first, health 200, 10 attendance fields in `UpdateBusinessLocationDto`).
+- For deploys: the build already runs `build:shared` first (`pnpm build`), so production is not affected as long as it builds with the root `build` script.
+
+## 455. Neon: staff-password migration applied; Dashboard Refresh button in the Dark theme; square reservation cells (2026-12-14)
+
+Owner answer "yes" to both open questions (apply the staff-password migration to Neon; fix the white Refresh button in the Dark theme), plus a new request: "square box equal width and height" (the Room/Group Reservation grid).
+
+- **Neon:** before, `prisma migrate status` on Neon (neondb) listed exactly one pending migration, `20261214010000_staff_viewable_password` (`ALTER TABLE "business_users" ADD COLUMN "passwordSealed" VARCHAR(512);`, additive only). Applied with `prisma migrate deploy`. After: 77 migrations, "Database schema is up to date!"; drift check from Neon to `schema.prisma`: empty. The Neon address was read from the commented `.env` line for these commands only (scratchpad `neon-migrate.cjs`, output redacted); `.env` was not changed. The live site needs the item 452 code deployed to use the eye.
+- **Dark theme:** the Dashboard's round Refresh button (`room-status-board-view.tsx`) was white in the Dark theme (`dark:bg-white`). It is now slate (`dark:bg-slate-700`, white icon), like the other dark buttons. The staff-features "covers every business page" check now passes.
+- **Square cells:** the Room/Group Reservation grid cells use `aspect-square` instead of a fixed height, so each box is as tall as it is wide. `room-reservation.spec.ts` checks that width and height are equal.
+- Tests: web tsc/eslint clean; Playwright room-reservation, staff-features, room-dashboard: 48 passed. Screenshot checked.
+
+## 456. Room/Group Reservation grid: fixed-size square days like the reference (2026-12-14)
+
+Owner request: "same like this" (a reference grid with larger square boxes, even gaps, a very pale green and a light dashed edge).
+
+- `room-reservation-view.tsx`:
+  - Each day column is at least 2.5rem (`<col className="w-10">`, table `w-max min-w-full`), and cells stay square (`aspect-square`), so the boxes are about 40 px with 6 px gaps.
+  - When the month does not fit, the grid scrolls sideways inside its panel and the room numbers stay pinned on the left. On wider screens the columns grow to fill the panel.
+  - Free days use a paler green (`bg-emerald-50/70`) with a lighter dashed edge (`border-emerald-200`); the legend swatch matches.
+- Tests: `room-reservation.spec.ts`:
+  - The cell check now also requires at least 38 px.
+  - The alignment test no longer requires the whole month to fit without scrolling. It now checks that the page never scrolls sideways, that the last day, once scrolled to, sits inside the panel, and that the room column stays inside the panel.
+  - Web tsc/eslint clean; Playwright room-reservation 6 passed, staff-features + mobile-layout 39 passed. Screenshot checked.
+
+## 457. Room/Group Reservation grid back to the reference box size (2026-12-14)
+
+Owner request: "same box size spacing everything", with a screenshot of the grid as it was after item 453: boxes about 37 × 45 px, 6 px gaps, the whole month across the panel. The earlier reference in item 456 measures the same.
+
+- `room-reservation-view.tsx`: cells are 2.75rem tall (`h-11`) and as wide as their day column again (no `aspect-square`, no fixed `w-10` columns). The table fills the panel (`w-full min-w-[920px]`, `border-spacing-1.5`), so the whole month shows without scrolling sideways. Item 456's paler green and lighter dashed edge are kept. The confirm bar stays at the bottom of the screen (item 453).
+- Tests: `room-reservation.spec.ts` checks that boxes are 44 px tall and that the last day of the month sits inside the panel without scrolling (item 456's square and scroll checks were removed). Web tsc/eslint clean; Playwright room-reservation 6 passed. Screenshot checked.
+
+## 458. Room/Group Reservation grid: lower boxes and orange Maintenance (2026-12-14)
+
+Owner requests: "reduce small boxed height little bit" and "maintanenance color change to orange".
+
+- `room-reservation-view.tsx`: boxes are 2.5rem (40 px) tall instead of 2.75rem (44 px); the width, gaps, and whole-month layout are unchanged. Maintenance days and the legend swatch are orange (`bg-orange-500`; `dark:bg-orange-600`) instead of grey.
+- Tests: `room-reservation.spec.ts` checks the 40 px height and that the Maintenance legend swatch is orange. Web tsc/eslint clean; Playwright room-reservation 6 passed (after the height change), then room-reservation + staff-features (Light/Dark checks) 43 passed. Screenshot checked.
+
+## 459. Room/Group Reservation grid: Maintenance in the plan badge's amber; boxes h-9 (2026-12-14)
+
+Owner requests: "use this color for maintenance" (the "Plan ends in 30 days" badge) and "use h-9 for small box".
+
+- `room-reservation-view.tsx`:
+  - Maintenance days and the legend swatch use the plan badge's amber: `border-amber-300 bg-amber-50 text-amber-800`; dark `border-amber-700 bg-amber-950/50 text-amber-200`. This replaces item 458's orange.
+  - Boxes are `h-9` (36 px) tall instead of 40 px.
+- Tests: `room-reservation.spec.ts` checks the amber legend swatch and the 36 px height. Web tsc/eslint clean; Playwright room-reservation + staff-features (Light/Dark checks) 43 passed with the amber colour, then room-reservation 6 passed with h-9.
+
+## 460. Spin Wheel: no Offers list; offers are added in the wheel's segments (2026-12-14)
+
+Owner request: "no need offer listing page. first wheel page show segment section add offers directly."
+
+- `features/guest-engagement/spin-wheel-view.tsx`:
+  - The Offers tab and its table are gone. The tabs are Wheel (first, opened by default), Rewards, and Report.
+  - In each segment, the Offer list has "+ Add new offer…" at the end. It opens the existing offer form (name, type, discount, limits, dates, terms, Active). The saved offer is picked for that segment at once, and its name becomes the label if the label was empty.
+  - A pencil button beside the list edits the chosen offer. Deactivate or activate it with the form's Active box.
+  - Under each segment, a short line shows what the offer gives (for example "10% off room charges (up to INR 500.00)").
+  - The "Add offers first" message is gone: a wheel can be started with no offers.
+- No API or database change: offers are still saved through `/spin-wheel/offers`. Existing offers keep working and still appear in the Offer list. Offers that are not used by any segment simply stay in the list. There is no separate delete anymore.
+- Tests: `spin-wheel.spec.ts` checks that there is no Offers tab and Wheel is selected first. It adds both offers from the segments (the missing-value message is still checked), checks the offer is chosen and the label filled, checks the summary line, and opens Edit offer from the segment. Web tsc/eslint clean; Playwright spin-wheel 6 passed (the first run failed only on the test's own "Offer" lookup, which also matched "Edit offer"; made exact). Screenshot checked.
+
+## 461. Spin Wheel: Type and Discount sit directly in each segment (2026-12-14)
+
+Owner request: "type and discount fields directly add to section, no need edit popup".
+
+- `features/guest-engagement/spin-wheel-view.tsx`:
+  - Each segment row now has Colour, Label, Type, Discount, and Chance %. There is no Offer list, "+ Add new offer…", pencil, or popup anymore. The Discount field shows "(%)" or the currency. It is hidden for types with no value (No prize, Free breakfast, and so on).
+  - A new segment starts as a percentage discount.
+  - Save wheel checks every discount segment for a value above 0 (and at most 100%). It then makes the offers itself: a segment keeps its offer when nothing changed, updates its own offer when only that segment uses it, and otherwise creates a new offer named after the label. The wheel is saved with those offers.
+  - New offers get the defaults (room charges, valid 90 days, active). Existing offers keep their own limits, dates, and terms when they are updated. Those settings can no longer be changed from the page.
+- No API or database change. Offers that no segment uses stay in the database, unused.
+- Tests: `spin-wheel.spec.ts` checks there is no Offer field. It sets Type and Discount in the segment, checks the missing-discount message, checks the saved offers through the API (10% OFF / PERCENT_DISCOUNT / 10 and Try again / NO_PRIZE), and checks the values are still there after a reload. The guest reward card shows "10% OFF". Web tsc/eslint clean; build OK; Playwright spin-wheel 6 passed. Screenshot checked.
+
+## 462. Spin Wheel report: all six figure cards in one row (2026-12-14)
+
+Owner request: "align in one line" (Report tab cards).
+
+- `features/guest-engagement/spin-wheel-view.tsx`: the figure grid is `lg:grid-cols-6` (was 5, so "Discount given" wrapped to a second row). Phones keep 2 columns and tablets 3. Labels and values truncate inside the card, with the full value shown on hover, so a long amount can't stretch a card.
+- Web tsc/eslint clean. Playwright was not run for this class-only change.
+
+## 463. Spin Wheel Rewards list: Delete (2026-12-14)
+
+Owner request: "add delete option to list".
+
+- API `DELETE /spin-wheel/rewards/:rewardId` (204; Admins with spinWheel.manage, active location only). Only a reward that was never used can be deleted (409 "A redeemed reward cannot be deleted." otherwise), because a redeemed one is on a bill or was handed over and counts in the report. The guest's spin is kept, so the guest does not get the spin back. Audited as `guest_reward.deleted` with the code, title, kind, and guest.
+- Web: the Rewards tab's Actions column has a red Delete button for every unused reward (next to Mark given or "Used at checkout"), with a confirmation dialog. Redeemed rewards show "—".
+- Tests: the API test deletes an unused reward (another business 404, Receptionist 403, Admin 204, then 404), checks the code no longer works at checkout, that the spin is kept, and the audit entry. Deleting a redeemed reward gives 409. Playwright deletes an unused reward from the list and checks that a redeemed one has no Delete. API e2e guest-engagement 11 passed; Playwright spin-wheel 6 passed.
+
+## 464. Guest spin page: Start button in the centre of the wheel (2026-12-14)
+
+Owner request: "instead of spin wheel button add start button at center of circle".
+
+- `features/guest-engagement/public-feedback-page.tsx`: the full-width "Spin the wheel" button is gone. A round white START button (76px, dark ring) sits on the wheel's centre and does not turn with it. It shows "…" while spinning. When more than one spin is left, "N spins left" shows under the wheel. When locked, the lock stays in the centre and the reason shows underneath (the disabled bottom button is gone).
+- Tests: Playwright checks the Start button is centred on the wheel (within 2px), that there is no "Spin the wheel" button, and spins with it. Screenshot checked. Spin-wheel 6 passed.
+
+## 465. Checkout: the spin wheel discount is applied without a code (2026-12-14)
+
+Owner request: "remove coupon code concept here add discount amount or percentage after spin what get add directly here".
+
+- API `GET /check-out/stays/:stayId/rewards`: the stay guest's unused, unexpired discount rewards at this hotel that fit the bill now, each with its discount worked out. The reward won from this stay's own link comes first, then the one expiring soonest. Rewards that do not fit (room type, smallest bill, currency) are left out. `reward-check` and `rewardCode` on checkout stay as they were; the server checks the reward again at checkout.
+- Web checkout (Payment step): the "Spin wheel reward code" box and Apply code are gone. If the guest has a discount, a green "Spin wheel discount" box shows it already applied ("10% off room charges · -₹300.00", valid until), with Remove discount / Apply discount. If the guest won more than one, a select picks which. Nothing shows when the guest has none. Totals and the confirmation say "Spin wheel discount" instead of the code.
+- The saved bill line keeps its "Reward CODE · title" description (the bill's record), so the bill and its WhatsApp message still name the code.
+- Tests: API test lists the guest's discount (500.00), returns nothing for another guest's stay and nothing once used. Playwright brings the guest who won back as a walk-in, checks there is no code box, that the discount is applied (3,024.00), removes it (3,360.00) and applies it again, checks out, and checks the next stay has no discount box. Web/API tsc and lint clean; API e2e guest-engagement + check-out 20 passed; Playwright spin-wheel + check-out 11 passed. (Note: the Playwright API runs from apps/api/dist, which only the dev server or `pnpm --filter @hms/api build` refreshes.)
+
+## 466. Checkout spin wheel discount shows the link sent (2026-12-14)
+
+Owner request: "display sent url here" (the Spin wheel discount box at checkout).
+
+- `RewardCheck` (shared) has `wonAt` and `linkPath` (the guest's `/spin/<token>` link the reward was won on). The API fills them for `GET /check-out/stays/:id/rewards` and `reward-check`.
+- Web checkout: under the applied discount, "Sent link: https://…/spin/…" (opens in a new tab), and "won <date, time>" next to "valid until". When the guest won more than one discount, each choice in the list shows its won date and time, so two "10% off room charges" choices can be told apart.
+- Tests: API checks linkPath and wonAt; Playwright checks the box shows the same link the WhatsApp message sent. API tsc/oxlint and web tsc/eslint clean; API e2e guest-engagement + check-out 20 passed; Playwright spin-wheel + check-out 11 passed. Screenshot checked.
+
+## 467. No coupon codes for guests; staff enter the won discount at checkout (2026-12-14)
+
+Owner requests: "remove coupon code concept" (guest spin page), "add spin wheel discount adding field and url display like before", and "just enter what win offer on checkout page".
+
+- Guest spin page (`public-feedback-page.tsx`): the reward card no longer shows the code or the copy button. It says "Valid until … The discount is added to your bill at checkout; no code needed."
+- Checkout Payment step (`check-out-view.tsx`): the green "Spin wheel discount" box is always there for staff with billing.manage.
+  - When the guest's own unused discount is found, it is applied as before (Remove discount / Apply won discount, a choice when there are several).
+  - Otherwise staff enter what the guest won: Discount type (Percentage (%) / Amount (INR)) and Discount. It applies straight away to the totals and the confirmation ("20% off room charges · -₹600.00"). A percentage over 100 is refused on Review checkout.
+  - "Sent link:" shows the link the applied discount was won on, or else this stay's spin wheel link if one was created.
+- API:
+  - `CheckOutDto.spinDiscount { kind: PERCENT_DISCOUNT | AMOUNT_DISCOUNT, value }`: needs billing.manage (403 otherwise). It can't be used together with rewardCode (400), and must be more than 0, with a percentage up to 100. It is taken off the room charges before tax and is never more than them. It is audited in `reservation.checked_out` as `spinDiscount { kind, value, amount }`.
+  - The checkout preview has `roomChargesNet`, so the page shows the same amount.
+  - Bill lines for spin wheel discounts (won or entered) are now "Spin wheel discount · <offer>" instead of "Reward CI-… · <offer>". Bills made before keep their old wording.
+  - Codes still exist inside the system: staff see them in the Rewards list and can search by them, and `reward-check` / `rewardCode` still work.
+- Tests: unit spec (line wording, roomNet); API e2e checks the entered discount (15% → 900.00 off, total 5712.00; bad values 400; with a code 400; without billing.manage 403; audit; an amount is capped at the room charges) and the won-discount line wording. Playwright: the guest card has no code; the bill message says "Spin wheel discount · 10% OFF"; on the guest's third stay staff enter 150% (refused), 20% (-₹600.00, 2,688.00), then an amount of 500 (2,800.00) and check out. API tsc/oxlint and web tsc/eslint clean; API unit 6 passed; API e2e guest-engagement + check-out 21 passed; Playwright spin-wheel 6 passed (after renaming the test's button to "Apply won discount"); check-out specs passed in the same build's earlier run. Screenshots checked.
+
+## 468. Hydration mismatch from the phone table-card labels (2026-12-14)
+
+Owner report: Next.js dev overlay "A tree hydrated but some attributes of the server rendered HTML didn't match the client properties" on a table (`data-label="GRC / Booking no."`, "Guest", "Rooms"…).
+
+- Cause: `components/layout/table-card-labels.tsx` (root layout) writes `data-label` on every `.ui-table` cell as soon as it starts. A table that is already in the server HTML but is hydrated later (a later Suspense boundary) then had attributes React did not render, so React reported the mismatch.
+- Fix: a table is labelled only once React has taken it over (React marks the element with a `__reactFiber…` key). Tables not hydrated yet are checked again after 150 ms, because hydration changes nothing the MutationObserver sees. Labels, the phone card layout, and wide screens are unchanged.
+- Checks: web tsc/eslint clean; Playwright mobile-table-cards + check-out 6 passed. React only reports this mismatch in dev mode, so the production-build tests cannot show it; it was not reproduced or re-checked in the dev overlay.
+
 ---
 
 ## 15. Exact next task

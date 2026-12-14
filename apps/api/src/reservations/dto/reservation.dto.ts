@@ -239,7 +239,7 @@ export class NoShowDto {
 // An advance payment recorded after booking.
 export class RecordPaymentDto extends AdvancePaymentDto {}
 
-// Which reservations the list shows: booked ones (Reservations page) or walk-in check-ins (Walk-in Check-ins page).
+// Which reservations the list shows: booked ones not yet checked in or out (Reservations page) or walk-in check-ins.
 export const RESERVATION_KINDS = ['BOOKED', 'WALK_IN'] as const;
 
 // Sort orders for the list.
@@ -283,7 +283,7 @@ export class ListReservationsQueryDto extends PaginationQueryDto {
   @IsIn(RESERVATION_SORTS)
   sort?: (typeof RESERVATION_SORTS)[number];
 
-  @ApiPropertyOptional({ enum: RESERVATION_KINDS, description: 'BOOKED: everything except walk-ins; WALK_IN: walk-in check-ins only; empty: all' })
+  @ApiPropertyOptional({ enum: RESERVATION_KINDS, description: 'BOOKED: bookings that are not walk-ins and not checked in or out; WALK_IN: walk-in check-ins only; empty: all' })
   @Transform(trimOrNull)
   @IsOptional()
   @IsIn(RESERVATION_KINDS)

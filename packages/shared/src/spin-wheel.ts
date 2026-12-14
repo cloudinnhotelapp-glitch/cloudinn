@@ -229,6 +229,10 @@ export interface RewardCheck {
   /** The discount on this stay's bill as it stands now (the server works it out again at checkout). */
   discount: string;
   description: string;
+  /** When the guest won it (ISO time). */
+  wonAt: string;
+  /** The spin wheel link the guest was sent and spun on, such as "/spin/abc..." (owner request 2026-12-14). */
+  linkPath: string;
 }
 
 /** The Spin Wheel report. */

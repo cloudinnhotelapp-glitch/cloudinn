@@ -604,6 +604,9 @@ model BusinessUser {
   status             BusinessUserStatus @default(ACTIVE)
   /// Argon2id hash; the plaintext password is never stored.
   passwordHash       String
+  /// The password last set in Staff Management, encrypted (AES-256-GCM, key derived from SESSION_SECRET) so an Admin can
+  /// view it (owner request 2026-12-14). Shown only while it still matches passwordHash; cleared when the login is removed.
+  passwordSealed     String?            @db.VarChar(512)
   mustChangePassword Boolean            @default(true)
   passwordChangedAt  DateTime?          @db.Timestamptz(3)
   failedLoginCount   Int                @default(0)

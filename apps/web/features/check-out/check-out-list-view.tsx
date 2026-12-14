@@ -10,6 +10,7 @@ import type { CheckedOutStay, Paginated } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { searchInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
+import { RowActions, type RowAction } from '@/components/ui/row-actions';
 import { DEFAULT_PAGE_SIZE, Pagination } from '@/components/ui/pagination';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -83,11 +84,16 @@ export function CheckOutListView() {
                   <th>Bill</th>
                   <th className="text-right">Total</th>
                   <th>Balance</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {stays.data.items.map((stay) => {
                   const due = stay.bill ? Number(stay.bill.balance) > 0 : false;
+                  // View details after check-out (owner request 2026-12-14 "after checkout view details option to this list"):
+                  // the stay's page with the guest, rooms, payments, and bills; and the bill itself when there is one.
+                  const actions: RowAction[] = [{ label: 'View details', icon: 'eye', tone: 'blue', href: `/reservations/${stay.reservationId}` }];
+                  if (stay.bill) actions.push({ label: 'View bill', icon: 'receipt', tone: 'emerald', href: `/bills/${stay.bill.id}` });
                   return (
                     <tr key={stay.stayId}>
                       <td className="whitespace-nowrap text-sm">
@@ -121,6 +127,9 @@ export function CheckOutListView() {
                       <td className="text-right tabular-nums">{stay.bill ? formatMoney(stay.bill.total, stay.currencyCode) : '—'}</td>
                       <td className="whitespace-nowrap">
                         {stay.bill && (due ? <StatusBadge status="UNPAID" label={`Due ${formatMoney(stay.bill.balance, stay.currencyCode)}`} /> : <StatusBadge status="PAID" label="Paid" />)}
+                      </td>
+                      <td className="text-right">
+                        <RowActions label={`Actions for room ${stay.roomNumber}, ${stay.guest.fullName}`} actions={actions} />
                       </td>
                     </tr>
                   );

@@ -100,10 +100,13 @@ describe('spin wheel rules', () => {
       ['TAX', '684.00'],
     ]);
     expect([bill.subtotal.toFixed(2), bill.total.toFixed(2)]).toEqual(['5700.00', '6384.00']);
-    expect(rewardLineAmount(bill, 'CI-ABCDEFGH').toFixed(2)).toBe('500.00');
+    expect(rewardLineAmount(bill).toFixed(2)).toBe('500.00');
+    // The line names the offer, not the code (owner request 2026-12-14).
+    expect(bill.lines[2]!.description).toBe('Spin wheel discount · 10% off');
+    expect(bill.roomNet.toFixed(2)).toBe('6000.00');
     // On the whole bill: 10% of 6200 = 620.
     const whole = draftBill(room, [{ description: 'Laundry', amount: '200' }], D('12'), [], undefined, { code: 'CI-X', title: 't', kind: 'PERCENT_DISCOUNT', value: '10.00', maxDiscountAmount: null, appliesTo: 'WHOLE_BILL' });
-    expect(rewardLineAmount(whole, 'CI-X').toFixed(2)).toBe('620.00');
+    expect(rewardLineAmount(whole).toFixed(2)).toBe('620.00');
 
     const plain = draftBill(room, [], D('12'));
     expect(failure(() => assertRewardFitsBill(reward({ minBillAmount: D('7000') }), plain, 'type-1', 'INR'))).toMatch(/at least/);

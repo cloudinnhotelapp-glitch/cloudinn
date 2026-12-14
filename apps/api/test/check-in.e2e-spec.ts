@@ -133,6 +133,13 @@ describe('Check-in (e2e)', () => {
     expect(detail.body.rooms[0]).toMatchObject({ status: 'CHECKED_IN', stay: { id: done.stays[0].stayId, status: 'IN_HOUSE', grcNumber: done.stays[0].grcNumber } });
     expect(detail.body.allowed).toMatchObject({ edit: false, cancel: false, checkIn: false, recordPayment: true });
     expect(detail.body.history.at(-1)).toMatchObject({ action: 'reservation.checked_in', details: ['Checked in', `GRC: ${done.stays[0].grcNumber}`] });
+
+    // The booking leaves the Reservations list and shows on the Check-in list instead (owner request 2026-12-14); asking
+    // the Reservations list for checked-in bookings finds none.
+    const numbers = (page: { body: { items: { reservationNumber: string }[] } }) => page.body.items.map((row) => row.reservationNumber);
+    expect(numbers(await as('RECEPTIONIST').get('/reservations').query({ kind: 'BOOKED', pageSize: 100 }).expect(200))).not.toContain(made.reservationNumber);
+    expect(numbers(await as('RECEPTIONIST').get('/reservations').query({ kind: 'BOOKED', status: 'CHECKED_IN', pageSize: 100 }).expect(200))).toEqual([]);
+    expect(numbers(await as('RECEPTIONIST').get('/reservations').query({ status: 'CHECKED_IN', pageSize: 100 }).expect(200))).toContain(made.reservationNumber);
     const stay = await prisma.stay.findUniqueOrThrow({ where: { id: done.stays[0].stayId } });
     expect(stay).toMatchObject({ status: 'IN_HOUSE', adults: 2, children: 0, checkedInByUserId: tenant.users.RECEPTIONIST.id });
     expect(stay.expectedCheckOutDate.toISOString().slice(0, 10)).toBe(d(2));

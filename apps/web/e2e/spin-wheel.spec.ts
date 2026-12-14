@@ -33,11 +33,11 @@ async function api<T>(page: Page, method: 'GET' | 'POST', path: string, body?: o
 }
 
 // A walk-in for one night (3,000.00 + 12%) in the first free room; returns the room number.
-async function walkIn(page: Page, name: string): Promise<string> {
+async function walkIn(page: Page, name: string, guestId?: string): Promise<string> {
   const free = await api<{ rooms: { id: string; roomNumber: string }[] }>(page, 'GET', `/availability/rooms?checkInDate=${day(0)}&checkOutDate=${day(1)}&vacantNow=true&availableOnly=true`);
   const room = free.rooms[0]!;
   await api(page, 'POST', '/check-in/walk-in', {
-    guest: { fullName: name, phone: '+91 98450 70011', idDocumentType: 'PASSPORT', idDocumentNumber: `SW${runId}${randomBytes(3).toString("hex").toUpperCase()}` },
+    ...(guestId ? { guestId } : { guest: { fullName: name, phone: '+91 98450 70011', idDocumentType: 'PASSPORT', idDocumentNumber: `SW${runId}${randomBytes(3).toString("hex").toUpperCase()}` } }),
     checkOutDate: day(1),
     adults: 1,
     room: { roomId: room.id },
@@ -81,38 +81,29 @@ test.describe.serial('Guest review and spin wheel', () => {
     await expect(page.getByRole('heading', { name: 'Spin Wheel Offers', level: 1 })).toBeVisible();
     await expect(page.getByTestId('wheel-state')).toHaveText('Wheel not published');
 
-    // Two offers: 10% off (up to 500) and "better luck next time". The form explains a missing value first.
-    for (const [name, kind, value] of [
-      ['10% off next stay', 'PERCENT_DISCOUNT', '10'],
-      ['Better luck next time', 'NO_PRIZE', ''],
-    ] as const) {
-      await page.getByRole('button', { name: 'Add offer' }).first().click();
-      const dialog = page.getByRole('dialog', { name: 'Add offer' });
-      await dialog.getByLabel('Offer name').fill(name);
-      await dialog.getByLabel('Type').selectOption(kind);
-      if (value) {
-        await dialog.getByRole('button', { name: 'Add offer' }).click();
-        await expect(dialog.getByText('Enter the discount value (more than 0).')).toBeVisible();
-        await dialog.getByLabel('Discount (%)').fill(value);
-        await dialog.getByLabel('Maximum discount (INR)').fill('500');
-        await dialog.getByLabel('Terms shown to the guest').fill('Valid on room charges of your next stay.');
-      }
-      await dialog.getByRole('button', { name: 'Add offer' }).click();
-      await expect(dialog).toBeHidden();
-      await expect(page.getByRole('table', { name: 'Offers' })).toContainText(name);
-    }
-    await expect(page.getByRole('table', { name: 'Offers' })).toContainText('10% off room charges (up to INR 500.00)');
-
-    // The wheel: two segments; the chances must total 100%.
-    await page.getByRole('tab', { name: 'Wheel' }).click();
+    // No separate offer list or offer popup (owner requests 2026-12-14): the Wheel tab opens first, and each segment
+    // sets its own type and discount; saving the wheel creates the offers. Two segments: 10% off and "better luck next
+    // time"; a missing discount is explained first.
+    await expect(page.getByRole('tab', { name: 'Offers' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Wheel' })).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('button', { name: 'Add segment' }).click();
     await page.getByRole('button', { name: 'Add segment' }).click();
     const segments = page.getByRole('list', { name: 'Segments' }).getByRole('listitem');
     await expect(segments).toHaveCount(2);
+    await expect(segments.nth(0).getByLabel('Offer', { exact: true })).toHaveCount(0);
     await segments.nth(0).getByLabel('Segment 1 label').fill('10% OFF');
-    await segments.nth(0).getByLabel('Chance %').fill('60');
+    await expect(segments.nth(0).getByLabel('Type')).toHaveValue('PERCENT_DISCOUNT');
+    await segments.nth(0).getByLabel('Chance %').fill('100');
     await segments.nth(1).getByLabel('Segment 2 label').fill('Try again');
-    await segments.nth(1).getByLabel('Offer').selectOption({ label: 'Better luck next time' });
+    await segments.nth(1).getByLabel('Type').selectOption('NO_PRIZE');
+    await expect(segments.nth(1).getByLabel('Discount (%)')).toHaveCount(0);
+    await segments.nth(1).getByLabel('Chance %').fill('0');
+    await page.getByRole('button', { name: 'Save wheel' }).click();
+    await expect(page.getByText('Enter the discount for every discount segment (more than 0).')).toBeVisible();
+    await segments.nth(0).getByLabel('Discount (%)').fill('10');
+
+    // The chances must total 100%.
+    await segments.nth(0).getByLabel('Chance %').fill('60');
     await segments.nth(1).getByLabel('Chance %').fill('30');
     await expect(page.getByTestId('chance-total')).toHaveText('Total 90.00% (must be 100%)');
     await page.getByRole('button', { name: 'Save wheel' }).click();
@@ -130,6 +121,13 @@ test.describe.serial('Guest review and spin wheel', () => {
     await page.getByRole('button', { name: 'Publish wheel' }).click();
     await expect(page.getByText('Spin wheel published. Guests can spin it from their link.')).toBeVisible();
     await expect(page.getByTestId('wheel-state')).toHaveText('Wheel published');
+    // Saving made one offer per segment, named after its label, with the segment's type and discount.
+    const saved = (await (await page.request.get('/api/v1/spin-wheel')).json()) as { offers: { name: string; kind: string; value: string | null }[]; segments: { offerId: string }[] };
+    expect(saved.offers.map((o) => [o.name, o.kind, o.value === null ? null : Number(o.value)])).toEqual(expect.arrayContaining([['10% OFF', 'PERCENT_DISCOUNT', 10], ['Try again', 'NO_PRIZE', null]]));
+    // After a reload the segment shows the saved type and discount again.
+    await page.reload();
+    await expect(segments.nth(0).getByLabel('Discount (%)')).toHaveValue('10');
+    await expect(segments.nth(1).getByLabel('Type')).toHaveValue('NO_PRIZE');
     await page.screenshot({ path: testInfo.outputPath('spin-wheel-admin.png'), fullPage: true });
 
     // Receptionists do not see the Admin page.
@@ -205,7 +203,7 @@ test.describe.serial('Guest review and spin wheel', () => {
     const old = await guestContext.newPage();
     await old.goto(oldLink);
     await expect(old).toHaveURL(feedbackLink);
-    await expect(old.getByRole('button', { name: 'Spin the wheel' })).toBeVisible();
+    await expect(old.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
     await old.close();
     // No feedback form and nothing locked: the wheel is ready.
     await expect(guest.getByRole('button', { name: 'Send feedback' })).toHaveCount(0);
@@ -215,33 +213,41 @@ test.describe.serial('Guest review and spin wheel', () => {
     await guest.screenshot({ path: testInfo.outputPath('spin-phone-ready.png'), fullPage: true });
 
     // The guest spins; the server's result (here always the discount) is shown with its code.
-    await guest.getByRole('button', { name: 'Spin the wheel' }).click();
+    // The Start button sits on the centre of the wheel (owner request 2026-12-14), with no separate button under it.
+    const start = guest.getByRole('button', { name: 'Start', exact: true });
+    const wheelBox = (await guest.getByTestId('spin-wheel-svg').boundingBox())!;
+    const startBox = (await start.boundingBox())!;
+    expect(Math.abs(startBox.x + startBox.width / 2 - (wheelBox.x + wheelBox.width / 2))).toBeLessThan(2);
+    expect(Math.abs(startBox.y + startBox.height / 2 - (wheelBox.y + wheelBox.height / 2))).toBeLessThan(2);
+    await expect(guest.getByRole('button', { name: /Spin the wheel/ })).toHaveCount(0);
+    await start.click();
     const card = guest.getByTestId('reward-card');
     await expect(card).toContainText('Congratulations!', { timeout: 15_000 });
-    await expect(card).toContainText('10% off next stay');
-    await expect(card).toContainText('Valid on room charges of your next stay.');
-    rewardCode = ((await guest.getByTestId('reward-code').textContent()) ?? '').trim();
-    expect(rewardCode).toMatch(/^CI-[2-9A-HJ-NP-Z]{8}$/);
-    // The copy button puts the code on the clipboard (owner request 2026-12-06 "add copy icon to copy code").
-    await guest.getByRole('button', { name: `Copy code ${rewardCode}` }).click();
-    await expect(guest.getByRole('button', { name: 'Code copied' })).toContainText('Copied');
-    expect(await guest.evaluate(() => navigator.clipboard.readText())).toBe(rewardCode);
-    await expect(guest.getByRole('button', { name: /Spin the wheel/ })).toHaveCount(0);
+    // The offer is named after its segment (owner request 2026-12-14: offers are set in the segments).
+    await expect(card).toContainText('10% OFF');
+    // No code (owner request 2026-12-14 "remove coupon code concept"): the hotel adds the discount at checkout.
+    await expect(guest.getByTestId('reward-code')).toHaveCount(0);
+    await expect(guest.getByRole('button', { name: /Copy code/ })).toHaveCount(0);
+    await expect(card).toContainText('The discount is added to your bill at checkout; no code needed.');
+    await expect(card).not.toContainText(/CI-[2-9A-HJ-NP-Z]{8}/);
+    await expect(guest.getByRole('button', { name: /^(Start|Spinning)$/ })).toHaveCount(0);
     await fitsWidth(guest);
     await guest.screenshot({ path: testInfo.outputPath('spin-phone-reward.png'), fullPage: true });
     // Reloading shows the same reward and no new spin.
     await guest.reload();
-    await expect(guest.getByTestId('reward-code')).toHaveText(rewardCode);
+    await expect(guest.getByTestId('reward-card')).toContainText('10% OFF');
     await expect(guest.getByTestId('wheel-locked')).toHaveText('You have already won a reward.');
 
     // The Admin sees the reward in the Spin Wheel page's Rewards tab (a discount: used at checkout, not marked given).
     const page = await signIn(browser, fixture().spinWheel.users.ADMIN);
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Spin Wheel Offers' }).click();
     await page.getByRole('tab', { name: 'Rewards' }).click();
-    await page.getByLabel('Search rewards').fill(rewardCode.toLowerCase());
+    await page.getByLabel('Search rewards').fill(guestName);
     await page.getByRole('search').getByRole('button', { name: 'Search' }).click();
-    const row = page.getByRole('row', { name: new RegExp(rewardCode) });
-    await expect(row).toContainText(guestName);
+    const row = page.getByRole('row', { name: new RegExp(guestName) });
+    // Staff still see the reward's code in the list, to find it.
+    rewardCode = /CI-[2-9A-HJ-NP-Z]{8}/.exec((await row.textContent()) ?? '')?.[0] ?? '';
+    expect(rewardCode).toMatch(/^CI-/);
     await expect(row).toContainText('Not used yet');
     await expect(row).toContainText('Used at checkout');
     await expect(row.getByRole('button', { name: 'Mark given' })).toHaveCount(0);
@@ -251,45 +257,77 @@ test.describe.serial('Guest review and spin wheel', () => {
 
   test('the reward is redeemed once at checkout', async ({ browser }, testInfo) => {
     const page = await signIn(browser, fixture().spinWheel.users.RECEPTIONIST);
-    const nextGuest = `Meera Return ${runId}`;
-    const room = await walkIn(page, nextGuest);
-    await openCheckout(page, nextGuest, room);
-    const rewardBox = page.getByRole('region', { name: 'Reward code' });
-    // The Apply button lines up with the code box (owner request 2026-12-06 "fix alignment").
-    const codeBox = await rewardBox.getByLabel(/^Spin wheel reward code/).boundingBox();
-    const button = await rewardBox.getByRole('button', { name: 'Apply code' }).boundingBox();
-    expect(Math.abs(codeBox!.y - button!.y)).toBeLessThanOrEqual(1);
-    expect(Math.abs(codeBox!.height - button!.height)).toBeLessThanOrEqual(1);
-    await rewardBox.screenshot({ path: testInfo.outputPath('reward-code-box.png') });
-    await rewardBox.getByLabel(/^Spin wheel reward code/).fill('CI-NOTREAL2');
-    await rewardBox.getByRole('button', { name: 'Apply code' }).click();
-    await expect(rewardBox).toContainText('No reward with this code was found at this hotel.');
-    await rewardBox.getByLabel(/^Spin wheel reward code/).fill(rewardCode.toLowerCase());
-    await rewardBox.getByRole('button', { name: 'Apply code' }).click();
-    await expect(rewardBox).toContainText(`Reward ${rewardCode}`);
+    // The guest who won comes back (owner request 2026-12-14: no code is typed; the discount the guest won is applied).
+    const guests = await api<{ items: { id: string; fullName: string }[] }>(page, 'GET', `/guests?search=${encodeURIComponent(guestName)}`);
+    const guestId = guests.items.find((g) => g.fullName === guestName)!.id;
+    const room = await walkIn(page, guestName, guestId);
+    await openCheckout(page, guestName, room);
+    await expect(page.getByLabel(/reward code/i)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Apply code' })).toHaveCount(0);
+    const rewardBox = page.getByRole('region', { name: 'Spin wheel discount' });
+    await expect(rewardBox.getByTestId('spin-discount')).toContainText('10% off');
+    await expect(rewardBox).not.toContainText(rewardCode);
+    // The link the guest was sent and won it on (owner request 2026-12-14 "display sent url here").
+    await expect(rewardBox.getByTestId('spin-discount-link')).toHaveText(feedbackLink);
+    await rewardBox.screenshot({ path: testInfo.outputPath('spin-discount-box.png') });
     // 3,000.00 less 10% (300.00) = 2,700.00; 12% tax 324.00; total 3,024.00.
     const totals = page.getByRole('complementary', { name: 'Totals' });
+    await expect(totals).toContainText('Spin wheel discount');
     await expect(totals).toContainText('-₹300.00');
+    await expect(totals).toContainText('₹3,024.00');
+    // Removing it takes it off the bill; applying it again puts it back.
+    await rewardBox.getByRole('button', { name: 'Remove discount' }).click();
+    await expect(totals).not.toContainText('Spin wheel discount');
+    await expect(totals).toContainText('₹3,360.00');
+    await rewardBox.getByRole('button', { name: 'Apply won discount' }).click();
     await expect(totals).toContainText('₹3,024.00');
     await payCash(page, '3024');
     await page.getByRole('button', { name: 'Review checkout' }).click();
     const review = page.getByRole('dialog', { name: `Confirm checkout of room ${room}` });
-    await expect(review).toContainText(rewardCode);
+    await expect(review).toContainText('Spin wheel discount');
+    await expect(review).toContainText('-₹300.00');
     await review.getByRole('button', { name: 'Confirm checkout' }).click();
     await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1$/);
-    const whatsapp = page.getByRole('dialog', { name: `Send to ${nextGuest} on WhatsApp` });
-    await expect(whatsapp.getByTestId('bill-whatsapp-message')).toContainText(`Reward ${rewardCode}`);
+    const whatsapp = page.getByRole('dialog', { name: `Send to ${guestName} on WhatsApp` });
+    // The bill line names the offer, not the code (owner request 2026-12-14).
+    await expect(whatsapp.getByTestId('bill-whatsapp-message')).toContainText('Spin wheel discount · 10% OFF');
+    await expect(whatsapp.getByTestId('bill-whatsapp-message')).not.toContainText(rewardCode);
     await expect(whatsapp.getByTestId('bill-whatsapp-message')).toContainText('Total: ₹3,024.00');
     await whatsapp.getByRole('button', { name: 'Cancel' }).click();
 
-    // Used: refused at the next checkout.
-    const third = `Meera Third ${runId}`;
-    const thirdRoom = await walkIn(page, third);
-    await openCheckout(page, third, thirdRoom);
-    const box = page.getByRole('region', { name: 'Reward code' });
-    await box.getByLabel(/^Spin wheel reward code/).fill(rewardCode);
-    await box.getByRole('button', { name: 'Apply code' }).click();
-    await expect(box).toContainText(`Reward ${rewardCode} has already been redeemed.`);
+    // Used: not offered at the guest's next checkout.
+    const thirdRoom = await walkIn(page, guestName, guestId);
+    await openCheckout(page, guestName, thirdRoom);
+    const thirdTotals = page.getByRole('complementary', { name: 'Totals' });
+    await expect(thirdTotals).toContainText('₹3,360.00');
+    const enterBox = page.getByRole('region', { name: 'Spin wheel discount' });
+    await expect(enterBox).not.toContainText('Remove discount');
+    await expect(enterBox).toContainText('Enter what the guest won on the spin wheel');
+
+    // Owner request 2026-12-14 "just enter what win offer on checkout page": staff type what the guest won.
+    await enterBox.getByLabel('Discount type').selectOption('PERCENT_DISCOUNT');
+    await enterBox.getByLabel('Discount (%)').fill('150');
+    await page.getByRole('button', { name: 'Review checkout' }).click();
+    await expect(page.getByText('Enter the spin wheel discount as a percentage from 0.01 to 100.')).toBeVisible();
+    // 20% of 3,000.00 = 600.00; 2,400.00 + 12% tax 288.00 = 2,688.00.
+    await enterBox.getByLabel('Discount (%)').fill('20');
+    await expect(enterBox.getByTestId('spin-discount')).toHaveText('20% off room charges · -₹600.00');
+    await expect(thirdTotals).toContainText('Spin wheel discount');
+    await expect(thirdTotals).toContainText('₹2,688.00');
+    await enterBox.screenshot({ path: testInfo.outputPath('spin-discount-entered.png') });
+    // An amount instead: 500.00 off; 2,500.00 + 300.00 = 2,800.00.
+    await enterBox.getByLabel('Discount type').selectOption('AMOUNT_DISCOUNT');
+    await enterBox.getByLabel('Discount (INR)').fill('500');
+    await expect(thirdTotals).toContainText('₹2,800.00');
+    await payCash(page, '2800');
+    await page.getByRole('button', { name: 'Review checkout' }).click();
+    const thirdReview = page.getByRole('dialog', { name: `Confirm checkout of room ${thirdRoom}` });
+    await expect(thirdReview).toContainText('off room charges · -₹500.00');
+    await thirdReview.getByRole('button', { name: 'Confirm checkout' }).click();
+    await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1$/);
+    const thirdMessage = page.getByRole('dialog', { name: `Send to ${guestName} on WhatsApp` }).getByTestId('bill-whatsapp-message');
+    await expect(thirdMessage).toContainText('Spin wheel discount');
+    await expect(thirdMessage).toContainText('Total: ₹2,800.00');
 
     await page.close();
     // The Rewards tab shows it redeemed, with the bill.
@@ -299,6 +337,8 @@ test.describe.serial('Guest review and spin wheel', () => {
     await admin.getByLabel('Search rewards').fill(rewardCode);
     await admin.getByRole('search').getByRole('button', { name: 'Search' }).click();
     await expect(admin.getByRole('row', { name: new RegExp(rewardCode) })).toContainText(/Redeemed[\s\S]*bill /);
+    // A redeemed reward cannot be deleted (owner request 2026-12-14: Delete is only for rewards never used).
+    await expect(admin.getByRole('row', { name: new RegExp(rewardCode) }).getByRole('button', { name: /^Delete reward/ })).toHaveCount(0);
     await admin.close();
   });
 
@@ -332,8 +372,25 @@ test.describe.serial('Guest review and spin wheel', () => {
     // The guest's page works before checkout.
     const guest = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await guest.goto(link);
-    await expect(guest.getByRole('button', { name: 'Spin the wheel' })).toBeVisible();
+    await guest.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(guest.getByTestId('reward-card')).toContainText('Congratulations!', { timeout: 15_000 });
     await guest.close();
+    // Owner request 2026-12-14: an unused reward can be deleted from the Rewards list.
+    const admin = await signIn(browser, fixture().spinWheel.users.ADMIN);
+    await admin.goto('/spin-wheel');
+    await admin.getByRole('tab', { name: 'Rewards' }).click();
+    await admin.getByLabel('Search rewards').fill(name);
+    await admin.getByRole('search').getByRole('button', { name: 'Search' }).click();
+    const unused = /CI-[2-9A-HJ-NP-Z]{8}/.exec((await admin.getByRole('row', { name: new RegExp(name) }).textContent()) ?? '')?.[0] ?? '';
+    expect(unused).toMatch(/^CI-/);
+    await admin.getByLabel('Search rewards').fill(unused);
+    await admin.getByRole('search').getByRole('button', { name: 'Search' }).click();
+    await admin.getByRole('row', { name: new RegExp(unused) }).getByRole('button', { name: `Delete reward ${unused}` }).click();
+    const confirm = admin.getByRole('dialog', { name: `Delete reward ${unused}?` });
+    await confirm.getByRole('button', { name: 'Delete reward' }).click();
+    await expect(confirm).toBeHidden();
+    await expect(admin.getByText('No reward matches this search.')).toBeVisible();
+    await admin.close();
     await page.close();
   });
 

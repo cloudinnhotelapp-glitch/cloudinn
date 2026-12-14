@@ -8,12 +8,12 @@
     "node": ">=24.0.0",
     "pnpm": ">=10.34.0 <11"
   },
-  "//scripts": "Run the apps locally, build everything, or run checks. The shared package is built once after install (and by build:shared after editing it), never concurrently.",
+  "//scripts": "Run the apps locally, build everything, or run checks. The shared package is built after install and before each API dev start (dev, dev:api; not dev:web, so two builds never run at once), so the API never runs with an old copy (found 2026-12-14: new location fields were refused as \"should not exist\"); build:shared rebuilds it after editing.",
   "scripts": {
     "postinstall": "pnpm build:shared",
     "build:shared": "pnpm --filter @hms/shared build",
-    "dev": "pnpm --parallel --filter @hms/api --filter @hms/web dev",
-    "dev:api": "pnpm --filter @hms/api dev",
+    "dev": "pnpm build:shared && pnpm --parallel --filter @hms/api --filter @hms/web dev",
+    "dev:api": "pnpm build:shared && pnpm --filter @hms/api dev",
     "dev:web": "pnpm --filter @hms/web dev",
     "dev:testdb": "node scripts/dev-test-db.mjs",
     "build": "pnpm build:shared && pnpm --filter @hms/api build && pnpm --filter @hms/web build",

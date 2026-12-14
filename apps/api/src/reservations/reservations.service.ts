@@ -132,6 +132,9 @@ export function asConflict(error: unknown): never {
 }
 
 // Service holding the reservation rules for business users.
+// Booked reservations whose guests have checked in or out: listed on the Check-in and Check-out pages, not Reservations.
+const CHECKED_IN_OR_OUT = ['CHECKED_IN', 'CHECKED_OUT'] as const;
+
 @Injectable()
 export class ReservationsService {
   constructor(
@@ -154,7 +157,9 @@ export class ReservationsService {
       ...(query.kind === 'WALK_IN'
         ? { source: 'WALK_IN' }
         : query.kind === 'BOOKED'
-          ? { AND: [{ OR: [{ source: null }, { source: { not: 'WALK_IN' } }] }] }
+          ? // Once the guest checks in, the booking leaves the Reservations page for the Check-in list, and then the
+            // Check-out list (owner request 2026-12-14 "removed from this list if reservated guests checkin and checkout").
+            { AND: [{ OR: [{ source: null }, { source: { not: 'WALK_IN' } }] }, { status: { notIn: [...CHECKED_IN_OR_OUT] } }] }
           : {}),
       ...(query.from ? { checkOutDate: { gt: dateOnly(query.from) } } : {}),
       ...(query.to ? { checkInDate: { lte: dateOnly(query.to) } } : {}),

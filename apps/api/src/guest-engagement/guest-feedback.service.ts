@@ -118,6 +118,23 @@ export class GuestFeedbackService {
     return this.rowView(row, today);
   }
 
+  // Deletes a reward from the Rewards tab (owner request 2026-12-14). Only a reward that was never used can be deleted: a
+  // redeemed one is part of a bill (or was handed over) and of the report's discount figures, so it stays. The guest's spin
+  // stays too, so spins used are not given back. Deletion is audited with the reward's code and title.
+  async deleteReward(scope: PropertyScope, rewardId: string, actor: AuditActor): Promise<void> {
+    const reward = await this.prisma.guestReward.findFirst({ where: { id: rewardId, ...scope } });
+    if (!reward) throw new NotFoundException('Reward not found.');
+    if (reward.status === 'REDEEMED') throw new ConflictException('A redeemed reward cannot be deleted.');
+    await this.prisma.$transaction(async (tx) => {
+      const removed = await tx.guestReward.deleteMany({ where: { id: reward.id, ...scope, status: 'ISSUED' } });
+      if (removed.count !== 1) throw new ConflictException('A redeemed reward cannot be deleted.');
+      await this.audit.record(
+        { ...actor, ...scope, action: 'guest_reward.deleted', entityType: 'GuestReward', entityId: reward.id, metadata: { code: reward.code, title: reward.title, kind: reward.kind, guestId: reward.guestId } },
+        tx,
+      );
+    });
+  }
+
   // Records that staff opened WhatsApp with the spin wheel link (click to chat; delivery is not known to CloudInn).
   async whatsappOpened(scope: PropertyScope, feedbackId: string, actor: AuditActor): Promise<BillFeedbackInvite> {
     const found = await this.prisma.guestFeedback.findFirst({ where: { id: feedbackId, ...scope } });

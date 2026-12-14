@@ -3,7 +3,7 @@
 // nights, rates, tax, totals, earlier payments, and balances are always worked out on the server.
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, Max, Min, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { trimOrNull } from '../../businesses/dto/business.dto.js';
 import { MONEY_MESSAGE, MONEY_PATTERN, moneyInput } from '../../common/http/validation.js';
 import { MAX_EXTRA_HOURS } from '@hms/shared';
@@ -44,6 +44,19 @@ export class ExtraHoursDto {
   @Transform(moneyInput)
   @Matches(MONEY_PATTERN, { message: `discount ${MONEY_MESSAGE}` })
   discount?: string | null;
+}
+
+// The spin wheel discount the guest won, entered at checkout (owner request 2026-12-14 "just enter what win offer on
+// checkout page"): a percentage or an amount off the room charges, before tax.
+export class SpinDiscountDto {
+  @ApiProperty({ enum: ['PERCENT_DISCOUNT', 'AMOUNT_DISCOUNT'] })
+  @IsIn(['PERCENT_DISCOUNT', 'AMOUNT_DISCOUNT'], { message: 'Choose a percentage or an amount for the spin wheel discount.' })
+  kind!: 'PERCENT_DISCOUNT' | 'AMOUNT_DISCOUNT';
+
+  @ApiProperty({ example: '10.00', description: 'The percentage (up to 100) or the amount' })
+  @Transform(moneyInput)
+  @Matches(MONEY_PATTERN, { message: `Spin wheel discount ${MONEY_MESSAGE}` })
+  value!: string;
 }
 
 // Checking one stay out.
@@ -102,6 +115,12 @@ export class CheckOutDto {
   @IsString()
   @MaxLength(20)
   rewardCode?: string | null;
+
+  @ApiPropertyOptional({ type: SpinDiscountDto, description: 'The spin wheel discount the guest won, entered by staff (not with rewardCode); needs billing.manage' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SpinDiscountDto)
+  spinDiscount?: SpinDiscountDto | null;
 
   @ApiPropertyOptional({ description: 'Whether the guest agrees to receive offers on WhatsApp (owner request 2026-12-07); a change needs guests.manage and is audited' })
   @IsOptional()
