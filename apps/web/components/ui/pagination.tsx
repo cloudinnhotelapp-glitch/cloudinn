@@ -5,7 +5,7 @@
 // card above it (see .ui-table-footer in globals.css) and stacks on narrow screens.
 import { Icon, type IconName } from './icons';
 
-// Rows-per-page choices: the reference table's 5/10/25/50 plus 20, the original page size of several CloudInn lists.
+// Rows-per-page choices: the reference table's 5/10/25/50 plus 20, the original page size of several CloudMyHotel lists.
 export const PAGE_SIZE_OPTIONS = [5, 10, 20, 25, 50] as const;
 
 // Default rows per page for lists loaded in full (the reference shows 10); server-paged lists keep their original sizes.

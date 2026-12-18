@@ -10,7 +10,8 @@ import type { Env } from './config/env.validation.js';
 
 // Creates the app, applies global setup, and starts listening for HTTP requests.
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  // rawBody keeps the exact bytes of each request for webhook signatures (Channel Manager, owner request 2026-12-18).
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   configureApp(app);
   app.enableShutdownHooks();
 

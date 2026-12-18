@@ -36,6 +36,15 @@ export interface GuestSummary {
   createdAt: string;
 }
 
+/** Most extra IDs a guest can have besides the main ID (owner request 2026-12-18). */
+export const GUEST_OTHER_IDS_MAX = 4;
+
+/** One more ID of the guest: its type and number. */
+export interface GuestOtherId {
+  type: GuestDocumentType;
+  number: string;
+}
+
 // The full guest profile. `notes` is present only for roles allowed to read restricted notes (`notesVisible` says which).
 export interface GuestDetail extends Omit<GuestSummary, 'idDocumentNumberMasked'> {
   addressLine: string | null;
@@ -44,6 +53,10 @@ export interface GuestDetail extends Omit<GuestSummary, 'idDocumentNumberMasked'
   /** Date only, "YYYY-MM-DD". */
   dateOfBirth: string | null;
   idDocumentNumber: string | null;
+  /** The guest's GST number (GSTIN), if any. */
+  gstin: string | null;
+  /** More IDs besides the main one (empty when none). */
+  otherIds: GuestOtherId[];
   notesVisible: boolean;
   notes: string | null;
   /** Uploaded ID files (Phase 6.2 adds uploads); deleted files are not counted. */

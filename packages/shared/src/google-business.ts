@@ -1,5 +1,5 @@
 // Google Business Profile integration (owner request 2026-12-11): the types shared by the API and the web app. Every
-// value shown comes from Google's official Business Profile APIs (or CloudInn's own copy of what Google returned); nothing
+// value shown comes from Google's official Business Profile APIs (or CloudMyHotel's own copy of what Google returned); nothing
 // here is invented. OAuth tokens never appear in any of these types.
 
 // ───────────── Connection and locations ─────────────
@@ -20,7 +20,7 @@ export const GOOGLE_ERROR_CODES = [
   'GOOGLE_NOT_CONFIGURED', // the server has no OAuth client
   'GOOGLE_NOT_CONNECTED', // the business has not connected a Google account
   'GOOGLE_RECONNECT_REQUIRED', // the refresh token was revoked or expired
-  'GOOGLE_LOCATION_NOT_MAPPED', // the active CloudInn location has no Google location
+  'GOOGLE_LOCATION_NOT_MAPPED', // the active CloudMyHotel location has no Google location
   'GOOGLE_ACCESS_NOT_APPROVED', // the Cloud project has no Business Profile API access (quota 0) or the API is not enabled
   'GOOGLE_PERMISSION_DENIED', // the Google account may not manage this location
   'GOOGLE_NOT_FOUND',
@@ -63,7 +63,7 @@ export interface GoogleBusinessStatus {
     notificationsRegisteredAt: string | null;
   } | null;
   locations: GoogleLocationMapping[];
-  /** The mapping of the session's active CloudInn location, if any. */
+  /** The mapping of the session's active CloudMyHotel location, if any. */
   activeMapping: GoogleLocationMapping | null;
   unreadNotifications: number;
 }
@@ -82,9 +82,9 @@ export interface GoogleAvailableLocation {
   address: string | null;
   placeId: string | null;
   mapsUri: string | null;
-  /** The CloudInn location of this business it is mapped to. */
+  /** The CloudMyHotel location of this business it is mapped to. */
   mappedTo: { cloudInnLocationId: string; name: string } | null;
-  /** True when another CloudInn business already uses this Google location (no details are shown). */
+  /** True when another CloudMyHotel business already uses this Google location (no details are shown). */
   unavailable: boolean;
 }
 
@@ -164,11 +164,11 @@ export interface GoogleProfile {
   services: string[];
   mapsUri: string | null;
   placeId: string | null;
-  /** When CloudInn last read the profile from Google. */
+  /** When CloudMyHotel last read the profile from Google. */
   syncedAt: string;
 }
 
-/** Fields CloudInn edits through Business Information `locations.patch` (each sent with its own updateMask path). */
+/** Fields CloudMyHotel edits through Business Information `locations.patch` (each sent with its own updateMask path). */
 export interface UpdateGoogleProfileBody {
   title?: string;
   description?: string | null;
@@ -231,7 +231,7 @@ export interface GoogleReviewList {
   page: number;
   pageSize: number;
   total: number;
-  /** From Google's reviews.list response (the whole location, not only the reviews CloudInn has copied). */
+  /** From Google's reviews.list response (the whole location, not only the reviews CloudMyHotel has copied). */
   averageRating: number | null;
   totalReviewCount: number | null;
   syncedAt: string | null;
@@ -247,7 +247,7 @@ export interface GoogleReviewHistoryRow {
 
 // ───────────── Photos and videos ─────────────
 
-/** CloudInn's photo categories and the Google `locationAssociation.category` each one is sent as. */
+/** CloudMyHotel's photo categories and the Google `locationAssociation.category` each one is sent as. */
 export const GOOGLE_PHOTO_CATEGORIES = ['EXTERIOR', 'INTERIOR', 'ROOMS', 'FOOD_AND_DRINK', 'COMMON_AREA', 'TEAMS', 'ADDITIONAL'] as const;
 export type GooglePhotoCategory = (typeof GOOGLE_PHOTO_CATEGORIES)[number];
 export const GOOGLE_PHOTO_CATEGORY_LABELS: Record<string, string> = {
@@ -283,7 +283,7 @@ export interface GoogleMediaRow {
   width: number | null;
   height: number | null;
   createTime: string | null;
-  /** Set for media uploaded from CloudInn. */
+  /** Set for media uploaded from CloudMyHotel. */
   uploadedByName: string | null;
 }
 
@@ -397,7 +397,7 @@ export interface GooglePerformanceView {
     metric: GoogleDailyMetric;
     label: string;
     total: number;
-    /** The same number of days just before `from`, when CloudInn has them; null otherwise. */
+    /** The same number of days just before `from`, when CloudMyHotel has them; null otherwise. */
     previousTotal: number | null;
     daily: { date: string; value: number }[];
   }[];
@@ -408,7 +408,7 @@ export interface GooglePerformanceView {
 
 // ───────────── Notifications ─────────────
 
-/** Google notification types CloudInn can receive (Q&A types were discontinued by Google on 2025-11-03). */
+/** Google notification types CloudMyHotel can receive (Q&A types were discontinued by Google on 2025-11-03). */
 export const GOOGLE_NOTIFICATION_TYPES = ['NEW_REVIEW', 'UPDATED_REVIEW', 'GOOGLE_UPDATE', 'NEW_CUSTOMER_MEDIA', 'DUPLICATE_LOCATION', 'VOICE_OF_MERCHANT_UPDATED'] as const;
 export type GoogleNotificationType = (typeof GOOGLE_NOTIFICATION_TYPES)[number];
 export const GOOGLE_NOTIFICATION_TYPE_LABELS: Record<GoogleNotificationType, string> = {
@@ -425,7 +425,7 @@ export interface GoogleNotificationRow {
   type: string;
   label: string;
   locationName: string | null;
-  /** The CloudInn page it concerns. */
+  /** The CloudMyHotel page it concerns. */
   link: string | null;
   read: boolean;
   createdAt: string;

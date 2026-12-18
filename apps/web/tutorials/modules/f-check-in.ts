@@ -54,9 +54,9 @@ async function noPayment(d: Director): Promise<void> {
   await d.click(step(d.page, /Payment/).getByRole('radio', { name: 'No payment received' }));
 }
 
-// Review check-in, then Confirm check-in; ends on the GRC page.
+// Check-in, then Confirm check-in; ends on the GRC page.
 async function confirmCheckIn(d: Director, title: RegExp): Promise<void> {
-  await d.click(main(d.page).getByRole('button', { name: 'Review check-in' }));
+  await d.click(main(d.page).getByRole('button', { name: 'Check-in', exact: true }));
   const review = dialog(d.page, title);
   await review.waitFor();
   await d.wait(1200);
@@ -84,7 +84,7 @@ export const checkIn: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to check in a guest who has a reservation.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. റിസർവേഷനുള്ള ഒരു അതിഥിയെ എങ്ങനെ ചെക്ക്-ഇൻ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to check in a guest who has a reservation.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. റിസർവേഷനുള്ള ഒരു അതിഥിയെ എങ്ങനെ ചെക്ക്-ഇൻ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Reservations, and click the guest’s reservation number. You can also start from the room card on the Dashboard. Click Check in.',
         ml: 'Reservations തുറന്ന് അതിഥിയുടെ റിസർവേഷൻ നമ്പറിൽ ക്ലിക്ക് ചെയ്യുക. ഡാഷ്‌ബോർഡിലെ റൂം കാർഡിൽ നിന്നും തുടങ്ങാം. Check in ക്ലിക്ക് ചെയ്യുക.',
@@ -114,8 +114,8 @@ export const checkIn: TutorialScript[] = [
       },
       { en: 'The estimated bill on the right shows the room charges, tax, and what will be outstanding after check-in.', ml: 'വലതുവശത്തെ ഏകദേശ ബില്ലിൽ റൂം ചാർജ്, ടാക്സ്, ചെക്ക്-ഇന്നിനു ശേഷം അടയ്ക്കാൻ ബാക്കിയുള്ളത് എന്നിവ കാണാം.', run: (d) => d.point(main(d.page).getByRole('complementary', { name: 'Estimate' }), 'Estimated bill', 2600) },
       {
-        en: 'Click Review check-in. Check the summary, then click Confirm check-in.',
-        ml: 'Review check-in ക്ലിക്ക് ചെയ്യുക. സംഗ്രഹം പരിശോധിച്ച് Confirm check-in ക്ലിക്ക് ചെയ്യുക.',
+        en: 'Click Check-in. Check the summary, then click Confirm check-in.',
+        ml: 'Check-in ക്ലിക്ക് ചെയ്യുക. സംഗ്രഹം പരിശോധിച്ച് Confirm check-in ക്ലിക്ക് ചെയ്യുക.',
         run: (d) => confirmCheckIn(d, /^Confirm check-in of GVM-R4/),
       },
       {
@@ -139,7 +139,7 @@ export const checkIn: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to check in a guest who arrives without a reservation.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. റിസർവേഷനില്ലാതെ എത്തുന്ന അതിഥിയെ എങ്ങനെ ചെക്ക്-ഇൻ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to check in a guest who arrives without a reservation.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. റിസർവേഷനില്ലാതെ എത്തുന്ന അതിഥിയെ എങ്ങനെ ചെക്ക്-ഇൻ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Check-in from the side menu, and click New check-in.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Check-in തുറന്ന് New check-in ക്ലിക്ക് ചെയ്യുക.',
@@ -156,7 +156,7 @@ export const checkIn: TutorialScript[] = [
         ml: 'Stay എന്ന ഭാഗത്ത് ചെക്ക്-ഇൻ ഇപ്പോഴാണ്. ചെക്ക്-ഔട്ട് തീയതിയും മുതിർന്നവരുടെയും കുട്ടികളുടെയും എണ്ണവും തിരഞ്ഞെടുക്കുക.',
         run: async (d) => {
           const stay = step(d.page, /Stay/).first();
-          await d.point(stay.getByRole('textbox', { name: 'Check-out date' }), undefined, 1500);
+          await d.point(stay.getByLabel(/^Check-out date/), undefined, 1500);
           await d.type(stay.getByRole('spinbutton', { name: 'Adults' }), '2');
         },
       },
@@ -193,8 +193,8 @@ export const checkIn: TutorialScript[] = [
         },
       },
       {
-        en: 'Click Review check-in, check the summary, and click Confirm check-in.',
-        ml: 'Review check-in ക്ലിക്ക് ചെയ്ത്, സംഗ്രഹം പരിശോധിച്ച്, Confirm check-in ക്ലിക്ക് ചെയ്യുക.',
+        en: 'Click Check-in, check the summary, and click Confirm check-in.',
+        ml: 'Check-in ക്ലിക്ക് ചെയ്ത്, സംഗ്രഹം പരിശോധിച്ച്, Confirm check-in ക്ലിക്ക് ചെയ്യുക.',
         run: (d) => confirmCheckIn(d, /^Confirm/),
       },
       {
@@ -218,7 +218,7 @@ export const checkIn: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to add the guest’s ID proof while checking in.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ചെക്ക്-ഇൻ ചെയ്യുമ്പോൾ അതിഥിയുടെ ID പ്രൂഫ് എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to add the guest’s ID proof while checking in.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ചെക്ക്-ഇൻ ചെയ്യുമ്പോൾ അതിഥിയുടെ ID പ്രൂഫ് എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open the arriving guest’s reservation from Reservations, and click Check in.', ml: 'Reservations-ൽ നിന്ന് എത്തുന്ന അതിഥിയുടെ റിസർവേഷൻ തുറന്ന് Check in ക്ലിക്ക് ചെയ്യുക.', run: (d) => openArrival(d) },
       {
         en: 'Step two, Guest and ID, shows the guest’s details and their identification. The ID type is required before check-in.',
@@ -266,7 +266,7 @@ export const checkIn: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to record a payment when the guest checks in.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അതിഥി ചെക്ക്-ഇൻ ചെയ്യുമ്പോൾ പേയ്‌മെന്റ് എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to record a payment when the guest checks in.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അതിഥി ചെക്ക്-ഇൻ ചെയ്യുമ്പോൾ പേയ്‌മെന്റ് എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open the arriving guest’s reservation from Reservations, and click Check in. Complete the guest and stay steps as usual.',
         ml: 'Reservations-ൽ നിന്ന് എത്തുന്ന അതിഥിയുടെ റിസർവേഷൻ തുറന്ന് Check in ക്ലിക്ക് ചെയ്യുക. അതിഥി, താമസം എന്നീ ഘട്ടങ്ങൾ സാധാരണ പോലെ പൂർത്തിയാക്കുക.',
@@ -309,8 +309,8 @@ export const checkIn: TutorialScript[] = [
         run: (d) => d.point(main(d.page).getByRole('complementary', { name: 'Estimate' }), 'Estimated bill', 2800),
       },
       {
-        en: 'Click Review check-in, and Confirm check-in. The payments are saved on the guest’s bill.',
-        ml: 'Review check-in, തുടർന്ന് Confirm check-in ക്ലിക്ക് ചെയ്യുക. പേയ്‌മെന്റുകൾ അതിഥിയുടെ ബില്ലിൽ സേവ് ആകുന്നു.',
+        en: 'Click Check-in, and Confirm check-in. The payments are saved on the guest’s bill.',
+        ml: 'Check-in, തുടർന്ന് Confirm check-in ക്ലിക്ക് ചെയ്യുക. പേയ്‌മെന്റുകൾ അതിഥിയുടെ ബില്ലിൽ സേവ് ആകുന്നു.',
         run: (d) => confirmCheckIn(d, /^Confirm check-in of GVM-R4/),
       },
       { en: 'You can now record payments at check-in. Thank you for watching.', ml: 'ഇനി ചെക്ക്-ഇൻ സമയത്ത് പേയ്‌മെന്റുകൾ രേഖപ്പെടുത്താം. കണ്ടതിന് നന്ദി.' },
@@ -330,7 +330,7 @@ export const checkIn: TutorialScript[] = [
     start: '/dashboard',
     prepare: extraBedsIn103,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to add an extra bed while checking in.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ചെക്ക്-ഇൻ ചെയ്യുമ്പോൾ എക്സ്ട്രാ ബെഡ് എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to add an extra bed while checking in.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ചെക്ക്-ഇൻ ചെയ്യുമ്പോൾ എക്സ്ട്രാ ബെഡ് എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open the arriving guest’s reservation from Reservations, and click Check in. Complete the guest and ID step.',
         ml: 'Reservations-ൽ നിന്ന് എത്തുന്ന അതിഥിയുടെ റിസർവേഷൻ തുറന്ന് Check in ക്ലിക്ക് ചെയ്യുക. അതിഥിയും ID-യും എന്ന ഘട്ടം പൂർത്തിയാക്കുക.',
@@ -377,13 +377,13 @@ export const checkIn: TutorialScript[] = [
     order: 1,
     title: 'How to Complete the Guest Registration Card (GRC)',
     titleMl: 'ഗസ്റ്റ് രജിസ്ട്രേഷൻ കാർഡ് (GRC) പൂർത്തിയാക്കുന്ന വിധം',
-    description: 'Fill in the travel details at check-in, and read the Guest Registration Card that CloudInn makes for each room.',
-    descriptionMl: 'ചെക്ക്-ഇൻ സമയത്ത് യാത്രാ വിവരങ്ങൾ പൂരിപ്പിക്കുക, ഓരോ റൂമിനും CloudInn തയ്യാറാക്കുന്ന ഗസ്റ്റ് രജിസ്ട്രേഷൻ കാർഡ് കാണുക.',
+    description: 'Fill in the travel details at check-in, and read the Guest Registration Card that CloudMyHotel makes for each room.',
+    descriptionMl: 'ചെക്ക്-ഇൻ സമയത്ത് യാത്രാ വിവരങ്ങൾ പൂരിപ്പിക്കുക, ഓരോ റൂമിനും CloudMyHotel തയ്യാറാക്കുന്ന ഗസ്റ്റ് രജിസ്ട്രേഷൻ കാർഡ് കാണുക.',
     role: 'RECEPTIONIST',
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how the Guest Registration Card, or GRC, is filled in.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഗസ്റ്റ് രജിസ്ട്രേഷൻ കാർഡ് അഥവാ GRC എങ്ങനെ പൂരിപ്പിക്കുന്നു എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how the Guest Registration Card, or GRC, is filled in.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഗസ്റ്റ് രജിസ്ട്രേഷൻ കാർഡ് അഥവാ GRC എങ്ങനെ പൂരിപ്പിക്കുന്നു എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'The GRC is made at check-in from what you enter. Open the arriving guest’s reservation, and click Check in. Their details and ID come from step two.',
         ml: 'ചെക്ക്-ഇൻ സമയത്ത് നിങ്ങൾ നൽകുന്ന വിവരങ്ങളിൽ നിന്നാണ് GRC തയ്യാറാക്കുന്നത്. എത്തുന്ന അതിഥിയുടെ റിസർവേഷൻ തുറന്ന് Check in ക്ലിക്ക് ചെയ്യുക. അവരുടെ വിവരങ്ങളും ID-യും രണ്ടാമത്തെ ഘട്ടത്തിൽ നിന്ന് വരുന്നു.',
@@ -440,7 +440,7 @@ export const checkIn: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to print the Guest Registration Card, or send it on WhatsApp.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഗസ്റ്റ് രജിസ്ട്രേഷൻ കാർഡ് എങ്ങനെ പ്രിന്റ് ചെയ്യാം, അല്ലെങ്കിൽ WhatsApp-ൽ അയയ്ക്കാം എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to print the Guest Registration Card, or send it on WhatsApp.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഗസ്റ്റ് രജിസ്ട്രേഷൻ കാർഡ് എങ്ങനെ പ്രിന്റ് ചെയ്യാം, അല്ലെങ്കിൽ WhatsApp-ൽ അയയ്ക്കാം എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'The card opens by itself after check-in. To open it later, open Check-in from the side menu, and click the guest’s GRC number.',
         ml: 'ചെക്ക്-ഇന്നിനു ശേഷം കാർഡ് സ്വയം തുറക്കും. പിന്നീട് തുറക്കാൻ സൈഡ് മെനുവിൽ നിന്ന് Check-in തുറന്ന് അതിഥിയുടെ GRC നമ്പറിൽ ക്ലിക്ക് ചെയ്യുക.',
@@ -474,8 +474,8 @@ export const checkIn: TutorialScript[] = [
         },
       },
       {
-        en: 'Open WhatsApp opens the chat with the message ready. You press send in WhatsApp yourself; CloudInn does not send anything on its own.',
-        ml: 'Open WhatsApp സന്ദേശം തയ്യാറാക്കി ചാറ്റ് തുറക്കുന്നു. WhatsApp-ൽ send അമർത്തുന്നത് നിങ്ങൾ തന്നെയാണ്; CloudInn സ്വയം ഒന്നും അയയ്ക്കുന്നില്ല.',
+        en: 'Open WhatsApp opens the chat with the message ready. You press send in WhatsApp yourself; CloudMyHotel does not send anything on its own.',
+        ml: 'Open WhatsApp സന്ദേശം തയ്യാറാക്കി ചാറ്റ് തുറക്കുന്നു. WhatsApp-ൽ send അമർത്തുന്നത് നിങ്ങൾ തന്നെയാണ്; CloudMyHotel സ്വയം ഒന്നും അയയ്ക്കുന്നില്ല.',
         run: async (d) => {
           await d.point(dialog(d.page, /^Send to .* on WhatsApp/).getByRole('button', { name: 'Open WhatsApp' }), 'Open WhatsApp', 2400);
           await d.page.keyboard.press('Escape');
@@ -497,7 +497,7 @@ export const checkIn: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to move a guest who is staying with you to another room.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടലിൽ താമസിക്കുന്ന അതിഥിയെ മറ്റൊരു റൂമിലേക്ക് എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to move a guest who is staying with you to another room.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടലിൽ താമസിക്കുന്ന അതിഥിയെ മറ്റൊരു റൂമിലേക്ക് എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Check-in from the side menu. It lists the guests who are checked in now. Open the actions button at the end of the guest’s row.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Check-in തുറക്കുക. ഇപ്പോൾ ചെക്ക്-ഇൻ ആയ അതിഥികളെ ഇവിടെ കാണാം. അതിഥിയുടെ വരിയുടെ അവസാനമുള്ള ആക്ഷൻസ് ബട്ടൺ തുറക്കുക.',

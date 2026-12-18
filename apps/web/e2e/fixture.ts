@@ -72,6 +72,8 @@ export interface UiFixture {
   website: FixtureTenant;
   /** One room; its Admin connects Google Business Profile through the local stand-in (owner request 2026-12-11). */
   googleBusiness: FixtureTenant;
+  /** Fifteen rooms; its Admin allocates rooms online and direct in the Channel Manager (owner request 2026-12-18). */
+  channels: FixtureTenant;
   /** Two rooms; its Manager gives a group check-in a discount (owner request 2026-11-29). */
   groupDiscount: FixtureTenant;
   /** Two rooms; its Manager checks a guest in and out, billed with GST (Without GST removed 2026-12-10). */
@@ -82,7 +84,7 @@ export interface UiFixture {
   assistant: FixtureTenant;
   /** Two rooms; its Admin schedules maintenance and handles the reminder popup (owner request 2026-12-11). */
   maintenanceReminders: FixtureTenant;
-  /** One room; its users rate CloudInn from the account menu and the monthly popup (owner request 2026-12-11). */
+  /** One room; its users rate CloudMyHotel from the account menu and the monthly popup (owner request 2026-12-11). */
   appFeedback: FixtureTenant;
   /** Two rooms; its Manager records assets with warranty and invoice scans (owner request 2026-11-30). */
   assets: FixtureTenant;

@@ -1,6 +1,6 @@
 // Role-selection popup on /login (Admin, Manager, Receptionist, and Staff, which opens the staff sign-in — not a hotel picker), styled like the reference popup
 // ("How do you want to get paid?"): 24px-radius white card with a large shadow over a backdrop drawn like the sign-in brand panel (green gradient, dot texture, soft glows; the "role-popup" class in globals.css); header
-// with the 44px CloudInn logo and an extrabold title; option cards in a grid. No subtitle and no hint line below the
+// with the 44px CloudMyHotel logo and an extrabold title; option cards in a grid. No subtitle and no hint line below the
 // cards (owner request 2026-11-18 "remove text below welcome to cloudinn and footer text"). Per the
 // owner it has no close button and no footer (no system status or "Maybe later"); Escape still dismisses it and the
 // button behind it reopens it. Choosing a role opens that role's login page and keeps any "?next=" return address; the
@@ -22,7 +22,7 @@ import { LanguageSwitch } from '@/lib/i18n/language-scope';
 import { ROLE_OPTIONS, safeNextPath } from './business-roles';
 import { RoleCard, StaffCard } from './role-card';
 
-// The 'Learn more about CloudInn' arrow at the foot of the screen is hidden for now (owner request 2026-12-14 "hide link for
+// The 'Learn more about CloudMyHotel' arrow at the foot of the screen is hidden for now (owner request 2026-12-14 "hide link for
 // now"). Set to true to show it again; the landing page itself (/home) is unchanged.
 const SHOW_LANDING_LINK = false;
 
@@ -86,7 +86,7 @@ export function RoleSelection({ next }: { next: string | null }) {
         className={`m-auto max-h-[calc(100vh/var(--app-zoom,1)-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-hidden rounded-[24px] border border-slate-100 bg-white p-0 text-slate-900 shadow-2xl outline-none role-popup ${hydrated ? '' : 'fixed inset-0 z-50'}`}
       >
         <div className="flex max-h-[calc(100vh/var(--app-zoom,1)-2rem)] flex-col">
-          {/* Header (reference: px-6 pt-6 pb-4, bottom hairline), led by the CloudInn logo. */}
+          {/* Header (reference: px-6 pt-6 pb-4, bottom hairline), led by the CloudMyHotel logo. */}
           <div className="relative shrink-0 border-b border-slate-100 px-6 pb-4 pt-6">
             <div className="flex flex-wrap items-center gap-3">
               <CloudInnLogo className="h-11 w-11 rounded-2xl!" />
@@ -127,7 +127,7 @@ export function RoleSelection({ next }: { next: string | null }) {
             data-testid="landing-arrow"
             className="fixed inset-x-0 bottom-4 z-10 mx-auto hidden w-fit flex-col items-center gap-0.5 rounded-2xl px-4 py-1.5 text-white/85 no-underline transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white [@media(min-height:560px)]:flex"
           >
-            <span className="text-xs font-semibold tracking-wide">{t('Learn more about CloudInn')}</span>
+            <span className="text-xs font-semibold tracking-wide">{t('Learn more about CloudMyHotel')}</span>
             {/* A large, thin chevron, as in the example. */}
             <Icon name="chevronDown" className="-my-2 h-16 w-16 motion-safe:animate-bounce" style={{ fontVariationSettings: "'FILL' 0, 'wght' 200, 'GRAD' 0, 'opsz' 48" }} />
           </Link>

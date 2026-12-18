@@ -1,5 +1,5 @@
 // Partner expenses (owner request 2026-12-09 "Partner-wise expense management in Super Admin"): a Super Admin records,
-// edits, and deletes CloudInn's own expenses with the partner who paid each, filters them, and sees per partner what they
+// edits, and deletes CloudMyHotel's own expenses with the partner who paid each, filters them, and sees per partner what they
 // paid and what subscription payments they received (refunds left out). Every change is audited; bad input is refused.
 // Unique partner names keep these figures apart from other tests' data.
 import type { INestApplication } from '@nestjs/common';

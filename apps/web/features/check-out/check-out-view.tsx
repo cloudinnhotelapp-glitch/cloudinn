@@ -467,7 +467,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
           <p className="m-0 text-xs text-slate-500">Preview. The server works out every amount again when you confirm.</p>
           <FormErrors messages={errors} />
           <Button onClick={review} disabled={!p.allowed.checkOut} className="w-full">
-            Review checkout
+            Check-out
           </Button>
           {/* The review and spin wheel link on WhatsApp, before checkout too (owner request 2026-12-06). */}
           {can('billing.manage') && p.allowed.checkOut && (

@@ -1,4 +1,4 @@
-// Pure conversions between Google's Business Profile resources and CloudInn's shared types (owner request 2026-12-11).
+// Pure conversions between Google's Business Profile resources and CloudMyHotel's shared types (owner request 2026-12-11).
 // Field names follow Google's official reference (Business Information v1 Location, v4 Review / MediaItem / LocalPost,
 // Lodging v1, Performance v1). Unknown or missing values become null; nothing is invented.
 import {
@@ -17,7 +17,7 @@ import {
   type SaveGooglePostBody,
 } from '@hms/shared';
 
-// ───────────── Google resource shapes (only the fields CloudInn reads) ─────────────
+// ───────────── Google resource shapes (only the fields CloudMyHotel reads) ─────────────
 
 export interface GDate {
   year?: number;

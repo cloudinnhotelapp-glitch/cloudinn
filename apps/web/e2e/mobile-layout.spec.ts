@@ -43,7 +43,7 @@ test('on a phone set to dark, the sign-in pages keep the logo and text readable'
   for (const path of ['/login/staff', '/login/admin', '/reseller/login', '/reseller/register']) {
     await page.goto(path);
     const wordmark = page
-      .locator('span', { hasText: /^CloudInn$/ })
+      .locator('span', { hasText: /^CloudMyHotel$/ })
       .filter({ visible: true })
       .first();
     await expect(wordmark).toBeVisible();
@@ -59,7 +59,7 @@ test('on a phone set to dark, the sign-in pages keep the logo and text readable'
       await colour(
         page
           .getByRole('banner')
-          .locator('span', { hasText: /^CloudInn$/ })
+          .locator('span', { hasText: /^CloudMyHotel$/ })
           .first(),
       ),
     ),

@@ -1,5 +1,5 @@
 // Configurable GRC numbering per business (owner request 2026-12-11: "Implement configurable GRC numbering for each
-// CloudInn business"). A business's Admins (permission "grc.manage", Settings → GRC Number Configuration) and the Super
+// CloudMyHotel business"). A business's Admins (permission "grc.manage", Settings → GRC Number Configuration) and the Super
 // Admin (business page → Business details) choose the standard numbers ("CCBLR-2026-2027/12") or a custom prefix, starting
 // number, and number of digits ("GRC-00045"). The configuration and the running numbers are kept per business
 // (businessId), so every business has its own series; business routes take the business from the session only.

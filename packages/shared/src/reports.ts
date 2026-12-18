@@ -71,7 +71,7 @@ export const DETAILED_REPORT_INFO: Record<DetailedReportKind, { title: string; p
   revenue: { title: 'Revenue', period: 'range', description: 'Billed revenue day by day: room charges, food and services, tax, credit notes, and payments collected.' },
   'gst-statement': { title: 'Monthly GST Statement', period: 'month', description: 'Every bill with GST in the month, with taxable value, CGST, SGST, and credit notes, for filing returns.' },
   'guest-rates': { title: 'Guest Rate Report', period: 'range', description: 'The rate each arriving guest was given, against the room’s standard rate, with discounts and reasons.' },
-  payouts: { title: 'Payout Report', period: 'range', description: 'Money paid out by the hotel, with GST, by expense type and payment method.' },
+  payouts: { title: 'Expense Report', period: 'range', description: 'Money paid out by the hotel, with GST, by expense type and payment method.' },
 };
 
 // What a column holds: text, a hotel date (YYYY-MM-DD), an amount (decimal string in the location's currency), a count,

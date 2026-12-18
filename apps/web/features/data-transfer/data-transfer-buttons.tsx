@@ -3,7 +3,7 @@
 // export and import on list pages itself"). Export downloads every guest of the business or every room of the active
 // location as a CSV file (opens in Excel and Google Sheets). Import opens a popup: download a template, or choose a file
 // from the old system; the file is checked first (nothing saved), showing which columns were recognised, how many rows
-// are new, which are already in CloudInn (skipped, never overwritten), and which have mistakes (by line number); then
+// are new, which are already in CloudMyHotel (skipped, never overwritten), and which have mistakes (by line number); then
 // "Import N" adds the new rows. Every rule is enforced by the API.
 // Also on the Walk-in Check-ins list (export every check-in; import past stays from the old system as history) and the
 // Check-out list (export the guests in house; export only) (owner request 2026-11-19 "use export import option for
@@ -87,9 +87,9 @@ export function DataTransferButtons({ kind, onImported, exportOnly = false, mont
   async function download(what: 'excel' | 'template') {
     setBusy(what);
     try {
-      if (what === 'excel' && staff) save(await apiBlob(`${base}/export?month=${month ?? ''}`), `cloudinn-${kind}-${month}.xlsx`);
-      else if (what === 'excel') save(await apiBlob(`${base}/export?format=xlsx`), `cloudinn-${kind}-${new Date().toISOString().slice(0, 10)}.xlsx`);
-      else save(await apiBlob(`${base}/template`), `cloudinn-${kind}-template.csv`);
+      if (what === 'excel' && staff) save(await apiBlob(`${base}/export?month=${month ?? ''}`), `cloudmyhotel-${kind}-${month}.xlsx`);
+      else if (what === 'excel') save(await apiBlob(`${base}/export?format=xlsx`), `cloudmyhotel-${kind}-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      else save(await apiBlob(`${base}/template`), `cloudmyhotel-${kind}-template.csv`);
     } catch (error) {
       notify(errorMessages(error).join(' '), 'error');
     } finally {
@@ -144,7 +144,7 @@ export function DataTransferButtons({ kind, onImported, exportOnly = false, mont
     if (result.newFloors.length > 0) parts.push(`new floors: ${result.newFloors.join(', ')}`);
     if (result.newRoomTypes.length > 0) parts.push(`new room types: ${result.newRoomTypes.join(', ')}`);
     if (result.newGuests > 0) parts.push(`${count(result.newGuests, 'new guest', 'new guests')}`);
-    if (result.skipped.length > 0) parts.push(`${count(result.skipped.length, 'row', 'rows')} already in CloudInn skipped`);
+    if (result.skipped.length > 0) parts.push(`${count(result.skipped.length, 'row', 'rows')} already in CloudMyHotel skipped`);
     if (result.failed.length > 0) parts.push(`${count(result.failed.length, 'row', 'rows')} with mistakes not imported`);
     notify(`Import finished: ${parts.join('; ')}.`);
     onImported?.();
@@ -229,20 +229,20 @@ export function DataTransferButtons({ kind, onImported, exportOnly = false, mont
 }
 
 // What the check found: recognised and ignored columns, and the new, skipped, and failed rows.
-// Staff reports call the left-out rows "Skipped": besides days or salaries already in CloudInn, they include absent days.
+// Staff reports call the left-out rows "Skipped": besides days or salaries already in CloudMyHotel, they include absent days.
 function Summary({ result, noun, nouns, staff }: { result: DataImportResult; noun: string; nouns: string; staff: boolean }) {
   return (
     <div className="flex flex-col gap-3" data-testid="import-check">
       <dl className="m-0 grid grid-cols-3 gap-2 text-center">
         <Figure label={`New ${nouns}`} value={result.created} tone="text-emerald-700 dark:text-emerald-300" />
-        <Figure label={staff ? 'Skipped' : 'Already in CloudInn'} value={result.skipped.length} tone="text-slate-700 dark:text-slate-200" />
+        <Figure label={staff ? 'Skipped' : 'Already in CloudMyHotel'} value={result.skipped.length} tone="text-slate-700 dark:text-slate-200" />
         <Figure label="With mistakes" value={result.failed.length} tone="text-red-600 dark:text-red-300" />
       </dl>
       <p className="m-0 text-sm text-slate-600 dark:text-slate-300">
         {count(result.total, 'row', 'rows')} in the file. Columns used: {result.matched.map((m) => (m.column === m.header ? m.header : `${m.column} → ${m.header}`)).join(', ')}.
         {result.ignored.length > 0 && ` Ignored columns: ${result.ignored.join(', ')}.`}
       </p>
-      {result.newGuests > 0 && <Alert tone="info">{`${count(result.newGuests, 'guest is', 'guests are')} not in CloudInn yet and will be added.`}</Alert>}
+      {result.newGuests > 0 && <Alert tone="info">{`${count(result.newGuests, 'guest is', 'guests are')} not in CloudMyHotel yet and will be added.`}</Alert>}
       {(result.newFloors.length > 0 || result.newRoomTypes.length > 0) && (
         <Alert tone="info">
           {result.newFloors.length > 0 && `New floors will be added: ${result.newFloors.join(', ')}. `}
@@ -250,7 +250,7 @@ function Summary({ result, noun, nouns, staff }: { result: DataImportResult; nou
         </Alert>
       )}
       <Problems title="Rows with mistakes (not imported)" problems={result.failed} tone="error" />
-      <Problems title={staff ? 'Skipped (nothing in CloudInn is changed)' : `Already in CloudInn (skipped; the existing ${noun} is kept)`} problems={result.skipped} tone="warning" />
+      <Problems title={staff ? 'Skipped (nothing in CloudMyHotel is changed)' : `Already in CloudMyHotel (skipped; the existing ${noun} is kept)`} problems={result.skipped} tone="warning" />
     </div>
   );
 }

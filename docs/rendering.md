@@ -1,6 +1,6 @@
 # Rendering and caching (SSR audit, 2026-11-16)
 
-CloudInn's web app uses the Next.js App Router with `cacheComponents` (Partial Prerendering). This page records which
+CloudMyHotel's web app uses the Next.js App Router with `cacheComponents` (Partial Prerendering). This page records which
 rendering strategy each kind of page uses, how server-side data loading works, and what must never be cached.
 
 ## Strategy per page

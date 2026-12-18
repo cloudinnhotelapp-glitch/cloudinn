@@ -13,7 +13,7 @@ test('hides the language switch for now and shows English', async ({ page }) => 
   await page.goto('/login');
   await page.evaluate(() => localStorage.setItem('cloudinn-language', 'AR'));
   await page.reload();
-  await expect(page.getByRole('dialog', { name: 'Welcome to CloudInn' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' })).toBeVisible();
   await expect(page.getByTestId('language-switch')).toHaveCount(0);
   expect(await html(page)).toEqual({ lang: 'en', dir: 'ltr' });
 
@@ -47,20 +47,20 @@ test.describe.serial('Language switch', () => {
   // Proves the login pages switch language, Arabic turns the page right to left, and the choice is kept in the browser.
   test('switches the login pages between English, Malayalam, and Arabic', async ({ page }, testInfo) => {
     await page.goto('/login');
-    const popup = page.getByRole('dialog', { name: 'Welcome to CloudInn' });
+    const popup = page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' });
     await expect(popup).toBeVisible();
     const languages = popup.getByTestId('language-switch');
     await expect(languages.getByRole('button')).toHaveText(['English', 'മലയാളം', 'العربية']);
 
     await languages.getByRole('button', { name: 'العربية' }).click();
-    await expect(page.getByRole('dialog', { name: 'مرحبًا بك في CloudInn' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'مرحبًا بك في CloudMyHotel' })).toBeVisible();
     expect(await html(page)).toEqual({ lang: 'ar', dir: 'rtl' });
     await expect(page.getByTestId('language-switch').getByRole('button', { name: 'العربية' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('language-switch').getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'false');
     await page.screenshot({ path: testInfo.outputPath('login-arabic.png') });
 
-    await page.getByRole('dialog', { name: 'مرحبًا بك في CloudInn' }).getByTestId('language-switch').getByRole('button', { name: 'മലയാളം' }).click();
-    await expect(page.getByRole('dialog', { name: 'CloudInn-ലേക്ക് സ്വാഗതം' })).toBeVisible();
+    await page.getByRole('dialog', { name: 'مرحبًا بك في CloudMyHotel' }).getByTestId('language-switch').getByRole('button', { name: 'മലയാളം' }).click();
+    await expect(page.getByRole('dialog', { name: 'CloudMyHotel-ലേക്ക് സ്വാഗതം' })).toBeVisible();
     expect(await html(page)).toEqual({ lang: 'ml', dir: 'ltr' });
 
     // The role page opens in the same language, also after a reload (the browser keeps the choice).
@@ -135,7 +135,7 @@ test.describe.serial('Language switch', () => {
   // Proves the Super Admin console stays English and left to right, even when this browser last chose Arabic.
   test('keeps the Super Admin console in English', async ({ page }) => {
     await page.goto('/login');
-    await page.getByRole('dialog', { name: 'Welcome to CloudInn' }).getByTestId('language-switch').getByRole('button', { name: 'العربية' }).click();
+    await page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' }).getByTestId('language-switch').getByRole('button', { name: 'العربية' }).click();
     expect(await html(page)).toEqual({ lang: 'ar', dir: 'rtl' });
     await page.goto('/super-admin/login');
     await expect(page.getByLabel('Email')).toBeVisible();

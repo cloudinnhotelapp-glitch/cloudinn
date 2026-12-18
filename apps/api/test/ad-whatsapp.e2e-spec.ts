@@ -190,7 +190,7 @@ describe('Advertisements on WhatsApp (e2e)', () => {
     const messages = calls.filter((c) => c.path.endsWith('/messages')).map((c) => c.body!);
     expect(messages.map((m) => m.to).sort()).toEqual(['919847000000', '919847011111']);
     const toAsha = messages.find((m) => m.to === '919847011111')!;
-    // Always CloudInn's fixed template, carrying the ad's own picture (uploaded as the header image) and its text.
+    // Always CloudMyHotel's fixed template, carrying the ad's own picture (uploaded as the header image) and its text.
     expect(toAsha.template).toEqual({
       name: 'cloudinn_ad',
       language: { code: 'en' },

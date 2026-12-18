@@ -115,7 +115,7 @@ test.describe.serial('Promotions (formerly Offers)', () => {
     const card = whatsapp.getByTestId('offer-whatsapp-message-link-preview');
     await expect.poll(() => card.getByRole('img', { name: title }).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     await expect(card).toContainText(title);
-    await expect(whatsapp.getByTestId('offer-whatsapp-message-local-note')).toContainText('only when CloudInn runs on its public web address');
+    await expect(whatsapp.getByTestId('offer-whatsapp-message-local-note')).toContainText('only when CloudMyHotel runs on its public web address');
     await expect(whatsapp.getByRole('button', { name: 'Share picture & message' })).toHaveCount(0);
     const link = /View the offer: (\S+)/.exec((await message.textContent()) ?? '')?.[1] ?? '';
     expect(link).toMatch(/^http:\/\/[^/]+\/offer\/[A-Za-z0-9]{32}$/);

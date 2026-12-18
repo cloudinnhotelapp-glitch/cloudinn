@@ -65,7 +65,7 @@ describe('Hotel website builder (e2e)', () => {
     await server().get('/api/v1/website').expect(401);
   });
 
-  // Proves the first view is filled in from CloudInn (name, rooms, address) without saving anything, and the full flow:
+  // Proves the first view is filled in from CloudMyHotel (name, rooms, address) without saving anything, and the full flow:
   // save → publish → public site → edit stays private → publish again → unpublish.
   it('fills in from the business, then saves, publishes, and unpublishes', async () => {
     const name = `Grand Palace ${uniqueSuffix()}`;
@@ -73,7 +73,7 @@ describe('Hotel website builder (e2e)', () => {
     expect(view.exists).toBe(false);
     expect(view.content.hotelName).toBe(name);
     expect(view.slug).toBe(slugifyHotelName(name));
-    // The address is <CloudInn address>/<website address> (owner request 2026-11-29).
+    // The address is <CloudMyHotel address>/<website address> (owner request 2026-11-29).
     expect(view.url).toBe(`http://localhost:3000/${view.slug}`);
     expect(view.roomTypes.map((room) => room.name)).toEqual(['Deluxe']);
     expect(view.content.roomTypeIds).toEqual(view.roomTypes.map((room) => room.id));
@@ -251,10 +251,10 @@ describe('Hotel website builder (e2e)', () => {
     const fileUrl = (id: string) => `/api/v1/public/websites/${saved.slug}/files/${id}`;
     expect(site.rooms[0]).toMatchObject({ name: 'Deluxe Sea View', description: 'Sea-facing', rate: '3500.00', capacity: 3, images: [fileUrl(two), fileUrl(one)], imageUrl: fileUrl(two) });
     await publicGet(`/${saved.slug}/files/${one}`).expect(200);
-    // CloudInn's own room type is unchanged.
+    // CloudMyHotel's own room type is unchanged.
     const again = (await get(admin, '/website').expect(200)).body as WebsiteView;
     expect(again.roomTypes.find((room) => room.id === roomTypeId)).toEqual(cloudinn);
-    // Empty details keep the CloudInn values.
+    // Empty details keep the CloudMyHotel values.
     await put(admin, '/website', { content: { ...saved.content, roomDetails: [{ roomTypeId, fileIds: [], name: '', description: '', rate: '', capacity: null }] } }).expect(200);
     const preview = (await get(admin, '/website/preview').expect(200)).body as PublicWebsite;
     expect(preview.rooms[0]).toMatchObject({ name: cloudinn.name, rate: cloudinn.rate, capacity: cloudinn.capacity, images: [] });
@@ -302,7 +302,7 @@ describe('Hotel website builder (e2e)', () => {
     // Taking another hotel's address is refused; reserved and malformed addresses too.
     await put(second.admin, '/website', { content: second.view.content, slug: first.view.slug }).expect(409);
     await put(second.admin, '/website', { content: second.view.content, slug: 'admin' }).expect(400);
-    // CloudInn page names are reserved, since websites share the CloudInn address.
+    // CloudMyHotel page names are reserved, since websites share the CloudMyHotel address.
     await put(second.admin, '/website', { content: second.view.content, slug: 'guests' }).expect(400);
     await put(second.admin, '/website', { content: second.view.content, slug: 'dashboard' }).expect(400);
     await put(second.admin, '/website', { content: second.view.content, slug: 'Bad Address!' }).expect(400);

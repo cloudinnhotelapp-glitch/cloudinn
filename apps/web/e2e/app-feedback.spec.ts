@@ -1,4 +1,4 @@
-// Browser tests for the CloudInn rating (owner request 2026-12-11: a popup every month from the 15th, "How's your
+// Browser tests for the CloudMyHotel rating (owner request 2026-12-11: a popup every month from the 15th, "How's your
 // experience? 😔😐🙂😍 Anything we can improve? (Optional)", also from the account menu at the top right) against the
 // "appFeedback" fixture business: the Admin rates from the account menu (a face is required, the suggestion optional);
 // the Manager gets the monthly popup (the server's "ask now" answer is stubbed, because the real one depends on the
@@ -23,7 +23,7 @@ async function signIn(page: Page, user: FixtureUser) {
 
 test.describe.configure({ mode: 'serial' });
 
-test('the Admin rates CloudInn from the account menu', async ({ page }, testInfo) => {
+test('the Admin rates CloudMyHotel from the account menu', async ({ page }, testInfo) => {
   const { appFeedback } = fixture();
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, appFeedback.users.ADMIN);
@@ -33,7 +33,7 @@ test('the Admin rates CloudInn from the account menu', async ({ page }, testInfo
   await expect(form).toBeHidden();
 
   const menu = await openAccountMenu(page);
-  await menu.getByRole('menuitem', { name: 'Rate CloudInn' }).click();
+  await menu.getByRole('menuitem', { name: 'Rate CloudMyHotel' }).click();
   await expect(form).toBeVisible();
   await expect(form.getByRole('radio')).toHaveCount(4);
   await expect(form).toContainText('Tell us about your experience (Optional)');
@@ -47,13 +47,13 @@ test('the Admin rates CloudInn from the account menu', async ({ page }, testInfo
   await form.getByLabel(/Anything we can improve/).fill(suggestion);
   await page.screenshot({ path: testInfo.outputPath('app-feedback.png') });
   await form.getByRole('button', { name: 'Submit' }).click();
-  await expect(page.getByText('Thank you for your feedback! It helps us improve CloudInn.')).toBeVisible();
+  await expect(page.getByText('Thank you for your feedback! It helps us improve CloudMyHotel.')).toBeVisible();
   await expect(form).toBeHidden();
 
   // On a phone the form fits the screen.
   await page.setViewportSize({ width: 390, height: 844 });
   const phoneMenu = await openAccountMenu(page);
-  await phoneMenu.getByRole('menuitem', { name: 'Rate CloudInn' }).click();
+  await phoneMenu.getByRole('menuitem', { name: 'Rate CloudMyHotel' }).click();
   const box = await form.boundingBox();
   expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
   await form.getByRole('button', { name: 'Not now' }).click();

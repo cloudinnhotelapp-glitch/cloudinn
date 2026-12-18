@@ -48,7 +48,7 @@ test('shifts a guest to another room from the Room Dashboard', async ({ page }, 
   await page.getByRole('button', { name: 'Refresh' }).click();
   const tile101 = page.getByTestId('room-tile-101').filter({ visible: true });
   await expect(tile101).toContainText(guestName);
-  await tile101.getByRole('button', { name: 'Details of room 101' }).click();
+  await tile101.getByRole('button', { name: /^Room 101, .*: details$/ }).click();
   const details = page.getByRole('dialog', { name: 'Room 101' });
   const shift = details.getByRole('region', { name: 'Shift room' });
   await shift.getByLabel('Move to room').selectOption({ label: '102 · Deluxe · ₹3,000.00 a night' });
@@ -66,7 +66,7 @@ test('shifts a guest to another room from the Room Dashboard', async ({ page }, 
   await expect(tile101).toContainText('Needs cleaning');
 
   // Checkout today: only the new room is charged (the guest moved on the arrival day).
-  await tile102.getByRole('button', { name: 'Details of room 102' }).click();
+  await tile102.getByRole('button', { name: /^Room 102, .*: details$/ }).click();
   await page.getByRole('dialog', { name: 'Room 102' }).getByRole('link', { name: 'Check out' }).click();
   await expect(page.getByRole('heading', { name: 'Check out room 102', level: 1 })).toBeVisible();
   await expect(page.getByText('Room 102 · Deluxe (1 night)')).toBeVisible();

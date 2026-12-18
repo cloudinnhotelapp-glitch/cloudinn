@@ -1,5 +1,5 @@
 // Guest offers sent one by one on WhatsApp (owner request 2026-12-07). Staff add an offer (image, title, description) and
-// open WhatsApp's "click to chat" for each guest who agreed to receive offers; CloudInn sends nothing and only records
+// open WhatsApp's "click to chat" for each guest who agreed to receive offers; CloudMyHotel sends nothing and only records
 // that WhatsApp was opened ("sent"), so the tracking list shows who was sent the offer and who not yet. The business
 // always comes from the session. The offer's public page (unguessable token) shows the image to the guest.
 // When the business has WhatsApp Business set up (owner request 2026-12-07 "send image directly to whatsapp"), the

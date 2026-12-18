@@ -1,6 +1,6 @@
 // Integration tests for data import and export (owner request 2026-11-19) against the test database: templates, guest
 // and room exports, importing old data with other column names (check first, then import), validation by line number,
-// skipping records already in CloudInn (re-importing adds nothing), new floors and room types, formula defusing,
+// skipping records already in CloudMyHotel (re-importing adds nothing), new floors and room types, formula defusing,
 // Admin/Manager only, business isolation, and audit entries without personal values.
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -61,12 +61,12 @@ describe('Data import and export (e2e)', () => {
     await app.close();
   });
 
-  // Proves the templates have CloudInn's headers and an example row, are private, and hide notes from no one allowed.
+  // Proves the templates have CloudMyHotel's headers and an example row, are private, and hide notes from no one allowed.
   it('downloads the guest and room templates', async () => {
     const guests = await get(sessions.ADMIN, '/data-transfer/guests/template').expect(200);
     expect(guests.headers['content-type']).toContain('text/csv');
     expect(guests.headers['cache-control']).toContain('no-store');
-    expect(guests.headers['content-disposition']).toContain('cloudinn-guests-template.csv');
+    expect(guests.headers['content-disposition']).toContain('cloudmyhotel-guests-template.csv');
     const lines = (guests.body as string).replace(/^\uFEFF/, '').trim().split('\r\n');
     expect(lines[0]).toBe('Full name,Phone,Email,Address,City,State,Country,Postal code,Nationality,Date of birth,ID type,ID number,Notes,WhatsApp offers');
     expect(lines).toHaveLength(2);
@@ -75,7 +75,7 @@ describe('Data import and export (e2e)', () => {
   });
 
   // Proves an old file with other column names is checked without saving, then imported; mistakes are reported by line,
-  // repeats in the file and guests already in CloudInn are skipped, and importing it again adds nothing.
+  // repeats in the file and guests already in CloudMyHotel are skipped, and importing it again adds nothing.
   it('imports old guest data: check first, then import, skipping duplicates', async () => {
     const s = uniqueSuffix();
     await prisma.guest.create({
@@ -207,7 +207,7 @@ describe('Data import and export (e2e)', () => {
       data: { businessId: other.businessId, fullName: `Other business ${s}` },
     });
     const response = await get(sessions.ADMIN, '/data-transfer/guests/export').expect(200);
-    expect(response.headers['content-disposition']).toMatch(/cloudinn-guests-\d{4}-\d{2}-\d{2}\.csv/);
+    expect(response.headers['content-disposition']).toMatch(/cloudmyhotel-guests-\d{4}-\d{2}-\d{2}\.csv/);
     const text = response.body as string;
     expect(text).toContain(`Export ${s},+91 90000 00001,,,,,,,,1970-01-02,Driving licence,DL${s.toUpperCase()},'=1+1,No`);
     expect(text).not.toContain(otherGuest.fullName);
@@ -250,8 +250,8 @@ describe('Data import and export (e2e)', () => {
       newRoomTypes: ['Suite'],
     });
     expect(check.skipped.map((p) => [p.row, p.messages[0]])).toEqual([
-      [4, 'Room 101 is already in CloudInn.'],
-      [6, 'Room 201 is already in CloudInn.'],
+      [4, 'Room 101 is already in CloudMyHotel.'],
+      [6, 'Room 201 is already in CloudMyHotel.'],
     ]);
     expect(check.failed.map((p) => p.row)).toEqual([5]);
     expect(check.failed[0]!.messages).toEqual([
@@ -340,7 +340,7 @@ describe('Data import and export (e2e)', () => {
       })
       .expect(200);
     expect(response.headers['content-type']).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    expect(response.headers['content-disposition']).toMatch(/cloudinn-rooms-\d{4}-\d{2}-\d{2}\.xlsx/);
+    expect(response.headers['content-disposition']).toMatch(/cloudmyhotel-rooms-\d{4}-\d{2}-\d{2}\.xlsx/);
     expect(response.headers['cache-control']).toContain('no-store');
     const rows = readXlsx(response.body as Buffer);
     expect(rows[0]).toEqual(['Room number', 'Floor', 'Room type', 'Capacity', 'Max extra beds', 'Rate', 'Extra bed rate', 'Status', 'Notes']);

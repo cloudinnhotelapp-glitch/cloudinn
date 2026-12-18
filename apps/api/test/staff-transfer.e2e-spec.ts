@@ -84,13 +84,13 @@ describe('Staff report export and import (e2e)', () => {
     const month = d(0).slice(0, 7);
     const attendance = await download(manager, `/staff-transfer/attendance/export?month=${month}`).expect(200);
     expect(attendance.headers['content-type']).toContain('spreadsheetml');
-    expect(attendance.headers['content-disposition']).toContain(`cloudinn-attendance-${month}.xlsx`);
+    expect(attendance.headers['content-disposition']).toContain(`cloudmyhotel-attendance-${month}.xlsx`);
     const attendanceRows = readXlsx(attendance.body as Buffer);
     expect(attendanceRows[0]).toEqual(['Employee', 'Employee ID', 'Role', 'Present', 'Late days', 'Late time', 'Incomplete', 'Leave', 'Absent', 'Hours worked']);
     expect(attendanceRows.some((row) => row[0] === 'Rita Reception' && row[1] === code)).toBe(true);
 
     const salary = await download(manager, `/staff-transfer/salary/export?month=${month}`).expect(200);
-    expect(salary.headers['content-disposition']).toContain(`cloudinn-salary-${month}.xlsx`);
+    expect(salary.headers['content-disposition']).toContain(`cloudmyhotel-salary-${month}.xlsx`);
     const salaryRows = readXlsx(salary.body as Buffer);
     expect(salaryRows[0]).toEqual(['Employee', 'Employee ID', 'Salary type', 'Base salary', 'Expected days', 'Present', 'Absent', 'Late', 'Incomplete', 'DA + allowance', 'Total deduction', 'Final payable', 'Status']);
     expect(salaryRows.find((row) => row[0] === 'Rita Reception')?.at(-1)).toBe('No salary set');

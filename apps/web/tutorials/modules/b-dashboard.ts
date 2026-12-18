@@ -39,8 +39,8 @@ export const dashboard: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to read the room status cards on the dashboard.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഡാഷ്‌ബോർഡിലെ റൂം സ്റ്റാറ്റസ് കാർഡുകൾ എങ്ങനെ വായിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to read the room status cards on the dashboard.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഡാഷ്‌ബോർഡിലെ റൂം സ്റ്റാറ്റസ് കാർഡുകൾ എങ്ങനെ വായിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {
@@ -151,8 +151,8 @@ export const dashboard: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to search and filter the rooms on the dashboard.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഡാഷ്‌ബോർഡിലെ റൂമുകൾ എങ്ങനെ തിരയാമെന്നും ഫിൽട്ടർ ചെയ്യാമെന്നും ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to search and filter the rooms on the dashboard.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഡാഷ്‌ബോർഡിലെ റൂമുകൾ എങ്ങനെ തിരയാമെന്നും ഫിൽട്ടർ ചെയ്യാമെന്നും ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {
@@ -265,8 +265,8 @@ export const dashboard: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to see today’s check-ins and check-outs on the dashboard.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഇന്നത്തെ ചെക്ക്-ഇന്നുകളും ചെക്ക്-ഔട്ടുകളും ഡാഷ്‌ബോർഡിൽ എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to see today’s check-ins and check-outs on the dashboard.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഇന്നത്തെ ചെക്ക്-ഇന്നുകളും ചെക്ക്-ഔട്ടുകളും ഡാഷ്‌ബോർഡിൽ എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {
@@ -350,8 +350,8 @@ export const dashboard: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to see which rooms are occupied, and who is staying in them.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഏതൊക്കെ റൂമുകളിൽ അതിഥികളുണ്ടെന്നും അവിടെ ആരാണ് താമസിക്കുന്നതെന്നും ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to see which rooms are occupied, and who is staying in them.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഏതൊക്കെ റൂമുകളിൽ അതിഥികളുണ്ടെന്നും അവിടെ ആരാണ് താമസിക്കുന്നതെന്നും ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {
@@ -382,10 +382,10 @@ export const dashboard: TutorialScript[] = [
         run: (d) => d.point(tile(d.page, '201'), 'Overdue', 3000),
       },
       {
-        en: 'For more, click the round Details button on a card. We open room 102.',
-        ml: 'കൂടുതൽ വിവരങ്ങൾക്ക് കാർഡിലെ വട്ടത്തിലുള്ള Details ബട്ടൺ ക്ലിക്ക് ചെയ്യുക. നമ്മൾ റൂം 102 തുറക്കുന്നു.',
+        en: 'For more, click the card itself. We open room 102.',
+        ml: 'കൂടുതൽ വിവരങ്ങൾക്ക് കാർഡിൽ തന്നെ ക്ലിക്ക് ചെയ്യുക. നമ്മൾ റൂം 102 തുറക്കുന്നു.',
         run: async (d) => {
-          await d.click(d.page.getByRole('button', { name: 'Details of room 102' }));
+          await d.click(d.page.getByRole('button', { name: /^Room 102, .*: details$/ }));
           await d.page.getByRole('dialog', { name: 'Room 102' }).waitFor();
         },
       },
@@ -435,13 +435,13 @@ export const dashboard: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to use the shortcut buttons on the dashboard’s room cards.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഡാഷ്‌ബോർഡിലെ റൂം കാർഡുകളിലെ ഷോർട്ട്കട്ട് ബട്ടണുകൾ എങ്ങനെ ഉപയോഗിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to use the shortcut buttons on the dashboard’s room cards.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഡാഷ്‌ബോർഡിലെ റൂം കാർഡുകളിലെ ഷോർട്ട്കട്ട് ബട്ടണുകൾ എങ്ങനെ ഉപയോഗിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {
-        en: 'Each room card has a button for the next job in that room, and a round Details button.',
-        ml: 'ഓരോ റൂം കാർഡിലും ആ റൂമിലെ അടുത്ത ജോലിക്കുള്ള ഒരു ബട്ടണും, വട്ടത്തിലുള്ള ഒരു Details ബട്ടണും ഉണ്ട്.',
+        en: 'Each room card has a button for the next job in that room.',
+        ml: 'ഓരോ റൂം കാർഡിലും ആ റൂമിലെ അടുത്ത ജോലിക്കുള്ള ഒരു ബട്ടൺ ഉണ്ട്.',
         run: async (d) => {
           await d.keepThumbnail();
           await d.point(tile(d.page, '101'), undefined, 2600);
@@ -502,10 +502,10 @@ export const dashboard: TutorialScript[] = [
         },
       },
       {
-        en: 'The round Details button shows more about any room. Let’s open room 203, which is under maintenance.',
-        ml: 'വട്ടത്തിലുള്ള Details ബട്ടൺ ഏത് റൂമിനെക്കുറിച്ചും കൂടുതൽ വിവരങ്ങൾ കാണിക്കുന്നു. Maintenance ആയ റൂം 203 തുറക്കാം.',
+        en: 'Click a card to see more about that room. Let’s open room 203, which is under maintenance.',
+        ml: 'റൂമിനെക്കുറിച്ച് കൂടുതൽ അറിയാൻ അതിന്റെ കാർഡിൽ ക്ലിക്ക് ചെയ്യുക. Maintenance ആയ റൂം 203 തുറക്കാം.',
         run: async (d) => {
-          await d.click(d.page.getByRole('button', { name: 'Details of room 203' }));
+          await d.click(d.page.getByRole('button', { name: /^Room 203, .*: details$/ }));
           await d.page.getByRole('dialog', { name: 'Room 203' }).waitFor();
         },
       },
@@ -542,8 +542,8 @@ export const dashboard: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to use the check-out and enquiry reminders.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ചെക്ക്-ഔട്ട്, എൻക്വയറി റിമൈൻഡറുകൾ എങ്ങനെ ഉപയോഗിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to use the check-out and enquiry reminders.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ചെക്ക്-ഔട്ട്, എൻക്വയറി റിമൈൻഡറുകൾ എങ്ങനെ ഉപയോഗിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {

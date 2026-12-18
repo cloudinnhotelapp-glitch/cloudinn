@@ -1,8 +1,8 @@
 // Business Profile, Google Maps, Opening Hours, and Hotel Information (Lodging) of the Google location mapped to the
-// active CloudInn location (owner request 2026-12-11). Reads go to Google live (Business Information v1, Lodging v1) and
+// active CloudMyHotel location (owner request 2026-12-11). Reads go to Google live (Business Information v1, Lodging v1) and
 // are kept as a snapshot; when Google cannot be reached the snapshot is shown with a note. Edits use `locations.patch`
 // and `updateLodging` with an explicit updateMask, so only the fields the Admin changed are sent. Categories, attributes,
-// and services are shown read-only (CloudInn does not edit them).
+// and services are shown read-only (CloudMyHotel does not edit them).
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -152,7 +152,7 @@ export class GoogleProfileService {
     const mapping = await this.core.mappingFor(auth.businessId, auth.activeLocationId);
     const snapshot = (mapping.profileSnapshot as { location?: GLocation } | null)?.location ?? null;
     const key = this.config.get('GOOGLE_MAPS_API_KEY', { infer: true });
-    // Maps Embed API "place" mode with the place id (a browser key restricted to CloudInn's domain, by design public).
+    // Maps Embed API "place" mode with the place id (a browser key restricted to CloudMyHotel's domain, by design public).
     const embedUrl = key && mapping.placeId ? `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(key)}&q=place_id:${encodeURIComponent(mapping.placeId)}` : null;
     return {
       mapping: mappingView(mapping),

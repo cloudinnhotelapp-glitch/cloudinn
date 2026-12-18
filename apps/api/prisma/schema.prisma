@@ -1,4 +1,4 @@
-// Prisma schema for CloudInn (the hotel management SaaS): the single source of truth for database tables (Version 1).
+// Prisma schema for CloudMyHotel (the hotel management SaaS): the single source of truth for database tables (Version 1).
 //
 // Tenant isolation rule used throughout: every location-scoped table stores businessId and locationId and has a
 // composite foreign key (locationId, businessId) -> locations(id, businessId). Child rows point to parents with
@@ -75,6 +75,48 @@ enum RoomHousekeepingStatus {
   CLEAN
   DIRTY
   CLEANING
+}
+
+/// Channel Manager (owner request 2026-12-18): which sales pool a room belongs to. Online channels (the hotel website and
+/// connected OTAs) may sell only ONLINE rooms; every booking, from any channel, holds the room in the one central
+/// inventory (reservation_rooms), so a room is never sold twice for the same nights whatever its pool.
+enum RoomSalesPool {
+  ONLINE
+  DIRECT
+}
+
+/// Kind of a booking channel (Channel Manager).
+enum BookingChannelKind {
+  WEBSITE
+  BOOKING_COM
+  EXPEDIA
+  AGODA
+  AIRBNB
+  MAKEMYTRIP
+  GOIBIBO
+  OTHER
+}
+
+/// State of a booking received from a channel.
+enum ChannelBookingStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+/// What happened to one webhook event received from a channel.
+enum ChannelEventResult {
+  ACCEPTED
+  DUPLICATE
+  REJECTED
+  FAILED
+}
+
+/// State of one availability push to a channel.
+enum ChannelSyncStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
 }
 
 /// Overall state of a reservation.
@@ -222,7 +264,7 @@ enum ThemePreference {
   DARK
 }
 
-/// Interface style a business user chose (owner request 2026-11-20): MODERN (the CloudInn design) or CLASSIC (a plain,
+/// Interface style a business user chose (owner request 2026-11-20): MODERN (the CloudMyHotel design) or CLASSIC (a plain,
 /// compact internal-software look). No value means Modern. A display preference only.
 enum UiStyle {
   MODERN
@@ -343,6 +385,7 @@ model SuperAdmin {
   resellerLocationRequestsReviewed ResellerLocationRequest[]   @relation("ResellerLocationRequestReviewedBy")
   resellerCommissionsPaid          ResellerCommission[]        @relation("ResellerCommissionPaidBy")
   resellerPackagesCreated          ResellerPackage[]
+  businessApplicationsReviewed     BusinessApplication[]       @relation("BusinessApplicationReviewedBy")
   resellerPackagePurchasesCreated  ResellerPackagePurchase[]
   resellerPackageAllocations       ResellerPackageAllocation[]
 
@@ -391,6 +434,10 @@ model Business {
   contactEmail     String?        @db.VarChar(254)
   contactPhone     String?        @db.VarChar(40)
   address          String?        @db.VarChar(500)
+  /// The business logo (owner request 2026-12-18, "Add business logo on invoice to sett on settings"): set in Settings,
+  /// printed on invoices. Stored privately as WebP under a random key; null = no logo.
+  logoStorageKey   String?        @db.VarChar(255)
+  logoUpdatedAt    DateTime?      @db.Timestamptz(3)
   status           BusinessStatus @default(ACTIVE)
   suspendedAt      DateTime?      @db.Timestamptz(3)
   suspensionReason String?        @db.VarChar(500)
@@ -411,6 +458,7 @@ model Business {
 
   locations                  Location[]
   invoices                   BusinessInvoice[]
+  onboardingApplication      BusinessApplication?
   users                      BusinessUser[]
   guests                     Guest[]
   auditLogs                  AuditLog[]
@@ -566,6 +614,12 @@ model Location {
   googleLocations            GoogleBusinessLocation[]
   assistantConversations     AssistantConversation[]
   assistantActions           AssistantAction[]
+  bookingChannels            BookingChannel[]
+  channelBookings            ChannelBooking[]
+  channelEvents              ChannelEvent[]
+  inventoryChanges           InventoryChange[]
+  channelSyncJobs            ChannelSyncJob[]
+  channelSyncLogs            ChannelSyncLog[]
 
   @@unique([id, businessId])
   @@unique([businessId, name])
@@ -816,6 +870,8 @@ model Room {
   operationalStatus  RoomOperationalStatus  @default(ACTIVE)
   occupancyStatus    RoomOccupancyStatus    @default(VACANT)
   housekeepingStatus RoomHousekeepingStatus @default(CLEAN)
+  /// Channel Manager sales pool (owner request 2026-12-18); DIRECT unless moved to the online allocation.
+  salesPool          RoomSalesPool          @default(DIRECT)
   notes              String?                @db.VarChar(500)
   /// Set when the Super Admin deletes a room that has reservation, stay, or housekeeping history: the room becomes
   /// inactive and is hidden from lists and the status board, and its history is kept. Rooms without history are deleted.
@@ -859,6 +915,12 @@ model Guest {
   dateOfBirth             DateTime?          @db.Date
   idDocumentType          GuestDocumentType?
   idDocumentNumber        String?            @db.VarChar(60)
+  /// The guest's GST number (GSTIN), if any; copied onto each GRC at check-in (owner request 2026-12-18 "guest gst number
+  /// inside guest adding popup").
+  gstin                   String?            @db.VarChar(15)
+  /// More IDs of the guest besides the main one: [{ type, number }] (owner request 2026-12-18 "option to add no.of guest
+  /// id type and id number").
+  otherIds                Json               @default("[]")
   /// Internal notes; only roles with the notes permission may read them.
   notes                   String?
   /// The guest agreed to receive offers (advertisements) on WhatsApp; off unless staff record the guest's agreement.
@@ -930,6 +992,10 @@ model Reservation {
   adults                Int               @default(1)
   children              Int               @default(0)
   source                String?           @db.VarChar(40)
+  /// Who the guest came through, chosen at check-in (owner request 2026-12-18): DIRECT, TRAVEL_AGENCY (booking channel),
+  /// AGENT (guide), or COMPANY; null on bookings checked in before. guestTypeName is the agency, agent, or company name.
+  guestType             String?           @db.VarChar(20)
+  guestTypeName         String?           @db.VarChar(120)
   notes                 String?           @db.VarChar(1000)
   /// Group check-in discount as given (owner request 2026-11-29): the type, the percentage or fixed amount, and the
   /// reason; each room keeps its own part (ReservationRoom.discountPercent / discountAmount).
@@ -951,13 +1017,15 @@ model Reservation {
   /// notification 2 days before check-in, click to send the guest a WhatsApp reminder). Null = not sent yet.
   arrivalReminderSentAt DateTime?         @db.Timestamptz(3)
 
-  location    Location          @relation(fields: [locationId, businessId], references: [id, businessId])
-  guest       Guest             @relation(fields: [guestId, businessId], references: [id, businessId])
-  createdBy   BusinessUser      @relation("ReservationCreatedBy", fields: [createdByUserId, businessId], references: [id, businessId])
-  cancelledBy BusinessUser?     @relation("ReservationCancelledBy", fields: [cancelledByUserId], references: [id])
-  deletedBy   BusinessUser?     @relation("ReservationDeletedBy", fields: [deletedByUserId], references: [id])
-  rooms       ReservationRoom[]
-  payments    Payment[]
+  location        Location          @relation(fields: [locationId, businessId], references: [id, businessId])
+  guest           Guest             @relation(fields: [guestId, businessId], references: [id, businessId])
+  createdBy       BusinessUser      @relation("ReservationCreatedBy", fields: [createdByUserId, businessId], references: [id, businessId])
+  cancelledBy     BusinessUser?     @relation("ReservationCancelledBy", fields: [cancelledByUserId], references: [id])
+  deletedBy       BusinessUser?     @relation("ReservationDeletedBy", fields: [deletedByUserId], references: [id])
+  rooms           ReservationRoom[]
+  payments        Payment[]
+  /// The channel booking this reservation came from (Channel Manager), if any.
+  channelBookings ChannelBooking[]
 
   @@unique([id, locationId])
   @@unique([locationId, reservationNumber])
@@ -971,41 +1039,45 @@ model Reservation {
 
 /// Stores one room booked within a reservation for a date range; the no-double-booking constraint lives on this table.
 model ReservationRoom {
-  id                 String                @id @default(uuid(7)) @db.Uuid
-  businessId         String                @db.Uuid
-  locationId         String                @db.Uuid
-  reservationId      String                @db.Uuid
-  roomId             String                @db.Uuid
+  id                  String                @id @default(uuid(7)) @db.Uuid
+  businessId          String                @db.Uuid
+  locationId          String                @db.Uuid
+  reservationId       String                @db.Uuid
+  roomId              String                @db.Uuid
   /// First night (inclusive).
-  startDate          DateTime              @db.Date
+  startDate           DateTime              @db.Date
   /// Departure date (exclusive), so a new guest may arrive on the day the previous one leaves.
-  endDate            DateTime              @db.Date
-  status             ReservationRoomStatus @default(RESERVED)
-  extraBeds          Int                   @default(0)
+  endDate             DateTime              @db.Date
+  status              ReservationRoomStatus @default(RESERVED)
+  extraBeds           Int                   @default(0)
   /// Agreed nightly rate for this booking (may differ from the room's standard rate only with permission and an audit entry).
-  nightlyRate        Decimal               @db.Decimal(12, 2)
-  extraBedRate       Decimal               @default(0) @db.Decimal(12, 2)
-  rateOverridden     Boolean               @default(false)
-  rateOverrideReason String?               @db.VarChar(500)
+  nightlyRate         Decimal               @db.Decimal(12, 2)
+  extraBedRate        Decimal               @default(0) @db.Decimal(12, 2)
+  rateOverridden      Boolean               @default(false)
+  rateOverrideReason  String?               @db.VarChar(500)
   /// Group check-in discount on this room (owner request 2026-11-29): a percentage of its room charges, or its share of
   /// a fixed group amount (split by each room's charges at check-in). Applied before tax on the room's bill at checkout.
-  discountPercent    Decimal?              @db.Decimal(5, 2)
-  discountAmount     Decimal?              @db.Decimal(12, 2)
+  discountPercent     Decimal?              @db.Decimal(5, 2)
+  discountAmount      Decimal?              @db.Decimal(12, 2)
   /// Billed without GST (owner request 2026-11-29): chosen at check-in or checkout by an Admin or Manager with a reason;
   /// the room's bill then has no tax line.
-  taxExempt          Boolean               @default(false)
-  taxExemptReason    String?               @db.VarChar(200)
+  taxExempt           Boolean               @default(false)
+  taxExemptReason     String?               @db.VarChar(200)
+  /// Complimentary (free) room, chosen at check-in by a user allowed to change rates, with a reason (owner request
+  /// 2026-12-18): the room and extra-bed rates are then 0. Food and services are still charged.
+  complimentary       Boolean               @default(false)
+  complimentaryReason String?               @db.VarChar(200)
   /// Hourly booking (owner request 2026-12-10): held from startAt to endAt (at least 3 hours) instead of whole nights.
   /// startDate is that day and endDate the next, so the date-based views count it once; nightlyRate holds the price of
   /// the booked hours. The prices per hour agreed at booking are kept for the bill.
-  hourly             Boolean               @default(false)
-  startAt            DateTime?             @db.Timestamptz(3)
-  endAt              DateTime?             @db.Timestamptz(3)
-  bookedHours        Int?
-  hourlyBaseRate     Decimal?              @db.Decimal(12, 2)
-  hourlyExtraRate    Decimal?              @db.Decimal(12, 2)
-  createdAt          DateTime              @default(now()) @db.Timestamptz(3)
-  updatedAt          DateTime              @updatedAt @db.Timestamptz(3)
+  hourly              Boolean               @default(false)
+  startAt             DateTime?             @db.Timestamptz(3)
+  endAt               DateTime?             @db.Timestamptz(3)
+  bookedHours         Int?
+  hourlyBaseRate      Decimal?              @db.Decimal(12, 2)
+  hourlyExtraRate     Decimal?              @db.Decimal(12, 2)
+  createdAt           DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime              @updatedAt @db.Timestamptz(3)
 
   /// Composite keys guarantee the reservation and room are in the same location (and therefore the same business).
   location    Location    @relation(fields: [locationId, businessId], references: [id, businessId])
@@ -1134,6 +1206,8 @@ model GuestRegistrationCard {
   arrivingFrom     String?            @db.VarChar(120)
   goingTo          String?            @db.VarChar(120)
   purposeOfVisit   String?            @db.VarChar(120)
+  /// The guest's GST number (GSTIN), if any (owner request 2026-12-18).
+  guestGstin       String?            @db.VarChar(15)
   adults           Int                @default(1)
   children         Int                @default(0)
   issuedAt         DateTime           @default(now()) @db.Timestamptz(3)
@@ -1655,7 +1729,7 @@ model GuestOffer {
   @@map("guest_offers")
 }
 
-/// One guest an offer was sent to: staff opened WhatsApp with it (click to chat; CloudInn does not know if it was
+/// One guest an offer was sent to: staff opened WhatsApp with it (click to chat; CloudMyHotel does not know if it was
 /// delivered). A guest with no row for the offer is "not sent". Sending again counts up.
 model GuestOfferSend {
   id               String   @id @default(uuid(7)) @db.Uuid
@@ -2227,7 +2301,7 @@ enum WebsiteFileKind {
 }
 
 /// The public hotel website of a business (owner request 2026-11-29 "Create Website"); one per business. The Admin edits
-/// `draft`; publishing copies it to `published`, which is the only content the public sees. Rooms are CloudInn room
+/// `draft`; publishing copies it to `published`, which is the only content the public sees. Rooms are CloudMyHotel room
 /// types referenced by id inside the content and read live when the site is shown.
 model Website {
   id          String        @id @default(uuid(7)) @db.Uuid
@@ -2548,7 +2622,7 @@ model Enquiry {
 
 // ───────────────────────────── Subscriptions ─────────────────────────────
 // Owner request 2026-12-04: the Super Admin records each payment a business makes and the period it pays for. A business's
-// users can use CloudInn only while an Active subscription covers today's date (the server's date, UTC).
+// users can use CloudMyHotel only while an Active subscription covers today's date (the server's date, UTC).
 
 /// Plan length; CUSTOM uses the dates entered.
 enum SubscriptionPlan {
@@ -2686,7 +2760,7 @@ model SubscriptionPayment {
   @@map("subscription_payments")
 }
 
-// Video Tutorials (owner request 2026-12-05): the fixed list of tutorial categories, kept by CloudInn (seeded by the
+// Video Tutorials (owner request 2026-12-05): the fixed list of tutorial categories, kept by CloudMyHotel (seeded by the
 // migration that created it).
 model VideoTutorialCategory {
   id           String   @id @default(uuid(7)) @db.Uuid
@@ -2783,7 +2857,7 @@ model HelpArticle {
 }
 
 // Guest feedback and the discount spin wheel (owner request 2026-12-06). At checkout, with the guest's agreement, staff
-// send a WhatsApp message (click to chat) with the location's Google review link and a link to the CloudInn feedback
+// send a WhatsApp message (click to chat) with the location's Google review link and a link to the CloudMyHotel feedback
 // page. The guest submits feedback there; after staff confirm it, the guest may spin the wheel once (or as configured).
 // The server picks the result with the configured chances and issues a reward with a unique code, redeemed later at an
 // eligible checkout. The reward never depends on a public review. Every record belongs to one business and location.
@@ -3247,7 +3321,7 @@ model ResellerSession {
 }
 
 /// A business referred with a coupon (from the public form or a reseller's app), reviewed by the Super Admin. It never
-/// creates a hotel account or gives access to CloudInn. Only one open (pending or approved) referral per business email.
+/// creates a hotel account or gives access to CloudMyHotel. Only one open (pending or approved) referral per business email.
 model ResellerApplication {
   id                     String                    @id @default(uuid(7)) @db.Uuid
   couponId               String                    @db.Uuid
@@ -3294,7 +3368,7 @@ model ResellerApplication {
   @@map("reseller_applications")
 }
 
-/// The permanent link between an approved referral, its reseller, and the CloudInn business it became (set by the Super
+/// The permanent link between an approved referral, its reseller, and the CloudMyHotel business it became (set by the Super
 /// Admin after creating the business). The coupon's commission rules are copied here, so later coupon edits change nothing.
 /// A business is referred by one reseller only.
 model ResellerReferral {
@@ -3720,11 +3794,11 @@ model DemoAccess {
   @@map("demo_accesses")
 }
 
-// Partner expenses (owner request 2026-12-09 "Partner-wise expense management in Super Admin"): CloudInn's own business
+// Partner expenses (owner request 2026-12-09 "Partner-wise expense management in Super Admin"): CloudMyHotel's own business
 // costs (server, domain, marketing, travel, ...), each with the partner who paid it, so the console can show for every
 // partner what they paid and what subscription payments they received.
 
-/// What a CloudInn business expense was for.
+/// What a CloudMyHotel business expense was for.
 enum PartnerExpenseCategory {
   HOSTING
   DOMAIN_EMAIL
@@ -3737,7 +3811,7 @@ enum PartnerExpenseCategory {
   OTHER
 }
 
-/// One CloudInn business expense and the partner who paid it. Deleting keeps the row (deletedAt) for the audit trail.
+/// One CloudMyHotel business expense and the partner who paid it. Deleting keeps the row (deletedAt) for the audit trail.
 model PartnerExpense {
   id                     String                    @id @default(uuid(7)) @db.Uuid
   expenseDate            DateTime                  @db.Date
@@ -3767,7 +3841,7 @@ model PartnerExpense {
   @@map("partner_expenses")
 }
 
-/// Status of an invoice from CloudInn to a business (owner request 2026-12-09). ISSUED = unpaid.
+/// Status of an invoice from CloudMyHotel to a business (owner request 2026-12-09). ISSUED = unpaid.
 enum InvoiceStatus {
   ISSUED
   PAID
@@ -3781,7 +3855,7 @@ enum InvoiceTaxMode {
   IGST
 }
 
-/// An invoice from CloudInn to one of its client businesses (owner request 2026-12-09: "Generate and manage invoices for
+/// An invoice from CloudMyHotel to one of its client businesses (owner request 2026-12-09: "Generate and manage invoices for
 /// each business through Super Admin"). The parties are copied onto the invoice when it is saved, so later changes to the
 /// business do not change an issued invoice. Never deleted: a wrong invoice is cancelled with a reason.
 model BusinessInvoice {
@@ -3857,7 +3931,7 @@ model BusinessInvoiceLine {
 model AllInOnePage {
   id          String        @id @default(uuid(7)) @db.Uuid
   businessId  String        @unique @db.Uuid
-  /// Address part: the page is <CloudInn address>/<slug>/go; unique across all businesses.
+  /// Address part: the page is <CloudMyHotel address>/<slug>/go; unique across all businesses.
   slug        String        @unique @db.VarChar(63)
   status      WebsiteStatus @default(DRAFT)
   /// The content being edited (AllInOneContent in @hms/shared).
@@ -3948,7 +4022,7 @@ model GoogleBusinessConnection {
 model GoogleOAuthState {
   id                    String    @id @default(uuid(7)) @db.Uuid
   stateHash             String    @unique @db.Char(64)
-  /// Hash of the one-time code put in the redirect back to CloudInn, checked together with the session.
+  /// Hash of the one-time code put in the redirect back to CloudMyHotel, checked together with the session.
   completionHash        String?   @unique @db.Char(64)
   businessId            String    @db.Uuid
   userId                String    @db.Uuid
@@ -3969,7 +4043,7 @@ model GoogleOAuthState {
   @@map("google_oauth_states")
 }
 
-/// A Google Business Profile location mapped to one CloudInn location. A Google location can be mapped by one CloudInn
+/// A Google Business Profile location mapped to one CloudMyHotel location. A Google location can be mapped by one CloudMyHotel
 /// business only (unique), so a Google account never exposes a listing to another tenant.
 model GoogleBusinessLocation {
   id                  String           @id @default(uuid(7)) @db.Uuid
@@ -4043,7 +4117,7 @@ model GoogleBusinessReview {
   @@map("google_business_reviews")
 }
 
-/// Every owner reply sent, changed, or deleted from CloudInn (kept when the review disappears from Google).
+/// Every owner reply sent, changed, or deleted from CloudMyHotel (kept when the review disappears from Google).
 model GoogleBusinessReviewReplyHistory {
   id               String   @id @default(uuid(7)) @db.Uuid
   businessId       String   @db.Uuid
@@ -4063,7 +4137,7 @@ model GoogleBusinessReviewReplyHistory {
   @@map("google_business_review_reply_history")
 }
 
-/// A photo or video of the location on Google (media.list), or one uploaded from CloudInn.
+/// A photo or video of the location on Google (media.list), or one uploaded from CloudMyHotel.
 model GoogleBusinessMedia {
   id               String    @id @default(uuid(7)) @db.Uuid
   businessId       String    @db.Uuid
@@ -4089,7 +4163,7 @@ model GoogleBusinessMedia {
   @@map("google_business_media")
 }
 
-/// A Google Post (localPosts) published from CloudInn or found on Google; deleted posts are kept as history.
+/// A Google Post (localPosts) published from CloudMyHotel or found on Google; deleted posts are kept as history.
 model GoogleBusinessPost {
   id                 String    @id @default(uuid(7)) @db.Uuid
   businessId         String    @db.Uuid
@@ -4186,7 +4260,7 @@ model GoogleBusinessNotification {
   @@map("google_business_notifications")
 }
 
-/// Where a CloudInn rating was given (owner request 2026-12-11).
+/// Where a CloudMyHotel rating was given (owner request 2026-12-11).
 enum AppFeedbackSource {
   MONTHLY_POPUP
   ACCOUNT_MENU
@@ -4198,7 +4272,7 @@ enum AppFeedbackPromptOutcome {
   DISMISSED
 }
 
-/// A business user's rating of the CloudInn app (owner request 2026-12-11: a popup every month from the 15th, "How's
+/// A business user's rating of the CloudMyHotel app (owner request 2026-12-11: a popup every month from the 15th, "How's
 /// your experience? 😔😐🙂😍 Anything we can improve? (Optional)", also from the account menu). Rating 1 (😔) to 4 (😍).
 /// Kept when the user is deleted (the user link is cleared); removed with the business.
 model AppFeedback {
@@ -4335,9 +4409,10 @@ model BusinessReferralCode {
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
   updatedAt  DateTime @updatedAt @db.Timestamptz(3)
 
-  business   Business           @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  referrals  BusinessReferral[]
-  salesLeads SalesLead[]
+  business     Business              @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  referrals    BusinessReferral[]
+  salesLeads   SalesLead[]
+  applications BusinessApplication[]
 
   @@map("business_referral_codes")
 }
@@ -4532,7 +4607,7 @@ model AssistantMessage {
   @@map("assistant_messages")
 }
 
-/// A change the assistant prepared; made through the normal CloudInn service only when the user confirms it, once.
+/// A change the assistant prepared; made through the normal CloudMyHotel service only when the user confirms it, once.
 model AssistantAction {
   id             String                @id @default(uuid(7)) @db.Uuid
   conversationId String                @db.Uuid
@@ -4543,11 +4618,11 @@ model AssistantAction {
   userId         String                @db.Uuid
   kind           AssistantActionKind
   status         AssistantActionStatus @default(PENDING)
-  /// The validated request for the CloudInn service (target id and body).
+  /// The validated request for the CloudMyHotel service (target id and body).
   payload        Json
   /// What the card shows (label and value pairs).
   details        Json
-  /// What CloudInn returned when it was done.
+  /// What CloudMyHotel returned when it was done.
   result         Json?
   error          String?
   expiresAt      DateTime              @db.Timestamptz(3)
@@ -4563,4 +4638,262 @@ model AssistantAction {
   @@index([businessId, status])
   @@index([conversationId])
   @@map("assistant_actions")
+}
+
+/// Status of a business onboarding application (owner request 2026-12-18).
+enum BusinessApplicationStatus {
+  SUBMITTED
+  IN_REVIEW
+  ON_HOLD
+  APPROVED
+  ACTIVATED
+  REJECTED
+}
+
+/// A business registration sent from the public onboarding form (/register-business, owner request 2026-12-18 "Customer
+/// Business Onboarding System"). The Super Admin reviews it, saves the setup (setup), approves it, and activates it, which
+/// creates the business, its first location, room types, and an Admin login with the platform's own services. The ids of
+/// what activation created are kept as it goes, so an activation that stops part-way continues from there. The public form
+/// asks only for the basic details (owner request 2026-12-18 "NO NEED STEPS JUST BASIC DETAILS ONLY"); the address, times,
+/// GST rate, and room types are optional and set by the Super Admin in the setup.
+model BusinessApplication {
+  id                     String                    @id @default(uuid(7)) @db.Uuid
+  /// Given to the applicant, e.g. ONB-20261218-K7P2.
+  referenceNumber        String                    @unique @db.VarChar(30)
+  status                 BusinessApplicationStatus @default(SUBMITTED)
+  businessName           String                    @db.VarChar(160)
+  legalName              String?                   @db.VarChar(200)
+  /// One of PROPERTY_TYPES in @hms/shared.
+  propertyType           String                    @db.VarChar(30)
+  gstin                  String?                   @db.VarChar(15)
+  pan                    String?                   @db.VarChar(10)
+  ownerName              String                    @db.VarChar(120)
+  designation            String?                   @db.VarChar(80)
+  /// Always stored in lowercase.
+  email                  String                    @db.VarChar(254)
+  phone                  String                    @db.VarChar(40)
+  whatsapp               String?                   @db.VarChar(40)
+  propertyName           String                    @db.VarChar(160)
+  addressLine            String?                   @db.VarChar(300)
+  city                   String                    @db.VarChar(100)
+  state                  String                    @db.VarChar(100)
+  postalCode             String?                   @db.VarChar(20)
+  country                String                    @db.VarChar(100)
+  propertyPhone          String?                   @db.VarChar(40)
+  propertyEmail          String?                   @db.VarChar(254)
+  websiteUrl             String?                   @db.VarChar(300)
+  locationsCount         Int                       @default(1)
+  totalRooms             Int
+  floors                 Int?
+  /// [{ name, rooms, rate, capacity }]
+  roomTypes              Json                      @default("[]")
+  checkInTime            String?                   @db.VarChar(5)
+  checkOutTime           String?                   @db.VarChar(5)
+  gstRatePercent         Decimal?                  @db.Decimal(5, 2)
+  /// The business's own contact number (owner request 2026-12-18: the form asks for it beside the owner's mobile).
+  businessPhone          String?                   @db.VarChar(40)
+  /// Every location (branch): [{ name, address, rooms, floors, roomTypes: [{ name, rooms, rate, capacity }] }]. The first one
+  /// is also kept in propertyName, addressLine, floors, and roomTypes.
+  branches               Json                      @default("[]")
+  /// The people who will log in: [{ name, email, role }] (role: ADMIN, MANAGER, RECEPTIONIST, or STAFF).
+  businessUsers          Json                      @default("[]")
+  /// Check-out type: fixed check-out time or 24 hours from arrival.
+  stayTimingPolicy       StayTimingPolicy?
+  /// GRC number format: STANDARD, or CUSTOM with a prefix, starting number, and digits.
+  grcMode                GrcNumberingMode?
+  grcPrefix              String?                   @db.VarChar(20)
+  grcStartNumber         Int?
+  grcDigits              Int?
+  staffCount             Int?
+  hasRestaurant          Boolean                   @default(false)
+  conferenceHalls        Int                       @default(0)
+  interestedPlan         SubscriptionPlan?
+  /// Keys of ONBOARDING_MODULES in @hms/shared.
+  modules                String[]                  @default([])
+  goLiveDate             DateTime?                 @db.Date
+  currentSoftware        String?                   @db.VarChar(120)
+  notes                  String?                   @db.VarChar(2000)
+  /// The referral code entered, when it belonged to a live referring business.
+  referralCodeId         String?                   @db.Uuid
+  termsAcceptedAt        DateTime                  @db.Timestamptz(3)
+  /// The Super Admin's saved setup (BusinessApplicationSetup); null until saved.
+  setup                  Json?
+  /// Internal remarks of the Super Admin (never shown to the applicant).
+  internalRemarks        String?                   @db.VarChar(2000)
+  rejectionReason        String?                   @db.VarChar(500)
+  reviewedAt             DateTime?                 @db.Timestamptz(3)
+  reviewedBySuperAdminId String?                   @db.Uuid
+  approvedAt             DateTime?                 @db.Timestamptz(3)
+  /// Set while an activation runs, so two Super Admins never activate the same application at once.
+  activationStartedAt    DateTime?                 @db.Timestamptz(3)
+  activatedAt            DateTime?                 @db.Timestamptz(3)
+  businessId             String?                   @unique @db.Uuid
+  locationId             String?                   @db.Uuid
+  adminUserId            String?                   @db.Uuid
+  ipAddress              String?                   @db.VarChar(64)
+  userAgent              String?                   @db.VarChar(500)
+  createdAt              DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                  @updatedAt @db.Timestamptz(3)
+
+  referralCode BusinessReferralCode? @relation(fields: [referralCodeId], references: [id], onDelete: SetNull)
+  reviewedBy   SuperAdmin?           @relation("BusinessApplicationReviewedBy", fields: [reviewedBySuperAdminId], references: [id], onDelete: SetNull)
+  business     Business?             @relation(fields: [businessId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([email])
+  @@index([phone])
+  @@map("business_applications")
+}
+
+// ───────────────────────────── Channel Manager (owner request 2026-12-18) ─────────────────────────────
+
+/// One booking channel of a location: the hotel website or an OTA. Bookings arrive by signed webhook (or, for the
+/// website, the public booking API) and are written into the central inventory; availability is pushed back to
+/// availabilityUrl. The secret signs both directions (HMAC-SHA256); it is stored encrypted and shown once.
+model BookingChannel {
+  id               String             @id @default(uuid(7)) @db.Uuid
+  businessId       String             @db.Uuid
+  locationId       String             @db.Uuid
+  name             String             @db.VarChar(80)
+  kind             BookingChannelKind
+  isActive         Boolean            @default(true)
+  /// AES-256-GCM, key derived from SESSION_SECRET.
+  secretEncrypted  String
+  /// Where availability updates are sent (POST, JSON); empty = this channel is not sent updates.
+  availabilityUrl  String?            @db.VarChar(500)
+  /// The channel's codes for the hotel's room types: [{ roomTypeId, code }].
+  roomTypeMappings Json               @default("[]")
+  lastSyncAt       DateTime?          @db.Timestamptz(3)
+  lastSyncError    String?            @db.VarChar(500)
+  archivedAt       DateTime?          @db.Timestamptz(3)
+  createdAt        DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @db.Timestamptz(3)
+
+  location Location         @relation(fields: [locationId, businessId], references: [id, businessId])
+  bookings ChannelBooking[]
+  events   ChannelEvent[]
+  jobs     ChannelSyncJob[]
+  logs     ChannelSyncLog[]
+
+  @@unique([id, locationId])
+  @@unique([locationId, name])
+  @@index([locationId, isActive])
+  @@map("booking_channels")
+}
+
+/// One booking received from a channel, linked to the reservation it created. The channel's own booking id is unique per
+/// channel, so a booking sent twice is never stored twice.
+model ChannelBooking {
+  id                String               @id @default(uuid(7)) @db.Uuid
+  businessId        String               @db.Uuid
+  locationId        String               @db.Uuid
+  channelId         String               @db.Uuid
+  externalBookingId String               @db.VarChar(100)
+  reservationId     String               @db.Uuid
+  status            ChannelBookingStatus @default(CONFIRMED)
+  createdAt         DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime             @updatedAt @db.Timestamptz(3)
+
+  location    Location       @relation(fields: [locationId, businessId], references: [id, businessId])
+  channel     BookingChannel @relation(fields: [channelId, locationId], references: [id, locationId])
+  reservation Reservation    @relation(fields: [reservationId, locationId], references: [id, locationId])
+
+  @@unique([channelId, externalBookingId])
+  @@index([reservationId])
+  @@index([locationId, createdAt])
+  @@map("channel_bookings")
+}
+
+/// One webhook event received from a channel, with what was done about it (append-only log). The event id is unique per
+/// channel, so a repeated delivery is answered with the first result and changes nothing.
+model ChannelEvent {
+  id                String             @id @default(uuid(7)) @db.Uuid
+  businessId        String             @db.Uuid
+  locationId        String             @db.Uuid
+  channelId         String             @db.Uuid
+  eventId           String             @db.VarChar(100)
+  eventType         String             @db.VarChar(40)
+  externalBookingId String?            @db.VarChar(100)
+  result            ChannelEventResult
+  message           String?            @db.VarChar(500)
+  reservationId     String?            @db.Uuid
+  payload           Json
+  receivedAt        DateTime           @default(now()) @db.Timestamptz(3)
+
+  location Location       @relation(fields: [locationId, businessId], references: [id, businessId])
+  channel  BookingChannel @relation(fields: [channelId, locationId], references: [id, locationId])
+
+  @@unique([channelId, eventId])
+  @@index([locationId, receivedAt])
+  @@map("channel_events")
+}
+
+/// Outbox of inventory changes: written by database triggers in the same transaction as every change to booked rooms or
+/// to a room's sellable state, so no booking path can skip a channel update. The sync worker turns them into jobs.
+model InventoryChange {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId  String    @db.Uuid
+  locationId  String    @db.Uuid
+  fromDate    DateTime  @db.Date
+  /// Exclusive.
+  toDate      DateTime  @db.Date
+  reason      String    @db.VarChar(40)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  processedAt DateTime? @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId, businessId], references: [id, businessId])
+
+  @@index([processedAt, createdAt])
+  @@map("inventory_changes")
+}
+
+/// One availability push to a channel for a date range, retried with growing waits until it succeeds or gives up.
+model ChannelSyncJob {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  businessId    String            @db.Uuid
+  locationId    String            @db.Uuid
+  channelId     String            @db.Uuid
+  fromDate      DateTime          @db.Date
+  /// Exclusive.
+  toDate        DateTime          @db.Date
+  status        ChannelSyncStatus @default(PENDING)
+  attempts      Int               @default(0)
+  nextAttemptAt DateTime          @default(now()) @db.Timestamptz(3)
+  lastError     String?           @db.VarChar(500)
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
+  completedAt   DateTime?         @db.Timestamptz(3)
+
+  location Location         @relation(fields: [locationId, businessId], references: [id, businessId])
+  channel  BookingChannel   @relation(fields: [channelId, locationId], references: [id, locationId])
+  logs     ChannelSyncLog[]
+
+  @@unique([id, locationId])
+  @@index([status, nextAttemptAt])
+  @@index([channelId, createdAt])
+  @@map("channel_sync_jobs")
+}
+
+/// One attempt to push availability to a channel (append-only).
+model ChannelSyncLog {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  businessId String   @db.Uuid
+  locationId String   @db.Uuid
+  channelId  String   @db.Uuid
+  jobId      String   @db.Uuid
+  attempt    Int
+  ok         Boolean
+  httpStatus Int?
+  message    String   @db.VarChar(500)
+  durationMs Int
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  location Location       @relation(fields: [locationId, businessId], references: [id, businessId])
+  channel  BookingChannel @relation(fields: [channelId, locationId], references: [id, locationId])
+  job      ChannelSyncJob @relation(fields: [jobId, locationId], references: [id, locationId])
+
+  @@index([channelId, createdAt])
+  @@index([locationId, createdAt])
+  @@map("channel_sync_logs")
 }

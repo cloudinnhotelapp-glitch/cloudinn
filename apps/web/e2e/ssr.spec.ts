@@ -31,13 +31,13 @@ test.describe('Server rendering and route protection', () => {
   // what the browser paints before the scripts run; then, with JavaScript, the popup is the real modal, Escape closes it.
   test('shows the role popup in the first paint of the login page', async ({ browser, request, page }) => {
     const html = await (await request.get('/login?next=%2Fguests')).text();
-    expect(html).toContain('Welcome to CloudInn');
+    expect(html).toContain('Welcome to CloudMyHotel');
     expect(html).toMatch(/<dialog[^>]*\sopen=""/);
 
     const noScript = await browser.newContext({ baseURL: 'http://localhost:3000', javaScriptEnabled: false });
     const first = await noScript.newPage();
     await first.goto('/login');
-    const popup = first.getByRole('dialog', { name: 'Welcome to CloudInn' });
+    const popup = first.getByRole('dialog', { name: 'Welcome to CloudMyHotel' });
     await expect(popup).toBeVisible();
     for (const label of ['Admin', 'Manager', 'Receptionist', 'Staff']) await expect(popup.getByRole('link', { name: `Continue as ${label}` })).toBeVisible();
     // The popup covers the page behind it: what is drawn at the "Choose your role" button is not that button.
@@ -47,7 +47,7 @@ test.describe('Server rendering and route protection', () => {
     await noScript.close();
 
     await page.goto('/login?next=%2Fguests');
-    const modal = page.getByRole('dialog', { name: 'Welcome to CloudInn' });
+    const modal = page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' });
     await expect(modal).toBeVisible();
     await expect.poll(() => modal.evaluate((dialog) => dialog.matches(':modal'))).toBe(true);
     await expect(modal.getByRole('link', { name: 'Continue as Admin' })).toHaveAttribute('href', '/login/admin?next=%2Fguests');

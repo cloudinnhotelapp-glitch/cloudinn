@@ -96,14 +96,14 @@ test.describe.serial('Hourly stays and 24-hour check-in', () => {
   test('chooses the check-in type in Settings', async () => {
     await admin.goto('/settings');
     const form = admin.getByRole('form', { name: 'Location details' });
-    await expect(form.getByLabel('Check-in Type')).toHaveValue('FIXED_TIMES');
+    await expect(form.getByLabel('Default Check-out Type')).toHaveValue('FIXED_TIMES');
     await form.getByLabel('Grace Minutes').fill('800');
     await form.getByRole('button', { name: 'Save Location Details' }).click();
     await expect(form).toContainText('Grace minutes: enter 0 to 720.');
     await form.getByLabel('Grace Minutes').fill('45');
     await form.getByLabel('Full Extra Day After (hours)').fill('5');
-    await form.getByLabel('Check-in Type').selectOption('TWENTY_FOUR_HOURS');
-    await expect(form).toContainText('Each day runs 24 hours from the guest’s actual arrival');
+    await form.getByLabel('Default Check-out Type').selectOption('TWENTY_FOUR_HOURS');
+    await expect(form).toContainText('Each day lasts 24 hours from the time the guest arrives');
     await form.getByRole('button', { name: 'Save Location Details' }).click();
     await expect(admin.getByText(/saved\./).first()).toBeVisible();
     const saved = await api<typeof before>(admin, 'GET', '/location');
@@ -117,14 +117,17 @@ test.describe.serial('Hourly stays and 24-hour check-in', () => {
     await page.goto('/check-in/walk-in');
     await expect(page.getByRole('heading', { name: 'Walk-in check-in', level: 1 })).toBeVisible();
     // 24-hour check-in: the departure time is the arrival time, and the stay counts days.
-    await expect(page.getByLabel('Expected departure time')).toHaveAttribute('readonly', '');
-    await expect(page.getByText(/^1 day$/)).toBeVisible();
+    await expect(page.getByLabel('Check-out (optional)')).toHaveAttribute('type', 'date');
+    await expect(page.getByTestId('walkin-check-out-time-note')).toHaveText(/^Leaves at /);
+    await expect(page.getByTestId('stay-summary').filter({ hasText: /^1 day: leaves / })).toBeVisible();
 
-    await page.getByLabel('Stay by').selectOption('HOURS');
+    await page.getByRole('radiogroup', { name: 'Stay type' }).getByRole('radio', { name: 'Hours', exact: true }).click();
     await page.getByRole('combobox', { name: /^Hours/ }).selectOption('4');
-    await expect(page.getByText(/^4 hours, \d{1,2}:\d\d [ap]m–\d{1,2}:\d\d [ap]m$/)).toBeVisible();
+    await expect(page.getByText(/^4 hours, \d{1,2}:\d\d [ap]m–\d{1,2}:\d\d [ap]m\./)).toBeVisible();
     // A room of the priced type: 900 + 250 = 1,150.00 for 4 hours.
     const rooms = page.getByRole('list', { name: 'Rooms' });
+    // Under Hours the colour key also names rooms without hourly prices (owner request 2026-12-18).
+    await expect(page.getByTestId('room-legend')).toContainText('Not sold by the hour');
     const choice = rooms.getByRole('listitem').filter({ hasText: typeName }).getByRole('radio', { disabled: false }).first();
     const room = ((await choice.getAttribute('aria-label')) ?? '').replace('Room ', '');
     await choice.check();
@@ -142,12 +145,14 @@ test.describe.serial('Hourly stays and 24-hour check-in', () => {
     await add.getByLabel('Full name').fill(guestName);
     await add.getByLabel('Mobile number').fill('+91 98470 12121');
     await add.getByLabel('ID type').selectOption('PASSPORT');
+    // The ID number is required (owner request 2026-12-18 "make id number required").
+    await add.getByLabel(/^ID number/).fill(`PA${Date.now()}`);
     await add.getByLabel('ID files').setInputFiles({ name: 'passport.png', mimeType: 'image/png', buffer: PNG });
     await add.getByRole('button', { name: 'Add guest' }).click();
     await expect(add).toBeHidden();
     await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
     await page.screenshot({ path: testInfo.outputPath('hourly-walk-in.png'), fullPage: true });
-    await page.getByRole('button', { name: 'Review check-in' }).click();
+    await page.getByRole('button', { name: 'Check-in', exact: true }).click();
     const review = page.getByRole('dialog', { name: 'Confirm walk-in check-in' });
     await expect(review).toContainText('(4 hours, hourly)');
     // 1,150.00 + 12% tax.

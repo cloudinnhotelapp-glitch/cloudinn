@@ -145,7 +145,7 @@ export class PayoutsService {
       await tx.payout.update({ where: { id }, data: { archivedAt: new Date() } });
       await this.audit.record({ ...actor, ...scope, action: 'payout.archived', entityType: 'Payout', entityId: id, metadata: { total: existing.total.toFixed(2) } }, tx);
     });
-    return { outcome: 'ARCHIVED', message: `The payout to ${existing.name} was moved to the Archived list.` };
+    return { outcome: 'ARCHIVED', message: `The expense paid to ${existing.name} was moved to the Archived list.` };
   }
 
   // Checks the values and works out GST and the total.
@@ -195,7 +195,7 @@ export class PayoutsService {
   // Loads a current payout of the location, or 404 (archived payouts and other locations' payouts count as missing).
   private async findOrThrow(scope: PropertyScope, id: string): Promise<PayoutRow> {
     const payout = await this.prisma.payout.findFirst({ where: { id, ...scope, archivedAt: null }, include: WITH_NAMES });
-    if (!payout) throw new NotFoundException('Payout not found.');
+    if (!payout) throw new NotFoundException('Expense not found.');
     return payout;
   }
 }

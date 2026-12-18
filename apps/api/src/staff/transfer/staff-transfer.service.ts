@@ -1,7 +1,7 @@
 // Excel export and file import of the Staff Attendance Report and the Staff Salary Report (owner request 2026-12-13
 // "remove print and add export and import option on both salary report and attendance report"). Exports are the
 // month's report as the screen shows it. Imports follow the Import & Export rules: a check first (nothing saved), rows
-// already in CloudInn are skipped and never overwritten, rows with mistakes are listed by line number, and the rest is
+// already in CloudMyHotel are skipped and never overwritten, rows with mistakes are listed by line number, and the rest is
 // saved in one transaction with one audit entry (counts only, never amounts). Only staff of the active location are
 // matched, by Employee ID, or by name when the row has no ID.
 import { BadRequestException, Injectable } from '@nestjs/common';
@@ -137,7 +137,7 @@ export class StaffTransferService {
   // The import template: the headers and one example row.
   template(kind: StaffTransferKind): CsvFile {
     const columns = readColumns(kind);
-    return { fileName: `cloudinn-${kind}-template.csv`, content: toCsv(columns.map((c) => c.header), [columns.map((c) => c.example)]) };
+    return { fileName: `cloudmyhotel-${kind}-template.csv`, content: toCsv(columns.map((c) => c.header), [columns.map((c) => c.example)]) };
   }
 
   // The month's attendance report as an Excel workbook; the download is audited.
@@ -146,7 +146,7 @@ export class StaffTransferService {
     const header = ['Employee', 'Employee ID', 'Role', 'Present', 'Late days', 'Late time', 'Incomplete', 'Leave', 'Absent', 'Hours worked'];
     const rows = report.rows.map((row) => [row.user.name, row.user.employeeCode ?? '', titleWords(row.user.role), String(row.presentDays), String(row.lateDays), row.lateMinutes ? hours(row.lateMinutes) : '', String(row.incompleteDays), String(row.leaveDays), String(row.absentDays), hours(row.workingMinutes)]);
     await this.audit.record({ ...actor, ...locationScope(auth), action: 'attendance.report_exported', entityType: 'AttendanceRecord', metadata: { month, rows: rows.length } });
-    return { fileName: `cloudinn-attendance-${month}.xlsx`, contentType: XLSX_TYPE, content: toXlsx(`Attendance ${month}`, header, rows, new Set([3, 4, 6, 7, 8])) };
+    return { fileName: `cloudmyhotel-attendance-${month}.xlsx`, contentType: XLSX_TYPE, content: toXlsx(`Attendance ${month}`, header, rows, new Set([3, 4, 6, 7, 8])) };
   }
 
   // The month's salary report as an Excel workbook (finalized figures where the month is finalized); audited without amounts.
@@ -175,7 +175,7 @@ export class StaffTransferService {
       ];
     });
     await this.audit.record({ ...actor, ...locationScope(auth), action: 'salary.report_exported', entityType: 'StaffSalary', metadata: { period: month, rows: rows.length } });
-    return { fileName: `cloudinn-salary-${month}.xlsx`, contentType: XLSX_TYPE, content: toXlsx(`Salary ${month}`, header, rows, new Set([3, 4, 5, 6, 7, 8, 9, 10, 11])) };
+    return { fileName: `cloudmyhotel-salary-${month}.xlsx`, contentType: XLSX_TYPE, content: toXlsx(`Salary ${month}`, header, rows, new Set([3, 4, 5, 6, 7, 8, 9, 10, 11])) };
   }
 
   // Checks (dryRun) or imports past attendance days: present days with punch-in and punch-out times, and leave days.
@@ -222,7 +222,7 @@ export class StaffTransferService {
       read.push({ line, person: person!, date: date!, status, checkIn, checkOut });
     }
 
-    // Second pass: skip days already recorded in CloudInn or earlier in the file.
+    // Second pass: skip days already recorded in CloudMyHotel or earlier in the file.
     const dates = read.map((row) => row.date).sort();
     const window = dates.length ? { gte: dateOnly(dates[0]!), lte: dateOnly(dates[dates.length - 1]!) } : undefined;
     const userIds = [...new Set(read.map((row) => row.person.id))];

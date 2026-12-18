@@ -49,16 +49,16 @@ interface GoogleErrorBody {
   error_description?: string;
 }
 
-/** Maps Google's error answer to a CloudInn error code and a readable message. */
+/** Maps Google's error answer to a CloudMyHotel error code and a readable message. */
 export function googleError(status: number, body: GoogleErrorBody | null): GoogleApiError {
   const err = body && typeof body.error === 'object' ? body.error : null;
   const googleMessage = (err?.message ?? (typeof body?.error === 'string' ? body.error_description ?? body.error : '') ?? '').slice(0, 300);
   const reasons = (err?.details ?? []).map((d) => d.reason ?? '').join(' ');
   const violations = (err?.details ?? []).flatMap((d) => d.fieldViolations ?? []).map((v) => [v.field, v.description].filter(Boolean).join(': '));
   const text = `${googleMessage} ${reasons}`;
-  if (status === 401) return new GoogleApiError('GOOGLE_RECONNECT_REQUIRED', 'Google no longer accepts CloudInn’s access. Reconnect the Google account.', status);
+  if (status === 401) return new GoogleApiError('GOOGLE_RECONNECT_REQUIRED', 'Google no longer accepts CloudMyHotel’s access. Reconnect the Google account.', status);
   if (status === 403 && /SERVICE_DISABLED|accessNotConfigured|has not been used in project|is disabled|API_KEY_SERVICE_BLOCKED/i.test(text)) {
-    return new GoogleApiError('GOOGLE_ACCESS_NOT_APPROVED', 'This Google Business Profile API is not enabled or not yet approved for CloudInn’s Google Cloud project.', status);
+    return new GoogleApiError('GOOGLE_ACCESS_NOT_APPROVED', 'This Google Business Profile API is not enabled or not yet approved for CloudMyHotel’s Google Cloud project.', status);
   }
   if (status === 403) return new GoogleApiError('GOOGLE_PERMISSION_DENIED', `Google refused: ${googleMessage || 'the connected Google account may not manage this location.'}`, status);
   if (status === 404) return new GoogleApiError('GOOGLE_NOT_FOUND', googleMessage || 'Google could not find it.', status);
@@ -67,7 +67,7 @@ export function googleError(status: number, body: GoogleErrorBody | null): Googl
     // (metadata.quota_limit_value "0"), not in the message, which reads like an ordinary per-minute limit.
     const quotaZero = (err?.details ?? []).some((d) => d.metadata?.quota_limit_value === '0');
     return quotaZero || (/quota/i.test(text) && /limit:? '?0'?(\D|$)/i.test(text))
-      ? new GoogleApiError('GOOGLE_ACCESS_NOT_APPROVED', 'Google allows no requests for CloudInn’s Cloud project yet (quota 0): Business Profile API access must be approved by Google.', status)
+      ? new GoogleApiError('GOOGLE_ACCESS_NOT_APPROVED', 'Google allows no requests for CloudMyHotel’s Cloud project yet (quota 0): Business Profile API access must be approved by Google.', status)
       : new GoogleApiError('GOOGLE_RATE_LIMITED', 'Google is limiting requests right now. Try again in a few minutes.', status);
   }
   if (status === 400) return new GoogleApiError('GOOGLE_INVALID_ARGUMENT', [googleMessage || 'Google refused the values.', ...violations].join(' ').slice(0, 500), status);
@@ -142,7 +142,7 @@ export class GoogleApiClient {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch {
-      this.logger.warn('Google token revocation could not be reached; the token was deleted from CloudInn anyway.');
+      this.logger.warn('Google token revocation could not be reached; the token was deleted from CloudMyHotel anyway.');
     }
   }
 
@@ -165,7 +165,7 @@ export class GoogleApiClient {
     const body = (await response.json().catch(() => null)) as (GoogleErrorBody & { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; id_token?: string }) | null;
     if (!response.ok || !body?.access_token) {
       // invalid_grant: the refresh token was revoked, expired, or the code was already used.
-      if (body?.error === 'invalid_grant') throw new GoogleApiError('GOOGLE_RECONNECT_REQUIRED', 'Google no longer accepts CloudInn’s access (it was revoked or expired). Reconnect the Google account.', response.status);
+      if (body?.error === 'invalid_grant') throw new GoogleApiError('GOOGLE_RECONNECT_REQUIRED', 'Google no longer accepts CloudMyHotel’s access (it was revoked or expired). Reconnect the Google account.', response.status);
       throw new GoogleApiError('GOOGLE_UNAVAILABLE', 'Google did not return access for the account. Try connecting again.', response.status);
     }
     return { accessToken: body.access_token, refreshToken: body.refresh_token ?? null, expiresIn: body.expires_in ?? 3600, scope: body.scope ?? '', idToken: body.id_token ?? null };

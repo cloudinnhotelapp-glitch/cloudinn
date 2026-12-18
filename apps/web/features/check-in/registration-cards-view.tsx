@@ -1,5 +1,5 @@
 // Printable Guest Registration Cards (GRC) of a reservation (/registration-cards/:reservationId, Phase 6.5): one card
-// per checked-in room with CloudInn and property details, the GRC number, guest and contact details, the ID type with a
+// per checked-in room with CloudMyHotel and property details, the GRC number, guest and contact details, the ID type with a
 // masked number (no ID file is ever linked), room, check-in time, expected checkout, occupants, room charges, the payment
 // summary, the outstanding balance, and signature lines. Times are shown in the hotel's time zone. "Print" prints only
 // the cards (see the print rules in globals.css). "Send on WhatsApp" (owner request 2026-11-20) sends a card's check-in
@@ -108,6 +108,7 @@ function Card({ card }: { card: RegistrationCard }) {
         <Pair label="Arriving from">{card.travel.arrivingFrom ?? '—'}</Pair>
         <Pair label="Going to">{card.travel.goingTo ?? '—'}</Pair>
         <Pair label="Purpose of visit">{card.travel.purposeOfVisit ?? '—'}</Pair>
+        <Pair label="GST No (guest GSTIN)">{card.travel.guestGstin ?? '—'}</Pair>
       </Section>
 
       <Section title="Charges and payments">

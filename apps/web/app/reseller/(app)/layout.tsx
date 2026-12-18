@@ -6,7 +6,7 @@ import { LoadingState } from '@/components/ui/states';
 import { ResellerShell } from '@/features/resellers/reseller-shell';
 import { ResellerSessionLoader } from '@/features/resellers/server-session';
 
-export const metadata: Metadata = { title: 'Reseller · CloudInn' };
+export const metadata: Metadata = { title: 'Reseller · CloudMyHotel' };
 
 export default function ResellerAppLayout({ children }: { children: ReactNode }) {
   return (

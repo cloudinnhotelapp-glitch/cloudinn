@@ -50,7 +50,16 @@ test('a popup form: Enter and the arrows move through the fields without saving'
   // The phone's country button is skipped; the number box is next.
   await expect(popup.getByLabel('Mobile number')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(popup.getByLabel('Email address')).toBeFocused();
+  // The address box comes next (owner request 2026-12-18 "move address field below full name field"); in a text box
+  // Enter starts a new line instead of moving on.
+  const address = popup.getByLabel('Address', { exact: true });
+  await expect(address).toBeFocused();
+  await page.keyboard.type('12 MG Road');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Kochi');
+  await expect(address).toBeFocused();
+  await expect(address).toHaveValue('12 MG Road\nKochi');
+  await popup.getByLabel('Email address').focus();
   await page.keyboard.press('ArrowDown');
   await expect(popup.getByLabel('Date of birth')).toBeFocused();
   // In a date field the arrows change the date, so only Enter moves on.

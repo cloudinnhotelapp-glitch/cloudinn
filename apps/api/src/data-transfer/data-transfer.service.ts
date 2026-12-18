@@ -5,10 +5,10 @@
 // location, with the same headers the import reads. A blank template (headers and one example row) helps fill in old
 // data by hand.
 //
-// Import: the file's header row is matched to CloudInn fields by name, also accepting the names older hotel software
+// Import: the file's header row is matched to CloudMyHotel fields by name, also accepting the names older hotel software
 // commonly uses ("Mobile", "Guest Name", "Tariff", ...); unknown columns are ignored and reported. Every row is checked
 // with the same rules as the add forms. A check run ("dryRun") saves nothing and reports what would happen; the real
-// import adds all good rows in one transaction, so it is all or nothing for those rows. Records already in CloudInn
+// import adds all good rows in one transaction, so it is all or nothing for those rows. Records already in CloudMyHotel
 // (and rows repeated in the same file) are skipped, never overwritten, so importing the same file twice adds nothing
 // the second time. Rows with mistakes are listed by line number and not saved. Rooms whose floor or room type does not
 // exist yet create it. One audit entry records each import and export (counts only, never personal values).
@@ -114,7 +114,7 @@ export class DataTransferService {
     if (!importable(kind)) throw new BadRequestException(['This list can only be exported.']);
     const columns = visibleColumns(kind, access);
     return {
-      fileName: `cloudinn-${kind}-template.csv`,
+      fileName: `cloudmyhotel-${kind}-template.csv`,
       content: toCsv(
         columns.map((c) => c.header),
         [columns.map((c) => c.example)],
@@ -125,7 +125,7 @@ export class DataTransferService {
   // Exports every guest of the business or every room of the active location, and records the export.
   async export(kind: DataTransferKind, access: TransferAccess, actor: AuditActor, format: DataExportFormat = 'csv'): Promise<ExportFile> {
     const table = await this.table(kind, access, actor, format);
-    const name = `cloudinn-${kind}-${today()}`;
+    const name = `cloudmyhotel-${kind}-${today()}`;
     if (format === 'xlsx') {
       const numeric = new Set(table.numericColumns);
       return { fileName: `${name}.xlsx`, contentType: XLSX_TYPE, content: toXlsx(table.title, table.header, table.rows, numeric) };
@@ -273,7 +273,7 @@ export class DataTransferService {
       if (keys.some((key) => seen.has(key))) {
         result.skipped.push({
           row: line,
-          messages: [`${dto.fullName} is already in CloudInn (same ${duplicateReason(keys, seen)}).`],
+          messages: [`${dto.fullName} is already in CloudMyHotel (same ${duplicateReason(keys, seen)}).`],
         });
         continue;
       }
@@ -391,7 +391,7 @@ export class DataTransferService {
       if (taken.has(roomNumber)) {
         result.skipped.push({
           row: line,
-          messages: [`Room ${roomNumber} is already in CloudInn.`],
+          messages: [`Room ${roomNumber} is already in CloudMyHotel.`],
         });
         continue;
       }

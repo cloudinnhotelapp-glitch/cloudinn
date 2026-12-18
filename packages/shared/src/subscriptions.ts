@@ -1,5 +1,5 @@
 // Business subscriptions (owner request 2026-12-04): the Super Admin records each payment a business makes and the
-// subscription period it pays for. A business's users (every role, Staff included) can use CloudInn only while one of its
+// subscription period it pays for. A business's users (every role, Staff included) can use CloudMyHotel only while one of its
 // subscriptions is Active and today's date (the server's date, UTC) lies between its start and end dates, both included.
 
 /** Plan lengths; Custom uses the dates entered. */
@@ -81,11 +81,11 @@ export const SUBSCRIPTION_STATE_LABELS: Record<SubscriptionState, string> = {
 
 /** The messages a blocked business sees (wording from the owner's request). */
 export const SUBSCRIPTION_BLOCKED_MESSAGES: Record<Exclude<SubscriptionState, 'ACTIVE'>, string> = {
-  EXPIRED: 'Your CloudInn subscription has expired. Please contact the administrator to renew your subscription and continue using CloudInn.',
-  NONE: 'Your CloudInn subscription is not activated yet. Please contact the administrator.',
-  PENDING: 'Your CloudInn subscription is not activated yet. Please contact the administrator.',
+  EXPIRED: 'Your CloudMyHotel subscription has expired. Please contact the administrator to renew your subscription and continue using CloudMyHotel.',
+  NONE: 'Your CloudMyHotel subscription is not activated yet. Please contact the administrator.',
+  PENDING: 'Your CloudMyHotel subscription is not activated yet. Please contact the administrator.',
   NOT_STARTED: 'Your subscription has not started yet.',
-  SUSPENDED: 'Your CloudInn account has been temporarily suspended. Please contact the administrator.',
+  SUSPENDED: 'Your CloudMyHotel account has been temporarily suspended. Please contact the administrator.',
 };
 
 /** Error code the API sends (with a 403) when a business's subscription does not allow access. */
@@ -401,7 +401,7 @@ export interface OwnSubscriptionView {
   paid: { currency: SubscriptionCurrency; amount: string }[];
 }
 
-/** One of the business's own payments to CloudInn. The Super Admin's internal notes are not included. */
+/** One of the business's own payments to CloudMyHotel. The Super Admin's internal notes are not included. */
 export interface OwnSubscriptionPaymentView {
   id: string;
   subscriptionId: string;

@@ -4,10 +4,10 @@
 //  1. POST /google-business/connect (signed-in Admin): a random state is stored hashed with the business and user, single
 //     use, 10 minutes; the browser goes to Google's consent screen.
 //  2. GET /public/google-business/oauth/callback (public): the state is checked, the code exchanged on the server, and the tokens kept
-//     encrypted on the state row; the browser returns to CloudInn with a one-time completion code.
+//     encrypted on the state row; the browser returns to CloudMyHotel with a one-time completion code.
 //  3. POST /google-business/oauth/complete (signed-in again, same site): the completion code must belong to the same
 //     business and user that started step 1; only then do the tokens become the business's connection.
-// Tokens never leave the server. A Google location can be mapped by one CloudInn business only.
+// Tokens never leave the server. A Google location can be mapped by one CloudMyHotel business only.
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -94,7 +94,7 @@ export class GoogleConnectionService {
     return { url: this.core.client.authorizationUrl(state) };
   }
 
-  /** Handles Google's redirect; returns the CloudInn page to send the browser to (never echoes Google's raw values). */
+  /** Handles Google's redirect; returns the CloudMyHotel page to send the browser to (never echoes Google's raw values). */
   async callback(query: { code?: string; state?: string; error?: string }): Promise<string> {
     const settings = `${this.config.get('FRONTEND_ORIGIN', { infer: true }).replace(/\/+$/, '')}/google-business/settings`;
     const fail = (reason: string) => `${settings}?google=error&reason=${encodeURIComponent(reason)}`;
@@ -270,14 +270,14 @@ export class GoogleConnectionService {
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const target = String((error.meta as { target?: unknown } | undefined)?.target ?? '');
-        throw new ConflictException(target.includes('googleLocationName') || target.includes('google_location') ? 'This Google location is already linked to a CloudInn location.' : `${location.name} is already linked to a Google location. Unlink it first.`);
+        throw new ConflictException(target.includes('googleLocationName') || target.includes('google_location') ? 'This Google location is already linked to a CloudMyHotel location.' : `${location.name} is already linked to a Google location. Unlink it first.`);
       }
       throw error;
     }
     return this.status(auth);
   }
 
-  /** Unlinks a mapping. CloudInn's own history (reply history, posts, notifications, sync log) is kept with its link
+  /** Unlinks a mapping. CloudMyHotel's own history (reply history, posts, notifications, sync log) is kept with its link
    *  cleared; the copies of Google's data (reviews, media, daily metrics) are removed, since they can be read from Google
    *  again. Nothing is changed on Google. */
   async unmap(auth: BusinessAuthContext, mappingId: string, actor: AuditActor): Promise<GoogleBusinessStatus> {
@@ -316,10 +316,10 @@ export class GoogleConnectionService {
     return this.preferences(businessId);
   }
 
-  /** Registers CloudInn's Pub/Sub topic on each Google account of the business's mapped locations (Notifications API). */
+  /** Registers CloudMyHotel's Pub/Sub topic on each Google account of the business's mapped locations (Notifications API). */
   async registerNotifications(businessId: string, actor: AuditActor): Promise<GoogleBusinessStatus['connection']> {
     const topic = this.config.get('GOOGLE_PUBSUB_TOPIC', { infer: true });
-    if (!topic || !this.pubsub.configured()) throw googleHttpError('GOOGLE_NOT_CONFIGURED', 'Real-time notifications are not set up on this CloudInn server (Pub/Sub topic and push audience). Reviews are still synchronized on a schedule.');
+    if (!topic || !this.pubsub.configured()) throw googleHttpError('GOOGLE_NOT_CONFIGURED', 'Real-time notifications are not set up on this CloudMyHotel server (Pub/Sub topic and push audience). Reviews are still synchronized on a schedule.');
     const connection = await this.core.activeConnection(businessId);
     const accounts = [...new Set((await this.core.mappings(businessId)).map((m) => m.googleAccountName))];
     if (accounts.length === 0) throw new ConflictException('Link at least one Google location first.');

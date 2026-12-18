@@ -6,7 +6,7 @@ import { BillView } from '@/features/billing/bill-view';
 import { InteractiveAfterHydration } from '@/components/layout/interactive-after-hydration';
 
 // Browser tab title.
-export const metadata: Metadata = { title: 'Bill · CloudInn' };
+export const metadata: Metadata = { title: 'Bill · CloudMyHotel' };
 
 // Renders the page body inside Suspense, because it reads session data and the address, known only in the browser.
 export default function BillPage() {

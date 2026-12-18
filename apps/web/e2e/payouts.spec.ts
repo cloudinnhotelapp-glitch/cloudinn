@@ -33,9 +33,12 @@ test('the Admin records, edits, and deletes payouts', async ({ page }) => {
   const { payouts } = fixture();
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, payouts.users.ADMIN);
-  await page.getByRole('navigation').getByRole('link', { name: 'Payouts' }).first().click();
+  // Expenses is in the Front Desk section (owner request 2026-12-18), not under Reports.
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Front Desk', exact: true }).getByRole('link', { name: 'Expenses', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Reports', exact: true }).getByRole('link', { name: 'Expenses', exact: true })).toHaveCount(0);
+  await page.getByRole('navigation').getByRole('link', { name: 'Expenses' }).first().click();
   await expect(page).toHaveURL(/\/payouts$/);
-  await expect(page.getByRole('heading', { name: 'Payout Details' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Expense Details' })).toBeVisible();
 
   // Validation explains every missing field.
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -61,7 +64,7 @@ test('the Admin records, edits, and deletes payouts', async ({ page }) => {
   await expect(page.getByTestId('payout-preview')).toContainText('1,180.59');
   await page.screenshot({ path: test.info().outputPath('payout-form.png') });
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText('Payout recorded.')).toBeVisible();
+  await expect(page.getByText('Expense recorded.')).toBeVisible();
   await expect(page.locator('#payout-name')).toHaveValue('');
 
   // A payout without GST.
@@ -71,51 +74,51 @@ test('the Admin records, edits, and deletes payouts', async ({ page }) => {
   await page.locator('#payout-amount').fill('300');
   await page.locator('#payout-method').selectOption('CASH');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText('Payout recorded.').first()).toBeVisible();
+  await expect(page.getByText('Expense recorded.').first()).toBeVisible();
 
   const rows = page.getByTestId('payout-row');
   await expect(rows).toHaveCount(2);
-  await expect(page.getByTestId('payout-totals')).toContainText('2 payouts');
+  await expect(page.getByTestId('payout-totals')).toContainText('2 expenses');
   await expect(page.getByTestId('payout-totals')).toContainText('1,480.59');
   await expect(rows.filter({ hasText: `Ravi ${runId}` })).toContainText('UPI');
   await page.screenshot({ path: test.info().outputPath('payout-list.png'), fullPage: true });
 
   // Edit: add GST at 5% to the second payout.
-  await page.getByRole('button', { name: `Edit payout to Suresh ${runId}` }).click();
-  await expect(page.getByRole('heading', { name: `Edit payout to Suresh ${runId}` })).toBeVisible();
+  await page.getByRole('button', { name: `Edit expense paid to Suresh ${runId}` }).click();
+  await expect(page.getByRole('heading', { name: `Edit expense paid to Suresh ${runId}` })).toBeVisible();
   await expect(page.locator('#payout-amount')).toHaveValue('300.00');
   await page.locator('#payout-gst').selectOption('WITH');
   await page.locator('#payout-gst-rate').fill('5');
-  await page.getByRole('button', { name: 'Save payout' }).click();
-  await expect(page.getByText('Payout saved.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save expense' }).click();
+  await expect(page.getByText('Expense saved.')).toBeVisible();
   await expect(rows.filter({ hasText: `Suresh ${runId}` })).toContainText('315.00');
 
   // Delete archives it; it shows under Archived.
-  await rowAction(page, `Actions for payout to Suresh ${runId}`, 'Delete payout');
-  const dialog = page.getByRole('dialog', { name: 'Delete payout?' });
+  await rowAction(page, `Actions for expense paid to Suresh ${runId}`, 'Delete expense');
+  const dialog = page.getByRole('dialog', { name: 'Delete expense?' });
   await expect(dialog.getByTestId('delete-check')).toContainText('It moves to the Archived list');
-  await dialog.getByRole('button', { name: 'Archive payout' }).click();
-  await expect(page.getByText(`The payout to Suresh ${runId} was moved to the Archived list.`)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Archive expense' }).click();
+  await expect(page.getByText(`The expense paid to Suresh ${runId} was moved to the Archived list.`)).toBeVisible();
   await expect(rows).toHaveCount(1);
-  await expect(page.getByTestId('payout-totals')).toContainText('1 payout');
+  await expect(page.getByTestId('payout-totals')).toContainText('1 expense');
   await page.locator('#payout-show').selectOption('ARCHIVED');
   await expect(page.getByTestId('archived-row').filter({ hasText: `Suresh ${runId}` })).toContainText('Archived');
 });
 
-test('Managers and Receptionists have no Payouts menu, and the page fits a phone', async ({ browser }) => {
+test('Managers and Receptionists have no Expenses menu, and the page fits a phone', async ({ browser }) => {
   const { payouts } = fixture();
   for (const role of ['MANAGER', 'RECEPTIONIST'] as const) {
     const page = await browser.newPage();
     await signIn(page, payouts.users[role]);
-    await expect(page.getByRole('navigation').getByRole('link', { name: 'Payouts' })).toHaveCount(0);
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Expenses' })).toHaveCount(0);
     await page.goto('/payouts');
-    await expect(page.getByText('Only Admins can see payouts.')).toBeVisible();
+    await expect(page.getByText('Only Admins can see expenses.')).toBeVisible();
     await page.close();
   }
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await signIn(phone, payouts.users.ADMIN);
   await phone.goto('/payouts');
-  await expect(phone.getByRole('heading', { name: 'Payout Details' })).toBeVisible();
+  await expect(phone.getByRole('heading', { name: 'Expense Details' })).toBeVisible();
   expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await phone.close();
 });

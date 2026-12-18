@@ -360,14 +360,14 @@ export function ResellerPackagesPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="ui-page-title">My Packages</h1>
       </div>
-      <p className="m-0 text-sm text-slate-500">Packages are bought from CloudInn. One unit activates one location of a business you referred, for the package&apos;s duration, from the day you use it.</p>
+      <p className="m-0 text-sm text-slate-500">Packages are bought from CloudMyHotel. One unit activates one location of a business you referred, for the package&apos;s duration, from the day you use it.</p>
       <div className="ui-list-panel">
         {purchases.error ? (
           <ErrorState error={purchases.error} onRetry={purchases.reload} />
         ) : !purchases.data ? (
           <LoadingState />
         ) : purchases.data.length === 0 ? (
-          <EmptyState message="You have no packages. Contact CloudInn to buy location units." icon="package" />
+          <EmptyState message="You have no packages. Contact CloudMyHotel to buy location units." icon="package" />
         ) : (
           <PurchaseTable
             rows={purchases.data}

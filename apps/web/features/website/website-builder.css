@@ -1,6 +1,6 @@
 /* Create Website page (owner request 2026-11-29), in the design family of the reference builder (online-shopy.com):
    a light workspace, rounded white section cards with bold titles, soft rounded inputs, emoji choice chips, and a live
-   phone-width preview beside the form. Scoped to .wb so the rest of CloudInn is unchanged. */
+   phone-width preview beside the form. Scoped to .wb so the rest of CloudMyHotel is unchanged. */
 .wb {
   --wb-brand: #2f5bea;
   --wb-red: #dc3b2f;

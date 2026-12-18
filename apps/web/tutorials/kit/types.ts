@@ -56,6 +56,6 @@ export interface PlannedTutorial {
   module: string;
   category: string;
   title: string;
-  /** Why it is not recorded (for example, the feature does not exist in CloudInn). */
+  /** Why it is not recorded (for example, the feature does not exist in CloudMyHotel). */
   note?: string;
 }

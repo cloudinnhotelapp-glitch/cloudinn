@@ -1,8 +1,8 @@
 // Browser tests for Create Website (owner request 2026-11-29) against the test database and the "website" fixture
-// business: the Admin opens Create Website from the menu, sees CloudInn details filled in, enters hotel information, uploads
+// business: the Admin opens Create Website from the menu, sees CloudMyHotel details filled in, enters hotel information, uploads
 // a logo and gallery photos, picks rooms and amenities, sees the live preview, publishes, and gets the address; a visitor
-// (no session) opens the public website at <CloudInn address>/<slug> (owner request 2026-11-29), opens a gallery photo, and
-// on a phone the site fits the screen; CloudInn pages keep their addresses; the Admin unpublishes and the site goes offline; a Manager has no Create Website menu.
+// (no session) opens the public website at <CloudMyHotel address>/<slug> (owner request 2026-11-29), opens a gallery photo, and
+// on a phone the site fits the screen; CloudMyHotel pages keep their addresses; the Admin unpublishes and the site goes offline; a Manager has no Create Website menu.
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { fixture, type FixtureUser } from './fixture';
@@ -31,7 +31,7 @@ test('the Admin builds and publishes the hotel website; visitors see it', async 
   const builder = page.getByTestId('website-builder');
   await expect(builder.getByRole('heading', { name: /Create Website/ })).toBeVisible();
   await expect(builder.getByTestId('website-status')).toHaveText('Draft');
-  // Filled in from CloudInn: the business name and its room type.
+  // Filled in from CloudMyHotel: the business name and its room type.
   await expect(page.locator('#wb-hotel-name')).toHaveValue(/Test Hotel/);
   await expect(builder.getByRole('checkbox', { name: 'Show Deluxe' })).toBeChecked();
 
@@ -89,7 +89,7 @@ test('the Admin builds and publishes the hotel website; visitors see it', async 
   await expect(deluxe.getByRole('list', { name: 'Photos of Deluxe' })).toContainText('deluxe-bath.webp');
   await deluxe.getByRole('button', { name: 'Move Deluxe photo 2 up' }).click();
   await expect(deluxe.getByRole('list', { name: 'Photos of Deluxe' }).getByRole('listitem').first()).toContainText('deluxe-bath.webp');
-  // The boxes open filled in from the CloudInn room type (owner request 2026-12-01 "fetch room details here").
+  // The boxes open filled in from the CloudMyHotel room type (owner request 2026-12-01 "fetch room details here").
   await expect(deluxe.getByLabel('Name on website')).toHaveValue('Deluxe');
   await expect(deluxe.getByLabel('Rate per night')).toHaveValue('3000.00');
   await expect(deluxe.getByLabel('Guests allowed')).toHaveValue('2');
@@ -207,7 +207,7 @@ test('the Admin builds and publishes the hotel website; visitors see it', async 
   await expect(viewer).toBeHidden();
   await visitor.screenshot({ path: test.info().outputPath('website-public.png'), fullPage: true });
 
-  // CloudInn pages keep their addresses; an unknown address is not a website.
+  // CloudMyHotel pages keep their addresses; an unknown address is not a website.
   await visitor.goto('/login');
   await expect(visitor.getByTestId('hotel-site')).toHaveCount(0);
   await visitor.goto(`/no-such-hotel-${runId}`);
@@ -233,7 +233,7 @@ test('a Manager has no Create Website menu', async ({ page }) => {
   const { website } = fixture();
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, website.users.MANAGER);
-  await expect(page.getByRole('navigation').getByRole('link', { name: 'Payouts' })).toHaveCount(0);
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Expenses' })).toHaveCount(0);
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Create Website' })).toHaveCount(0);
   await page.goto('/website');
   await expect(page.getByText('Only a business Admin can create and publish the hotel website.')).toBeVisible();

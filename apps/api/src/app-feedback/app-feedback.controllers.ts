@@ -1,4 +1,4 @@
-// CloudInn app rating endpoints (owner request 2026-12-11): the business user's monthly popup and account-menu rating,
+// CloudMyHotel app rating endpoints (owner request 2026-12-11): the business user's monthly popup and account-menu rating,
 // and the Super Admin's overview.
 import { Body, Controller, Get, Header, HttpCode, Module, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
@@ -75,7 +75,7 @@ export class AppFeedbackController {
   }
 
   @Post()
-  @ApiOperation({ summary: 'Rate CloudInn' })
+  @ApiOperation({ summary: 'Rate CloudMyHotel' })
   submit(@CurrentBusinessUser() auth: BusinessAuthContext, @Body() body: SubmitFeedbackDto): Promise<{ id: string }> {
     return this.feedback.submit(auth, body);
   }
@@ -90,7 +90,7 @@ export class SuperAdminAppFeedbackController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Ratings of CloudInn by business users' })
+  @ApiOperation({ summary: 'Ratings of CloudMyHotel by business users' })
   overview(@Query() query: FeedbackOverviewQueryDto): Promise<AppFeedbackOverview> {
     return this.feedback.overview(query);
   }

@@ -56,6 +56,8 @@ test('a new guest typed in lowercase is saved with capital first letters', async
   await popup.getByLabel('Mobile number').fill('98470 12345');
   await expect(popup.getByLabel('Mobile number')).toHaveValue('98470 12345');
   await popup.getByLabel('ID type').selectOption('PASSPORT');
+  // The ID number is required (owner request 2026-12-18 "make id number required").
+  await popup.getByLabel(/^ID number/).fill(`PA${Date.now()}`);
   await popup.getByLabel(/^ID files/).setInputFiles({ name: 'passport.png', mimeType: 'image/png', buffer: PNG });
   await popup.getByRole('button', { name: 'Add guest' }).click();
   await expect(popup).toBeHidden();

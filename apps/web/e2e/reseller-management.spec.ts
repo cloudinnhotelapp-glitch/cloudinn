@@ -1,4 +1,4 @@
-// Browser tests for the CloudInn Reseller Management System (owner request 2026-12-11): a coupon owned by a reseller; a
+// Browser tests for the CloudMyHotel Reseller Management System (owner request 2026-12-11): a coupon owned by a reseller; a
 // referral of a business with two locations approved in the console, which creates the business and a Pending
 // subscription per location; the Super Admin records the locations' payment, which activates them and creates one
 // commission per paid location; the commission is approved and marked paid; the reseller sees the business with each
@@ -70,7 +70,7 @@ test.describe('Reseller Management System', () => {
     await expect(sa.getByRole('heading', { name: businessName })).toBeVisible();
     await sa.getByRole('button', { name: 'Approve', exact: true }).click();
     const approve = sa.getByRole('dialog', { name: 'Approve referral?' });
-    await expect(approve).toContainText(`Approving creates the CloudInn business ${businessName} with its 2 locations`);
+    await expect(approve).toContainText(`Approving creates the CloudMyHotel business ${businessName} with its 2 locations`);
     await expect(approve.getByLabel(/Time zone of the locations/)).toHaveValue('Asia/Kolkata');
     await approve.getByRole('button', { name: 'Approve' }).click();
     await expect(sa.getByText('Referral approved.')).toBeVisible();

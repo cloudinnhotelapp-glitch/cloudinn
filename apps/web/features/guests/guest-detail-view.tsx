@@ -82,6 +82,13 @@ export function GuestDetailView() {
         <Card title="Identification">
           <Item label="ID type">{guest.idDocumentType ? GUEST_DOCUMENT_TYPE_LABELS[guest.idDocumentType] : '—'}</Item>
           <Item label="ID number">{guest.idDocumentNumber ? <span className="font-mono">{guest.idDocumentNumber}</span> : '—'}</Item>
+          <Item label="GST No (GSTIN)">{guest.gstin ? <span className="font-mono">{guest.gstin}</span> : '—'}</Item>
+          {/* More IDs added with + on the guest form (owner request 2026-12-18). */}
+          {guest.otherIds.map((id, index) => (
+            <Item key={index} label={`ID ${index + 2}`}>
+              {GUEST_DOCUMENT_TYPE_LABELS[id.type]} <span className="font-mono">{id.number}</span>
+            </Item>
+          ))}
           <Item label="Uploaded ID files">{guest.documentCount}</Item>
         </Card>
         <Card title="History">

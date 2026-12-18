@@ -1,4 +1,4 @@
-// CloudInn's single status colour system, built on the reference app's status palette (its returns, delivery, and
+// CloudMyHotel's single status colour system, built on the reference app's status palette (its returns, delivery, and
 // payment badges): soft tint background, darker text, and a matching hairline border. Each status maps to one tone, and
 // every badge also shows its text label, so colour is never the only signal.
 

@@ -47,7 +47,7 @@ function OwnSubscriptionPage() {
           <p className="m-0 font-semibold">
             {renewalText(data.subscription.daysLeft)} ({formatDay(data.subscription.endDate)}).
           </p>
-          <p className="m-0 mt-1">Contact your CloudInn administrator (Super Admin) to renew, so the business is not blocked after this date.</p>
+          <p className="m-0 mt-1">Contact your CloudMyHotel administrator (Super Admin) to renew, so the business is not blocked after this date.</p>
         </div>
       )}
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4" aria-label="Subscription status">
@@ -66,7 +66,7 @@ export function OwnSubscriptionTables({ history }: { history: OwnSubscriptionHis
     <>
       <Panel title="Subscription History" icon="calendar">
         {history.subscriptions.length === 0 ? (
-          <EmptyState message="No subscription recorded yet." hint="Contact your CloudInn administrator to subscribe." />
+          <EmptyState message="No subscription recorded yet." hint="Contact your CloudMyHotel administrator to subscribe." />
         ) : (
           <div className="ui-table-wrap">
             <table className="ui-table" aria-label="Subscription history">

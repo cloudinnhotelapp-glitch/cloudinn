@@ -295,7 +295,7 @@ describe('AI Assistant (e2e)', () => {
     expect(failed.body.message).toBe('The AI service is not available right now. Please try again in a moment.');
     // Gemini's quota or rate limit gets its own message.
     fake.failNext(429, 'RESOURCE_EXHAUSTED');
-    expect((await as('ADMIN').post('/assistant/chat', { message: 'hi' }).expect(503)).body.message).toBe('The AI Assistant has reached its usage limit for now. Please try again in a minute; if this keeps happening, ask your CloudInn administrator.');
+    expect((await as('ADMIN').post('/assistant/chat', { message: 'hi' }).expect(503)).body.message).toBe('The AI Assistant has reached its usage limit for now. Please try again in a minute; if this keeps happening, ask your CloudMyHotel administrator.');
   });
 
   it('replies and speaks in the language chosen on the page', async () => {

@@ -36,7 +36,8 @@ export interface FieldProps {
 // Wraps one input with its label, optional hint, and validation message (linked for screen readers).
 export function Field({ id, label, error, hint, required, children }: FieldProps) {
   return (
-    <div className="flex flex-col gap-1.5">
+    // data-field marks it for FormErrors, which puts a message naming this label in the slot below the input.
+    <div data-field="" className="flex flex-col gap-1.5">
       <label htmlFor={id} className="ui-field-label text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
         {label}
         {/* The asterisk is visual only, so screen readers announce the plain label text. */}
@@ -47,6 +48,7 @@ export function Field({ id, label, error, hint, required, children }: FieldProps
         )}
       </label>
       {children}
+      <div data-field-error-slot="" className="contents" />
       {hint && !error && (
         <p id={`${id}-hint`} className="text-[12px] leading-snug text-slate-400">
           {hint}
@@ -62,21 +64,8 @@ export function Field({ id, label, error, hint, required, children }: FieldProps
   );
 }
 
-// Lists errors returned by the server (or general form errors) above the submit button (reference: p-3 bg-red-50
-// border-red-200 text-red-600 rounded-xl text-sm).
-export function FormErrors({ messages }: { messages: string[] }) {
-  if (messages.length === 0) return null;
-  return (
-    <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-      <Icon name="error" className="mt-px h-[18px] w-[18px]" />
-      <ul className="m-0 list-none space-y-0.5 p-0">
-        {messages.map((message) => (
-          <li key={message}>{message}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
+// Shown below the field each message names, with the rest in a small box (owner request 2026-12-18); see form-errors.tsx.
+export { FormErrors } from './form-errors';
 
 // Pill search box with a leading magnifier icon (the reference's table search); the label is for screen readers.
 export function SearchField({ id, label, className = '', ...rest }: { id: string; label: string; className?: string } & InputHTMLAttributes<HTMLInputElement>) {
@@ -97,7 +86,12 @@ export function SearchField({ id, label, className = '', ...rest }: { id: string
 // two-column field grid).
 export function RequiredFields({ title = 'Required details', children, className = 'grid grid-cols-1 gap-4 sm:grid-cols-2' }: { title?: string; children: ReactNode; className?: string }) {
   return (
-    <fieldset data-testid="required-fields" className="ui-required-box m-0 min-w-0 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-700 dark:bg-slate-800/40">
+    // Fields inside the box are white so they stand out from its tinted background (owner request 2026-12-18 "required box
+    // fields background change to white for visible"); read-only, disabled and invalid fields keep their own look.
+    <fieldset
+      data-testid="required-fields"
+      className="ui-required-box m-0 min-w-0 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-700 dark:bg-slate-800/40 [&_.ui-input:not([readonly]):not(:disabled):not([aria-invalid=true])]:bg-white! dark:[&_.ui-input:not([readonly]):not(:disabled):not([aria-invalid=true])]:bg-slate-900!"
+    >
       <legend className="sr-only">{title}</legend>
       <p aria-hidden="true" className="m-0 mb-3 text-sm font-bold text-slate-800 dark:text-white">
         {title}

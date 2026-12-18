@@ -1,4 +1,4 @@
-// Video Tutorials (owner request 2026-12-05): step-by-step videos about CloudInn in English and Malayalam. The Super Admin
+// Video Tutorials (owner request 2026-12-05): step-by-step videos about CloudMyHotel in English and Malayalam. The Super Admin
 // manages the library; Business Admins, Managers, and Receptionists watch published tutorials ("tutorials.view"). Each
 // tutorial has one video per spoken language (an uploaded file or an https link to a video file), with optional WebVTT
 // subtitles in the same language.
@@ -21,7 +21,7 @@ export const TUTORIAL_MAX_DURATION_SECONDS = 4 * 60 * 60;
 export const TUTORIAL_VIDEO_CONTENT_TYPES = ['video/mp4', 'video/webm'] as const;
 export type TutorialVideoContentType = (typeof TUTORIAL_VIDEO_CONTENT_TYPES)[number];
 
-// A tutorial category (the list is fixed and kept by CloudInn).
+// A tutorial category (the list is fixed and kept by CloudMyHotel).
 export interface VideoTutorialCategory {
   id: string;
   name: string;
@@ -36,7 +36,7 @@ export interface VideoTutorialCategory {
 export interface VideoTutorialLanguageVersion {
   id: string;
   language: TutorialLanguage;
-  /** UPLOAD: stored by CloudInn and streamed by the API; URL: an https link to a video file elsewhere. */
+  /** UPLOAD: stored by CloudMyHotel and streamed by the API; URL: an https link to a video file elsewhere. */
   source: 'UPLOAD' | 'URL';
   /** Where the browser plays the video from: the API's streaming address, or the external link. */
   videoUrl: string;

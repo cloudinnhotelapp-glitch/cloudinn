@@ -5,6 +5,9 @@
 import type { GuestDocumentType } from './guests.js';
 import type { BookingSource, PaymentMethod, ReservationDetail, ReservationEstimate } from './reservations.js';
 
+/** An Indian GST number (GSTIN): 2-digit state code, PAN (5 letters, 4 digits, 1 letter), entity number, Z, check character. */
+export const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
 // One confirmed reservation that can be checked in today (or whose check-in day has passed but not its checkout).
 export interface CheckInArrival {
   id: string;
@@ -89,7 +92,7 @@ export interface RegistrationCard {
     extraBeds: number;
     nights: number;
   };
-  travel: { arrivingFrom: string | null; goingTo: string | null; purposeOfVisit: string | null };
+  travel: { arrivingFrom: string | null; goingTo: string | null; purposeOfVisit: string | null; guestGstin: string | null };
   /** This room's agreed charges for the stay (before tax). */
   roomCharges: { nightlyRate: string; extraBedRate: string; amount: string };
   /** The whole reservation's estimate and payments (a reservation may cover several rooms). */

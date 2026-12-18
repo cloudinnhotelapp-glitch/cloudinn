@@ -1,4 +1,4 @@
-// Drives the real CloudInn app for a tutorial recording (owner request 2026-12-05): a visible cursor that glides to each
+// Drives the real CloudMyHotel app for a tutorial recording (owner request 2026-12-05): a visible cursor that glides to each
 // control, a ripple on every click, a highlight box with an optional label for the control being explained, and typing
 // at a readable speed. Each narration line is one step: the step's actions run while the line is spoken, and the next
 // step starts after both have finished, so the picture never runs ahead of the voice.

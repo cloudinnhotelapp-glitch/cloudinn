@@ -42,6 +42,8 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
         icon: 'building',
         matches: (p) => under('/super-admin/businesses')(p) || under('/super-admin/users')(p) || under('/super-admin/locations')(p),
       },
+      // Online business registrations to review, configure, approve, and activate (owner request 2026-12-18).
+      { label: 'Onboarding', href: '/super-admin/onboarding', icon: 'clipboard', matches: under('/super-admin/onboarding') },
       // Business subscriptions and payments (owner request 2026-12-04), and the invoices generated from the payments (owner
       // request 2026-12-09: "no need seperate invoice menu invoice generate from subscription payment").
       { label: 'Subscriptions', href: '/super-admin/subscriptions', icon: 'payments', matches: (pathname: string) => under('/super-admin/subscriptions')(pathname) || under('/super-admin/invoices')(pathname) },
@@ -54,7 +56,7 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
     items: [
       // Contact us and demo requests from the public pages (owner request 2026-12-08); named "Enquiry" (owner request 2026-12-10).
       { label: 'Enquiry', href: '/super-admin/sales-leads', icon: 'enquiry', matches: under('/super-admin/sales-leads') },
-      // CloudInn's own expenses, partner-wise (owner request 2026-12-09; named "Expenses", owner request "change to expenses").
+      // CloudMyHotel's own expenses, partner-wise (owner request 2026-12-09; named "Expenses", owner request "change to expenses").
       { label: 'Expenses', href: '/super-admin/partner-expenses', icon: 'wallet', matches: under('/super-admin/partner-expenses') },
     ],
   },
@@ -80,7 +82,7 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
     items: [
       // Health of the Google Business Profile integration across businesses, without tokens (owner request 2026-12-11).
       { label: 'Google Business', href: '/super-admin/google-business', icon: 'storefront', matches: under('/super-admin/google-business') },
-      // How business users rate CloudInn (monthly popup and account menu, owner request 2026-12-11).
+      // How business users rate CloudMyHotel (monthly popup and account menu, owner request 2026-12-11).
       { label: 'App Feedback', href: '/super-admin/app-feedback', icon: 'star', matches: under('/super-admin/app-feedback') },
       { label: 'Audit Logs', href: '/super-admin/audit-logs', icon: 'clipboard', matches: under('/super-admin/audit-logs') },
     ],
@@ -147,6 +149,8 @@ export function consoleBreadcrumbs(pathname: string): Crumb[] {
       return [{ label: 'Audit Logs' }];
     case 'sales-leads':
       return [{ label: 'Enquiry' }];
+    case 'onboarding':
+      return id ? [{ label: 'Onboarding', href: '/super-admin/onboarding' }, { label: 'Registration' }] : [{ label: 'Onboarding' }];
     case 'partner-expenses':
       return [{ label: 'Expenses' }];
     case 'google-business':

@@ -1,4 +1,4 @@
-// In-app notifications for resellers and the Super Admins (owner request 2026-12-07). CloudInn has no email service, so
+// In-app notifications for resellers and the Super Admins (owner request 2026-12-07). CloudMyHotel has no email service, so
 // notices are stored and shown in the reseller app and on the console's Reseller Dashboard. Written inside the caller's
 // transaction, so a notice exists only when the change it reports was saved.
 import type { ResellerNotificationView } from '@hms/shared';

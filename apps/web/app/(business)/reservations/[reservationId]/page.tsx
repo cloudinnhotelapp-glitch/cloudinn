@@ -6,7 +6,7 @@ import { ReservationDetailView } from '@/features/reservations/reservation-detai
 import { InteractiveAfterHydration } from '@/components/layout/interactive-after-hydration';
 
 // Browser tab title.
-export const metadata: Metadata = { title: 'Reservation · CloudInn' };
+export const metadata: Metadata = { title: 'Reservation · CloudMyHotel' };
 
 // Renders the page body inside Suspense, because it reads the reservation ID from the URL at request time.
 export default function ReservationPage() {

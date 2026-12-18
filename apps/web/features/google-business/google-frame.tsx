@@ -72,8 +72,8 @@ function Gate({ ctx, needsMapping, children }: { ctx: GoogleFrameContext; needsM
     ) : undefined;
   if (!status.configured) {
     return (
-      <Alert tone="warning" title="Google Business Profile is not set up on this CloudInn server yet">
-        CloudInn’s Google Cloud project and OAuth client still have to be configured by the CloudInn team. Nothing is sent to Google until then.
+      <Alert tone="warning" title="Google Business Profile is not set up on this CloudMyHotel server yet">
+        CloudMyHotel’s Google Cloud project and OAuth client still have to be configured by the CloudMyHotel team. Nothing is sent to Google until then.
       </Alert>
     );
   }
@@ -88,7 +88,7 @@ function Gate({ ctx, needsMapping, children }: { ctx: GoogleFrameContext; needsM
   if (status.connection.status === 'NEEDS_RECONNECT') {
     return (
       <Alert tone="error" title="Google needs you to reconnect" action={settings('Reconnect')}>
-        {status.connection.lastError ?? 'Google no longer accepts CloudInn’s access.'}
+        {status.connection.lastError ?? 'Google no longer accepts CloudMyHotel’s access.'}
       </Alert>
     );
   }

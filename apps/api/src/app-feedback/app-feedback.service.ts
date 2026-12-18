@@ -1,4 +1,4 @@
-// CloudInn app rating (owner request 2026-12-11: a popup every month from the 15th, "How's your experience? 😔😐🙂😍
+// CloudMyHotel app rating (owner request 2026-12-11: a popup every month from the 15th, "How's your experience? 😔😐🙂😍
 // Anything we can improve? (Optional)", also from the account menu).
 // - Prompt: an Admin, Manager, or Receptionist whose account is at least 7 days old is asked once per hotel month, from
 //   the 15th (the active location's date, else India time) until they answer or dismiss it.
@@ -60,7 +60,7 @@ export class AppFeedbackService {
     return this.prisma.$transaction(async (tx) => {
       if (input.source === 'MONTHLY_POPUP') {
         const existing = await tx.appFeedbackPrompt.findUnique({ where: { businessUserId_period: { businessUserId: auth.userId, period } }, select: { outcome: true } });
-        if (existing?.outcome === 'ANSWERED') throw new ConflictException('You have already rated CloudInn this month. Thank you!');
+        if (existing?.outcome === 'ANSWERED') throw new ConflictException('You have already rated CloudMyHotel this month. Thank you!');
         await tx.appFeedbackPrompt.upsert({
           where: { businessUserId_period: { businessUserId: auth.userId, period } },
           create: { businessUserId: auth.userId, period, outcome: 'ANSWERED' },
@@ -132,7 +132,7 @@ export class AppFeedbackService {
   }
 
   private assertBusinessRole(auth: BusinessAuthContext) {
-    if (!isBusinessRole(auth.role)) throw new ForbiddenException('Only Admins, Managers, and Receptionists rate CloudInn.');
+    if (!isBusinessRole(auth.role)) throw new ForbiddenException('Only Admins, Managers, and Receptionists rate CloudMyHotel.');
   }
 }
 

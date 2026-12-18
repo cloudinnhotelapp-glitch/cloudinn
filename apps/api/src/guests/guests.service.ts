@@ -6,7 +6,7 @@
 // never the personal values themselves. Consent to WhatsApp offers is off unless staff record the guest's agreement; its
 // time is kept, and withdrawing it clears the time (owner decision 2026-11-11).
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { GuestDetail, GuestSummary, Paginated } from '@hms/shared';
+import type { GuestDetail, GuestOtherId, GuestSummary, Paginated } from '@hms/shared';
 import type { Guest, Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { pageArgs, toPage } from '../common/http/pagination.js';
@@ -41,6 +41,8 @@ const FIELDS = [
   'dateOfBirth',
   'idDocumentType',
   'idDocumentNumber',
+  'otherIds',
+  'gstin',
   'notes',
   'whatsappOffersConsent',
 ] as const;
@@ -107,7 +109,7 @@ export class GuestsService {
         action: 'guest.created',
         entityType: 'Guest',
         entityId: created.id,
-        metadata: { providedFields: FIELDS.filter((key) => created[key] !== null && created[key] !== false) },
+        metadata: { providedFields: FIELDS.filter((key) => created[key] !== null && created[key] !== false && !(Array.isArray(created[key]) && created[key].length === 0)) },
       },
       tx,
     );
@@ -208,18 +210,39 @@ async function assertNoDuplicate(
 }
 
 // Converts validated request fields into database values (only the fields that were sent).
-function toData(dto: CreateGuestDto | UpdateGuestDto): Partial<Pick<Guest, (typeof FIELDS)[number]>> {
+// The guest columns a request can set (the extra IDs as a JSON list).
+type GuestData = Partial<Omit<Pick<Guest, (typeof FIELDS)[number]>, 'otherIds'> & { otherIds: GuestOtherId[] & Prisma.InputJsonArray }>;
+
+function toData(dto: CreateGuestDto | UpdateGuestDto): GuestData {
   const data: Record<string, unknown> = {};
   for (const key of FIELDS) {
     const value = dto[key];
     if (value === undefined) continue;
+    if (key === 'otherIds') {
+      data[key] = otherIdsOf(value as GuestOtherId[] | null);
+      continue;
+    }
     data[key] = key === 'dateOfBirth' && typeof value === 'string' ? new Date(`${value}T00:00:00Z`) : value;
   }
-  return data as Partial<Pick<Guest, (typeof FIELDS)[number]>>;
+  return data as GuestData;
 }
 
-// True when a stored value equals a new value (dates compared by day).
+// The extra IDs to store: an empty list for none, each Aadhaar number checked as 12 digits, no ID listed twice.
+function otherIdsOf(list: GuestOtherId[] | null): GuestOtherId[] {
+  const ids = (list ?? []).map((id) => ({ type: id.type, number: id.type === 'AADHAAR' ? aadhaarDigits(id.number) : id.number }));
+  if (ids.some((id) => id.type === 'AADHAAR' && !/^\d{12}$/.test(id.number))) throw new BadRequestException([AADHAAR_MESSAGE]);
+  if (new Set(ids.map((id) => `${id.type}:${id.number}`)).size !== ids.length) throw new BadRequestException(['The same extra ID is listed twice.']);
+  return ids;
+}
+
+// The stored extra IDs as a list.
+function storedOtherIds(value: unknown): GuestOtherId[] {
+  return Array.isArray(value) ? (value as GuestOtherId[]) : [];
+}
+
+// True when a stored value equals a new value (dates compared by day, lists by content).
 function sameValue(current: unknown, next: unknown): boolean {
+  if (Array.isArray(current) || Array.isArray(next)) return JSON.stringify(current ?? []) === JSON.stringify(next ?? []);
   if (current instanceof Date || next instanceof Date) {
     const day = (value: unknown) => (value instanceof Date ? value.toISOString().slice(0, 10) : value);
     return day(current) === day(next);
@@ -262,6 +285,8 @@ function toDetail(guest: GuestWithCounts, canSeeNotes: boolean): GuestDetail {
     postalCode: guest.postalCode,
     dateOfBirth: guest.dateOfBirth ? guest.dateOfBirth.toISOString().slice(0, 10) : null,
     idDocumentNumber: guest.idDocumentNumber,
+    gstin: guest.gstin,
+    otherIds: storedOtherIds(guest.otherIds),
     notesVisible: canSeeNotes,
     notes: canSeeNotes ? guest.notes : null,
     documentCount: guest._count.documents,

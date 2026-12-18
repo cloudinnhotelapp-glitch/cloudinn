@@ -1,4 +1,4 @@
-// CloudInn Reseller Management System (owner request 2026-12-11), shared by the API and the web app.
+// CloudMyHotel Reseller Management System (owner request 2026-12-11), shared by the API and the web app.
 //
 // - Reseller types: SINGLE refers one business (with any number of locations); BULK refers many businesses.
 // - Each location has its own subscription. A business referred once stays one referral, however many locations it adds.

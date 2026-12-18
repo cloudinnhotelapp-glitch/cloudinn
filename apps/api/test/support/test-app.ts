@@ -18,7 +18,7 @@ export async function createTestApp(): Promise<TestApp> {
     import('./probe.controller.js'),
   ]);
   const moduleRef = await Test.createTestingModule({ imports: [AppModule, ProbeModule] }).compile();
-  const app = moduleRef.createNestApplication();
+  const app = moduleRef.createNestApplication({ rawBody: true });
   configureApp(app);
   await app.init();
 

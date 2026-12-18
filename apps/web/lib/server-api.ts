@@ -41,7 +41,7 @@ export async function serverApiGet<T>(account: ServerAccount, path: string, quer
   const requestHeaders: Record<string, string> = {
     Accept: 'application/json',
     Cookie: `${name}=${encodeURIComponent(session)}`,
-    'User-Agent': incoming.get('user-agent') ?? 'CloudInn web server',
+    'User-Agent': incoming.get('user-agent') ?? 'CloudMyHotel web server',
   };
   if (account === 'staff') requestHeaders[ACCOUNT_KIND_HEADER] = 'staff';
   try {

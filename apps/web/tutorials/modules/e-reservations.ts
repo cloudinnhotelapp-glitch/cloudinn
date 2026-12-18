@@ -87,7 +87,7 @@ export const reservations: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to create a room reservation.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു റൂം റിസർവേഷൻ എങ്ങനെ എടുക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to create a room reservation.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു റൂം റിസർവേഷൻ എങ്ങനെ എടുക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Room Availability from the side menu, then Calendar, and click New reservation.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Room Availability തുറന്ന്, Calendar എടുത്ത്, New reservation ക്ലിക്ക് ചെയ്യുക.',
@@ -142,7 +142,7 @@ export const reservations: TutorialScript[] = [
         ml: 'റിസർവേഷൻ സ്വന്തം നമ്പറോടെ ഉണ്ടാകുന്നു. അതിന്റെ പേജിൽ അതിഥി, താമസം, റൂമുകൾ, പേയ്‌മെന്റുകൾ എന്നിവ കാണാം.',
         run: (d) => d.point(main(d.page).getByRole('heading', { level: 1 }), undefined, 2600),
       },
-      { en: 'You can now take room bookings in CloudInn. Thank you for watching.', ml: 'ഇനി CloudInn-ൽ റൂം ബുക്കിംഗുകൾ എടുക്കാം. കണ്ടതിന് നന്ദി.' },
+      { en: 'You can now take room bookings in CloudMyHotel. Thank you for watching.', ml: 'ഇനി CloudMyHotel-ൽ റൂം ബുക്കിംഗുകൾ എടുക്കാം. കണ്ടതിന് നന്ദി.' },
     ],
   },
   {
@@ -158,7 +158,7 @@ export const reservations: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to book a room straight from the month grid.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. മാസ ഗ്രിഡിൽ നിന്ന് നേരിട്ട് റൂം എങ്ങനെ ബുക്ക് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to book a room straight from the month grid.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. മാസ ഗ്രിഡിൽ നിന്ന് നേരിട്ട് റൂം എങ്ങനെ ബുക്ക് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Room Reservation from the side menu. Each row is a room, and each column is a day of the month.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Room Reservation തുറക്കുക. ഓരോ വരിയും ഒരു റൂമാണ്, ഓരോ കോളവും മാസത്തിലെ ഒരു ദിവസവും.',
@@ -234,7 +234,7 @@ export const reservations: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to book a room for a guest who has stayed before.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. മുമ്പ് താമസിച്ച ഒരു അതിഥിക്കായി റൂം എങ്ങനെ ബുക്ക് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to book a room for a guest who has stayed before.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. മുമ്പ് താമസിച്ച ഒരു അതിഥിക്കായി റൂം എങ്ങനെ ബുക്ക് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Room Availability, then Calendar, and click New reservation.', ml: 'Room Availability തുറന്ന്, Calendar എടുത്ത്, New reservation ക്ലിക്ക് ചെയ്യുക.', run: (d) => openNewReservation(d) },
       {
         en: 'Under Guest, keep Existing guest. Type part of the name, phone, or email in Find a guest.',
@@ -288,7 +288,7 @@ export const reservations: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to check which rooms are free for the guest’s dates.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അതിഥിയുടെ തീയതികളിൽ ഏതൊക്കെ റൂമുകൾ ഒഴിവാണെന്ന് എങ്ങനെ നോക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to check which rooms are free for the guest’s dates.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അതിഥിയുടെ തീയതികളിൽ ഏതൊക്കെ റൂമുകൾ ഒഴിവാണെന്ന് എങ്ങനെ നോക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Room Availability, then Calendar, and click New reservation.', ml: 'Room Availability തുറന്ന്, Calendar എടുത്ത്, New reservation ക്ലിക്ക് ചെയ്യുക.', run: (d) => openNewReservation(d) },
       {
         en: 'Under Stay, the check-in date starts as today, and the check-out date as tomorrow. The arrival and departure times are the hotel’s standard times.',
@@ -335,13 +335,13 @@ export const reservations: TutorialScript[] = [
     order: 5,
     title: 'How to Add More Than One Room to a Booking',
     titleMl: 'ഒരു ബുക്കിംഗിൽ ഒന്നിലധികം റൂമുകൾ ചേർക്കുന്ന വിധം',
-    description: 'Book several rooms for one guest in one reservation: tick them, or let CloudInn pick available rooms.',
-    descriptionMl: 'ഒരു അതിഥിക്കായി ഒരു റിസർവേഷനിൽ പല റൂമുകൾ ബുക്ക് ചെയ്യുക: അവ ടിക്ക് ചെയ്യുക, അല്ലെങ്കിൽ ഒഴിവുള്ള റൂമുകൾ CloudInn തിരഞ്ഞെടുക്കട്ടെ.',
+    description: 'Book several rooms for one guest in one reservation: tick them, or let CloudMyHotel pick available rooms.',
+    descriptionMl: 'ഒരു അതിഥിക്കായി ഒരു റിസർവേഷനിൽ പല റൂമുകൾ ബുക്ക് ചെയ്യുക: അവ ടിക്ക് ചെയ്യുക, അല്ലെങ്കിൽ ഒഴിവുള്ള റൂമുകൾ CloudMyHotel തിരഞ്ഞെടുക്കട്ടെ.',
     role: 'RECEPTIONIST',
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to book more than one room in one reservation.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു റിസർവേഷനിൽ ഒന്നിലധികം റൂമുകൾ എങ്ങനെ ബുക്ക് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to book more than one room in one reservation.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു റിസർവേഷനിൽ ഒന്നിലധികം റൂമുകൾ എങ്ങനെ ബുക്ക് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Room Availability, then Calendar, click New reservation, and enter the guest and the dates.',
         ml: 'Room Availability തുറന്ന്, Calendar എടുത്ത്, New reservation ക്ലിക്ക് ചെയ്ത്, അതിഥിയും തീയതികളും നൽകുക.',
@@ -352,8 +352,8 @@ export const reservations: TutorialScript[] = [
         },
       },
       {
-        en: 'Under Rooms, set Rooms needed to two, and click Pick available rooms. CloudInn ticks two free rooms for you.',
-        ml: 'Rooms എന്ന ഭാഗത്ത് Rooms needed രണ്ട് എന്ന് നൽകി Pick available rooms ക്ലിക്ക് ചെയ്യുക. CloudInn ഒഴിവുള്ള രണ്ട് റൂമുകൾ ടിക്ക് ചെയ്യും.',
+        en: 'Under Rooms, set Rooms needed to two, and click Pick available rooms. CloudMyHotel ticks two free rooms for you.',
+        ml: 'Rooms എന്ന ഭാഗത്ത് Rooms needed രണ്ട് എന്ന് നൽകി Pick available rooms ക്ലിക്ക് ചെയ്യുക. CloudMyHotel ഒഴിവുള്ള രണ്ട് റൂമുകൾ ടിക്ക് ചെയ്യും.',
         run: async (d) => {
           const rooms = region(d.page, /Rooms/);
           await d.type(rooms.getByRole('spinbutton', { name: 'Rooms needed' }), '2');
@@ -397,7 +397,7 @@ export const reservations: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to record an advance payment for a reservation.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു റിസർവേഷന്റെ അഡ്വാൻസ് പേയ്‌മെന്റ് എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to record an advance payment for a reservation.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു റിസർവേഷന്റെ അഡ്വാൻസ് പേയ്‌മെന്റ് എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'When the guest pays while booking, enter the amount under Advance payment in the New reservation form. For a booking already made, open Reservations.',
         ml: 'ബുക്ക് ചെയ്യുമ്പോൾ തന്നെ അതിഥി പണം നൽകിയാൽ New reservation ഫോമിലെ Advance payment-ൽ തുക നൽകുക. നേരത്തെ എടുത്ത ബുക്കിംഗിന് Reservations തുറക്കുക.',
@@ -456,7 +456,7 @@ export const reservations: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to give a guest a lower rate when booking.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ബുക്ക് ചെയ്യുമ്പോൾ അതിഥിക്ക് കുറഞ്ഞ നിരക്ക് എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to give a guest a lower rate when booking.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ബുക്ക് ചെയ്യുമ്പോൾ അതിഥിക്ക് കുറഞ്ഞ നിരക്ക് എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Room Reservation, tick the nights of the room, and click Confirm reservation.',
         ml: 'Room Reservation തുറന്ന്, റൂമിന്റെ രാത്രികൾ ടിക്ക് ചെയ്ത്, Confirm reservation ക്ലിക്ക് ചെയ്യുക.',
@@ -518,7 +518,7 @@ export const reservations: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to change a reservation.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു റിസർവേഷൻ എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to change a reservation.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു റിസർവേഷൻ എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Reservations, and click the reservation number.', ml: 'Reservations തുറന്ന് റിസർവേഷൻ നമ്പറിൽ ക്ലിക്ക് ചെയ്യുക.', run: (d) => openReservation(d, 'GVM-R4') },
       {
         en: 'A confirmed reservation can be edited until the guest checks in. Click Edit reservation.',
@@ -536,8 +536,8 @@ export const reservations: TutorialScript[] = [
         run: (d) => setDate(d, region(d.page, /Stay/).getByRole('textbox', { name: 'Check-out date' }), hotelDay(3)),
       },
       {
-        en: 'CloudInn checks that the room is still free for the new dates, and the estimate is updated.',
-        ml: 'പുതിയ തീയതികളിൽ റൂം ഇപ്പോഴും ഒഴിവാണോ എന്ന് CloudInn പരിശോധിക്കുന്നു, ഏകദേശ തുകയും പുതുക്കുന്നു.',
+        en: 'CloudMyHotel checks that the room is still free for the new dates, and the estimate is updated.',
+        ml: 'പുതിയ തീയതികളിൽ റൂം ഇപ്പോഴും ഒഴിവാണോ എന്ന് CloudMyHotel പരിശോധിക്കുന്നു, ഏകദേശ തുകയും പുതുക്കുന്നു.',
         run: (d) => d.point(main(d.page).getByRole('complementary', { name: 'Estimate' }), 'Estimate', 2600),
       },
       {
@@ -565,7 +565,7 @@ export const reservations: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to cancel a reservation.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു റിസർവേഷൻ എങ്ങനെ റദ്ദാക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to cancel a reservation.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു റിസർവേഷൻ എങ്ങനെ റദ്ദാക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Reservations, and click the reservation number.', ml: 'Reservations തുറന്ന് റിസർവേഷൻ നമ്പറിൽ ക്ലിക്ക് ചെയ്യുക.', run: (d) => openReservation(d, 'GVM-R4') },
       {
         en: 'Click Cancel reservation.',
@@ -612,7 +612,7 @@ export const reservations: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to find and open reservations.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. റിസർവേഷനുകൾ എങ്ങനെ കണ്ടെത്തി തുറക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to find and open reservations.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. റിസർവേഷനുകൾ എങ്ങനെ കണ്ടെത്തി തുറക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Reservations from the side menu. Every reservation is listed, the newest first.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Reservations തുറക്കുക. എല്ലാ റിസർവേഷനുകളും ഇവിടെയുണ്ട്, ഏറ്റവും പുതിയത് ആദ്യം.',
@@ -670,7 +670,7 @@ export const reservations: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to book rooms for a group.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു ഗ്രൂപ്പിനായി റൂമുകൾ എങ്ങനെ ബുക്ക് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to book rooms for a group.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു ഗ്രൂപ്പിനായി റൂമുകൾ എങ്ങനെ ബുക്ക് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Group Reservation from the side menu. It is the same month grid, for booking at least two rooms together.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Group Reservation തുറക്കുക. കുറഞ്ഞത് രണ്ട് റൂമുകൾ ഒരുമിച്ച് ബുക്ക് ചെയ്യാനുള്ള അതേ മാസ ഗ്രിഡാണ് ഇത്.',
@@ -743,7 +743,7 @@ export const reservations: TutorialScript[] = [
       await callApi(api, 'POST', '/conference-halls', { name: 'Lotus Hall', capacity: 60, hourlyRate: '1500.00', halfDayRate: '5000.00', fullDayRate: '9000.00' });
     },
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to book a conference hall.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. കോൺഫറൻസ് ഹാൾ എങ്ങനെ ബുക്ക് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to book a conference hall.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. കോൺഫറൻസ് ഹാൾ എങ്ങനെ ബുക്ക് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Conference Hall from the side menu, and click New booking.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Conference Hall തുറന്ന് New booking ക്ലിക്ക് ചെയ്യുക.',
@@ -791,7 +791,7 @@ export const reservations: TutorialScript[] = [
           await d.wait(1800);
         },
       },
-      { en: 'You can now book your conference halls in CloudInn. Thank you for watching.', ml: 'ഇനി CloudInn-ൽ നിങ്ങളുടെ കോൺഫറൻസ് ഹാളുകൾ ബുക്ക് ചെയ്യാം. കണ്ടതിന് നന്ദി.' },
+      { en: 'You can now book your conference halls in CloudMyHotel. Thank you for watching.', ml: 'ഇനി CloudMyHotel-ൽ നിങ്ങളുടെ കോൺഫറൻസ് ഹാളുകൾ ബുക്ക് ചെയ്യാം. കണ്ടതിന് നന്ദി.' },
     ],
   },
 ];

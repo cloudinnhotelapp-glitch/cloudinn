@@ -180,7 +180,7 @@ export class SuperAdminResellersController {
 
   @Post('applications/:applicationId/link')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Link an approved referral to the CloudInn business it became (fixes the attribution)' })
+  @ApiOperation({ summary: 'Link an approved referral to the CloudMyHotel business it became (fixes the attribution)' })
   link(@Param('applicationId', ParseUUIDPipe) applicationId: string, @Body() body: LinkBusinessDto, @CurrentSuperAdmin() auth: SuperAdminAuthContext, @Req() req: Request): Promise<ResellerApplicationDetail> {
     return this.applications.link(applicationId, body, actor(auth, req));
   }

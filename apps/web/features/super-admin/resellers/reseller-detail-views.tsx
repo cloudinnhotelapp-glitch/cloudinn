@@ -257,8 +257,8 @@ export function ApplicationDetailView({ applicationId }: { applicationId: string
         description={
           action === 'approve'
             ? data.reseller
-              ? `Approving creates the CloudInn business ${data.businessName} with its ${data.locations.length || 1} location${data.locations.length === 1 ? '' : 's'}, links it to ${data.reseller.name}, and gives each location a Pending subscription at today's price. Nothing can be used until each location's payment is recorded (Subscriptions).`
-              : 'No CloudInn account is created. Next, create the reseller account (if needed) and link the business once it is set up.'
+              ? `Approving creates the CloudMyHotel business ${data.businessName} with its ${data.locations.length || 1} location${data.locations.length === 1 ? '' : 's'}, links it to ${data.reseller.name}, and gives each location a Pending subscription at today's price. Nothing can be used until each location's payment is recorded (Subscriptions).`
+              : 'No CloudMyHotel account is created. Next, create the reseller account (if needed) and link the business once it is set up.'
             : undefined
         }
         confirmLabel={action === 'approve' ? 'Approve' : action === 'reject' ? 'Reject' : 'Save remarks'}
@@ -356,7 +356,7 @@ export function ApplicationDetailView({ applicationId }: { applicationId: string
 
       <ConfirmDialog
         open={action === 'link'}
-        title="Link to a CloudInn business"
+        title="Link to a CloudMyHotel business"
         description="Choose the business this referral became. From now on its subscription payments earn the reseller commission by the coupon's current rules (copied now; later coupon changes do not apply)."
         confirmLabel="Link business"
         size="lg"

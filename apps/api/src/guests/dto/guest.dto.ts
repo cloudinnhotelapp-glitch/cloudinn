@@ -1,9 +1,9 @@
 // Request bodies and filters for guests, validated and cleaned up before reaching the service. Text is trimmed, empty
 // optional fields become null, emails are lower-cased, and ID numbers are upper-cased so duplicates are found reliably.
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, Validate, ValidateIf, ValidatorConstraint, type ValidationArguments, type ValidatorConstraintInterface } from 'class-validator';
-import { GUEST_DOCUMENT_TYPES, type GuestDocumentType } from '@hms/shared';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, ValidateNested, IsBoolean, IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, Validate, ValidateIf, ValidatorConstraint, type ValidationArguments, type ValidatorConstraintInterface } from 'class-validator';
+import { GSTIN_PATTERN, GUEST_DOCUMENT_TYPES, GUEST_OTHER_IDS_MAX, type GuestDocumentType } from '@hms/shared';
 import { trimOrNull } from '../../businesses/dto/business.dto.js';
 import { PaginationQueryDto } from '../../common/http/pagination.js';
 
@@ -92,6 +92,22 @@ class MobileNumberConstraint implements ValidatorConstraintInterface {
 }
 
 // Guest fields other than the phone. Notes need the restricted-notes permission (checked in the service).
+// One more ID of the guest besides the main one (owner request 2026-12-18).
+export class GuestOtherIdDto {
+  @ApiProperty({ enum: GUEST_DOCUMENT_TYPES })
+  @IsIn(GUEST_DOCUMENT_TYPES, { message: 'Choose the type of each extra ID.' })
+  type!: GuestDocumentType;
+
+  @ApiProperty({ maxLength: 60, description: 'An Aadhaar number is 12 digits (stored without spaces)' })
+  @Transform((input: { value: unknown; obj: Record<string, unknown> }) => {
+    const value = cleanUpper(input);
+    return typeof value === 'string' && isAadhaarType(input.obj.type) ? aadhaarDigits(value) : value;
+  })
+  @IsString({ message: 'Enter the number of each extra ID.' })
+  @Matches(ID_NUMBER_PATTERN, { message: 'Each extra ID number must be 3-60 letters or digits (spaces, dashes, and slashes allowed inside).' })
+  number!: string;
+}
+
 class GuestFieldsDto {
   @ApiProperty({ maxLength: 160 })
   @Transform(cleanText)
@@ -169,6 +185,21 @@ class GuestFieldsDto {
   @Matches(ID_NUMBER_PATTERN, { message: 'idDocumentNumber must be 3-60 letters or digits (spaces, dashes, and slashes allowed inside)' })
   @Validate(AadhaarNumberConstraint)
   idDocumentNumber?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 15, example: '29ABCDE1234F1Z5', description: "The guest's GST number (GSTIN), printed on the GRC; spaces removed, upper-cased" })
+  @Transform(({ value }) => (typeof value === 'string' ? value.replace(/\s/g, '').toUpperCase() || null : value))
+  @IsOptional()
+  @IsString()
+  @Matches(GSTIN_PATTERN, { message: 'Enter a valid GST No: 15 characters, for example 29ABCDE1234F1Z5.' })
+  gstin?: string | null;
+
+  @ApiPropertyOptional({ type: [GuestOtherIdDto], description: `More IDs besides the main one (at most ${GUEST_OTHER_IDS_MAX}); send an empty list to remove them` })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(GUEST_OTHER_IDS_MAX, { message: `A guest can have at most ${GUEST_OTHER_IDS_MAX} extra IDs.` })
+  @ValidateNested({ each: true })
+  @Type(() => GuestOtherIdDto)
+  otherIds?: GuestOtherIdDto[] | null;
 
   @ApiPropertyOptional({ maxLength: 2000, description: 'Restricted notes (Admin and Manager only)' })
   @Transform(trimOrNull)

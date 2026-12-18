@@ -1,4 +1,4 @@
-/* Global styles: loads Tailwind CSS and defines CloudInn's design system (theme tokens plus a few shared component
+/* Global styles: loads Tailwind CSS and defines CloudMyHotel's design system (theme tokens plus a few shared component
    classes), modelled on the Ordello reference: emerald primary inside the app, teal on the sign-in pages, amber accent,
    slate neutrals, white cards with hairline borders on a pale page background, and Google Sans throughout. */
 @import "tailwindcss";
@@ -675,6 +675,57 @@ select:not([multiple]):not([size]) {
   padding-right: 2.25em;
   text-overflow: ellipsis;
 }
+/* Dropdown lists on the business registration page (owner request 2026-12-18 "change dropdown style like this"): a
+   rounded white panel with a soft shadow, roomy rounded rows, and the chosen row in pale green. Colours are the page's own
+   greens: #2d7d62 (the "Business registration" label) on the #f2faf6 / #e2f2e9 mint (owner request 2026-12-18 "use
+   thse colors for dropdown"). Uses the browser's
+   styleable select (Chrome/Edge 135+); other browsers ignore these rules and keep their own list. The closed box and its chevron are unchanged. */
+.registration-page select:not([multiple]):not([size]),
+.registration-page select:not([multiple]):not([size])::picker(select) {
+  appearance: base-select;
+}
+.registration-page select:not([multiple]):not([size])::picker-icon {
+  display: none;
+}
+.registration-page select::picker(select) {
+  margin-top: 6px;
+  /* Tall enough for the short lists (property type, GRC format) to show whole with room at the bottom; long lists
+     (state, country) scroll (owner request 2026-12-18 "fix botton padding"). */
+  max-height: min(480px, 70vh);
+  padding: 6px;
+  border: 1px solid #e2f2e9;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  /* The scrollbar (a thin green bar with no arrows) is styled in business-registration-form.tsx: the CSS build here
+     rejects ::picker(select)::-webkit-scrollbar (owner requests 2026-12-18 "fix scroll style inside box and change scroll
+     color", "remove arrows from scrollbar"). */
+  scrollbar-gutter: stable;
+  padding-block: 10px;
+}
+.registration-page select option {
+  padding: 8px 16px;
+  border-radius: 12px;
+  font-size: 14px;
+  color: #334155;
+}
+.registration-page select option::checkmark {
+  display: none;
+}
+.registration-page select option:is(:hover, :focus-visible) {
+  background: #f2faf6;
+  outline: none;
+}
+.registration-page select option:checked {
+  background: #e2f2e9;
+  color: #2d7d62;
+  font-weight: 600;
+}
+/* No page margin when printing (owner request 2026-12-18, "dont include any cloudmyhotel name and url in this bill"): the
+   browser then prints no header or footer (page title, address, date, page number); the cards keep their own spacing. */
+@page {
+  margin: 0;
+}
 /* Printing a Guest Registration Card (Phase 6.5): only the cards (.print-area) are printed, without the sidebar, header,
    buttons, colours, or shadows; each card starts on its own page. Elements marked .print-hide never print. */
 @media print {
@@ -689,11 +740,13 @@ select:not([multiple]):not([size]) {
     position: absolute;
     inset: 0 auto auto 0;
     width: 100%;
+    padding: 0 10mm;
   }
   .print-hide {
     display: none !important;
   }
   .grc-card {
+    margin-top: 10mm;
     break-after: page;
     box-shadow: none !important;
     border: 1px solid #cbd5e1 !important;
@@ -1367,6 +1420,7 @@ select:not([multiple]):not([size]) {
 /* Room cards (Classic, owner screenshot 2026-11-20): a white card with a 2px border in the status colour, centred
    details, the room type, and a full-width room-number button in the status colour. */
 .classic-room-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   border: 2px solid;
@@ -1375,6 +1429,14 @@ select:not([multiple]):not([size]) {
      with the status colour on 2026-11-24). Dark mode uses the dark surface and light text. */
   background: var(--classic-surface, #fff);
   color: var(--classic-text, #1f2937);
+}
+/* Every box as tall as a full occupied room box (GRC, five details, "Checkout overdue", and the action), also when a
+   filter shows only shorter boxes such as Available or Online rooms (owner request 2026-12-18 "keep all boxes height
+   same"). Rows still grow to their tallest box (auto-rows-fr). Phones keep compact boxes, one per row. */
+@media (min-width: 640px) {
+  .classic-room-card {
+    min-height: 248px;
+  }
 }
 /* The room number and type at the top left, as on the Modern card (owner request 2026-11-27); it opens the room. */
 .classic-room-header {
@@ -1390,6 +1452,13 @@ select:not([multiple]):not([size]) {
   text-align: left;
   text-decoration: none;
   cursor: pointer;
+}
+/* The whole card opens the room, not only its number (the Details button was removed, owner request 2026-12-18); the
+   footer's action stays above it. */
+.classic-room-header::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 .classic-room-number {
   color: var(--room-colour, #1e293b);
@@ -1418,6 +1487,9 @@ select:not([multiple]):not([size]) {
   font-weight: 500;
 }
 .classic-room-footer {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
   display: flex;
   gap: 6px;
   padding: 8px 12px 10px;
@@ -1438,27 +1510,15 @@ select:not([multiple]):not([size]) {
   text-decoration: none;
   cursor: pointer;
 }
+.classic-room-footer > * {
+  pointer-events: auto;
+}
 .classic-room-button:hover {
   filter: brightness(0.9);
 }
 .classic-room-button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
-}
-.classic-room-details {
-  padding: 5px 10px;
-  border: 1px solid var(--room-colour, #1e293b);
-  border-radius: 3px;
-  background: transparent;
-  color: var(--room-colour, #1e293b);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-/* With no action on the card, Details fills the row (as on the Modern card). */
-.classic-room-details:only-child {
-  flex: 1;
-  font-size: 12.5px;
 }
 
 /* Classic Theme refresh (owner request 2026-11-21, "clean colors and styles with more user-friendly internal management
@@ -1837,4 +1897,10 @@ select:not([multiple]):not([size]) {
   :root:not([data-theme='light']) .ui-table td::before {
     color: #94a3b8;
   }
+}
+
+/* A field named by a form error gets a red border (owner request 2026-12-18 "Highlight invalid fields with a red border",
+   site wide); components/ui/form-errors.tsx marks it with data-invalid. */
+[data-field][data-invalid] .ui-input {
+  border-color: rgb(248 113 113) !important;
 }

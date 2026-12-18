@@ -2,7 +2,7 @@
 // verification) was removed (owner request 2026-12-06 "remove guest feedback and related functionalities only keep google
 // review link"); the link record keeps its old "feedback" name in the database. What stays here:
 // - createFeedbackInvite: the guest's spin wheel link of a stay, at most one per stay (checkout page or checkout).
-// - whatsappOpened: staff opened WhatsApp with the link (click to chat: CloudInn itself sends nothing).
+// - whatsappOpened: staff opened WhatsApp with the link (click to chat: CloudMyHotel itself sends nothing).
 // - rewards / markRewardRedeemed: the Spin Wheel page's Rewards tab, where free-item rewards are marked as given.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { feedbackPath, type BillFeedbackInvite, type GuestRewardView, type SpinWheelRewardList, type SpinWheelRewardRow } from '@hms/shared';
@@ -135,7 +135,7 @@ export class GuestFeedbackService {
     });
   }
 
-  // Records that staff opened WhatsApp with the spin wheel link (click to chat; delivery is not known to CloudInn).
+  // Records that staff opened WhatsApp with the spin wheel link (click to chat; delivery is not known to CloudMyHotel).
   async whatsappOpened(scope: PropertyScope, feedbackId: string, actor: AuditActor): Promise<BillFeedbackInvite> {
     const found = await this.prisma.guestFeedback.findFirst({ where: { id: feedbackId, ...scope } });
     if (!found) throw new NotFoundException('Link not found.');

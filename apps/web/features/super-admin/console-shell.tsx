@@ -32,7 +32,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
 
   // New sales leads as a red count on the Leads entry (owner request 2026-12-09).
   const newLeads = useNewSalesLeads(Boolean(profile) && ready);
-  // New CloudInn ratings as a red count on App Feedback (owner request 2026-12-11).
+  // New CloudMyHotel ratings as a red count on App Feedback (owner request 2026-12-11).
   const newFeedback = useNewAppFeedback(Boolean(profile) && ready);
 
   const groups: ShellNavGroup[] = CONSOLE_NAV.map((group) => ({

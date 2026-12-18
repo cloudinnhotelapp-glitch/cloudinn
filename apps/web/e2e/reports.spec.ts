@@ -144,7 +144,7 @@ test.describe('Detailed reports', () => {
     await signIn(page, 'ADMIN');
     const nav = page.getByRole('navigation', { name: 'Main' });
     const reports = nav.getByRole('group', { name: 'Reports' });
-    for (const label of ['Reports', 'Revenue', 'Monthly GST Statement', 'Guest Rate Report', 'Payout Report']) {
+    for (const label of ['Reports', 'Revenue', 'Monthly GST Statement', 'Guest Rate Report', 'Expense Report']) {
       await expect(reports.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
     // The Monthly Non-GST Statement was removed (owner request 2026-12-13); its old address opens Reports.
@@ -188,16 +188,16 @@ test.describe('Detailed reports', () => {
     expect((await csv).suggestedFilename()).toMatch(/^guest-rates-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/);
     await page.screenshot({ path: testInfo.outputPath('guest-rates.png'), fullPage: true });
 
-    await reports.getByRole('link', { name: 'Payout Report', exact: true }).click();
+    await reports.getByRole('link', { name: 'Expense Report', exact: true }).click();
     await expect(page.getByRole('region', { name: 'By expense type' })).toBeVisible();
   });
 
-  test('Managers have every report except the Payout Report; Receptionists none', async ({ browser }) => {
+  test('Managers have every report except the Expense Report; Receptionists none', async ({ browser }) => {
     const manager = await browser.newPage();
     await signIn(manager, 'MANAGER');
     const reports = manager.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Reports' });
     await expect(reports.getByRole('link', { name: 'Monthly GST Statement', exact: true })).toBeVisible();
-    await expect(reports.getByRole('link', { name: 'Payout Report', exact: true })).toHaveCount(0);
+    await expect(reports.getByRole('link', { name: 'Expense Report', exact: true })).toHaveCount(0);
     await manager.goto('/reports/payouts');
     await expect(manager.getByText('You do not have access to this report.')).toBeVisible();
     const receptionist = await browser.newPage();

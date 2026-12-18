@@ -6,13 +6,13 @@
 // Export "in-house" (Check-out list): the guests staying now, with due-out date and whether they are overdue.
 //
 // Import "stays": past, checked-out stays from an old system, kept as history. Each row becomes a walk-in booking (a
-// CloudInn booking number; the old number goes into the notes), a checked-out stay on its real dates, and a finalized bill
-// (a CloudInn bill number, a room line and a tax line, and the amount paid as one payment on the check-out date), so the
+// CloudMyHotel booking number; the old number goes into the notes), a checked-out stay on its real dates, and a finalized bill
+// (a CloudMyHotel bill number, a room line and a tax line, and the amount paid as one payment on the check-out date), so the
 // guest's history and Reports (occupancy, room revenue, payments, bills) include them for those dates. The room must
-// already exist in CloudInn; the guest is matched to an existing guest (same email, ID document, or name and phone) or
+// already exist in CloudMyHotel; the guest is matched to an existing guest (same email, ID document, or name and phone) or
 // added. Nothing changes the room board today: no room status, housekeeping task, or registration card (GRC) is made.
-// Rows are refused when the dates are not in the past, the room is not in CloudInn, or the room already has a stay on
-// those nights; a stay already in CloudInn (same room, check-in date, and guest name, or the same booking number) is
+// Rows are refused when the dates are not in the past, the room is not in CloudMyHotel, or the room already has a stay on
+// those nights; a stay already in CloudMyHotel (same room, check-in date, and guest name, or the same booking number) is
 // skipped, so importing the same file twice adds nothing. Stays in the hotel now or later are never imported.
 import { ConflictException, Injectable } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
@@ -257,7 +257,7 @@ export class StayTransferService {
       const roomNumber = (values.roomNumber ?? '').trim().toUpperCase();
       const room = roomByNumber.get(roomNumber);
       if (!roomNumber) messages.push('Room is missing.');
-      else if (!room) messages.push(`Room ${roomNumber} is not in CloudInn. Add it in Property Setup → Rooms (or import rooms) first.`);
+      else if (!room) messages.push(`Room ${roomNumber} is not in CloudMyHotel. Add it in Property Setup → Rooms (or import rooms) first.`);
       const checkIn = normaliseDate(values.checkInDate ?? '');
       const checkOut = normaliseDate(values.checkOutDate ?? '');
       if (!checkIn) messages.push(`Check-in date "${values.checkInDate ?? ''}" is not a date (use YYYY-MM-DD, DD/MM/YYYY, or 10-Mar-2025).`);
@@ -299,12 +299,12 @@ export class StayTransferService {
       const paid = new Prisma.Decimal(paidGiven ?? 0);
       if (messages.length === 0 && paid.gt(total)) messages.push(`Paid ${paid.toFixed(2)} is more than the total ${total.toFixed(2)}.`);
 
-      // Overlaps with stays already in CloudInn (or earlier rows of this file) in the same room.
+      // Overlaps with stays already in CloudMyHotel (or earlier rows of this file) in the same room.
       if (messages.length === 0) {
         const key = stayKey(room!.id, checkIn!, guest.fullName);
         const number = (values.bookingNumber ?? '').trim().toUpperCase();
         if (seenStays.has(key) || (number && bookingNumbers.has(number))) {
-          result.skipped.push({ row: line, messages: [`The stay of ${guest.fullName} in room ${roomNumber} from ${checkIn} is already in CloudInn.`] });
+          result.skipped.push({ row: line, messages: [`The stay of ${guest.fullName} in room ${roomNumber} from ${checkIn} is already in CloudMyHotel.`] });
           continue;
         }
         const clash = booked.find((b) => b.roomId === room!.id && b.start < checkOut! && checkIn! < b.end);

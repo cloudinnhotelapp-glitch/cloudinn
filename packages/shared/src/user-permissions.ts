@@ -94,6 +94,8 @@ export const PERMISSION_GROUPS: readonly { title: string; permissions: readonly 
       { permission: 'stays.checkInOut', label: 'Check in and check out' },
       { permission: 'checkIn.overrideIdDocument', label: 'Check in without the required ID upload' },
       { permission: 'checkout.allowOutstanding', label: 'Check out with an unpaid balance' },
+      { permission: 'channels.view', label: 'View the Channel Manager (online and direct rooms, channel bookings, sync log)' },
+      { permission: 'channels.manage', label: 'Manage the Channel Manager (allocation, channels, retries)' },
     ],
   },
   {
@@ -117,7 +119,7 @@ export const PERMISSION_GROUPS: readonly { title: string; permissions: readonly 
       { permission: 'inventory.view', label: 'View inventory' },
       { permission: 'inventory.manage', label: 'Add inventory items and adjust stock' },
       { permission: 'assets.manage', label: 'Assets' },
-      { permission: 'payouts.manage', label: 'Payouts' },
+      { permission: 'payouts.manage', label: 'Expenses' },
     ],
   },
   {

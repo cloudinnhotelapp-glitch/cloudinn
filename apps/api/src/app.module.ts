@@ -41,6 +41,9 @@ import { MaintenanceModule } from './maintenance/maintenance.module.js';
 import { AssetsModule } from './assets/assets.module.js';
 import { ArrivalRemindersModule } from './arrival-reminders/arrival-reminders.module.js';
 import { BusinessFeaturesModule } from './business-features/business-features.js';
+import { BusinessLogoModule } from './business-logo/business-logo.js';
+import { BusinessOnboardingModule } from './business-onboarding/business-onboarding.module.js';
+import { ChannelManagerModule } from './channel-manager/channel-manager.module.js';
 import { GrcNumberingModule } from './grc-numbering/grc-numbering.js';
 import { BusinessInvoicesModule } from './business-invoices/business-invoices.js';
 import { EnquiriesModule } from './enquiries/enquiries.module.js';
@@ -86,7 +89,7 @@ const ROOT_ENV_FILE = fileURLToPath(new URL('../../../.env', import.meta.url));
     SubscriptionsModule,
     ResellersModule,
     GoogleBusinessModule,
-    // CloudInn rating popup and account-menu feedback (owner request 2026-12-11).
+    // CloudMyHotel rating popup and account-menu feedback (owner request 2026-12-11).
     AppFeedbackModule,
     SalesLeadsModule,
     // Business Referral & Cashback Program (owner request 2026-12-12).
@@ -122,6 +125,9 @@ const ROOT_ENV_FILE = fileURLToPath(new URL('../../../.env', import.meta.url));
     ArrivalRemindersModule,
     BusinessFeaturesModule,
     GrcNumberingModule,
+    BusinessLogoModule,
+    BusinessOnboardingModule,
+    ChannelManagerModule,
     BusinessInvoicesModule,
     ReportsModule,
     DataTransferModule,

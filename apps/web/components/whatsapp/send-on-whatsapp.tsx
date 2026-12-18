@@ -1,6 +1,6 @@
 // "Send on WhatsApp" button and popup, shared by the Guest Registration Card (after check-in) and the bill (after checkout,
 // owner request 2026-11-24). Staff check the guest's number (editable, with the country code) and the prepared message, then
-// WhatsApp's "click to chat" link opens with it; staff send it themselves. CloudInn sends nothing and stores nothing.
+// WhatsApp's "click to chat" link opens with it; staff send it themselves. CloudMyHotel sends nothing and stores nothing.
 //
 // With a picture (Offers, owner request 2026-12-07 "link preview, the closest thing to an attached picture"): a WhatsApp
 // link carries text only, so the picture travels as the preview card of the offer link in the message (the offer page's
@@ -74,7 +74,7 @@ export function SendOnWhatsApp({ label, guestName, phone: initialPhone, message,
         description={
           picture
             ? 'WhatsApp opens with this message ready. Its offer link brings the picture as a preview card: wait a moment until the picture shows in the chat, then send.'
-            : 'WhatsApp opens with this message ready; you send it yourself. CloudInn does not send it or track delivery.'
+            : 'WhatsApp opens with this message ready; you send it yourself. CloudMyHotel does not send it or track delivery.'
         }
         confirmLabel="Open WhatsApp"
         tone="whatsapp"
@@ -120,7 +120,7 @@ export function SendOnWhatsApp({ label, guestName, phone: initialPhone, message,
           </div>
           {picture && localOnly && (
             <p className="m-0 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200" data-testid={`${messageTestId}-local-note`}>
-              The picture preview appears only when CloudInn runs on its public web address. WhatsApp cannot open this computer’s address ({linkHost}), so here only the text is sent.
+              The picture preview appears only when CloudMyHotel runs on its public web address. WhatsApp cannot open this computer’s address ({linkHost}), so here only the text is sent.
             </p>
           )}
         </div>

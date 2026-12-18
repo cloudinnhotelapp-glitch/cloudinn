@@ -55,7 +55,7 @@ export function applyTheme(theme: ThemePreference | null, key: string = BUSINESS
 // Returns the page to the device's default, for pages outside the app and after logging out.
 export function clearTheme(key: string = BUSINESS_THEME_KEY): void {
   applyTheme(null, key);
-  // The sign-in pages always use the CloudInn design; the saved style comes back with the next session.
+  // The sign-in pages always use the CloudMyHotel design; the saved style comes back with the next session.
   if (key === BUSINESS_THEME_KEY) applyUiStyle(null);
   else if (key === SUPER_ADMIN_THEME_KEY) applyUiStyle(null, SUPER_ADMIN_UI_KEY);
 }

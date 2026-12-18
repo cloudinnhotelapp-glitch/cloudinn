@@ -52,7 +52,7 @@ test.describe.serial('Food & Services', () => {
 
     // From the Room Status board: the occupied room's "Food & Services" link.
     await page.goto('/room-status');
-    await page.getByRole('button', { name: 'Details of room 101' }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: /^Room 101, .*: details$/ }).filter({ visible: true }).click();
     await page.getByRole('dialog', { name: 'Room 101' }).getByRole('link', { name: 'Food & Services' }).click();
     await expect(page).toHaveURL(new RegExp(`${stayPath}#food-services$`));
     const section = page.getByRole('region', { name: 'Food & Services' });

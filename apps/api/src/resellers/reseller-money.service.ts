@@ -1,6 +1,6 @@
 // Reseller commissions, wallets, and withdrawals (owner request 2026-12-07).
 //
-// Commission: made only from a subscription payment the Super Admin recorded on the server (CloudInn's payment
+// Commission: made only from a subscription payment the Super Admin recorded on the server (CloudMyHotel's payment
 // confirmation; there is no online gateway), inside the same database transaction, for a business linked to a referral.
 // The rules come from the copy kept on the referral: fixed or percentage, on the first or on every payment. At most one
 // commission per payment (unique key). A commission starts Pending; the Super Admin's approval credits it to the wallet.

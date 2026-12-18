@@ -76,6 +76,8 @@ export const config = {
     '/website',
     // All-in-One QR page builder (owner request 2026-12-10).
     '/all-in-one',
+    // Channel Manager (owner request 2026-12-18).
+    '/channel-manager',
     // Refer & Earn (owner request 2026-12-12).
     '/refer-earn',
     // AI Assistant (owner request 2026-12-12).

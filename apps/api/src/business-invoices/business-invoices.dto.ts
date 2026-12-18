@@ -14,7 +14,7 @@ const upperOrNull = ({ value }: { value: unknown }) => (typeof value === 'string
 
 // The seller or the buyer printed on the invoice.
 export class InvoicePartyDto {
-  @ApiProperty({ example: 'CloudInn' })
+  @ApiProperty({ example: 'CloudMyHotel' })
   @Transform(trim)
   @IsString({ message: 'Enter the name.' })
   @MinLength(2, { message: 'Enter the name (at least 2 characters).' })
@@ -51,7 +51,7 @@ export class InvoicePartyDto {
 
 // One line of the invoice.
 export class InvoiceLineDto {
-  @ApiProperty({ example: 'CloudInn subscription – Yearly plan' })
+  @ApiProperty({ example: 'CloudMyHotel subscription – Yearly plan' })
   @Transform(trim)
   @IsString({ message: 'Enter what each line is for.' })
   @Matches(/\S/, { message: 'Enter what each line is for.' })

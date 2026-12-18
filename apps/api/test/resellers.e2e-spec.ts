@@ -286,7 +286,7 @@ describe('Reseller Management (e2e)', () => {
     const duplicate = await http().post('/api/v1/public/reseller-applications').send({ ...application(coupon.code), email: body.email.toUpperCase() }).expect(409);
     expect(duplicate.body.message).toContain('already been registered');
     await http().post('/api/v1/public/reseller-applications').send({ ...application(coupon.code), businessName: body.businessName.toUpperCase(), city: body.city }).expect(409);
-    // A business that already uses CloudInn is a duplicate too.
+    // A business that already uses CloudMyHotel is a duplicate too.
     const tenant = await createTenant(prisma, { locationCount: 1, roomsPerLocation: 1 });
     const contactEmail = `existing.${uniqueSuffix()}@hotel.test`;
     await prisma.business.update({ where: { id: tenant.businessId }, data: { contactEmail } });
@@ -360,7 +360,7 @@ describe('Reseller Management (e2e)', () => {
     session = captureSession(changed, SESSION_COOKIES.reseller);
     const dashboard = (await rGet(session, '/dashboard').expect(200)).body as ResellerDashboard;
     expect(dashboard.referrals).toMatchObject({ total: 1, approved: 1 });
-    expect(dashboard.notifications.map((n) => n.title)).toContain('Welcome to CloudInn');
+    expect(dashboard.notifications.map((n) => n.title)).toContain('Welcome to CloudMyHotel');
 
     // Separate authentication: the reseller cookie opens neither the console nor the hotel app, and their cookies do not open the reseller app.
     await http().get('/api/v1/super-admin/resellers/dashboard').set(sessionHeaders(session)).expect(401);

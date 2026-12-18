@@ -18,6 +18,8 @@ export interface BillLine {
   quantity: string;
   unitAmount: string;
   amount: string;
+  /** On a saved bill: whether GST applies to the line (the invoice splits it into CGST and SGST per line). */
+  taxable?: boolean;
 }
 
 // One checked-out stay (the Check-out list, owner request 2026-11-29: "checkout checked out list"), newest first.
@@ -188,8 +190,9 @@ export interface BillDetail {
   finalizedBy: string | null;
   currencyCode: string;
   taxRatePercent: string;
-  property: { businessName: string; locationName: string; locationCode: string; address: string | null; phone: string | null; taxNumber: string | null; timezone: string; googleReviewUrl: string | null };
-  guest: { id: string; fullName: string; phone: string | null; email: string | null; address: string | null };
+  property: { businessName: string; locationName: string; locationCode: string; address: string | null; phone: string | null; email: string | null; taxNumber: string | null; timezone: string; googleReviewUrl: string | null; logoUpdatedAt: string | null };
+  /** state and gstin (owner request 2026-12-18: the invoice template prints the guest's State and GST No). */
+  guest: { id: string; fullName: string; phone: string | null; email: string | null; address: string | null; state: string | null; gstin: string | null };
   reservation: { id: string; reservationNumber: string; source: BookingSource | null; walkIn: boolean; roomCount: number };
   room: { roomNumber: string; roomTypeName: string; floorName: string | null };
   stay: { id: string; checkedInAt: string; checkedOutAt: string | null; nights: number; adults: number; children: number; extraBeds: number };
@@ -228,4 +231,9 @@ export interface BillSummary {
   total: string;
   paid: string;
   balance: string;
+}
+
+// The business logo printed on invoices (owner request 2026-12-18): when it was last changed, or null when there is none.
+export interface BusinessLogoInfo {
+  updatedAt: string | null;
 }

@@ -216,8 +216,8 @@ describe('Business Referral & Cashback Program (e2e)', () => {
   it('shows the joining offer on the invoice', async () => {
     const draft = (await saGet(`/subscription-payments/${qualifying.paymentId}/invoice-draft`).expect(200)).body as PaymentInvoiceDraft;
     expect(draft.referralDiscount).toEqual({ amount: '1000.00', code });
-    const issuer = { name: 'CloudInn Technologies', address: 'Kochi', gstin: null, phone: null, email: null };
-    const response = await saSend('post', `/subscription-payments/${qualifying.paymentId}/invoice`, { invoiceDate: day(0), description: 'CloudInn Yearly subscription', issuer, billTo: draft.billTo, taxMode: 'CGST_SGST', taxPercent: '18', notes: null });
+    const issuer = { name: 'CloudMyHotel Technologies', address: 'Kochi', gstin: null, phone: null, email: null };
+    const response = await saSend('post', `/subscription-payments/${qualifying.paymentId}/invoice`, { invoiceDate: day(0), description: 'CloudMyHotel Yearly subscription', issuer, billTo: draft.billTo, taxMode: 'CGST_SGST', taxPercent: '18', notes: null });
     expect(response.status, JSON.stringify(response.body)).toBe(201);
     const invoice = response.body as { total: string; subtotal: string; lines: { description: string; amount: string }[] };
     expect(invoice.total).toBe('9000.00');

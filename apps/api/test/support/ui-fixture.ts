@@ -127,6 +127,9 @@ async function main(): Promise<void> {
   const googleBusiness = await createTenant(prisma, { roomsPerLocation: 1 });
   // Allowed for this business by the Super Admin (a new feature since 2026-12-13, hidden until allowed).
   await prisma.business.update({ where: { id: googleBusiness.businessId }, data: { enabledFeatures: ['googleBusiness'] } });
+  // Channel Manager (owner request 2026-12-18): 15 rooms, 5 moved online and 10 direct by its Admin in the test.
+  const channels = await createTenant(prisma, { roomsPerLocation: 15 });
+  await prisma.business.update({ where: { id: channels.businessId }, data: { enabledFeatures: ['channelManager'] } });
   // Group discount: its Manager checks in a group with a percentage discount and checks one room out (owner request 2026-11-29).
   const groupDiscount = await createTenant(prisma, { roomsPerLocation: 2 });
   // Without GST: its Manager checks a guest in and out without GST (owner request 2026-11-29).
@@ -141,7 +144,7 @@ async function main(): Promise<void> {
   await prisma.platformSetting.upsert({ where: { key: 'ai_assistant' }, create: { key: 'ai_assistant', value: {} }, update: { value: {} } });
   // Maintenance reminders: its Admin schedules maintenance and handles the popup (owner request 2026-12-11).
   const maintenanceReminders = await createTenant(prisma, { roomsPerLocation: 2 });
-  // App feedback: its users rate CloudInn from the account menu and the monthly popup (owner request 2026-12-11).
+  // App feedback: its users rate CloudMyHotel from the account menu and the monthly popup (owner request 2026-12-11).
   const appFeedback = await createTenant(prisma, { roomsPerLocation: 1 });
   // 1-Day Demo (owner request 2026-12-11): the browser tests start demos from this computer; earlier runs' demos are taken
   // off the local address so the per-network daily limit is not reached by re-running the tests (test database only).
@@ -320,6 +323,7 @@ async function main(): Promise<void> {
       payouts: extra(payouts),
       website: extra(website),
       googleBusiness: extra(googleBusiness),
+      channels: extra(channels),
       groupDiscount: extra(groupDiscount),
       withoutGst: extra(withoutGst),
       maintenance: extra(maintenance),

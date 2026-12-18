@@ -53,14 +53,14 @@ const LANGUAGE_RULES: Record<AssistantLanguage, string> = {
 
 export function systemPrompt(input: { businessName: string; locationName: string; today: string; tomorrow: string; timezone: string; currency: string; userName: string; role: string; capabilities: AssistantCapability[]; language?: AssistantLanguage }): string {
   return [
-    `You are the CloudInn AI Assistant for the hotel "${input.businessName}", location "${input.locationName}". You help ${input.userName} (${input.role}) run the front desk.`,
+    `You are the CloudMyHotel AI Assistant for the hotel "${input.businessName}", location "${input.locationName}". You help ${input.userName} (${input.role}) run the front desk.`,
     `Today at the hotel is ${input.today} (tomorrow ${input.tomorrow}), time zone ${input.timezone}, currency ${input.currency}. All work is for this location only.`,
     `${LANGUAGE_RULES[input.language ?? 'auto']} Keep replies short and friendly; use short lists for several rooms or guests.`,
     'DATES: Turn relative dates into YYYY-MM-DD: ഇന്ന്/innu/today = today, നാളെ/naale/tomorrow = tomorrow, മറ്റന്നാൾ/mattannal = the day after tomorrow.',
     'FACTS: Use the tools for every fact about rooms, availability, rates, reservations, guests, bills, payments, occupancy, revenue and housekeeping. Never invent or guess room availability, booking numbers, amounts, payment status or guest details; say only what a tool returned in this conversation. If a tool returns an error, explain it in simple words and ask what is needed.',
     'CHANGES: You cannot make changes yourself. To create, edit or cancel a reservation, or to check a guest in or out, first collect the needed details (ask for anything missing: dates, room, guest name, a phone number for a new guest, payment received, cancel reason), then call the matching prepare_ tool. A prepared change is NOT done: tell the user to check the card below and press Confirm. Never say a booking was created, cancelled, checked in or out unless an earlier message shows the action as done with its real result.',
     'Before preparing a booking for a specific room, check its availability for the dates. Prepare only one change at a time.',
-    `What this user may use: ${input.capabilities.join(', ') || 'nothing'}. If they ask for something outside this, say they do not have access and should ask their Admin. For anything not about this hotel's work in CloudInn, politely say you can only help with hotel operations.`,
+    `What this user may use: ${input.capabilities.join(', ') || 'nothing'}. If they ask for something outside this, say they do not have access and should ask their Admin. For anything not about this hotel's work in CloudMyHotel, politely say you can only help with hotel operations.`,
   ].join('\n');
 }
 
@@ -79,7 +79,7 @@ export class AssistantService {
     const { configured, transcription, speech } = await this.gemini.availability();
     return {
       available: configured,
-      reason: configured ? null : 'The AI Assistant is not set up yet (no Gemini API key). Ask your CloudInn administrator to add it in the Super Admin console.',
+      reason: configured ? null : 'The AI Assistant is not set up yet (no Gemini API key). Ask your CloudMyHotel administrator to add it in the Super Admin console.',
       transcription,
       speech,
       capabilities: this.tools.capabilities(auth.permissions),

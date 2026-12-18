@@ -9,7 +9,7 @@ import { LANGUAGE_SWITCH_ENABLED, useT } from '@/lib/i18n/language';
 import { useBusinessSession } from '../business-session';
 
 // Renders the menu for the signed-in business user: email, role and business, then the Light/Dark and Modern/Classic
-// switches (owner request 2026-12-04), Settings, change password, Rate CloudInn, and log out.
+// switches (owner request 2026-12-04), Settings, change password, Rate CloudMyHotel, and log out.
 export function UserMenu({ onLogout, variant = 'header' }: { onLogout: () => void; variant?: ProfileMenuProps['variant'] }) {
   const { info, darkTheme, toggleTheme, uiStyle, setUiStyle, setLanguage } = useBusinessSession();
   const t = useT();

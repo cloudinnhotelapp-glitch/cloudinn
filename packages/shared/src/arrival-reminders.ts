@@ -1,7 +1,7 @@
 // Arrival reminders for advance bookings (owner request 2026-12-09: "for advance booking popup notifications 2 days before
 // check-in and click to send WhatsApp reminders to that guest whatsapp"). From 2 days before the check-in date until the
 // day before it, a confirmed booking that has not had its reminder yet is listed in the business app's notification
-// popup; staff open WhatsApp with the prepared message (they send it themselves; CloudInn sends nothing) and the
+// popup; staff open WhatsApp with the prepared message (they send it themselves; CloudMyHotel sends nothing) and the
 // reminder is then marked as sent.
 
 /** How many days before check-in the reminder appears. */

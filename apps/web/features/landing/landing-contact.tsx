@@ -22,7 +22,7 @@ const PLANS: { plan: SubscriptionPlan; name: string; period: string; note: strin
 
 
 // What every plan includes.
-const INCLUDED = ['Every CloudInn feature', 'Works on phone, tablet, and computer', 'Help Center videos and articles', 'Set-up help from the CloudInn team'];
+const INCLUDED = ['Every CloudMyHotel feature', 'Works on phone, tablet, and computer', 'Help Center videos and articles', 'Set-up help from the CloudMyHotel team'];
 
 interface FormValues {
   contactName: string;
@@ -219,15 +219,15 @@ export function LandingPricingAndContact() {
           <div>
             <p className="m-0 mb-2 text-xs font-bold uppercase tracking-widest text-[#2d7d62]">Contact us</p>
             <h2 id="contact-title" className="m-0 text-3xl font-black leading-tight text-slate-900 sm:text-4xl">
-              Get CloudInn for your hotel or resort
+              Get CloudMyHotel for your hotel or resort
             </h2>
             <p className="m-0 mt-3 text-base leading-relaxed text-slate-600">
-              Leave your details and the CloudInn team will call you back, answer your questions, help you pick a plan, and show you around.
+              Leave your details and the CloudMyHotel team will call you back, answer your questions, help you pick a plan, and show you around.
             </p>
             <ul className="m-0 mt-6 flex list-none flex-col gap-3 p-0 text-sm text-slate-700">
               {[
                 ['payments', 'Help choosing the plan that suits you: 3, 6, or 12 months'],
-                ['concierge', 'A walk-through of CloudInn for your team'],
+                ['concierge', 'A walk-through of CloudMyHotel for your team'],
                 ['settings', 'Your rooms and rates set up for you'],
               ].map(([icon, line]) => (
                 <li key={line} className="flex items-center gap-3">
@@ -247,7 +247,7 @@ export function LandingPricingAndContact() {
                   <Icon name="checkCircle" className="h-5 w-5" />
                   Thank you, we have your details
                 </p>
-                <p className="m-0 text-sm">The CloudInn team will contact you soon.</p>
+                <p className="m-0 text-sm">The CloudMyHotel team will contact you soon.</p>
                 <Button variant="secondary" onClick={() => setDone(false)}>
                   Send another message
                 </Button>
@@ -312,7 +312,7 @@ export function LandingPricingAndContact() {
                   {busy ? 'Sending…' : 'Send'}
                   <Icon name="send" className="h-4 w-4" />
                 </Button>
-                <p className="m-0 text-xs text-slate-500">We use your details only to contact you about CloudInn.</p>
+                <p className="m-0 text-xs text-slate-500">We use your details only to contact you about CloudMyHotel.</p>
               </form>
             )}
           </div>
@@ -331,7 +331,7 @@ function ReferralBanner({ referral }: { referral: PublicReferralInfo }) {
           <Icon name="gift" className="h-5 w-5" />
         </span>
         <p className="m-0 min-w-0 flex-1">
-          <strong>{referral.referrerName ?? 'A CloudInn hotel'}</strong> invited you to CloudInn
+          <strong>{referral.referrerName ?? 'A CloudMyHotel hotel'}</strong> invited you to CloudMyHotel
           {referral.offerText ? (
             <>
               {' '}

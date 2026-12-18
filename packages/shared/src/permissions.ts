@@ -59,11 +59,13 @@ export const PERMISSIONS = [
   'website.manage', // Build, publish, and unpublish the business's public hotel website (owner request 2026-11-29)
   'allInOne.manage', // Build and publish the All-in-One QR page; its own feature switch, apart from the website (owner request 2026-12-13)
   'spinWheel.manage', // Guest Engagement: spin wheel offers, wheel segments and chances, publishing, and the spin wheel report (owner request 2026-12-06)
-  'subscription.view', // See the business's own subscriptions and payments to CloudInn (owner request 2026-12-04)
+  'subscription.view', // See the business's own subscriptions and payments to CloudMyHotel (owner request 2026-12-04)
   'tutorials.view', // Open the Help Center: published Video Tutorials and Knowledge Base articles (owner request 2026-12-05)
   'googleBusiness.view', // See the business's Google Business Profile: profile, reviews, photos, posts, hours, performance (owner request 2026-12-11)
   'googleBusiness.manage', // Connect Google, map locations, edit the profile and hours, reply to reviews, upload photos, publish posts (owner request 2026-12-11)
-  'assistant.use', // Ask the AI Assistant about the hotel and CloudInn, in Malayalam or English, by voice or text (owner request 2026-12-09)
+  'channels.view', // Channel Manager: online and direct room allocation, channel bookings, and the sync log (owner request 2026-12-18)
+  'channels.manage', // Channel Manager: move rooms between online and direct, add and edit channels, retry syncs (owner request 2026-12-18)
+  'assistant.use', // Ask the AI Assistant about the hotel and CloudMyHotel, in Malayalam or English, by voice or text (owner request 2026-12-09)
   'staffPermissions.manage', // Set the permissions of the business's Managers and Receptionists (owner request 2026-12-05)
   'archive.purge', // Delete archived employees, advertisements, and reservations permanently (owner request 2026-11-27)
 ] as const;
@@ -182,6 +184,10 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   // Managers may look at it; the Admin can change this per user.
   'googleBusiness.view': ['ADMIN', 'MANAGER'],
   'googleBusiness.manage': ['ADMIN'],
+  // Channel Manager (owner request 2026-12-18): Admins and Managers see the online and direct inventory; Admins change
+  // the allocation and the channels. The Admin can change this per user.
+  'channels.view': ['ADMIN', 'MANAGER'],
+  'channels.manage': ['ADMIN'],
 };
 
 // The roles whose attendance is kept: they punch in and out, and appear in attendance, shift, and salary lists.

@@ -2,7 +2,7 @@
 // check-in and click to send WhatsApp reminders to that guest whatsapp"), always for the session's active location.
 // - Due: a confirmed, not deleted booking whose check-in date is 1 or 2 days after today at the hotel, and whose reminder
 //   has not been sent yet. On the check-in day itself it is an arrival, not a reminder.
-// - Staff open WhatsApp with the prepared message (they send it; CloudInn sends nothing); the booking is then marked as
+// - Staff open WhatsApp with the prepared message (they send it; CloudMyHotel sends nothing); the booking is then marked as
 //   reminded (arrivalReminderSentAt), which takes it off the list. Audited without the message.
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ARRIVAL_REMINDER_DAYS, type ArrivalReminder, type ArrivalReminders } from '@hms/shared';

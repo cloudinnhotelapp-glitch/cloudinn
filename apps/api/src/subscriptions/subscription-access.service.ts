@@ -1,4 +1,4 @@
-// Decides whether a business may use CloudInn today (owner request 2026-12-04). Called by BusinessSessionGuard on every
+// Decides whether a business may use CloudMyHotel today (owner request 2026-12-04). Called by BusinessSessionGuard on every
 // business-user and Staff request, so the rule holds for direct API calls too; dates come from the server's clock (UTC),
 // never from the browser.
 import { ForbiddenException, Injectable } from '@nestjs/common';

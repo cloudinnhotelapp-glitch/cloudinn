@@ -1,6 +1,6 @@
-<!-- CloudInn design specification: tokens and component rules, measured from the Ordello reference application. -->
+<!-- CloudMyHotel design specification: tokens and component rules, measured from the Ordello reference application. -->
 
-# CloudInn design system
+# CloudMyHotel design system
 
 ## Sources
 
@@ -113,10 +113,10 @@ These follow the reference's returns badges: requested amber, approved blue, rec
 
 ## Owner decisions that differ from the reference
 
-- **Sidebar shadow:** the reference sidebar has an outer `shadow-xl`. CloudInn's has none, per the owner's earlier sidebar instruction.
-- **Header page title:** CloudInn keeps the page title and breadcrumbs in the header for orientation; the reference header has none.
-- **Sidebar footer:** CloudInn puts Change Password and Log out there; the reference has Help and Settings.
-- **Row actions:** CloudInn keeps visible inline row buttons (the reference's 11.5px bold style) rather than the reference's ⋮ menu, so every action stays reachable with one click.
+- **Sidebar shadow:** the reference sidebar has an outer `shadow-xl`. CloudMyHotel's has none, per the owner's earlier sidebar instruction.
+- **Header page title:** CloudMyHotel keeps the page title and breadcrumbs in the header for orientation; the reference header has none.
+- **Sidebar footer:** CloudMyHotel puts Change Password and Log out there; the reference has Help and Settings.
+- **Row actions:** CloudMyHotel keeps visible inline row buttons (the reference's 11.5px bold style) rather than the reference's ⋮ menu, so every action stays reachable with one click.
 
 ## Sign-in pages, pagination, and row actions (added 2026-11-05)
 

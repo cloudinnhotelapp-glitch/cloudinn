@@ -15,11 +15,11 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { groupDiscountCents, HOURLY_HOUR_CHOICES, HOURLY_MIN_HOURS, hoursLabel, RESERVATION_LIMITS, toCents, type CheckInResult, type DiscountType, type GuestDetail, type GuestSummary, type Paginated, type AvailabilityRoom, type RoomAvailability, type RoomBoardStatus, type RoomDetail, formatClock } from '@hms/shared';
+import { GUEST_TYPE_LABELS, groupDiscountCents, HOURLY_HOUR_CHOICES, HOURLY_MIN_HOURS, hoursLabel, RESERVATION_LIMITS, toCents, type CheckInResult, type DiscountType, type GuestDetail, type GuestSummary, type Paginated, type AvailabilityRoom, type RoomAvailability, type RoomBoardStatus, type RoomDetail, formatClock } from '@hms/shared';
 import { ROOM_STATUS_COLOURS } from '@/features/business/room-status-colours';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Field, FormErrors, compactInputClass, inputClass, searchInputClass, RequiredFields } from '@/components/ui/fields';
+import { Field, FormErrors, compactInputClass, inputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
@@ -31,7 +31,12 @@ import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 import { cleanMoney } from '@/lib/money-input';
 import {
+  CheckInOptionsFields,
+  checkInOptionProblems,
+  checkInOptionsBody,
   EstimatePanel,
+  ChoicePills,
+  initialCheckInOptions,
   GuestCheckPanel,
   IdRequirement,
   idProblems,
@@ -45,6 +50,7 @@ import {
   previewMoney,
   Step,
   TravelFields,
+  NO_TRAVEL,
   travelBody,
   type PaymentChoice,
   type Travel,
@@ -58,6 +64,11 @@ export function WalkInCheckInView() {
   if (!info.activeLocationId) return <EmptyState message="Choose a location first." />;
   return <WalkInForm key={info.activeLocationId} locationId={info.activeLocationId} />;
 }
+
+// Fields staff can change keep the normal field background, like the other fields; fixed ones (the check-in, the actual
+// rate) are grey with a not-allowed cursor (owner requests 2026-12-18).
+const editableStayClass = inputClass;
+const fixedStayClass = `${inputClass} cursor-not-allowed bg-slate-100! text-slate-600! dark:bg-slate-800/70! dark:text-slate-300!`;
 
 // One ticked room of a group check-in: its guests, extra beds, and the given rate per night (text, as typed).
 interface GroupRoom {
@@ -93,11 +104,16 @@ function WalkInForm({ locationId }: { locationId: string }) {
   // An hourly stay (owner request 2026-12-10): one room for 3 to 12 hours from now, priced by the room's hourly prices.
   const [stayHours, setStayHours] = useState<number | null>(null);
   const hourly = !group && stayHours !== null;
+  // Check-in options (owner request 2026-12-18): common check-out or 24 hours (starting from the location setting),
+  // chargeable or complimentary, and the guest type.
+  const [options, setOptions] = useState(() => initialCheckInOptions(locations.find((l) => l.id === locationId)?.stayTimingPolicy ?? 'FIXED_TIMES'));
   // Under the 24-hour check-in the guest is due to leave at the time of day they arrived.
-  const twentyFourHour = locations.find((l) => l.id === locationId)?.stayTimingPolicy === 'TWENTY_FOUR_HOURS';
+  const twentyFourHour = !hourly && options.stayTiming === 'TWENTY_FOUR_HOURS';
 
   // Step 1: stay.
-  const [checkOutDate, setCheckOutDate] = useState(addDays(today, 1));
+  // The check-out date is optional (owner request 2026-12-18): it starts as tomorrow, and an empty one means one night.
+  const [chosenCheckOut, setChosenCheckOut] = useState(addDays(today, 1));
+  const checkOutDate = chosenCheckOut || addDays(today, 1);
   const [checkOutTime, setCheckOutTime] = useState(locations.find((l) => l.id === locationId)?.standardCheckOutTime ?? '');
   const [adults, setAdults] = useState(1);
   const [children, setChildren] = useState(0);
@@ -110,7 +126,8 @@ function WalkInForm({ locationId }: { locationId: string }) {
   const [pinned, setPinned] = useState(roomId !== '');
   // Whether the page was opened for a room chosen on the dashboard (keeps the step order steady while staff work).
   const [fromDashboard] = useState(roomId !== '');
-  const [pinnedLost, setPinnedLost] = useState(false);
+  // Why the room chosen on the dashboard cannot be used (null while it can).
+  const [pinnedLost, setPinnedLost] = useState<string | null>(null);
   // Step 3: guest.
   const [guest, setGuest] = useState<{ id: string; fullName: string } | null>(null);
   const [guestQuery, setGuestQuery] = useState('');
@@ -129,7 +146,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
   const [rate, setRate] = useState('');
   const [rateReason, setRateReason] = useState('');
   const [requests, setRequests] = useState('');
-  const [travel, setTravel] = useState<Travel>({ arrivingFrom: '', goingTo: '', purposeOfVisit: '' });
+  const [travel, setTravel] = useState<Travel>(NO_TRAVEL);
   // Step 5: payment.
   const [payment, setPayment] = useState<PaymentChoice>(NO_CHOICE);
   const [errors, setErrors] = useState<string[]>([]);
@@ -140,6 +157,9 @@ function WalkInForm({ locationId }: { locationId: string }) {
 
   const nights = hourly ? 1 : nightsBetween(today, checkOutDate);
   const datesValid = nights >= 1 && nights <= RESERVATION_LIMITS.maxNights;
+  const nightsLabel = (count: number) => `${count} ${twentyFourHour ? 'day' : 'night'}${count === 1 ? '' : 's'}`;
+  const leaveTime = twentyFourHour ? arrivalTime : checkOutTime;
+  const leaves = `${formatDay(checkOutDate)}${leaveTime ? `, ${formatClock(leaveTime)}` : ''}`;
   const hourlyEnd = hourly ? addHoursToTime(arrivalTime, stayHours) : '';
   const rates = { minRate: MONEY.test(filters.minRate) ? filters.minRate : '', maxRate: MONEY.test(filters.maxRate) ? filters.maxRate : '' };
   const rooms = useApiQuery<RoomAvailability>(datesValid ? '/availability/rooms' : null, {
@@ -174,11 +194,16 @@ function WalkInForm({ locationId }: { locationId: string }) {
     if (!rooms.data || !roomId) return;
     const option = rooms.data.rooms.find((r) => r.id === roomId && r.available);
     if (!option) {
+      const lost = rooms.data.rooms.find((r) => r.id === roomId);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- keeps the choice consistent with the server's list
       setRoomId('');
       if (pinned) {
         setPinned(false);
-        setPinnedLost(true);
+        setPinnedLost(
+          lost?.reason === NOT_SOLD_BY_THE_HOUR
+            ? 'The room chosen on the dashboard is not sold by the hour. Choose another room, or set its hourly prices in Room Types.'
+            : 'The room chosen on the dashboard is not free for this stay. Choose another room.',
+        );
       }
     } else if (!prefilled) {
       setPrefilled(true);
@@ -190,7 +215,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
   // A newly chosen room starts with the extra beds the guests need and its own standard rate.
   function choose(id: string) {
     setPrefilled(true);
-    setPinnedLost(false);
+    setPinnedLost(null);
     const option = rooms.data?.rooms.find((r) => r.id === id);
     setRoomId(id);
     setExtraBeds(Math.min(option?.extraBedsNeeded ?? 0, option?.maxExtraBeds ?? 0));
@@ -239,8 +264,10 @@ function WalkInForm({ locationId }: { locationId: string }) {
   const standardRate = Number(details?.standardRate ?? listed?.standardRate ?? 0);
   // An hourly stay is charged at the room's hourly prices (no given rate).
   const agreed = !hourly && canOverride && MONEY.test(rate) && Number(rate) !== standardRate;
+  // A complimentary stay has no room or extra-bed charges.
+  const charged = (rows: { rate: number; extraBedRate: number; extraBeds: number }[]) => (options.complimentary ? rows.map((row) => ({ ...row, rate: 0, extraBedRate: 0 })) : rows);
   const money = previewMoney(
-    group
+    charged(group
       ? ticked.map(({ option, choice }) => ({
           rate: groupAgreed(option, choice) ? Number(choice.rate) : Number(option.standardRate),
           extraBedRate: Number(option.extraBedRate),
@@ -252,12 +279,12 @@ function WalkInForm({ locationId }: { locationId: string }) {
             ? [{ rate: Number(listed.estimate.roomCharges), extraBedRate: 0, extraBeds: 0 }]
             : []
           : [{ rate: agreed ? Number(rate) : standardRate, extraBedRate: Number(details?.extraBedRate ?? listed?.extraBedRate ?? 0), extraBeds }]
-        : [],
+        : []),
     Math.max(nights, 0),
     taxRate,
     0,
     paymentTotal(payment),
-    discountCents / 100,
+    options.complimentary ? 0 : discountCents / 100,
   );
 
   // Switches the location (the walk-in is checked in at the active location).
@@ -295,6 +322,8 @@ function WalkInForm({ locationId }: { locationId: string }) {
       if (!hourly && canOverride && rate && !MONEY.test(rate)) problems.push('Enter a valid agreed rate.');
       if (agreed && rateReason.trim().length < 3) problems.push('Enter a reason for the given rate.');
     }
+    problems.push(...checkInOptionProblems(options));
+    if (options.complimentary && discountOn) problems.push('A complimentary stay has no discount. Remove the discount or choose Chargeable.');
     if (!guest) problems.push(group ? 'Choose the group leader or add a new guest.' : 'Choose a guest or add a new one.');
     else if (guestDetail.data) problems.push(...idProblems(idCheck, overrideReason));
     problems.push(...paymentProblems(payment, money.total));
@@ -320,6 +349,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
         }
       : { adults, children, room: { roomId, extraBeds: hourly ? 0 : extraBeds, ...(agreed ? { nightlyRate: rate, rateOverrideReason: rateReason.trim() } : {}) } }),
     specialRequests: requests.trim() || null,
+    ...checkInOptionsBody(options, hourly),
     ...(idCheck.uploadRequired && idCheck.documentCount === 0 && idCheck.canOverride && overrideReason.trim() ? { idDocumentOverrideReason: overrideReason.trim() } : {}),
     ...travelBody(travel),
     ...paymentBody(payment),
@@ -329,40 +359,93 @@ function WalkInForm({ locationId }: { locationId: string }) {
   const roomFirst = fromDashboard && !group;
   const stayStep = (
     <Step number={roomFirst ? 2 : 1} title="Stay">
-      {/* Required fields first, in one box (owner request 2026-12-13): how the stay is counted, the check-out date (or the
-          hours), and the adults; the location, check-in time, departure time, and children follow. */}
-      <RequiredFields className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {!group && (
-          <Field id="walkin-stay-by" label="Stay by">
-            <select
-              id="walkin-stay-by"
-              className={inputClass}
-              value={hourly ? 'HOURS' : 'NIGHTS'}
-              onChange={(e) => {
-                setStayHours(e.target.value === 'HOURS' ? HOURLY_MIN_HOURS : null);
-                setErrors([]);
-              }}
-            >
-              <option value="NIGHTS">{twentyFourHour ? '24-hour days' : 'Nights'}</option>
-              <option value="HOURS">Hours (3 to 12)</option>
-            </select>
+      {/* Check-in and check-out together (owner requests 2026-12-18 "check-in and check-out is same line together and
+          check-out is not mandatory", "make this section userfriendly"): first how the stay is counted (by night or by
+          hour, common check-out or 24 hours) as matching button choices, then the dates on one line, then the stay in
+          words with the departure. The guests follow below. */}
+      <fieldset data-testid="stay-dates" className="m-0 min-w-0 border-0 p-0">
+        <legend className="sr-only">Check-in and check-out</legend>
+        {/* No inner box around this part (owner request 2026-12-18 "no need inside box seperation"). No visible heading here (owner request 2026-12-18 "remove this text"); the legend names the box for screen readers. */}
+        {/* One question, "Stay type" (owner request 2026-12-18 "this section little bit confusing make simple logic"):
+            by night (leave at the check-out time), 24 hours from arrival, or by the hour (single room only). It starts
+            from the location's default. */}
+        <div className="mb-4 flex flex-col gap-2">
+          <ChoicePills
+            label="Stay type"
+            value={hourly ? 'HOURS' : options.stayTiming}
+            onChange={(type) => {
+              if (type === 'HOURS') setStayHours(HOURLY_MIN_HOURS);
+              else {
+                setStayHours(null);
+                setOptions({ ...options, stayTiming: type });
+              }
+              setErrors([]);
+            }}
+            choices={[
+              { value: 'FIXED_TIMES', label: 'Nights' },
+              { value: 'TWENTY_FOUR_HOURS', label: '24 hours' },
+              ...(group ? [] : [{ value: 'HOURS' as const, label: 'Hours' }]),
+            ]}
+          />
+          <p className="m-0 text-xs text-slate-500 dark:text-slate-400" data-testid="stay-type-hint">
+            {hourly
+              ? 'A short stay of 3 to 12 hours from now.'
+              : twentyFourHour
+                ? 'Each day lasts 24 hours from arrival: arrive at 3:00 pm, leave at 3:00 pm.'
+                : 'The guest leaves at the check-out time on the check-out date.'}
+          </p>
+        </div>
+        <div className={`grid grid-cols-1 gap-4 ${hourly ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+          <Field id="walkin-check-in" label="Check-in">
+            <input id="walkin-check-in" className={fixedStayClass} readOnly value={`${formatDay(today)}, now (${formatClock(hotelTime(timezone))})`} />
           </Field>
-        )}
-        {hourly ? (
-          <Field id="walkin-hours" label="Hours" required hint={`Until about ${formatClock(hourlyEnd)}. Extra time past the grace minutes is charged by the hour.`}>
-            <select id="walkin-hours" className={inputClass} value={stayHours ?? HOURLY_MIN_HOURS} onChange={(e) => setStayHours(Number(e.target.value))}>
-              {HOURLY_HOUR_CHOICES.map((h) => (
-                <option key={h} value={h}>
-                  {hoursLabel(h)}
-                </option>
-              ))}
-            </select>
-          </Field>
-        ) : (
-          <Field id="walkin-check-out" label={twentyFourHour ? 'Last day' : 'Check-out date'} required>
-            <input id="walkin-check-out" type="date" className={inputClass} min={addDays(today, 1)} value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} />
-          </Field>
-        )}
+          {hourly ? (
+            <>
+              <Field id="walkin-hours" label="Hours" required>
+                <select id="walkin-hours" className={editableStayClass} value={stayHours ?? HOURLY_MIN_HOURS} onChange={(e) => setStayHours(Number(e.target.value))}>
+                  {HOURLY_HOUR_CHOICES.map((h) => (
+                    <option key={h} value={h}>
+                      {hoursLabel(h)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field id="walkin-hours-end" label="Check-out time">
+                <input id="walkin-hours-end" className={fixedStayClass} readOnly tabIndex={-1} value={formatClock(hourlyEnd)} />
+              </Field>
+            </>
+          ) : (
+            <>
+              {/* Check-out date and time are one field (owner request 2026-12-18). Under the 24-hour check-in the time is
+                  the arrival time, so only the date can be picked. */}
+              {twentyFourHour ? (
+                <Field id="walkin-check-out" label="Check-out (optional)">
+                  <input id="walkin-check-out" type="date" className={editableStayClass} min={addDays(today, 1)} value={chosenCheckOut} onChange={(e) => setChosenCheckOut(e.target.value)} />
+                  <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400" data-testid="walkin-check-out-time-note">
+                    Leaves at {formatClock(arrivalTime)}, the same time as arrival.
+                  </span>
+                </Field>
+              ) : (
+                <Field id="walkin-check-out" label="Check-out (optional)">
+                  <input
+                    id="walkin-check-out"
+                    type="datetime-local"
+                    className={editableStayClass}
+                    min={`${addDays(today, 1)}T00:00`}
+                    value={chosenCheckOut ? `${chosenCheckOut}T${checkOutTime}` : ''}
+                    onChange={(e) => {
+                      const [date = '', time = ''] = e.target.value.split('T');
+                      setChosenCheckOut(date);
+                      if (time) setCheckOutTime(time);
+                    }}
+                  />
+                </Field>
+              )}
+            </>
+          )}
+        </div>
+      </fieldset>
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {!group && (
           <Field id="walkin-adults" label="Adults" required>
             <input
@@ -376,32 +459,6 @@ function WalkInForm({ locationId }: { locationId: string }) {
             />
           </Field>
         )}
-      </RequiredFields>
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {locations.length > 1 && (
-          <Field id="walkin-location" label="Location">
-            <select id="walkin-location" className={inputClass} value={locationId} onChange={(e) => void changeLocation(e.target.value)}>
-              {locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-        <Field id="walkin-check-in" label="Check-in">
-          <input id="walkin-check-in" className={inputClass} readOnly value={`${formatDay(today)}, now (${formatClock(hotelTime(timezone))})`} />
-        </Field>
-        {!hourly &&
-          (twentyFourHour ? (
-            <Field id="walkin-check-out-time" label="Expected departure time" hint="24-hour check-in: due to leave at the time of day the guest arrives.">
-              <input id="walkin-check-out-time" className={`${inputClass} bg-slate-100 dark:bg-slate-800`} readOnly tabIndex={-1} value={formatClock(arrivalTime)} />
-            </Field>
-          ) : (
-            <Field id="walkin-check-out-time" label="Expected departure time">
-              <input id="walkin-check-out-time" type="time" className={inputClass} value={checkOutTime} onChange={(e) => setCheckOutTime(e.target.value)} />
-            </Field>
-          ))}
         {!group && (
           <Field id="walkin-children" label="Children">
             <input
@@ -416,7 +473,20 @@ function WalkInForm({ locationId }: { locationId: string }) {
           </Field>
         )}
       </div>
-      <p className="m-0 mt-3 text-sm font-semibold text-slate-600 dark:text-slate-300">{hourly ? `${hoursLabel(stayHours)}, ${formatClock(arrivalTime)}–${formatClock(hourlyEnd)}` : datesValid ? `${nights} ${twentyFourHour ? 'day' : 'night'}${nights === 1 ? '' : 's'}` : 'Choose a valid check-out date'}</p>
+      {/* The stay in words sits below the adults and children (owner request 2026-12-18 "move green below adults children field"). */}
+      {/* The 1, 2, 3 and 7 night buttons were removed (owner request 2026-12-18 "no need this section"). */}
+      <div className={`mt-4 flex items-start gap-2 rounded-xl px-3 py-2.5 ${datesValid ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-100' : 'bg-amber-50 text-amber-900 dark:bg-amber-950/60 dark:text-amber-100'}`}>
+        <Icon name={datesValid ? 'schedule' : 'alertTriangle'} className="mt-px h-[18px] w-[18px] shrink-0" />
+      <p role="status" data-testid="stay-summary" className="m-0 text-sm font-semibold">
+        {hourly
+          ? `${hoursLabel(stayHours)}, ${formatClock(arrivalTime)}–${formatClock(hourlyEnd)}. Extra time past the grace minutes is charged by the hour.`
+          : !datesValid
+            ? `Choose a check-out date between tomorrow and ${RESERVATION_LIMITS.maxNights} nights from today, or leave it empty.`
+            : chosenCheckOut
+              ? `${nightsLabel(nights)}: leaves ${leaves}`
+              : `No check-out date chosen: booked for ${nightsLabel(1)}, until ${leaves}`}
+      </p>
+      </div>
     </Step>
   );
 
@@ -427,7 +497,24 @@ function WalkInForm({ locationId }: { locationId: string }) {
         Check-in
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="ui-page-title">{group ? 'Group check-in' : 'Walk-in check-in'}</h1>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h1 className="ui-page-title">{group ? 'Group check-in' : 'Walk-in check-in'}</h1>
+          {/* The hotel location being checked in to sits by the title, away from the guest's details (owner request
+              2026-12-18: "it confuses with guest location"). */}
+          {locations.length > 1 && (
+            <label className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
+              <Icon name="mapPin" className="h-[18px] w-[18px] text-slate-400" />
+              <span>Checking in at</span>
+              <select id="walkin-location" className={`${compactInputClass} w-auto min-w-[12rem]`} value={locationId} onChange={(e) => void changeLocation(e.target.value)}>
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
         <div role="radiogroup" aria-label="Check-in type" className="flex flex-wrap gap-2">
           {([false, true] as const).map((isGroup) => (
             <button
@@ -464,7 +551,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
           >
             {!group && pinnedLost && (
               <p role="status" className="m-0 mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-                The room chosen on the dashboard is not free for this stay. Choose another room.
+                {pinnedLost}
               </p>
             )}
             {(group || !(pinned && roomId)) && (
@@ -515,7 +602,13 @@ function WalkInForm({ locationId }: { locationId: string }) {
                 {rooms.error ? <ErrorState error={rooms.error} onRetry={rooms.reload} /> : null}
                 {datesValid && rooms.loading && !rooms.data ? <LoadingState label="Checking availability…" /> : null}
                 {rooms.data && !rooms.data.rooms.some((r) => r.available) && (
-                  <EmptyState message="No room is free now for this stay and these guests." hint="Try fewer filters, another check-out date, or more extra beds." />
+                  // By the hour with no hourly prices anywhere, say so instead of "no room is free" (owner question
+                  // 2026-12-18 "when i choose hours display like this why?").
+                  hourly && rooms.data.rooms.length > 0 && rooms.data.rooms.every((r) => r.reason === NOT_SOLD_BY_THE_HOUR) ? (
+                    <EmptyState message="No room here has hourly prices yet." hint="Set hourly prices in Room Types to sell rooms by the hour." />
+                  ) : (
+                    <EmptyState message="No room is free now for this stay and these guests." hint="Try fewer filters, another check-out date, or more extra beds." />
+                  )
                 )}
                 {rooms.data && rooms.data.rooms.length > 0 && (
                   <>
@@ -577,7 +670,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                       })}
                     </ul>
                     <p className="m-0 mt-3 flex flex-wrap gap-4 text-xs text-slate-500" data-testid="room-legend">
-                      {WALK_IN_LEGEND.map(([key, label]) => (
+                      {(hourly ? [...WALK_IN_LEGEND, HOURLY_LEGEND] : WALK_IN_LEGEND).map(([key, label]) => (
                         <span key={key} className="inline-flex items-center gap-1.5">
                           <span aria-hidden="true" className="h-3 w-3 rounded-sm" style={{ backgroundColor: ROOM_STATUS_COLOURS[key] }} />
                           {label}
@@ -762,8 +855,10 @@ function WalkInForm({ locationId }: { locationId: string }) {
             title={group ? 'Group leader and ID' : 'Guest and ID'}
             aside={
               guest ? (
-                <Button size="sm" variant="secondary" onClick={() => setGuest(null)}>
-                  Change guest
+                // Red "Remove guest" (owner request 2026-12-18; was "Change guest"): takes the guest off this check-in so
+                // another can be chosen; the guest record itself is kept.
+                <Button size="sm" variant="danger" onClick={() => setGuest(null)}>
+                  Remove guest
                 </Button>
               ) : undefined
             }
@@ -825,6 +920,9 @@ function WalkInForm({ locationId }: { locationId: string }) {
           </Step>
 
           <Step number={4} title="Stay details and billing">
+            <div className="mb-4">
+              <CheckInOptionsFields value={options} onChange={setOptions} hourly={hourly} timing={false} canComplimentary={canOverride} />
+            </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {!group && !hourly && (
                 <>
@@ -839,7 +937,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                   </Field>
                   {/* The room's actual (standard) rate is shown read-only; the given rate is what the guest pays per night. */}
                   <Field id="walkin-actual-rate" label={`Actual rate / night (${currency})`}>
-                    <input id="walkin-actual-rate" className={`${inputClass} bg-slate-100 dark:bg-slate-800`} readOnly tabIndex={-1} value={details?.standardRate ?? listed?.standardRate ?? ''} />
+                    <input id="walkin-actual-rate" className={fixedStayClass} readOnly tabIndex={-1} value={details?.standardRate ?? listed?.standardRate ?? ''} />
                   </Field>
                   <Field
                     id="walkin-given-rate"
@@ -849,7 +947,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
                     <input
                       id="walkin-given-rate"
                       inputMode="decimal"
-                      className={inputClass}
+                      className={canOverride ? editableStayClass : fixedStayClass}
                       readOnly={!canOverride}
                       value={canOverride ? rate : (listed?.applicableRate ?? '')}
                       onChange={(e) => setRate(cleanMoney(e.target.value))}
@@ -881,7 +979,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
         <EstimatePanel money={money} currency={currency} stayLabel={hourly ? hoursLabel(stayHours) : twentyFourHour ? `${nights} day${nights === 1 ? '' : 's'}` : undefined}>
           <FormErrors messages={errors} />
           <Button onClick={review} className="w-full">
-            Review check-in
+            Check-in
           </Button>
         </EstimatePanel>
       </div>
@@ -952,6 +1050,13 @@ function WalkInForm({ locationId }: { locationId: string }) {
           </dd>
           <dt className="text-slate-500">Guests</dt>
           <dd className="m-0">{group ? formatGuests(groupAdults, groupChildren) : formatGuests(adults, children)}</dd>
+          <dt className="text-slate-500">Charges</dt>
+          <dd className="m-0" data-testid="review-charges">{options.complimentary ? `Complimentary (${options.complimentaryReason.trim()})` : 'Chargeable'}</dd>
+          <dt className="text-slate-500">Guest type</dt>
+          <dd className="m-0" data-testid="review-guest-type">
+            {GUEST_TYPE_LABELS[options.guestType]}
+            {options.guestType !== 'DIRECT' && options.guestTypeName.trim() ? `: ${options.guestTypeName.trim()}` : ''}
+          </dd>
           <dt className="text-slate-500">Estimated total</dt>
           <dd className="m-0">{formatMoney(money.total.toFixed(2), currency)}</dd>
           <dt className="text-slate-500">Payment now</dt>
@@ -977,8 +1082,14 @@ function walkInRoomStatus(room: AvailabilityRoom): RoomBoardStatus {
   if (room.operationalStatus !== 'ACTIVE') return 'INACTIVE';
   if (room.available) return room.housekeepingStatus === 'CLEAN' ? 'AVAILABLE' : 'NEEDS_CLEANING';
   if (room.occupancyStatus === 'OCCUPIED' || (room.reason ?? '').startsWith('Occupied')) return 'OCCUPIED';
+  // A room without hourly prices is grey under Hours, not "Reserved" (owner request 2026-12-18).
+  if (room.reason === NOT_SOLD_BY_THE_HOUR) return 'INACTIVE';
   return 'RESERVED';
 }
+
+// The reason the server gives for a room without hourly prices in an hourly search.
+const NOT_SOLD_BY_THE_HOUR = 'Not sold by the hour';
+const HOURLY_LEGEND: [RoomBoardStatus, string] = ['INACTIVE', 'Not sold by the hour'];
 
 // The colour key under the room grid, in the dashboard's order.
 const WALK_IN_LEGEND: [RoomBoardStatus, string][] = [

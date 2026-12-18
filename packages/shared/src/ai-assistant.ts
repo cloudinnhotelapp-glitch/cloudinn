@@ -3,7 +3,7 @@
 // calling) answers in the same language from the hotel's own data, through the same services and permission checks as
 // the screens. It can also prepare changes (create, edit or cancel a reservation, check a guest in or out); a change is
 // only made after the user confirms it on the action card, and the result (booking number, bill number, status) is the
-// real one returned by CloudInn. Conversations are kept per user; every AI action is in the audit log.
+// real one returned by CloudMyHotel. Conversations are kept per user; every AI action is in the audit log.
 
 /** Speech recognition languages of the microphone ("auto" lets the speech service detect Malayalam or English). */
 export const ASSISTANT_LANGUAGES = ['auto', 'ml', 'en'] as const;
@@ -69,9 +69,9 @@ export interface AssistantActionView {
   status: AssistantActionStatus;
   /** What will be done, line by line ("Guest: Tini", "Room: 105", "Check-in: 12 Dec 2026"). */
   details: { label: string; value: string }[];
-  /** After it was done: what CloudInn returned, and where to open it. */
+  /** After it was done: what CloudMyHotel returned, and where to open it. */
   result: { text: string; reference: string | null; link: string | null } | null;
-  /** Why it failed (CloudInn's own message). */
+  /** Why it failed (CloudMyHotel's own message). */
   error: string | null;
   expiresAt: string;
   createdAt: string;

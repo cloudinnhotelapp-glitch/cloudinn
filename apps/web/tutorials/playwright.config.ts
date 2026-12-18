@@ -13,7 +13,7 @@ export default defineConfig({
   testDir: '.',
   testMatch: /(record|explore|publish)\.spec\.ts$/,
   // The browser-test servers, with their folders resolved from apps/web (this file is one folder deeper).
-  // Not started when publishing to another CloudInn (PUBLISH_TO, e.g. the running local development servers).
+  // Not started when publishing to another CloudMyHotel (PUBLISH_TO, e.g. the running local development servers).
   webServer: process.env.PUBLISH_TO
     ? undefined
     : (Array.isArray(base.webServer) ? base.webServer : [base.webServer!]).map((server) => ({ ...server, cwd: path.resolve(import.meta.dirname, '..', server.cwd ?? '.') })),

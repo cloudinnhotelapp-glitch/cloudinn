@@ -212,7 +212,7 @@ test.describe('Help Center', () => {
       // No banner (owner request 2026-12-12): the tab's title is a hidden heading, and the language switch is on the tabs' row,
       // at its right end.
       await expect(page.getByRole('heading', { name: 'Tutorials', level: 2 })).toBeAttached();
-      await expect(page.getByText('Learn how to use CloudInn with easy step-by-step video guides.')).toHaveCount(0);
+      await expect(page.getByText('Learn how to use CloudMyHotel with easy step-by-step video guides.')).toHaveCount(0);
       const tabBox = (await page.getByRole('navigation', { name: 'Help Center' }).boundingBox())!;
       const switchBox = (await page.getByRole('radiogroup', { name: 'Help Center language' }).boundingBox())!;
       expect(Math.abs(switchBox.y + switchBox.height / 2 - (tabBox.y + tabBox.height / 2))).toBeLessThan(8);

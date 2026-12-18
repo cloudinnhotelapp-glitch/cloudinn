@@ -6,7 +6,7 @@ import { ReservationForm } from '@/features/reservations/reservation-form';
 import { InteractiveAfterHydration } from '@/components/layout/interactive-after-hydration';
 
 // Browser tab title.
-export const metadata: Metadata = { title: 'New reservation · CloudInn' };
+export const metadata: Metadata = { title: 'New reservation · CloudMyHotel' };
 
 // Renders the form inside Suspense, because it reads session data that is only known in the browser.
 export default function NewReservationPage() {

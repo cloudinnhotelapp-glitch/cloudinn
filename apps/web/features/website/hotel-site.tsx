@@ -1,5 +1,5 @@
 // A hotel's public website (owner requests 2026-11-29 "Create Website" and "website look like this", reference
-// dreams-residency.in), rendered from a PublicWebsite. The same component shows the live site (<CloudInn address>/<slug>)
+// dreams-residency.in), rendered from a PublicWebsite. The same component shows the live site (<CloudMyHotel address>/<slug>)
 // and the builder's preview, so the preview matches what visitors see.
 // Layout: cover photo → round logo, name, "Rooms: <places>" → round icons (call, WhatsApp, map) and "Write a review" →
 // sticky tabs: one per location (its rooms), Contact, Facilities, Gallery, About Us, Social Media.
@@ -103,7 +103,7 @@ export function HotelSite({ site, embedded = false }: HotelSiteProps) {
   const id = (name: string) => `${embedded ? 'preview-' : ''}hs-${name.replace(/[^a-z0-9]+/gi, '-')}`;
   // The active banners in order (owner request 2026-12-01: several banners), or the first gallery photo when there is none.
   const banners = site.banners?.length ? site.banners : site.heroUrl ? [site.heroUrl] : site.gallery.slice(0, 1);
-  // Inside the builder the preview sits in CloudInn's own page, which already has the main region.
+  // Inside the builder the preview sits in CloudMyHotel's own page, which already has the main region.
   const Main = embedded ? 'div' : 'main';
 
   return (

@@ -26,7 +26,7 @@ export function NotificationDock() {
       </div>
       {/* Scheduled maintenance reminders open as a popup over the page (owner request 2026-12-11). */}
       <MaintenanceReminderPopup />
-      {/* The CloudInn rating: monthly from the 15th, or from the account menu (owner request 2026-12-11). */}
+      {/* The CloudMyHotel rating: monthly from the 15th, or from the account menu (owner request 2026-12-11). */}
       <AppFeedbackDialog />
     </div>
   );

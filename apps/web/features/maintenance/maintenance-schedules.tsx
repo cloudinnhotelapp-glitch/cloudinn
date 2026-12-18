@@ -113,7 +113,7 @@ export function ScheduledMaintenance({ rooms, timezone, onIssueCreated }: { room
       </div>
       {list.error ? <ErrorState error={list.error} onRetry={reload} /> : null}
       {list.loading && !list.data ? <LoadingState /> : null}
-      {list.data && list.data.items.length === 0 && <EmptyState message={view === 'scheduled' ? 'Nothing scheduled. Plan regular work such as AC servicing, and CloudInn reminds you when it is due.' : 'No completed or cancelled maintenance yet.'} />}
+      {list.data && list.data.items.length === 0 && <EmptyState message={view === 'scheduled' ? 'Nothing scheduled. Plan regular work such as AC servicing, and CloudMyHotel reminds you when it is due.' : 'No completed or cancelled maintenance yet.'} />}
       {list.data && list.data.items.length > 0 && (
         <div className="ui-table-wrap">
           <table className="ui-table" aria-label={view === 'scheduled' ? 'Upcoming maintenance' : 'Maintenance history'}>

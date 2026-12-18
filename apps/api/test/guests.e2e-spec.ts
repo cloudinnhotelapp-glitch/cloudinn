@@ -160,6 +160,37 @@ describe('Guests (e2e)', () => {
 
   // Proves Aadhaar is an ID type (owner request 2026-11-19 "include adhar"): 12 digits, stored without spaces, so the
   // same card typed differently is a duplicate; edits that change only the type or only the number are checked too.
+  // More IDs besides the main one (owner request 2026-12-18 "option to add no.of guest id type and id number").
+  it('records extra IDs with their type and number', async () => {
+    const tag = uniqueSuffix();
+    const aadhaar = `7${String(Date.now()).slice(-11)}`;
+    const created = await as('RECEPTIONIST')
+      .post('/guests', { fullName: `Many IDs ${tag}`, phone: MOBILE, idDocumentType: 'PASSPORT', idDocumentNumber: `p${tag}`, otherIds: [{ type: 'AADHAAR', number: `${aadhaar.slice(0, 4)} ${aadhaar.slice(4, 8)} ${aadhaar.slice(8)}` }, { type: 'DRIVING_LICENSE', number: `dl-${tag}` }] })
+      .expect(201);
+    expect(created.body).toMatchObject({ idDocumentNumber: `P${tag}`.toUpperCase(), otherIds: [{ type: 'AADHAAR', number: aadhaar }, { type: 'DRIVING_LICENSE', number: `DL-${tag}`.toUpperCase() }] });
+    // The GST number (owner request 2026-12-18): spaces removed and upper-cased; a wrong one is refused.
+    const taxed = await as('RECEPTIONIST').post('/guests', { fullName: `GST ${tag}`, phone: MOBILE, idDocumentType: 'PASSPORT', gstin: '29abcde 1234f1z5' }).expect(201);
+    expect(taxed.body.gstin).toBe('29ABCDE1234F1Z5');
+    await as('RECEPTIONIST').post('/guests', { fullName: `GST ${tag}`, phone: MOBILE, idDocumentType: 'PASSPORT', gstin: '12345' }).expect(400);
+    expect((await as('RECEPTIONIST').patch(`/guests/${taxed.body.id}`, { gstin: null }).expect(200)).body.gstin).toBeNull();
+    // A guest without extra IDs has an empty list.
+    expect((await as('RECEPTIONIST').post('/guests', { fullName: `One ID ${tag}`, phone: MOBILE, idDocumentType: 'PASSPORT' }).expect(201)).body.otherIds).toEqual([]);
+    // Refused: no number, a wrong type, a short Aadhaar, the same ID twice, more than 4.
+    for (const otherIds of [
+      [{ type: 'VISA' }],
+      [{ type: 'LIBRARY_CARD', number: 'X1234567' }],
+      [{ type: 'AADHAAR', number: '1234 5678' }],
+      [{ type: 'VISA', number: 'V12345' }, { type: 'VISA', number: 'v12345' }],
+      ['V1', 'V2', 'V3', 'V4', 'V5'].map((n) => ({ type: 'VISA', number: `${n}0000` })),
+    ]) {
+      await as('RECEPTIONIST').post('/guests', { fullName: `Bad IDs ${tag}`, phone: MOBILE, idDocumentType: 'PASSPORT', otherIds }).expect(400);
+    }
+    // Edits replace the list; an empty list removes them.
+    const edited = await as('RECEPTIONIST').patch(`/guests/${created.body.id}`, { otherIds: [{ type: 'VISA', number: `V${tag}` }] }).expect(200);
+    expect(edited.body.otherIds).toEqual([{ type: 'VISA', number: `V${tag}`.toUpperCase() }]);
+    expect((await as('RECEPTIONIST').patch(`/guests/${created.body.id}`, { otherIds: [] }).expect(200)).body.otherIds).toEqual([]);
+  });
+
   it('records an Aadhaar ID with a 12-digit number', async () => {
     const tag = uniqueSuffix();
     const digits = `9${String(Date.now()).slice(-11)}`;

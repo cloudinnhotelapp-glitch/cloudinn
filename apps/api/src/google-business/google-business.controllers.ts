@@ -115,14 +115,14 @@ export class GoogleBusinessController {
 
   @Get('available-locations')
   @RequirePermissions('googleBusiness.manage')
-  @ApiOperation({ summary: 'Locations of a Google account, for linking to CloudInn locations' })
+  @ApiOperation({ summary: 'Locations of a Google account, for linking to CloudMyHotel locations' })
   availableLocations(@CurrentBusinessUser() auth: BusinessAuthContext, @Query() query: AvailableLocationsQueryDto): Promise<GoogleAvailableLocation[]> {
     return this.connection.availableLocations(auth.businessId, query.account);
   }
 
   @Post('locations')
   @RequirePermissions('googleBusiness.manage')
-  @ApiOperation({ summary: 'Link a Google location to a CloudInn location' })
+  @ApiOperation({ summary: 'Link a Google location to a CloudMyHotel location' })
   map(@CurrentBusinessUser() auth: BusinessAuthContext, @Body() body: MapLocationDto, @Req() req: Request): Promise<GoogleBusinessStatus> {
     return this.connection.map(auth, body, businessUserActor(auth, getClientMeta(req)));
   }
@@ -309,7 +309,7 @@ export class GoogleBusinessController {
   @Delete('posts/:postId')
   @RequireActiveLocation()
   @RequirePermissions('googleBusiness.manage')
-  @ApiOperation({ summary: 'Delete a post from Google (kept in CloudInn history)' })
+  @ApiOperation({ summary: 'Delete a post from Google (kept in CloudMyHotel history)' })
   deletePost(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('postId', ParseUUIDPipe) postId: string, @Req() req: Request): Promise<GooglePostRow> {
     return this.content.deletePost(auth, postId, businessUserActor(auth, getClientMeta(req)));
   }
@@ -390,16 +390,16 @@ export class PublicGoogleBusinessController {
   async callback(@Query() query: Record<string, unknown>, @Res() res: Response): Promise<void> {
     const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 2048) : undefined);
     const target = await this.connection.callback({ code: text(query.code), state: text(query.state), error: text(query.error) });
-    // Not a 302: a redirect chain that started on Google is cross-site, so the browser would not send CloudInn's
+    // Not a 302: a redirect chain that started on Google is cross-site, so the browser would not send CloudMyHotel's
     // SameSite=Strict session cookie to the settings page and the Admin would land on the sign-in page. This small page
-    // (served on CloudInn's own address when GOOGLE_REDIRECT_URI points at the web app) moves on by itself, which the
-    // browser treats as a same-site navigation. The target is always CloudInn's own settings page.
+    // (served on CloudMyHotel's own address when GOOGLE_REDIRECT_URI points at the web app) moves on by itself, which the
+    // browser treats as a same-site navigation. The target is always CloudMyHotel's own settings page.
     const safe = target.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     res
       .status(200)
       .set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' })
       .type('html')
-      .send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${safe}"><title>CloudInn</title></head><body><p>Returning to CloudInn… <a id="continue" href="${safe}">Continue</a></p></body></html>`);
+      .send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${safe}"><title>CloudMyHotel</title></head><body><p>Returning to CloudMyHotel… <a id="continue" href="${safe}">Continue</a></p></body></html>`);
   }
 
   @Post('pubsub')

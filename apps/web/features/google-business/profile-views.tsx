@@ -304,7 +304,7 @@ function MapsPanel() {
           <iframe title={`${m.mapping.title} on Google Maps`} src={m.embedUrl} className="block h-[420px] w-full border-0" loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
         ) : (
           <div className="flex h-[420px] items-center justify-center p-6 text-center text-sm text-slate-500">
-            {m.placeId ? 'The embedded map needs a Google Maps API key on the CloudInn server. Use “Open in Google Maps” meanwhile.' : 'Google has no map place for this location yet.'}
+            {m.placeId ? 'The embedded map needs a Google Maps API key on the CloudMyHotel server. Use “Open in Google Maps” meanwhile.' : 'Google has no map place for this location yet.'}
           </div>
         )}
       </div>

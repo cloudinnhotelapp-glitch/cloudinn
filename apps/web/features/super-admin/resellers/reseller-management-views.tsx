@@ -1,4 +1,4 @@
-// CloudInn Reseller Management System (owner request 2026-12-11): Subscription Pricing (price per location with history and
+// CloudMyHotel Reseller Management System (owner request 2026-12-11): Subscription Pricing (price per location with history and
 // GST), Reseller Packages (units sold to resellers and used per location), Add Location requests, Mark commission paid,
 // the statistics panel, and the per-location subscriptions of a business. Every figure comes from the API.
 'use client';

@@ -182,7 +182,7 @@ export function SubscriptionDetailView() {
 
       <Panel title="Subscription History" icon="calendar">
         {data.subscriptions.length === 0 ? (
-          <EmptyState message="No subscription recorded yet." hint="Add the first payment and subscription to let this business use CloudInn." />
+          <EmptyState message="No subscription recorded yet." hint="Add the first payment and subscription to let this business use CloudMyHotel." />
         ) : (
           <div className="ui-table-wrap">
             <table className="ui-table" aria-label="Subscription history">
@@ -384,7 +384,7 @@ export function SubscriptionDetailView() {
         description={
           pending
             ? `${subscriptionPlanLabel(pending.subscription.plan, pending.subscription.termYears)} · ${formatDay(pending.subscription.startDate)} – ${formatDay(pending.subscription.endDate)}. ${
-                pending.kind === 'suspend' ? 'Every user of this business is blocked at once.' : 'The business can use CloudInn again while the dates allow.'
+                pending.kind === 'suspend' ? 'Every user of this business is blocked at once.' : 'The business can use CloudMyHotel again while the dates allow.'
               }`
             : undefined
         }

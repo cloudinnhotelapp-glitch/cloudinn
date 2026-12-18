@@ -4,7 +4,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
-import { DISCOUNT_TYPES, HOURLY_MAX_HOURS, HOURLY_MIN_HOURS, PAYMENT_METHODS, RESERVATION_LIMITS, type DiscountType, type PaymentMethod } from '@hms/shared';
+import { DISCOUNT_TYPES, GUEST_TYPES, STAY_TIMING_POLICIES, HOURLY_MAX_HOURS, HOURLY_MIN_HOURS, PAYMENT_METHODS, RESERVATION_LIMITS, type DiscountType, type GuestType, type PaymentMethod, type StayTimingPolicy } from '@hms/shared';
 import { DATE_PATTERN, TIME_PATTERN } from '../../availability/dto/availability.dto.js';
 import { trimOrNull } from '../../businesses/dto/business.dto.js';
 import { MONEY_MESSAGE, MONEY_PATTERN, moneyInput } from '../../common/http/validation.js';
@@ -89,6 +89,36 @@ class CheckInCommonDto {
   @MinLength(5, { message: 'Enter a reason of at least 5 characters for checking in without the required ID document.' })
   @MaxLength(500)
   idDocumentOverrideReason?: string | null;
+
+  @ApiPropertyOptional({ enum: STAY_TIMING_POLICIES, description: 'Common check-out (fixed times) or 24 hours from arrival; default: the location setting (not used for hourly stays)' })
+  @IsOptional()
+  @IsIn(STAY_TIMING_POLICIES, { message: 'Choose common check-out or 24 hours.' })
+  stayTiming?: StayTimingPolicy;
+
+  @ApiPropertyOptional({ description: 'Complimentary (free) rooms: room and extra-bed rates 0; needs billing.rateOverride and a reason (audited)' })
+  @IsOptional()
+  @IsBoolean()
+  complimentary?: boolean;
+
+  @ApiPropertyOptional({ minLength: 3, maxLength: 200 })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MinLength(3, { message: 'Enter a reason for the complimentary stay (at least 3 characters).' })
+  @MaxLength(200)
+  complimentaryReason?: string | null;
+
+  @ApiPropertyOptional({ enum: GUEST_TYPES, description: 'Who the guest came through; default Direct on a walk-in, unchanged on a reservation' })
+  @IsOptional()
+  @IsIn(GUEST_TYPES, { message: 'Choose Direct, Travel agency, Agent, or Company guest.' })
+  guestType?: GuestType;
+
+  @ApiPropertyOptional({ maxLength: 120, description: 'The agency, agent, or company name (not kept for Direct)' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  guestTypeName?: string | null;
 
   @ApiPropertyOptional({ description: 'Removed 2026-12-10: true is refused (every room is billed with GST); false or absent bills with GST' })
   @IsOptional()

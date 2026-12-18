@@ -6,7 +6,7 @@ import { InteractiveAfterHydration } from '@/components/layout/interactive-after
 import { TutorialsTab } from '@/features/help-center/tutorials-tab';
 
 // Browser tab title.
-export const metadata: Metadata = { title: 'Tutorials · Help Center · CloudInn' };
+export const metadata: Metadata = { title: 'Tutorials · Help Center · CloudMyHotel' };
 
 // Renders the page body inside Suspense, because it reads the address and session data that are only known in the browser.
 export default function HelpCenterTutorialsPage() {

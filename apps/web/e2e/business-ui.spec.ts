@@ -26,9 +26,9 @@ test.describe('role selection and role login pages', () => {
   // Proves /login offers the three business roles and Staff (no Super Admin), and each card opens its own login page.
   test('shows the role cards that open the matching login page', async ({ page }, testInfo) => {
     await page.goto('/login');
-    await expect(page.getByRole('heading', { name: 'Welcome to CloudInn' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome to CloudMyHotel' })).toBeVisible();
     // The page behind the popup is plain #2d7d62 (owner request 2026-11-19), with no gradient or texture.
-    const backdrop = await page.getByRole('dialog', { name: 'Welcome to CloudInn' }).evaluate((dialog) => {
+    const backdrop = await page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' }).evaluate((dialog) => {
       const style = getComputedStyle(dialog, '::backdrop');
       return [style.backgroundColor, style.backgroundImage];
     });
@@ -48,7 +48,7 @@ test.describe('role selection and role login pages', () => {
     await expect(page.getByRole('link', { name: /Continue as Super/i })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('role-selection.png'), fullPage: true });
     // No subtitle under the title and no hint line below the cards (owner request 2026-11-18).
-    const popup = page.getByRole('dialog', { name: 'Welcome to CloudInn' });
+    const popup = page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' });
     await expect(popup).not.toContainText('Choose how you sign in. You will only see');
     await expect(popup).not.toContainText('Choose a role above');
     // The cards show icon, title, and badge only, with large icons (owner request 2026-11-18).
@@ -76,7 +76,7 @@ test.describe('role selection and role login pages', () => {
       }
     }
     // The popup is at most 768px wide (owner request 2026-11-18), with the four cards still in one row.
-    expect((await page.getByRole('dialog', { name: 'Welcome to CloudInn' }).boundingBox())!.width).toBeLessThanOrEqual(768);
+    expect((await page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' }).boundingBox())!.width).toBeLessThanOrEqual(768);
     expect(Math.abs((await cards.first().boundingBox())!.y - (await cards.last().boundingBox())!.y)).toBeLessThan(2);
 
     // On a phone the cards sit in two columns (owner request 2026-11-17): Admin and Manager share a row, Receptionist
@@ -213,8 +213,8 @@ test.describe('sidebar and dashboard', () => {
     for (const label of ['All Reservations', 'Book a Room', 'Group Booking']) await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
     for (const label of ['Reservations', 'Room Reservation', 'Group Reservation', 'Check-in']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     // The Classic Theme's sections in the Modern Theme too (owner request 2026-12-13): after the Dashboard come Front Desk
-    // (Reservations, Check-in, Check-out, Guests, Enquiries), then Rooms (Room Reservation, Group Reservation, ...).
-    expect(menuLinks.slice(1, 8)).toEqual(['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries', '/room-reservation', '/group-reservation']);
+    // (Reservations, Check-in, Check-out, Guests, Enquiries, and for Admins Expenses), then Rooms (Room Reservation, Group Reservation, ...).
+    expect(menuLinks.slice(1, 8)).toEqual(['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries', '/payouts', '/room-reservation']);
     // Guest Engagement (Spin Wheel Offers) is the last section of the menu, just above the pinned Help Center (owner
     // request 2026-12-13 "move this menu at bottom").
     const linksWithoutHelp = menuLinks.filter((href) => href !== '/help-center');
@@ -250,7 +250,7 @@ test.describe('sidebar and dashboard', () => {
     const accountMenu = await openAccountMenu(page);
     // Light | Dark and Modern | Classic switches (owner request 2026-12-04), then zoom out / level / zoom in (owner request 2026-12-14), then the entries.
     await expect(accountMenu.getByRole('menuitemradio')).toHaveText(['light_mode', 'dark_mode', /Modern$/, /Classic$/]);
-    await expect(accountMenu.getByRole('menuitem')).toHaveText(['remove', '100%', 'add', /Settings$/, /Change password$/, /Rate CloudInn$/, /Log out$/]);
+    await expect(accountMenu.getByRole('menuitem')).toHaveText(['remove', '100%', 'add', /Settings$/, /Change password$/, /Rate CloudMyHotel$/, /Log out$/]);
     await page.keyboard.press('Escape');
     const openSettings = async () => (await openAccountMenu(page)).getByRole('menuitem', { name: 'Settings' }).click();
     await page.screenshot({ path: testInfo.outputPath('admin-dashboard.png'), fullPage: true });
@@ -322,24 +322,25 @@ test.describe('sidebar and dashboard', () => {
     await expect(page.getByText(/once reservations are enabled/)).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'All arrivals' })).toHaveAttribute('href', '/check-in');
     await expect(page.getByRole('link', { name: 'All departures' })).toHaveAttribute('href', '/check-out');
-    // Modern theme: at most 5 room cards in a row, even on a wide screen (owner request 2026-12-12; was 6).
+    // Modern theme: at most 4 room cards in a row, even on a wide screen (owner request 2026-12-18; was 5).
     await page.setViewportSize({ width: 1920, height: 1000 });
     const roomGrid = page.getByTestId(`room-tile-${board.rows[0]!.roomNumber}`).locator('xpath=ancestor::ul[1]');
-    await expect.poll(() => roomGrid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(5);
+    await expect.poll(() => roomGrid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(4);
     // Two room cards per row on a phone (owner request 2026-12-13 "make two columns in one row"; was one).
     await page.setViewportSize({ width: 390, height: 844 });
     await expect.poll(() => roomGrid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(2);
-    // On a phone each card's buttons sit on two full-width lines: the main action, then Details with its label.
-    const card = page.getByTestId(`room-tile-${board.rows[0]!.roomNumber}`);
-    const details = card.getByRole('button', { name: /^Details of room/ });
-    await expect(details).toContainText('Details');
+    // On a phone the card's main action fills the whole line. The info button was removed (owner request 2026-12-18):
+    // pressing the card itself opens the details.
+    await expect(page.getByRole('button', { name: /^Details of room/ })).toHaveCount(0);
+    const card = page.locator('[data-testid^="room-tile-"]').filter({ has: page.locator('div.px-3.pb-3') }).first();
     const cardBox = (await card.boundingBox())!;
-    const buttons = await Promise.all((await details.locator('xpath=../*').all()).map(async (button) => (await button.boundingBox())!));
-    for (const [index, box] of buttons.entries()) {
+    const actions = await card.locator('div.px-3.pb-3 > *').all();
+    expect(actions).toHaveLength(1);
+    for (const action of actions) {
+      const box = (await action.boundingBox())!;
       // The card's 1px border plus its 12px side padding.
       expect(Math.round(box.x - cardBox.x)).toBe(13);
       expect(Math.round(cardBox.x + cardBox.width - (box.x + box.width))).toBe(13);
-      if (index > 0) expect(box.y).toBeGreaterThanOrEqual(buttons[index - 1]!.y + buttons[index - 1]!.height - 1);
     }
   });
 
@@ -672,6 +673,9 @@ test.describe('sidebar and dashboard', () => {
 
     await page.getByRole('button', { name: 'Toggle sidebar' }).click();
     await expect(sidebar).toBeInViewport();
+    // 80% of a phone screen (owner request 2026-12-18): 312px of 390px, once it has slid in.
+    await expect.poll(async () => Math.round((await sidebar.boundingBox())!.width)).toBe(312);
+    await expect.poll(async () => Math.round((await sidebar.boundingBox())!.x)).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('mobile-drawer.png') });
     await sidebar.getByRole('link', { name: 'Guests', exact: true }).click();
     await expect(page.getByTestId('page-title')).toHaveText('Guests');

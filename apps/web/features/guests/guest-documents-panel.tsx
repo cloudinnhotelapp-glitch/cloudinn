@@ -19,7 +19,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
-import { RowActions, type RowAction } from '@/components/ui/row-actions';
+import type { RowAction } from '@/components/ui/row-actions';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiBlob, apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
@@ -27,6 +27,13 @@ import { formatDateTime } from '@/lib/format';
 import { IdScanCapture } from './id-scan-capture';
 import { PrinterScanPick } from './printer-scan-pick';
 
+
+// Soft round backgrounds for the row's action icons, in the menu's colours.
+const INLINE_TONES: Record<string, string> = {
+  blue: 'bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-950 dark:text-blue-300',
+  emerald: 'bg-brand-50 text-brand-600 hover:bg-brand-100 dark:bg-emerald-950 dark:text-emerald-300',
+  red: 'bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-950 dark:text-red-300',
+};
 // Readable file size ("812 KB", "1.4 MB").
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -136,7 +143,22 @@ export function GuestDocumentsPanel({ guestId, defaultType, canDelete, onChanged
                     {formatDateTime(document.uploadedAt)}
                   </p>
                 </div>
-                <RowActions label={`Actions for document ${document.fileName}`} actions={actions} />
+                {/* The actions as icons in the row, not behind the ⋮ menu (owner request 2026-12-18 "display icon shows in line
+                    instead of dot click"); each icon has its name as a tooltip and for screen readers. */}
+                <div role="group" aria-label={`Actions for document ${document.fileName}`} className="flex shrink-0 items-center gap-1.5">
+                  {actions.map((action) => (
+                    <button
+                      key={action.label}
+                      type="button"
+                      title={action.label}
+                      aria-label={action.label}
+                      onClick={action.onSelect}
+                      className={`grid h-9 w-9 cursor-pointer place-items-center rounded-full border-0 transition-colors ${INLINE_TONES[action.tone ?? 'blue']}`}
+                    >
+                      <Icon name={action.icon} className="h-[18px] w-[18px]" />
+                    </button>
+                  ))}
+                </div>
               </li>
             );
           })}

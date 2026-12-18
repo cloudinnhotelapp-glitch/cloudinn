@@ -104,8 +104,24 @@ test.describe.serial('Guest management', () => {
     await popup.getByLabel('City').fill('Kochi');
     await popup.getByLabel('Country').fill('India');
     await popup.getByLabel('ID type').selectOption('PASSPORT');
-    // No ID number is asked for (owner request 2026-12-01).
-    await expect(popup.getByLabel('ID number')).toHaveCount(0);
+    // The ID number sits next to the ID type, and + adds more IDs with their own type and number (owner request
+    // 2026-12-18 "add guest id number field and option to add no.of guest id type and id number").
+    await popup.getByLabel(/^ID number/).fill(`p${runId}`);
+    await popup.getByRole('button', { name: 'Add another ID' }).click();
+    await popup.getByRole('button', { name: 'Add another ID' }).click();
+    await expect(popup.getByTestId('other-id')).toHaveCount(2);
+    await popup.getByRole('button', { name: 'Remove ID 3' }).click();
+    await expect(popup.getByTestId('other-id')).toHaveCount(1);
+    await popup.getByLabel('ID 2 type').selectOption('AADHAAR');
+    await popup.getByLabel('ID 2 number').fill('2345 6789');
+    await popup.getByRole('button', { name: 'Add guest' }).click();
+    await expect(popup.getByText('ID 2 number: an Aadhaar number has 12 digits.')).toBeVisible();
+    await popup.getByLabel('ID 2 number').fill('2345 6789 0123');
+    // The guest's GST number (owner request 2026-12-18): a wrong one is flagged.
+    await popup.getByLabel('GST No (guest GSTIN, if any)').fill('29ABC');
+    await popup.getByRole('button', { name: 'Add guest' }).click();
+    await expect(popup.getByText('Enter a valid GST No: 15 characters, for example 29ABCDE1234F1Z5.')).toBeVisible();
+    await popup.getByLabel('GST No (guest GSTIN, if any)').fill('32aaacb1234c1zd');
     await popup.getByLabel('Notes').fill('Prefers a quiet room.');
     await page.screenshot({ path: testInfo.outputPath('guest-add-popup.png') });
     await popup.getByRole('button', { name: 'Add guest' }).click();
@@ -121,6 +137,9 @@ test.describe.serial('Guest management', () => {
     await expect(page.getByRole('region', { name: 'Identification' })).toContainText('Uploaded ID files2');
     const identification = page.getByRole('region', { name: 'Identification' });
     await expect(identification).toContainText('Passport');
+    await expect(identification).toContainText(`ID numberP${runId}`);
+    await expect(identification).toContainText('ID 2Aadhaar 234567890123');
+    await expect(identification).toContainText('GST No (GSTIN)32AAACB1234C1ZD');
     await expect(page.getByRole('region', { name: 'Contact' })).toContainText('21 Apr 1990');
     await expect(page.getByRole('region', { name: 'Contact' })).toContainText('+971 50 123 4567');
     await expect(page.getByRole('region', { name: 'Restricted notes' })).toContainText('Prefers a quiet room.');
@@ -149,6 +168,8 @@ test.describe.serial('Guest management', () => {
     await popup.getByLabel('Email address').fill(email.toUpperCase());
     await popup.getByLabel('Mobile number').fill('+91 98765 00001');
     await popup.getByLabel('ID type').selectOption('VISA');
+    // The ID number is required (owner request 2026-12-18 "make id number required").
+    await popup.getByLabel(/^ID number/).fill(`VI${Date.now()}`);
     await popup.getByLabel('ID files').setInputFiles({ name: 'id.png', mimeType: 'image/png', buffer: PNG });
     await popup.getByRole('button', { name: 'Add guest' }).click();
     await expect(popup.getByText(`A guest with this email address already exists: ${guestName}.`)).toBeVisible();
@@ -190,13 +211,29 @@ test.describe.serial('Guest management', () => {
     const types = await typeBox.locator('option').allTextContents();
     expect(types).toEqual(['Choose ID type', 'Aadhaar', 'Passport', 'National ID', 'Driving licence', 'Visa', 'Other ID']);
     await expect(typeBox.locator('option').first()).toBeDisabled();
-    await expect(popup.getByLabel('ID number')).toHaveCount(0);
+    // The ID number sits next to the type and is required (owner requests 2026-12-18).
+    await expect(popup.getByLabel(/^ID number/)).toBeVisible();
     await popup.getByLabel('Full name').fill(name);
     await popup.getByLabel('Mobile number').fill('+91 98450 70007');
     await popup.getByLabel('ID files').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PNG });
     await popup.getByRole('button', { name: 'Add guest' }).click();
     await expect(popup.getByText('Choose the guest’s ID type.')).toBeVisible();
+    await expect(popup.getByText('Enter the guest’s ID number.')).toBeVisible();
+    // Each message sits right below its own field, which gets a red border; no box of errors (owner request 2026-12-18,
+    // site wide).
+    const typeError = popup.getByTestId('field-error').filter({ hasText: 'Choose the guest’s ID type.' });
+    expect(await typeError.evaluate((el) => el.closest('[data-field]')?.querySelector('label')?.textContent)).toContain('ID type');
+    await expect(typeBox).toHaveCSS('border-top-color', 'rgb(248, 113, 113)');
+    const numberError = popup.getByTestId('field-error').filter({ hasText: 'Enter the guest’s ID number.' });
+    expect(await numberError.evaluate((el) => el.closest('[data-field]')?.querySelector('label')?.textContent)).toContain('ID number');
+    await expect(popup.locator('[role="alert"]:not([data-testid="field-error"])')).toHaveCount(0);
+    // The + stays level with the ID number input while the message shows below it (owner request 2026-12-18).
+    const numberBox = (await popup.getByLabel(/^ID number/).boundingBox())!;
+    const plusBox = (await popup.getByRole('button', { name: 'Add another ID' }).boundingBox())!;
+    expect(Math.abs(numberBox.y + numberBox.height / 2 - (plusBox.y + plusBox.height / 2))).toBeLessThanOrEqual(2);
     await typeBox.selectOption('AADHAAR');
+    // The ID number is required (owner request 2026-12-18 "make id number required").
+    await popup.getByLabel(/^ID number/).fill(String(Date.now()).slice(-12));
     await popup.getByRole('button', { name: 'Add guest' }).click();
     await expect(popup).toBeHidden();
 

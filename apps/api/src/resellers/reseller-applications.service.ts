@@ -1,7 +1,7 @@
 // Business referrals (owner request 2026-12-07). A coupon holder submits a business on the public form, or a signed-in
 // reseller from the reseller app; the coupon is checked (and locked, so its usage limit holds), duplicates are refused,
 // and the referral waits for the Super Admin's review. A referral never creates a hotel account or gives access to
-// CloudInn: the Super Admin creates the business with the existing console flow, then links the approved referral to it,
+// CloudMyHotel: the Super Admin creates the business with the existing console flow, then links the approved referral to it,
 // which fixes the attribution (reseller, coupon, and a copy of the commission rules) for good.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { isLocationQuote, locationQuote, type LocationQuote, type Paginated, type ResellerApplicationDetail, type ResellerApplicationRow, type ResellerLocation, type ResellerOwnReferral, type ResellerPricingPeriod, type ResellerQuote } from '@hms/shared';
@@ -55,7 +55,7 @@ export class ResellerApplicationsService {
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`reseller-application:${dto.email}`}::text, 0))::text AS locked`;
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`reseller-application-name:${dto.businessName.toLowerCase()}`}::text, 0))::text AS locked`;
         // A duplicate: the same email, or the same business name with the same phone number (digits only) or the same city
-        // (city only when given; the form no longer asks for it, owner request 2026-12-07), or a CloudInn business with this email.
+        // (city only when given; the form no longer asks for it, owner request 2026-12-07), or a CloudMyHotel business with this email.
         const city = dto.city ?? '';
         const phoneDigits = dto.phone.replace(/[^0-9]/g, '');
         const [open] = await tx.$queryRaw<{ count: number }[]>`
@@ -167,7 +167,7 @@ export class ResellerApplicationsService {
   }
 
   // Approves a referral (owner request 2026-12-11). When the reseller is known (sent from the reseller app, or with a
-  // coupon that belongs to a reseller), approval creates the CloudInn business and its locations, links the referral (the
+  // coupon that belongs to a reseller), approval creates the CloudMyHotel business and its locations, links the referral (the
   // attribution is fixed for good), and gives each location a Pending subscription at today's price: nothing can be used
   // until each location's payment is recorded. A public referral with no reseller yet is only approved; the Super Admin
   // creates the reseller account and links the business as before.
@@ -221,7 +221,7 @@ export class ResellerApplicationsService {
     const settings = await this.pricing.settings(tx);
     const chosen = plan ?? settings.defaultPlan;
     const price = await this.pricing.priceOn(tx, settings.currency, chosen);
-    if (!price) throw new ConflictException('Pricing has not been set up yet, so a business cannot be registered. Please contact CloudInn.');
+    if (!price) throw new ConflictException('Pricing has not been set up yet, so a business cannot be registered. Please contact CloudMyHotel.');
     return locationQuote({ id: price.id, currency: price.currency, plan: chosen, pricePerLocation: money(price.pricePerLocation) }, count, settings, rule);
   }
 
@@ -246,7 +246,7 @@ export class ResellerApplicationsService {
     return this.detail(applicationId);
   }
 
-  // Links an approved referral to the CloudInn business it became; copies the coupon's commission rules for good.
+  // Links an approved referral to the CloudMyHotel business it became; copies the coupon's commission rules for good.
   async link(applicationId: string, dto: LinkBusinessDto, actor: SuperAdminActor): Promise<ResellerApplicationDetail> {
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -281,7 +281,7 @@ export class ResellerApplicationsService {
           { ...actor, businessId: business.id, action: 'reseller_application.linked', entityType: 'ResellerApplication', entityId: row.id, metadata: { referralId: referral.id, business: business.name, resellerId, commissionType: referral.commissionType, commissionValue: money(referral.commissionValue), fixedCurrency: referral.fixedCurrency, commissionBasis: referral.commissionBasis, renewalCommissionValue: referral.renewalCommissionValue ? money(referral.renewalCommissionValue) : null } },
           tx,
         );
-        await notifyReseller(tx, resellerId, { title: 'Business is live on CloudInn', body: `${row.businessName} is now a CloudInn business. You earn a commission on its subscription payments.`, link: '/reseller/referrals' });
+        await notifyReseller(tx, resellerId, { title: 'Business is live on CloudMyHotel', body: `${row.businessName} is now a CloudMyHotel business. You earn a commission on its subscription payments.`, link: '/reseller/referrals' });
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('This business or referral is already linked.');
@@ -337,7 +337,7 @@ export class ResellerApplicationsService {
         },
         tx,
       );
-      if (row.resellerId) await notifyReseller(tx, row.resellerId, { title: 'Referral removed', body: `${row.businessName} was removed from your referrals by the CloudInn team.`, link: '/reseller/referrals' });
+      if (row.resellerId) await notifyReseller(tx, row.resellerId, { title: 'Referral removed', body: `${row.businessName} was removed from your referrals by the CloudMyHotel team.`, link: '/reseller/referrals' });
     });
   }
 
@@ -369,7 +369,7 @@ export class ResellerApplicationsService {
         { ...actor, businessId: referral.business.id, action: 'reseller_application.unlinked', entityType: 'ResellerApplication', entityId: row.id, metadata: { referralId: referral.id, business: referral.business.name, resellerId: referral.resellerId, resellerCleared: chosenAtLink } },
         tx,
       );
-      if (!chosenAtLink) await notifyReseller(tx, referral.resellerId, { title: 'Business unlinked', body: `${row.businessName} is no longer linked to a CloudInn business, so its payments do not earn commission until it is linked again.`, link: '/reseller/referrals' });
+      if (!chosenAtLink) await notifyReseller(tx, referral.resellerId, { title: 'Business unlinked', body: `${row.businessName} is no longer linked to a CloudMyHotel business, so its payments do not earn commission until it is linked again.`, link: '/reseller/referrals' });
     });
     return this.detail(applicationId);
   }
@@ -438,7 +438,7 @@ export async function assertCanAddBusiness(tx: Prisma.TransactionClient, reselle
   // Serialises this reseller's submissions, so two at once cannot both pass.
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`reseller-single:${resellerId}`}::text, 0))::text AS locked`;
   const open = await tx.resellerApplication.count({ where: { resellerId, status: { not: 'REJECTED' } } });
-  if (open > 0) throw new ConflictException('A Single business reseller can refer one business. Add more locations to your business instead, or ask CloudInn to make you a Bulk reseller.');
+  if (open > 0) throw new ConflictException('A Single business reseller can refer one business. Add more locations to your business instead, or ask CloudMyHotel to make you a Bulk reseller.');
 }
 
 // Creates locations for a business with codes made from their names (unique in the business), as the console would.

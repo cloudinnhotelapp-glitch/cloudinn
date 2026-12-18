@@ -7,7 +7,7 @@ import { Prefetch } from '@/components/data/prefetch';
 import { InteractiveAfterHydration } from '@/components/layout/interactive-after-hydration';
 
 // Browser tab title.
-export const metadata: Metadata = { title: 'Inventory · CloudInn' };
+export const metadata: Metadata = { title: 'Inventory · CloudMyHotel' };
 
 // Renders the page body inside Suspense, because it reads session data that is only known at request time. The first
 // data is fetched on the server with the signed-in user's session, so the page arrives with its content; the request

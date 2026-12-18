@@ -1,5 +1,5 @@
 // Public business referral form (/reseller/register, owner request 2026-12-07): anyone with a valid coupon code can refer a
-// business. The referral waits for the Super Admin's review; no CloudInn account is created here.
+// business. The referral waits for the Super Admin's review; no CloudMyHotel account is created here.
 // No green brand panel on the reseller pages, a wider card for the form, and the brand green around it (owner requests 2026-12-07).
 import type { Metadata } from 'next';
 import { AuthFootnote, AuthHeading, AuthLayout } from '@/components/auth/auth-layout';
@@ -7,7 +7,7 @@ import { InteractiveAfterHydration } from '@/components/layout/interactive-after
 import { ReferralForm } from '@/features/resellers/referral-form';
 import { RESELLER_PAGE_BACKGROUND } from '@/features/resellers/reseller-format';
 
-export const metadata: Metadata = { title: 'Refer a business · CloudInn' };
+export const metadata: Metadata = { title: 'Refer a business · CloudMyHotel' };
 
 export default function ResellerRegisterPage() {
   return (

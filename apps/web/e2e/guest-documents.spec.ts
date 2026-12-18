@@ -4,7 +4,12 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { fixture, type FixtureUser } from './fixture';
-import { rowAction } from './helpers';
+
+// Presses one of a document's action icons, shown in its row (owner request 2026-12-18 "display icon shows in line
+// instead of dot click").
+async function docAction(page: Page, fileName: string, action: string) {
+  await page.getByRole('group', { name: `Actions for document ${fileName}`, exact: true }).getByRole('button', { name: action, exact: true }).click();
+}
 
 // A real 1x1 PNG and a small valid PDF.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -52,6 +57,8 @@ test.describe.serial('Guest ID documents', () => {
     await popup.getByLabel('Full name').fill(guestName);
     await popup.getByLabel('Mobile number').fill('+91 98450 70005');
     await popup.getByLabel('ID type').selectOption('PASSPORT');
+    // The ID number is required (owner request 2026-12-18 "make id number required").
+    await popup.getByLabel(/^ID number/).fill(`PA${Date.now()}`);
     await popup.getByLabel('ID files').setInputFiles({ name: 'passport-front.png', mimeType: 'image/png', buffer: PNG });
     await popup.getByRole('button', { name: 'Add guest' }).click();
     await expect(popup).toBeHidden();
@@ -96,7 +103,7 @@ test.describe.serial('Guest ID documents', () => {
 
   // Proves images and PDFs open in the preview popup through the API, and Download saves the original file name.
   test('previews and downloads documents', async ({}, testInfo) => {
-    await rowAction(page, 'Actions for document passport-front.webp', 'Preview');
+    await docAction(page, 'passport-front.webp', 'Preview');
     const preview = page.getByRole('dialog', { name: 'Passport' });
     await expect(preview.getByRole('img', { name: 'Passport of the guest' })).toBeVisible();
     expect(await preview.getByRole('img').evaluate((img) => (img as HTMLImageElement).src.startsWith('blob:'))).toBe(true);
@@ -106,13 +113,13 @@ test.describe.serial('Guest ID documents', () => {
     await preview.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(preview).toBeHidden();
 
-    await rowAction(page, 'Actions for document licence.pdf', 'Preview');
+    await docAction(page, 'licence.pdf', 'Preview');
     const pdfPreview = page.getByRole('dialog', { name: 'Driving licence' });
     await expect(pdfPreview.locator('iframe[title="Preview of licence.pdf"]')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(pdfPreview).toBeHidden();
 
-    const [pdfDownload] = await Promise.all([page.waitForEvent('download'), rowAction(page, 'Actions for document licence.pdf', 'Download')]);
+    const [pdfDownload] = await Promise.all([page.waitForEvent('download'), docAction(page, 'licence.pdf', 'Download')]);
     expect(pdfDownload.suggestedFilename()).toBe('licence.pdf');
   });
 
@@ -123,17 +130,17 @@ test.describe.serial('Guest ID documents', () => {
     await receptionist.goto(guestUrl);
     const panel = receptionist.getByRole('region', { name: 'ID documents' });
     await expect(panel.getByRole('listitem')).toHaveCount(2);
-    await receptionist.getByRole('button', { name: 'Actions for document licence.pdf', exact: true }).click();
-    const menu = receptionist.getByRole('menu', { name: 'Actions for document licence.pdf', exact: true });
-    await expect(menu.getByRole('menuitem', { name: 'Preview', exact: true })).toBeVisible();
-    await expect(menu.getByRole('menuitem', { name: 'Delete document' })).toHaveCount(0);
+    // The actions are icons in the row (owner request 2026-12-18); a Receptionist has no delete icon.
+    const icons = receptionist.getByRole('group', { name: 'Actions for document licence.pdf', exact: true });
+    await expect(icons.getByRole('button', { name: 'Preview', exact: true })).toBeVisible();
+    await expect(icons.getByRole('button', { name: 'Delete document' })).toHaveCount(0);
     await receptionist.keyboard.press('Escape');
     await receptionist.close();
   });
 
   // Proves a Manager deletes a document after confirming, and it disappears from the list and the count.
   test('deletes a document after confirmation', async () => {
-    await rowAction(page, 'Actions for document licence.pdf', 'Delete document');
+    await docAction(page, 'licence.pdf', 'Delete document');
     const confirm = page.getByRole('dialog', { name: 'Delete this ID document?' });
     await expect(confirm).toContainText('Driving licence · licence.pdf');
     await confirm.getByRole('button', { name: 'Delete document' }).click();

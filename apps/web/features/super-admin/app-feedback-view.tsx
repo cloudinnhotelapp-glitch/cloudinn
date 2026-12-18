@@ -1,6 +1,6 @@
 'use client';
 // The Super Admin's App Feedback page (/super-admin/app-feedback, owner request 2026-12-11): how business users rate
-// CloudInn (the monthly popup from the 15th and the account menu). Choose a month (or all time) and a rating; the tiles
+// CloudMyHotel (the monthly popup from the 15th and the account menu). Choose a month (or all time) and a rating; the tiles
 // show the count, the average, and each face's share; the list shows each rating with its suggestion.
 import { useState } from 'react';
 import { APP_FEEDBACK_FACES, APP_FEEDBACK_RATINGS, APP_FEEDBACK_SOURCE_LABELS, type AppFeedbackOverview, type AppFeedbackRating } from '@hms/shared';

@@ -87,7 +87,7 @@ function PaymentInvoiceForm({ draft }: { draft: PaymentInvoiceDraft }) {
   const notify = useNotify();
   const [values, setValues] = useState<PaymentInvoiceInput>(() => ({
     invoiceDate: draft.paymentDate,
-    description: `CloudInn subscription – ${subscriptionPlanLabel(draft.subscription.plan, draft.subscription.termYears)} plan (${period(draft.subscription.startDate, draft.subscription.endDate)})`,
+    description: `CloudMyHotel subscription – ${subscriptionPlanLabel(draft.subscription.plan, draft.subscription.termYears)} plan (${period(draft.subscription.startDate, draft.subscription.endDate)})`,
     issuer: draft.issuer,
     billTo: draft.billTo,
     taxMode: 'CGST_SGST',
@@ -153,7 +153,7 @@ function PaymentInvoiceForm({ draft }: { draft: PaymentInvoiceDraft }) {
         </Field>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <PartyFields prefix="issuer" title="From (CloudInn)" value={values.issuer} onChange={(next) => set('issuer', next)} />
+        <PartyFields prefix="issuer" title="From (CloudMyHotel)" value={values.issuer} onChange={(next) => set('issuer', next)} />
         <PartyFields prefix="bill-to" title="Bill to" value={values.billTo} onChange={(next) => set('billTo', next)} />
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

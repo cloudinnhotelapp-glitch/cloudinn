@@ -11,6 +11,7 @@ import type { ReactNode } from 'react';
 import { PastelTile, type PastelTone } from '@/components/ui/pastel-tile';
 import type { IconName } from '@/components/ui/icons';
 import { useBusinessSession } from './business-session';
+import { BusinessLogoForm } from './business-logo-form';
 import { GrcNumberingForm } from './grc-numbering-form';
 import { LocationSettingsForm } from './location-settings-form';
 
@@ -57,6 +58,12 @@ export function SettingsView() {
       {can('location.manage') && (
         <SettingsCard id="settings-location" title="Location Details">
           <LocationSettingsForm />
+        </SettingsCard>
+      )}
+      {/* The business logo printed on invoices (owner request 2026-12-18; Admins). */}
+      {can('location.manage') && (
+        <SettingsCard id="settings-logo" title="Business Logo">
+          <BusinessLogoForm />
         </SettingsCard>
       )}
       {/* The business's GRC number format (owner request 2026-12-11; Admins, permission "grc.manage"). */}

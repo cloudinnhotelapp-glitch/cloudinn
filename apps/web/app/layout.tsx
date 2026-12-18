@@ -25,9 +25,9 @@ const dmSans = DM_Sans({ subsets: ['latin'], variable: '--font-dm-sans', display
 
 // Browser tab title and description; search engines are told not to index this internal tool.
 export const metadata: Metadata = {
-  title: 'CloudInn',
-  description: 'CloudInn: internal hotel operations platform for hotel teams',
-  applicationName: 'CloudInn',
+  title: 'CloudMyHotel',
+  description: 'CloudMyHotel: internal hotel operations platform for hotel teams',
+  applicationName: 'CloudMyHotel',
   robots: { index: false, follow: false },
 };
 

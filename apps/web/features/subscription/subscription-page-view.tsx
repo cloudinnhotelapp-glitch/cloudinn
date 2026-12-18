@@ -1,5 +1,5 @@
 // The business subscription page (/subscription, owner request 2026-12-04): reads the session from the API (the server's
-// date decides, never the browser's) and shows why the business cannot use CloudInn. When the subscription allows access
+// date decides, never the browser's) and shows why the business cannot use CloudMyHotel. When the subscription allows access
 // again, it opens the dashboard. Admins and Managers can also open the business's transaction details here.
 'use client';
 

@@ -51,6 +51,10 @@ test('the business forms show their required fields first, in one box', async ({
   await page.goto('/check-in/walk-in');
   await page.getByRole('button', { name: 'New guest' }).click();
   await expectRequiredFirst(page.getByRole('dialog', { name: 'Add guest' }), 'Add guest', 'guest', testInfo);
+  // Fields in the required box are white so they stand out (owner request 2026-12-18).
+  const guestBox = page.getByRole('dialog', { name: 'Add guest' }).getByTestId('required-fields');
+  await expect(guestBox.getByLabel('Full name')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(guestBox.getByLabel('Address', { exact: true })).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await page.getByRole('dialog', { name: 'Add guest' }).getByRole('button', { name: 'Cancel' }).click();
 
   await page.goto('/staff-management');
@@ -66,10 +70,12 @@ test('the business forms show their required fields first, in one box', async ({
   await expect(page.getByTestId('required-fields').nth(1).getByLabel('Children')).toHaveCount(0);
 
   await page.goto('/check-in/walk-in');
-  const stay = page.getByTestId('required-fields');
-  await expect(stay.getByLabel(/^Check-out date/)).toBeVisible();
-  await expect(stay.getByLabel(/^Adults/)).toBeVisible();
-  await expect(stay.getByLabel('Children')).toHaveCount(0);
+  // The walk-in starts with its dates instead: the check-out date is optional since 2026-12-18 (owner request), and the one
+  // required field, Adults, comes first right below them.
+  const dates = page.getByTestId('stay-dates');
+  await expect(dates.getByLabel('Check-out (optional)')).toBeVisible();
+  await expect(dates.locator('label .text-red-500')).toHaveCount(0);
+  await expect(page.getByLabel(/^Adults/)).toBeVisible();
 
   await page.context().clearCookies();
   await signIn(page, assets.users.MANAGER, assets.locations[0]!.name);
@@ -80,7 +86,7 @@ test('the business forms show their required fields first, in one box', async ({
   await page.context().clearCookies();
   await signIn(page, payouts.users.ADMIN, payouts.locations[0]!.name);
   await page.goto('/payouts');
-  await expectRequiredFirst(page.getByRole('form', { name: 'Payout details' }), 'Payouts', 'payout', testInfo);
+  await expectRequiredFirst(page.getByRole('form', { name: 'Expense details' }), 'Expenses', 'payout', testInfo);
 
   await page.context().clearCookies();
   await signIn(page, halls.users.MANAGER, halls.locations[0]!.name);

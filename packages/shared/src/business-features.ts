@@ -32,7 +32,7 @@ export const BUSINESS_FEATURES = [
   { key: 'inventory', label: 'Inventory', description: 'Inventory items and stock history.', permissions: ['inventory.view', 'inventory.manage'], shownByDefault: true },
   { key: 'maintenance', label: 'Maintenance', description: 'Room complaints and repairs.', permissions: ['maintenance.manage'], shownByDefault: true },
   { key: 'assets', label: 'Assets', description: 'Hotel assets, warranties, and documents.', permissions: ['assets.manage'], shownByDefault: true },
-  { key: 'payouts', label: 'Payouts', description: 'Expenses paid out by the hotel.', permissions: ['payouts.manage'], shownByDefault: true },
+  { key: 'payouts', label: 'Expenses', description: 'Money paid out by the hotel.', permissions: ['payouts.manage'], shownByDefault: true },
   { key: 'reports', label: 'Reports', description: 'Occupancy, revenue, payment, and staff reports.', permissions: ['reports.view'], shownByDefault: true },
   { key: 'attendance', label: 'Attendance', description: 'Staff punch in and out, attendance and its report.', permissions: ['attendance.self', 'attendance.viewStaff', 'attendance.manage', 'attendance.review'], shownByDefault: true },
   { key: 'salary', label: 'Salary', description: 'Salary details and the salary report.', permissions: ['salary.manage'], shownByDefault: true },
@@ -44,13 +44,15 @@ export const BUSINESS_FEATURES = [
   { key: 'helpCenter', label: 'Help Center', description: 'Video tutorials and help articles.', permissions: ['tutorials.view'], shownByDefault: true },
   // Added 2026-12-12, so hidden until the Super Admin allows it for a business (no shownByDefault). The AI Assistant was
   // first shown by default, then hidden like every new feature (owner decision 2026-12-12, "yes").
-  { key: 'aiAssistant', label: 'AI Assistant', description: 'Ask about the hotel and CloudInn in Malayalam or English, by voice or text.', permissions: ['assistant.use'] },
+  { key: 'aiAssistant', label: 'AI Assistant', description: 'Ask about the hotel and CloudMyHotel in Malayalam or English, by voice or text.', permissions: ['assistant.use'] },
   { key: 'referrals', label: 'Refer & Earn', description: 'The business shares its referral code and earns cashback when a referred hotel subscribes.', permissions: ['referrals.view'] },
   // Google Business Profile (built 2026-12-11) joined this list on owner request 2026-12-13 ("businessprofile feature missing
   // here"); like every new feature it is hidden until the Super Admin allows it for a business.
   // All-in-One QR (built 2026-12-10, part of Create Website until then) got its own switch on owner request 2026-12-13
   // ("all in one qr option missing on features"); the owner chose to start it hidden like every new feature.
   { key: 'allInOne', label: 'All-in-One QR', description: 'One QR code for the hotel\'s page of links, menus, and files.', permissions: ['allInOne.manage'] },
+  // Channel Manager (owner request 2026-12-18): new, so hidden until the Super Admin allows it for a business.
+  { key: 'channelManager', label: 'Channel Manager', description: 'One central room inventory for front desk, website, and OTA bookings, with online and direct allocation and availability sync.', permissions: ['channels.view', 'channels.manage'] },
   { key: 'googleBusiness', label: 'Google Business Profile', description: 'The hotel\'s Google profile, reviews, photos, posts, and performance through its own Google account.', permissions: ['googleBusiness.view', 'googleBusiness.manage'] },
 ] as const satisfies readonly BusinessFeatureDefinition[];
 

@@ -1,7 +1,7 @@
 // Guest offers sent one by one on WhatsApp (owner request 2026-12-07: "for business users add offer image title
 // description and send on guest whatsapp one by one without api show tracking list like count sent unsent"). Staff add an
 // offer (image, title, description) and open WhatsApp's "click to chat" for each guest who agreed to receive offers;
-// CloudInn sends nothing itself and only records that WhatsApp was opened. The message links to the offer's public page,
+// CloudMyHotel sends nothing itself and only records that WhatsApp was opened. The message links to the offer's public page,
 // whose preview in WhatsApp shows the image (a click-to-chat message cannot carry a picture itself).
 
 /** Largest offer image (JPG or PNG). */

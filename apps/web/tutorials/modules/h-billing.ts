@@ -84,7 +84,7 @@ export const billing: TutorialScript[] = [
     start: '/dashboard',
     prepare: paidBill,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to open a guest’s bill and read it.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു അതിഥിയുടെ ബിൽ എങ്ങനെ തുറന്ന് വായിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to open a guest’s bill and read it.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു അതിഥിയുടെ ബിൽ എങ്ങനെ തുറന്ന് വായിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'A bill is made when a room checks out. Open Check-out from the side menu. Each row has the bill number, the total, and the balance.',
         ml: 'റൂം ചെക്ക്-ഔട്ട് ചെയ്യുമ്പോഴാണ് ബിൽ ഉണ്ടാകുന്നത്. സൈഡ് മെനുവിൽ നിന്ന് Check-out തുറക്കുക. ഓരോ വരിയിലും ബിൽ നമ്പർ, ആകെ തുക, ബാക്കി എന്നിവയുണ്ട്.',
@@ -129,7 +129,7 @@ export const billing: TutorialScript[] = [
     start: '/dashboard',
     prepare: partBill,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to record a cash payment on a bill.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു ബില്ലിൽ ക്യാഷ് പേയ്‌മെന്റ് എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to record a cash payment on a bill.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു ബില്ലിൽ ക്യാഷ് പേയ്‌മെന്റ് എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Payments at check-in and check-out are entered on those pages. For money received later, open Check-out, and click the bill number.',
         ml: 'ചെക്ക്-ഇൻ, ചെക്ക്-ഔട്ട് സമയത്തെ പേയ്‌മെന്റുകൾ ആ പേജുകളിൽ തന്നെ നൽകുന്നു. പിന്നീട് ലഭിക്കുന്ന പണത്തിന് Check-out തുറന്ന് ബിൽ നമ്പറിൽ ക്ലിക്ക് ചെയ്യുക.',
@@ -162,7 +162,7 @@ export const billing: TutorialScript[] = [
     start: '/dashboard',
     prepare: partBill,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to record UPI, card, and bank payments.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. UPI, കാർഡ്, ബാങ്ക് പേയ്‌മെന്റുകൾ എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to record UPI, card, and bank payments.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. UPI, കാർഡ്, ബാങ്ക് പേയ്‌മെന്റുകൾ എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open the bill from Check-out, and click Record payment.', ml: 'Check-out-ൽ നിന്ന് ബിൽ തുറന്ന് Record payment ക്ലിക്ക് ചെയ്യുക.', run: (d) => openBill(d) },
       {
         en: 'Choose the method: Card, Bank transfer, UPI, or Other. Here, the guest paid by UPI.',
@@ -177,7 +177,7 @@ export const billing: TutorialScript[] = [
         ml: 'റഫറൻസ് ടൈപ്പ് ചെയ്യുക: UPI ട്രാൻസാക്ഷൻ നമ്പർ, കാർഡ് സ്ലിപ്പ് നമ്പർ, അല്ലെങ്കിൽ ബാങ്ക് റഫറൻസ്. കണക്കുകൾ ഒത്തുനോക്കുമ്പോൾ ഇത് സഹായിക്കും.',
         run: (d) => d.point(field(dialog(d.page, /^Record payment on bill/), 'Reference'), 'Reference', 2400),
       },
-      { en: 'Click Record payment. CloudInn records the payment as you enter it; it does not charge cards or check UPI.', ml: 'Record payment ക്ലിക്ക് ചെയ്യുക. നിങ്ങൾ നൽകുന്നതുപോലെ CloudInn പേയ്‌മെന്റ് രേഖപ്പെടുത്തുന്നു; കാർഡ് ചാർജ് ചെയ്യുകയോ UPI പരിശോധിക്കുകയോ ചെയ്യുന്നില്ല.', run: (d) => savePayment(d) },
+      { en: 'Click Record payment. CloudMyHotel records the payment as you enter it; it does not charge cards or check UPI.', ml: 'Record payment ക്ലിക്ക് ചെയ്യുക. നിങ്ങൾ നൽകുന്നതുപോലെ CloudMyHotel പേയ്‌മെന്റ് രേഖപ്പെടുത്തുന്നു; കാർഡ് ചാർജ് ചെയ്യുകയോ UPI പരിശോധിക്കുകയോ ചെയ്യുന്നില്ല.', run: (d) => savePayment(d) },
       {
         en: 'At check-in and check-out, Add another payment splits a payment over several methods, for example part cash and part card.',
         ml: 'ചെക്ക്-ഇൻ, ചെക്ക്-ഔട്ട് സമയത്ത് Add another payment ഒരു പേയ്‌മെന്റിനെ പല രീതികളായി വിഭജിക്കുന്നു, ഉദാഹരണത്തിന് കുറച്ച് ക്യാഷും കുറച്ച് കാർഡും.',
@@ -200,7 +200,7 @@ export const billing: TutorialScript[] = [
     start: '/dashboard',
     prepare: partBill,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to find and settle a bill that is not fully paid.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. മുഴുവനായി അടയ്ക്കാത്ത ഒരു ബിൽ എങ്ങനെ കണ്ടെത്തി തീർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to find and settle a bill that is not fully paid.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. മുഴുവനായി അടയ്ക്കാത്ത ഒരു ബിൽ എങ്ങനെ കണ്ടെത്തി തീർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Check-out from the side menu. The Balance column shows what each checked-out guest still owes.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Check-out തുറക്കുക. ചെക്ക്-ഔട്ട് ചെയ്ത ഓരോ അതിഥിയും ഇനി എത്ര നൽകാനുണ്ടെന്ന് Balance കോളം കാണിക്കുന്നു.',
@@ -246,7 +246,7 @@ export const billing: TutorialScript[] = [
       await checkOutRoom(api, '101', { pay: '2000' });
     },
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to see all the payments of a bill.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു ബില്ലിന്റെ എല്ലാ പേയ്‌മെന്റുകളും എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to see all the payments of a bill.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു ബില്ലിന്റെ എല്ലാ പേയ്‌മെന്റുകളും എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open the bill from Check-out. Payments applied lists every payment: the method, the time, the reference, and who recorded it.',
         ml: 'Check-out-ൽ നിന്ന് ബിൽ തുറക്കുക. Payments applied-ൽ എല്ലാ പേയ്‌മെന്റുകളും കാണാം: രീതി, സമയം, റഫറൻസ്, ആര് രേഖപ്പെടുത്തി എന്നത്.',
@@ -289,7 +289,7 @@ export const billing: TutorialScript[] = [
     start: '/dashboard',
     prepare: paidBill,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to take a fixed amount off a bill.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു ബില്ലിൽ നിന്ന് നിശ്ചിത തുക എങ്ങനെ കുറയ്ക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to take a fixed amount off a bill.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു ബില്ലിൽ നിന്ന് നിശ്ചിത തുക എങ്ങനെ കുറയ്ക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'For a group, the discount is given at check-in. Open Check-in, click New check-in, and choose Group. Tick the rooms, and add the group leader.',
         ml: 'ഗ്രൂപ്പിന് ഡിസ്‌കൗണ്ട് നൽകുന്നത് ചെക്ക്-ഇൻ സമയത്താണ്. Check-in തുറന്ന്, New check-in ക്ലിക്ക് ചെയ്ത്, Group തിരഞ്ഞെടുക്കുക. റൂമുകൾ ടിക്ക് ചെയ്ത് ഗ്രൂപ്പ് ലീഡറെ ചേർക്കുക.',
@@ -344,7 +344,7 @@ export const billing: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to give a percentage discount.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ശതമാന ഡിസ്‌കൗണ്ട് എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to give a percentage discount.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ശതമാന ഡിസ്‌കൗണ്ട് എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Check-in, click New check-in, and choose Group. Tick the rooms of the group, and add the group leader.',
         ml: 'Check-in തുറന്ന്, New check-in ക്ലിക്ക് ചെയ്ത്, Group തിരഞ്ഞെടുക്കുക. ഗ്രൂപ്പിന്റെ റൂമുകൾ ടിക്ക് ചെയ്ത് ഗ്രൂപ്പ് ലീഡറെ ചേർക്കുക.',
@@ -383,7 +383,7 @@ export const billing: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to bill a room with or without GST.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു റൂം GST സഹിതമോ GST ഇല്ലാതെയോ എങ്ങനെ ബിൽ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to bill a room with or without GST.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു റൂം GST സഹിതമോ GST ഇല്ലാതെയോ എങ്ങനെ ബിൽ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Every bill is With GST by default, at your hotel’s tax rate. Open Check-in, and click Check out on a guest’s row.',
         ml: 'സാധാരണയായി എല്ലാ ബില്ലും നിങ്ങളുടെ ഹോട്ടലിന്റെ ടാക്സ് നിരക്കിൽ With GST ആണ്. Check-in തുറന്ന് ഒരു അതിഥിയുടെ വരിയിലെ Check out ക്ലിക്ക് ചെയ്യുക.',
@@ -438,7 +438,7 @@ export const billing: TutorialScript[] = [
       await callApi(api, 'POST', `/reservations/${reservation.id}/cancel`, { reason: 'Guest cancelled the trip' });
     },
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to record a refund.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു റീഫണ്ട് എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to record a refund.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു റീഫണ്ട് എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'This reservation was cancelled after the guest paid an advance. Open Reservations, and click the reservation number.',
         ml: 'അതിഥി അഡ്വാൻസ് അടച്ച ശേഷം ഈ റിസർവേഷൻ റദ്ദാക്കി. Reservations തുറന്ന് റിസർവേഷൻ നമ്പറിൽ ക്ലിക്ക് ചെയ്യുക.',
@@ -470,8 +470,8 @@ export const billing: TutorialScript[] = [
         },
       },
       {
-        en: 'Click Record refund. The refund is listed under Payments, and in the audit log. CloudInn records it; you send the money yourself.',
-        ml: 'Record refund ക്ലിക്ക് ചെയ്യുക. റീഫണ്ട് Payments-ലും ഓഡിറ്റ് ലോഗിലും കാണാം. CloudInn അത് രേഖപ്പെടുത്തുന്നു; പണം അയയ്ക്കുന്നത് നിങ്ങൾ തന്നെയാണ്.',
+        en: 'Click Record refund. The refund is listed under Payments, and in the audit log. CloudMyHotel records it; you send the money yourself.',
+        ml: 'Record refund ക്ലിക്ക് ചെയ്യുക. റീഫണ്ട് Payments-ലും ഓഡിറ്റ് ലോഗിലും കാണാം. CloudMyHotel അത് രേഖപ്പെടുത്തുന്നു; പണം അയയ്ക്കുന്നത് നിങ്ങൾ തന്നെയാണ്.',
         run: async (d) => {
           const form = d.page.getByRole('dialog');
           await d.click(form.getByRole('button', { name: 'Record refund' }));
@@ -496,7 +496,7 @@ export const billing: TutorialScript[] = [
     start: '/dashboard',
     prepare: paidBill,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to print bills and receipts.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ബില്ലുകളും രസീതുകളും എങ്ങനെ പ്രിന്റ് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to print bills and receipts.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ബില്ലുകളും രസീതുകളും എങ്ങനെ പ്രിന്റ് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Check-out from the side menu, and click the bill number. The bill is also the guest’s receipt: it lists every payment received.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Check-out തുറന്ന് ബിൽ നമ്പറിൽ ക്ലിക്ക് ചെയ്യുക. ബിൽ തന്നെയാണ് അതിഥിയുടെ രസീതും: ലഭിച്ച എല്ലാ പേയ്‌മെന്റുകളും അതിൽ കാണാം.',
@@ -541,26 +541,26 @@ export const billing: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to record money paid out of the hotel.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഹോട്ടലിൽ നിന്ന് ചെലവായ പണം എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to record money paid out of the hotel.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഹോട്ടലിൽ നിന്ന് ചെലവായ പണം എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Payouts from the side menu. The form is at the top, and the list of payouts below.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Payouts തുറക്കുക. ഫോം മുകളിലും പേഔട്ടുകളുടെ ലിസ്റ്റ് താഴെയുമാണ്.',
         run: async (d) => {
-          await d.click(nav(d.page).getByRole('link', { name: 'Payouts', exact: true }));
-          await d.page.getByRole('heading', { name: 'Payouts', level: 1 }).waitFor();
+          await d.click(nav(d.page).getByRole('link', { name: 'Expenses', exact: true }));
+          await d.page.getByRole('heading', { name: 'Expenses', level: 1 }).waitFor();
           await d.keepThumbnail();
         },
       },
       {
         en: 'Check the date, and type the name of the person who received the money.',
         ml: 'തീയതി പരിശോധിച്ച് പണം വാങ്ങിയ ആളുടെ പേര് ടൈപ്പ് ചെയ്യുക.',
-        run: (d) => d.type(field(main(d.page).getByRole('form', { name: 'Payout details' }), 'Name'), 'Ramesh'),
+        run: (d) => d.type(field(main(d.page).getByRole('form', { name: 'Expense details' }), 'Name'), 'Ramesh'),
       },
       {
         en: 'Choose the expense type. To add a new one, click Add expense, type its name, and click Add.',
         ml: 'ചെലവിന്റെ തരം തിരഞ്ഞെടുക്കുക. പുതിയത് ചേർക്കാൻ Add expense ക്ലിക്ക് ചെയ്ത്, പേര് ടൈപ്പ് ചെയ്ത്, Add ക്ലിക്ക് ചെയ്യുക.',
         run: async (d) => {
-          const form = main(d.page).getByRole('form', { name: 'Payout details' });
+          const form = main(d.page).getByRole('form', { name: 'Expense details' });
           await d.click(form.getByRole('button', { name: 'Add expense' }));
           const add = dialog(d.page, 'Add expense');
           await d.type(field(add, 'Name'), 'Vegetables');
@@ -572,7 +572,7 @@ export const billing: TutorialScript[] = [
         en: 'Do the same for Paid To, the shop or supplier.',
         ml: 'Paid To-ക്കും, അതായത് കടയ്ക്കോ സപ്ലയർക്കോ, ഇതുപോലെ ചെയ്യുക.',
         run: async (d) => {
-          const form = main(d.page).getByRole('form', { name: 'Payout details' });
+          const form = main(d.page).getByRole('form', { name: 'Expense details' });
           await d.click(form.getByRole('button', { name: 'Add Paid To' }));
           const add = dialog(d.page, 'Add Paid To');
           await d.type(field(add, 'Name'), 'Munnar Fresh Market');
@@ -584,7 +584,7 @@ export const billing: TutorialScript[] = [
         en: 'Choose whether the bill had GST, enter the amount, and the payment mode, for example Cash. A description is optional.',
         ml: 'ബില്ലിൽ GST ഉണ്ടായിരുന്നോ എന്ന് തിരഞ്ഞെടുത്ത്, തുകയും പേയ്‌മെന്റ് രീതിയും നൽകുക, ഉദാഹരണത്തിന് Cash. വിവരണം നൽകണമെന്നില്ല.',
         run: async (d) => {
-          const form = main(d.page).getByRole('form', { name: 'Payout details' });
+          const form = main(d.page).getByRole('form', { name: 'Expense details' });
           await d.type(field(form, 'Amount'), '1850');
           await d.choose(field(form, 'Payment mode'), 'Cash');
           await d.type(field(form, 'Description'), 'Weekly vegetables for the kitchen');
@@ -594,9 +594,9 @@ export const billing: TutorialScript[] = [
         en: 'Click Save. The payout is in the list below, where you can search, filter, edit, or download the list.',
         ml: 'Save ക്ലിക്ക് ചെയ്യുക. പേഔട്ട് താഴെയുള്ള ലിസ്റ്റിൽ കാണാം; അവിടെ തിരയാനും ഫിൽട്ടർ ചെയ്യാനും മാറ്റാനും ലിസ്റ്റ് ഡൗൺലോഡ് ചെയ്യാനും കഴിയും.',
         run: async (d) => {
-          await d.click(main(d.page).getByRole('form', { name: 'Payout details' }).getByRole('button', { name: 'Save', exact: true }));
-          await main(d.page).getByRole('table', { name: 'Payouts' }).waitFor();
-          await d.point(main(d.page).getByRole('table', { name: 'Payouts' }), undefined, 2400);
+          await d.click(main(d.page).getByRole('form', { name: 'Expense details' }).getByRole('button', { name: 'Save', exact: true }));
+          await main(d.page).getByRole('table', { name: 'Expenses' }).waitFor();
+          await d.point(main(d.page).getByRole('table', { name: 'Expenses' }), undefined, 2400);
         },
       },
       { en: 'You can now record the money your hotel pays out. Thank you for watching.', ml: 'ഇനി നിങ്ങളുടെ ഹോട്ടൽ ചെലവാക്കുന്ന പണം രേഖപ്പെടുത്താം. കണ്ടതിന് നന്ദി.' },

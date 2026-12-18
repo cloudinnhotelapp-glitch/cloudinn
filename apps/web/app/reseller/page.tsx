@@ -3,11 +3,11 @@ import type { Metadata } from 'next';
 import { ResellerLanding } from '@/features/resellers/reseller-landing';
 
 export const metadata: Metadata = {
-  title: 'Become a CloudInn reseller · Earn commission on hotel subscriptions',
-  description: 'Refer hotels to CloudInn with your coupon code and earn commission on their subscription payments. Track referrals, your commission wallet, and withdrawals.',
+  title: 'Become a CloudMyHotel reseller · Earn commission on hotel subscriptions',
+  description: 'Refer hotels to CloudMyHotel with your coupon code and earn commission on their subscription payments. Track referrals, your commission wallet, and withdrawals.',
   openGraph: {
-    title: 'CloudInn reseller programme',
-    description: 'Refer hotels to CloudInn and earn commission on their subscriptions.',
+    title: 'CloudMyHotel reseller programme',
+    description: 'Refer hotels to CloudMyHotel and earn commission on their subscriptions.',
     type: 'website',
   },
 };

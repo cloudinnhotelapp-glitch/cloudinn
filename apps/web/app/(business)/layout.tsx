@@ -8,7 +8,7 @@ import { BusinessShell } from '@/features/business/business-shell';
 import { ThemeBootstrap } from '@/features/business/theme-bootstrap';
 
 // Browser tab title for business pages.
-export const metadata: Metadata = { title: 'CloudInn' };
+export const metadata: Metadata = { title: 'CloudMyHotel' };
 
 // Wraps business pages. The session is read on the server (SSR audit 2026-11-16) for this request only, so it sits inside
 // Suspense: the static shell is sent at once and the signed-in page streams in when the session is known.

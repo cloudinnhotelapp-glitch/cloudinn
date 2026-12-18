@@ -6,7 +6,7 @@ import { GuestDetailView } from '@/features/guests/guest-detail-view';
 import { InteractiveAfterHydration } from '@/components/layout/interactive-after-hydration';
 
 // Browser tab title.
-export const metadata: Metadata = { title: 'Guest · CloudInn' };
+export const metadata: Metadata = { title: 'Guest · CloudMyHotel' };
 
 // Renders the page body inside Suspense, because it reads the guest ID from the URL at request time.
 export default function GuestPage() {

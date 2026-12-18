@@ -274,7 +274,7 @@ test.describe('Reseller Management', () => {
     const section = page.locator('#features');
     const boxes = section.getByTestId('feature-box');
     await expect(boxes).toHaveCount(6);
-    await expect(section.getByRole('heading', { name: 'The main features of CloudInn' })).toBeVisible();
+    await expect(section.getByRole('heading', { name: 'The main features of CloudMyHotel' })).toBeVisible();
     for (const box of await boxes.all()) await expect(box).toHaveAttribute('aria-expanded', 'false');
     await expect(section.getByTestId('feature-panel')).toHaveCount(0);
     await boxes.first().click();
@@ -319,7 +319,7 @@ test.describe('Reseller Management', () => {
     // The landing page keeps the six features; Housekeeping & maintenance now plays the video beside its own points.
     await page.reload();
     await expect(boxes).toHaveCount(6);
-    await expect(section.getByRole('heading', { name: 'See CloudInn in action' })).toBeVisible();
+    await expect(section.getByRole('heading', { name: 'See CloudMyHotel in action' })).toBeVisible();
     await expect(boxes.nth(2)).toContainText('Housekeeping & maintenance');
     await expect(boxes.nth(2)).toContainText('4:38 min');
     await expect(boxes.first()).not.toContainText('min');

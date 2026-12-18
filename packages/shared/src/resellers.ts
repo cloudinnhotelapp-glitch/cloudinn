@@ -125,8 +125,8 @@ export function resellerRenewalValue(rule: Pick<ResellerCommissionRule, 'commiss
 }
 
 // ───────────── Bulk packages (owner request 2026-12-10) ─────────────
-// Resellers can buy units in bulk: one unit is one hotel location's CloudInn subscription for one year. The packages and
-// their prices are shown on the reseller landing page; buying is arranged with the CloudInn team (no unit tracking).
+// Resellers can buy units in bulk: one unit is one hotel location's CloudMyHotel subscription for one year. The packages and
+// their prices are shown on the reseller landing page; buying is arranged with the CloudMyHotel team (no unit tracking).
 export const RESELLER_BULK_PACKAGE_UNITS = [5, 10, 20, 50] as const;
 export type ResellerBulkPackageUnits = (typeof RESELLER_BULK_PACKAGE_UNITS)[number];
 export interface ResellerBulkPackage {
@@ -247,7 +247,7 @@ export interface ResellerApplicationRow {
   totalRooms: number | null;
   /** The quoted total (null for referrals sent before pricing). */
   quote: ResellerQuote | LocationQuote | null;
-  /** The CloudInn business it became, when linked. */
+  /** The CloudMyHotel business it became, when linked. */
   business: { id: string; name: string } | null;
   /** False once commission was earned under its link (the wallet history depends on it); otherwise it can be deleted. */
   canDelete: boolean;
@@ -292,7 +292,7 @@ export interface ResellerOwnReferral {
   locations: ResellerLocation[];
   totalRooms: number | null;
   quote: ResellerQuote | LocationQuote | null;
-  /** True once the referral is linked to a CloudInn business (commission can be earned). */
+  /** True once the referral is linked to a CloudMyHotel business (commission can be earned). */
   linked: boolean;
   createdAt: string;
 }

@@ -1,4 +1,4 @@
-// Partner expenses (owner request 2026-12-09 "Partner-wise expense management in Super Admin"): CloudInn's own business
+// Partner expenses (owner request 2026-12-09 "Partner-wise expense management in Super Admin"): CloudMyHotel's own business
 // costs (server, domain, marketing, travel, ...), each with the partner who paid it. The console shows, for every partner,
 // what they paid in expenses and what subscription payments they received, so the partners can settle up.
 import type { SubscriptionCurrency, SubscriptionPaymentMethod } from './subscriptions.js';
@@ -65,7 +65,7 @@ export interface PartnerSummaryRow {
   /** Subscription payments the partner received (refunded payments left out), per currency. */
   paymentsReceived: CurrencyAmount[];
   paymentCount: number;
-  /** Received minus paid, per currency: what the partner holds for CloudInn (negative: CloudInn owes the partner). */
+  /** Received minus paid, per currency: what the partner holds for CloudMyHotel (negative: CloudMyHotel owes the partner). */
   balance: CurrencyAmount[];
 }
 

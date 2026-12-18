@@ -75,7 +75,7 @@ function usePaged<T>(path: string, query: Record<string, string | number | undef
 
 // One card per currency wallet.
 export function WalletCards({ wallets }: { wallets: ResellerWalletView[] }) {
-  if (wallets.length === 0) return <EmptyState message="No commission yet." hint="Commission appears here when a business you referred pays for CloudInn." icon="payments" />;
+  if (wallets.length === 0) return <EmptyState message="No commission yet." hint="Commission appears here when a business you referred pays for CloudMyHotel." icon="payments" />;
   return (
     <div className="flex flex-col gap-3">
       {wallets.map((w) => (
@@ -173,7 +173,7 @@ export function ResellerRegisterBusinessView() {
   return (
     <section className="flex max-w-3xl flex-col gap-4">
       <PageTitle title="Register New Business" />
-      <p className="m-0 text-sm text-slate-500">Enter the business details and your coupon code. The referral is saved as Pending Review; CloudInn creates no account until the Super Admin approves it.</p>
+      <p className="m-0 text-sm text-slate-500">Enter the business details and your coupon code. The referral is saved as Pending Review; CloudMyHotel creates no account until the Super Admin approves it.</p>
       <div className="ui-list-panel">
         <ReferralForm mode="reseller" />
       </div>
@@ -450,7 +450,7 @@ export function ResellerWithdrawalsView() {
         onClose={() => setOpen(false)}
         onConfirm={async () => {
           await apiRequest('POST', '/reseller/withdrawals', { body: { currency: chosen?.currency, amount: form.amount.trim(), method: form.method, paymentDetails: form.paymentDetails.trim(), remarks: form.remarks.trim() || null } });
-          notify('Withdrawal requested. The amount is held until the CloudInn team pays it.');
+          notify('Withdrawal requested. The amount is held until the CloudMyHotel team pays it.');
           setOpen(false);
           wallets.reload();
           list.reload();
@@ -607,7 +607,7 @@ export function ResellerProfileView() {
         <Field id="profile-payout" label="Payout details" hint="Bank account or UPI ID; filled in for your next withdrawal request.">
           <textarea id="profile-payout" rows={3} className={inputClass} value={payoutDetails} onChange={(e) => setPayoutDetails(e.target.value)} />
         </Field>
-        <p className="m-0 text-xs text-slate-400">To change your name or email, contact the CloudInn team.</p>
+        <p className="m-0 text-xs text-slate-400">To change your name or email, contact the CloudMyHotel team.</p>
         <FormErrors messages={errors} />
         <div>
           <Button type="submit" busy={busy}>

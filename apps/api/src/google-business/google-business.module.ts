@@ -1,5 +1,5 @@
 // Google Business Profile integration (owner request 2026-12-11): connecting a Google account (OAuth 2.0, encrypted
-// tokens), linking Google locations to CloudInn locations, profile, maps, hours, hotel information, reviews and replies,
+// tokens), linking Google locations to CloudMyHotel locations, profile, maps, hours, hotel information, reviews and replies,
 // photos, posts, performance, Pub/Sub notifications, scheduled synchronization, and Super Admin monitoring.
 import { Module } from '@nestjs/common';
 import { GoogleApiClient } from './google-api.client.js';

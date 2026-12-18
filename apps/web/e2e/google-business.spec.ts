@@ -43,10 +43,10 @@ test('the Admin connects Google, links the location, replies to a review, publis
   await expect(page).toHaveURL(/\/google-business\/settings$/);
   await expect(page.getByText('owner1@example.test')).toBeVisible();
 
-  // Link the hotel's Google location to the CloudInn location.
+  // Link the hotel's Google location to the CloudMyHotel location.
   const google = page.getByRole('list', { name: 'Google locations' });
   const seaside = google.getByRole('listitem').filter({ hasText: 'Seaside Test Hotel' });
-  await seaside.getByRole('combobox', { name: 'CloudInn location for Seaside Test Hotel' }).selectOption({ label: googleBusiness.locations[0]!.name });
+  await seaside.getByRole('combobox', { name: 'CloudMyHotel location for Seaside Test Hotel' }).selectOption({ label: googleBusiness.locations[0]!.name });
   await seaside.getByRole('button', { name: 'Link' }).click();
   await expect(page.getByText('Seaside Test Hotel linked.')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Linked locations' })).toContainText(googleBusiness.locations[0]!.name);

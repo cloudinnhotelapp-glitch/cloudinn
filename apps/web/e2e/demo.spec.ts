@@ -33,7 +33,7 @@ test('Request demo on the home page opens a demo hotel with the shared login', a
   // The hero and the header lead to the demo form.
   await visitor.getByRole('main').getByRole('link', { name: 'Request demo' }).first().click();
   await expect(visitor).toHaveURL(/#demo$/);
-  await expect(visitor.getByRole('heading', { name: 'Try CloudInn free for a day' })).toBeVisible();
+  await expect(visitor.getByRole('heading', { name: 'Try CloudMyHotel free for a day' })).toBeVisible();
 
   const ready = await requestDemo(visitor, hotel);
   await expect(ready.getByText(`${hotel} (Demo)`)).toBeVisible();

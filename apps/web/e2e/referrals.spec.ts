@@ -1,4 +1,4 @@
-// Browser test of the business referral and cashback program (owner request 2026-12-12: "CloudInn – Business Referral &
+// Browser test of the business referral and cashback program (owner request 2026-12-12: "CloudMyHotel – Business Referral &
 // Cashback Program"), against the "referrer" fixture business (subscribed, Refer & Earn allowed):
 // 1. The Super Admin switches the program on under Referral Program → Settings (₹500 cashback that needs approval, 10% off
 //    the first subscription for the new business).
@@ -125,7 +125,7 @@ test('a business refers another and earns cashback after its first payment', asy
     const landing = await visitor.newPage();
     await landing.goto(`/home?ref=${code}`);
     const banner = landing.getByTestId('referral-banner');
-    await expect(banner).toContainText(`${referrer.businessName} invited you to CloudInn`);
+    await expect(banner).toContainText(`${referrer.businessName} invited you to CloudMyHotel`);
     await expect(banner).toContainText('10% off the first subscription');
     await visitor.close();
 

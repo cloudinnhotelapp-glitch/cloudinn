@@ -11,7 +11,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { BOOKING_SOURCE_LABELS, PAYMENT_METHOD_LABELS, RESERVATION_STATUS_LABELS, type CheckInPreview, type CheckInResult, formatClock } from '@hms/shared';
+import { BOOKING_SOURCE_LABELS, GUEST_TYPE_LABELS, PAYMENT_METHOD_LABELS, RESERVATION_STATUS_LABELS, type CheckInPreview, type CheckInResult, formatClock } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, FormErrors, compactInputClass, inputClass } from '@/components/ui/fields';
@@ -26,7 +26,11 @@ import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest } from '@/lib/api-client';
 import { cleanMoney } from '@/lib/money-input';
 import {
+  CheckInOptionsFields,
+  checkInOptionProblems,
+  checkInOptionsBody,
   EstimatePanel,
+  initialCheckInOptions,
   GuestCheckPanel,
   IdRequirement,
   idProblems,
@@ -39,6 +43,7 @@ import {
   previewMoney,
   Step,
   TravelFields,
+  NO_TRAVEL,
   travelBody,
   type PaymentChoice,
   type Travel,
@@ -64,8 +69,14 @@ const MONEY_TEXT = /^\d{1,10}(\.\d{1,2})?$/;
 function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () => void }) {
   const router = useRouter();
   const notify = useNotify();
-  const { can } = useBusinessSession();
+  const { can, info } = useBusinessSession();
   const r = preview.reservation;
+  // Check-in options (owner request 2026-12-18): common check-out or 24 hours (from the location setting), chargeable
+  // or complimentary, and the guest type (as recorded on the reservation, Direct otherwise).
+  const [options, setOptions] = useState(() =>
+    initialCheckInOptions(info?.locations.find((l) => l.id === r.location.id)?.stayTimingPolicy ?? 'FIXED_TIMES', r.guestType, r.guestTypeName),
+  );
+  const twentyFourHour = !r.hourly && options.stayTiming === 'TWENTY_FOUR_HOURS';
   const currency = r.estimate.currencyCode;
   const pending = new Set(preview.pendingRoomIds);
   const waiting = r.rooms.filter((room) => pending.has(room.id));
@@ -98,7 +109,7 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
   const chosen = r.rooms.map((room, i) => ({ room, o: occupancy[i]! })).filter(({ room, o }) => pending.has(room.id) && o.checkIn);
   const [checkOutTime, setCheckOutTime] = useState(r.checkOutTime ?? '');
   const [requests, setRequests] = useState(r.notes ?? '');
-  const [travel, setTravel] = useState<Travel>({ arrivingFrom: '', goingTo: '', purposeOfVisit: '' });
+  const [travel, setTravel] = useState<Travel>(NO_TRAVEL);
   const [payment, setPayment] = useState<PaymentChoice>(NO_CHOICE);
   const [errors, setErrors] = useState<string[]>([]);
   const [reviewing, setReviewing] = useState(false);
@@ -110,7 +121,14 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
   const rateChanged = (room: (typeof r.rooms)[number], o: (typeof occupancy)[number]) => pending.has(room.id) && o.checkIn && MONEY_TEXT.test(o.givenRate) && Number(o.givenRate) !== Number(room.nightlyRate);
   const anyRateChanged = chosen.some(({ room, o }) => rateChanged(room, o));
   const money = previewMoney(
-    r.rooms.filter((room) => room.status !== 'CANCELLED' && room.status !== 'NO_SHOW').map((room) => ({ rate: rateChanged(room, occupancy[r.rooms.indexOf(room)]!) ? Number(occupancy[r.rooms.indexOf(room)]!.givenRate) : Number(room.nightlyRate), extraBedRate: Number(room.extraBedRate), extraBeds: occupancy[r.rooms.indexOf(room)]!.extraBeds })),
+    r.rooms
+      .filter((room) => room.status !== 'CANCELLED' && room.status !== 'NO_SHOW')
+      .map((room) => {
+        const o = occupancy[r.rooms.indexOf(room)]!;
+        // A complimentary check-in makes the rooms checked in now free (room and extra beds).
+        if (options.complimentary && pending.has(room.id) && o.checkIn) return { rate: 0, extraBedRate: 0, extraBeds: o.extraBeds };
+        return { rate: rateChanged(room, o) ? Number(o.givenRate) : Number(room.nightlyRate), extraBedRate: Number(room.extraBedRate), extraBeds: o.extraBeds };
+      }),
     r.estimate.nights,
     Number(r.estimate.taxRatePercent),
     Number(r.estimate.paid),
@@ -131,7 +149,8 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
       if (o.adults + o.children > room.capacity + o.extraBeds) problems.push(`Room ${room.roomNumber} sleeps at most ${room.capacity + o.extraBeds} with ${o.extraBeds} extra bed(s).`);
       if (canGiveRate && !MONEY_TEXT.test(o.givenRate.trim())) problems.push(`Enter the given rate for room ${room.roomNumber} as an amount, for example 2500 or 2500.00.`);
     }
-    if (anyRateChanged && rateReason.trim().length < 3) problems.push('Enter a reason for the given rate (at least 3 characters).');
+    problems.push(...checkInOptionProblems(options));
+    if (anyRateChanged && !options.complimentary && rateReason.trim().length < 3) problems.push('Enter a reason for the given rate (at least 3 characters).');
     problems.push(...idProblems(idCheck, overrideReason));
     problems.push(...paymentProblems(payment, outstandingBefore));
     if (payment.mode === 'received' && !can('payments.record')) problems.push('You do not have permission to record payments.');
@@ -146,10 +165,11 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
       adults: o.adults,
       children: o.children,
       extraBeds: o.extraBeds,
-      ...(rateChanged(room, o) ? { nightlyRate: o.givenRate.trim(), rateOverrideReason: rateReason.trim() } : {}),
+      ...(rateChanged(room, o) && !options.complimentary ? { nightlyRate: o.givenRate.trim(), rateOverrideReason: rateReason.trim() } : {}),
     })),
+    ...checkInOptionsBody(options, Boolean(r.hourly)),
     ...(needsOverride && overrideReason.trim() ? { idDocumentOverrideReason: overrideReason.trim() } : {}),
-    checkOutTime: checkOutTime || null,
+    checkOutTime: twentyFourHour ? null : checkOutTime || null,
     specialRequests: requests.trim() || null,
     ...travelBody(travel),
     ...paymentBody(payment),
@@ -222,6 +242,9 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
           </Step>
 
           <Step number={3} title="Stay">
+            <div className="mb-4">
+              <CheckInOptionsFields value={options} onChange={setOptions} hourly={Boolean(r.hourly)} canComplimentary={canGiveRate} />
+            </div>
             <div className="ui-table-wrap mb-4">
               <table className="ui-table" aria-label="Guests per room">
                 <thead>
@@ -308,7 +331,7 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
                           aria-label={`Actual rate for room ${room.roomNumber}`}
                           readOnly
                           tabIndex={-1}
-                          className={`${compactInputClass} w-28 bg-slate-100 pr-3! text-right dark:bg-slate-800`}
+                          className={`${compactInputClass} w-28 cursor-not-allowed bg-slate-100! pr-3! text-right text-slate-600! dark:bg-slate-800/70! dark:text-slate-300!`}
                           value={room.standardRate}
                         />
                       </td>
@@ -341,8 +364,12 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
               <Field id="checkin-actual" label="Actual check-in">
                 <input id="checkin-actual" className={inputClass} readOnly value={`Now · recorded when you confirm`} />
               </Field>
-              <Field id="checkin-departure" label="Expected departure time">
-                <input id="checkin-departure" type="time" className={inputClass} value={checkOutTime} onChange={(e) => setCheckOutTime(e.target.value)} />
+              <Field id="checkin-departure" label="Check-out time">
+                {twentyFourHour ? (
+                  <input id="checkin-departure" className={`${inputClass} bg-slate-100 dark:bg-slate-800`} readOnly tabIndex={-1} value={`${formatClock(hotelTime(preview.timezone))} (24 hours from arrival)`} />
+                ) : (
+                  <input id="checkin-departure" type="time" className={inputClass} value={checkOutTime} onChange={(e) => setCheckOutTime(e.target.value)} />
+                )}
               </Field>
               <div className="sm:col-span-3">
                 <Field id="checkin-requests" label="Special requests">
@@ -363,7 +390,7 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
         <EstimatePanel money={money} currency={currency}>
           <FormErrors messages={errors} />
           <Button onClick={review} disabled={blocked} className="w-full">
-            Review check-in
+            Check-in
           </Button>
         </EstimatePanel>
       </div>
@@ -401,7 +428,14 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
           <dt className="text-slate-500">Stay</dt>
           <dd className="m-0">
             Now until {formatDay(r.checkOutDate)}
-            {checkOutTime ? `, ${formatClock(checkOutTime)}` : ''}
+            {twentyFourHour ? `, ${formatClock(hotelTime(preview.timezone))} (24 hours)` : checkOutTime ? `, ${formatClock(checkOutTime)}` : ''}
+          </dd>
+          <dt className="text-slate-500">Charges</dt>
+          <dd className="m-0" data-testid="review-charges">{options.complimentary ? `Complimentary (${options.complimentaryReason.trim()})` : 'Chargeable'}</dd>
+          <dt className="text-slate-500">Guest type</dt>
+          <dd className="m-0" data-testid="review-guest-type">
+            {GUEST_TYPE_LABELS[options.guestType]}
+            {options.guestType !== 'DIRECT' && options.guestTypeName.trim() ? `: ${options.guestTypeName.trim()}` : ''}
           </dd>
           <dt className="text-slate-500">Estimated total</dt>
           <dd className="m-0">{formatMoney(money.total.toFixed(2), currency)}</dd>

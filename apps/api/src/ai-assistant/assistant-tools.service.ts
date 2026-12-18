@@ -1,4 +1,4 @@
-// The hotel operations the AI Assistant can use (owner request 2026-12-12). Every tool calls the same CloudInn service as
+// The hotel operations the AI Assistant can use (owner request 2026-12-12). Every tool calls the same CloudMyHotel service as
 // the matching screen, with the signed-in user's business, active location, role and permissions, so tenant isolation and
 // permission rules are exactly the screens' rules. A tool is offered to the model only when the user holds its
 // permissions, and the permissions are checked again when it runs.
@@ -105,7 +105,7 @@ async function validated<T extends object>(dto: new () => T, plain: Record<strin
   }
 }
 
-/** CloudInn's own message for a refused request. */
+/** CloudMyHotel's own message for a refused request. */
 export function problemText(error: unknown): string {
   if (error instanceof ToolProblem) return error.message;
   if (error instanceof HttpException) {
@@ -171,7 +171,7 @@ export class AssistantToolsService {
 
   // ───────────── Confirmed actions ─────────────
 
-  /** Makes a confirmed change through the normal CloudInn service (which validates and checks everything again). */
+  /** Makes a confirmed change through the normal CloudMyHotel service (which validates and checks everything again). */
   async execute(ctx: ToolContext, kind: AssistantActionKind, payload: PreparedAction['payload']): Promise<ActionResult> {
     const required: Record<AssistantActionKind, Permission[]> = {
       CREATE_RESERVATION: CAPABILITY_PERMISSIONS.reservationChanges,
@@ -208,7 +208,7 @@ export class AssistantToolsService {
     throw new BadRequestException('Unknown action.');
   }
 
-  // Validation at confirm time reports CloudInn's message as a normal 400.
+  // Validation at confirm time reports CloudMyHotel's message as a normal 400.
   private async strict<T extends object>(dto: new () => T, body: Record<string, unknown>): Promise<T> {
     try {
       return (await pipe.transform(body, { type: 'body', metatype: dto })) as T;

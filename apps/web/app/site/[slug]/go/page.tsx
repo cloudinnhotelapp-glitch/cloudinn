@@ -1,5 +1,5 @@
 // The All-in-One QR page (owner requests 2026-12-10: "all in one Qr … Website: abc.cloudinn.com, All-in-One:
-// abc.cloudinn.com/go", built in its own builder like Create Website). Visitors open <CloudInn address>/<address>/go,
+// abc.cloudinn.com/go", built in its own builder like Create Website). Visitors open <CloudMyHotel address>/<address>/go,
 // usually by scanning the QR code the hotel printed; next.config.ts rewrites it here. Shown while the page is published.
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';

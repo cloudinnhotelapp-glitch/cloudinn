@@ -119,7 +119,7 @@ export function PrinterScanPick({ onPicked, subject = 'ID', owner = "this guest'
     setMessage(null);
     try {
       if (folder.requestPermission && (await folder.queryPermission?.({ mode: 'read' })) !== 'granted' && (await folder.requestPermission({ mode: 'read' })) !== 'granted') {
-        setMessage('CloudInn needs permission to read the scan folder. Allow it, or choose the folder again.');
+        setMessage('CloudMyHotel needs permission to read the scan folder. Allow it, or choose the folder again.');
         return;
       }
       let newest: File | null = null;

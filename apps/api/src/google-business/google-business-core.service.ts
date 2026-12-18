@@ -1,6 +1,6 @@
 // The heart of the Google Business Profile integration (owner request 2026-12-11): whether it is configured, the business's
 // connection, a valid access token (refreshed when it expires, and the connection marked "Reconnect needed" when Google
-// revokes it), the Google location mapped to the session's active CloudInn location, Google errors as HTTP answers, and
+// revokes it), the Google location mapped to the session's active CloudMyHotel location, Google errors as HTTP answers, and
 // the sync log. Every lookup is by the business from the session, so one tenant can never reach another's Google data.
 import { ConflictException, HttpException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -81,7 +81,7 @@ export class GoogleBusinessCore {
   }
 
   assertConfigured(): void {
-    if (!this.configured()) throw googleHttpError('GOOGLE_NOT_CONFIGURED', 'The Google Business Profile integration is not set up on this CloudInn server yet. Ask the CloudInn administrator.');
+    if (!this.configured()) throw googleHttpError('GOOGLE_NOT_CONFIGURED', 'The Google Business Profile integration is not set up on this CloudMyHotel server yet. Ask the CloudMyHotel administrator.');
   }
 
   private secret(): string {
@@ -107,7 +107,7 @@ export class GoogleBusinessCore {
     this.assertConfigured();
     const connection = await this.prisma.googleBusinessConnection.findUnique({ where: { businessId } });
     if (!connection || connection.status === 'DISCONNECTED') throw googleHttpError('GOOGLE_NOT_CONNECTED', 'Connect the business’s Google account first (Google Business Profile → Settings).');
-    if (connection.status === 'NEEDS_RECONNECT') throw googleHttpError('GOOGLE_RECONNECT_REQUIRED', 'Google no longer accepts CloudInn’s access. Reconnect the Google account (Google Business Profile → Settings).');
+    if (connection.status === 'NEEDS_RECONNECT') throw googleHttpError('GOOGLE_RECONNECT_REQUIRED', 'Google no longer accepts CloudMyHotel’s access. Reconnect the Google account (Google Business Profile → Settings).');
     return connection;
   }
 
@@ -172,11 +172,11 @@ export class GoogleBusinessCore {
     }
   }
 
-  /** The Google location mapped to a CloudInn location of the business (404-style error when none). */
+  /** The Google location mapped to a CloudMyHotel location of the business (404-style error when none). */
   async mappingFor(businessId: string, locationId: string | null): Promise<MappingWithLocation> {
     if (!locationId) throw new ConflictException('Choose a location first.');
     const mapping = await this.prisma.googleBusinessLocation.findFirst({ where: { businessId, locationId }, include: MAPPING_INCLUDE });
-    if (!mapping) throw googleHttpError('GOOGLE_LOCATION_NOT_MAPPED', 'This CloudInn location is not linked to a Google Business Profile location yet (Google Business Profile → Settings).');
+    if (!mapping) throw googleHttpError('GOOGLE_LOCATION_NOT_MAPPED', 'This CloudMyHotel location is not linked to a Google Business Profile location yet (Google Business Profile → Settings).');
     return mapping;
   }
 

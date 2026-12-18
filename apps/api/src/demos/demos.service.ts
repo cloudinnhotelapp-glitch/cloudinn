@@ -124,7 +124,7 @@ export class DemosService {
   // The demo page's details; 404 for an unknown link.
   async info(token: string, now: Date = new Date()): Promise<DemoInfo> {
     const demo = await this.findByToken(token);
-    const name = demo.business?.name ?? 'CloudInn demo';
+    const name = demo.business?.name ?? 'CloudMyHotel demo';
     return { businessName: name, expiresAt: demo.expiresAt.toISOString(), expired: !demo.business || demo.expiresAt <= now };
   }
 
@@ -134,9 +134,9 @@ export class DemosService {
     const usernameOk = sameText(dto.username.trim().toLowerCase(), DEMO_LOGIN.username);
     const passwordOk = sameText(dto.password, DEMO_LOGIN.password);
     if (!usernameOk || !passwordOk) throw new UnauthorizedException('The demo username or password is wrong.');
-    if (!demo.businessId || demo.expiresAt <= now) throw new HttpException('This demo has ended. Request a new demo to try CloudInn again.', HttpStatus.GONE);
+    if (!demo.businessId || demo.expiresAt <= now) throw new HttpException('This demo has ended. Request a new demo to try CloudMyHotel again.', HttpStatus.GONE);
     const admin = await this.prisma.businessUser.findFirst({ where: { businessId: demo.businessId, role: 'ADMIN' }, orderBy: { createdAt: 'asc' }, select: { id: true } });
-    if (!admin) throw new HttpException('This demo has ended. Request a new demo to try CloudInn again.', HttpStatus.GONE);
+    if (!admin) throw new HttpException('This demo has ended. Request a new demo to try CloudMyHotel again.', HttpStatus.GONE);
     const session = await this.auth.openDemoSession(admin.id, meta);
     await this.prisma.demoAccess.update({ where: { id: demo.id }, data: { loginCount: { increment: 1 }, lastLoginAt: now } });
     return session;

@@ -1,5 +1,5 @@
 // Unit tests for the Google Business Profile building blocks (owner request 2026-12-11): token encryption, Google error
-// mapping (including "API access not approved"), conversions between Google's resources and CloudInn's types, photo
+// mapping (including "API access not approved"), conversions between Google's resources and CloudMyHotel's types, photo
 // header checks, Pub/Sub payload parsing, and Pub/Sub OIDC verification. No network: the verifier's key fetch is stubbed.
 import { createSign, generateKeyPairSync } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';

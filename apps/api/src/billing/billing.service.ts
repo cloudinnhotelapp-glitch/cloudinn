@@ -78,7 +78,7 @@ export class BillingService {
     const bill = await this.prisma.bill.findFirst({
       where: { id: billId, ...scopeOf(access), stay: { reservationRoom: { reservation: { deletedAt: null } } } },
       include: {
-        location: { select: { name: true, code: true, address: true, phone: true, taxNumber: true, timezone: true, googleReviewUrl: true, business: { select: { name: true } } } },
+        location: { select: { name: true, code: true, address: true, phone: true, taxNumber: true, timezone: true, googleReviewUrl: true, business: { select: { name: true, contactEmail: true, contactPhone: true, logoStorageKey: true, logoUpdatedAt: true } } } },
         finalizedBy: { select: { name: true } },
         charges: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
         allocations: { include: { payment: { include: { reversedBy: { select: { id: true } } } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
@@ -131,7 +131,11 @@ export class BillingService {
         locationName: bill.location.name,
         locationCode: bill.location.code,
         address: bill.location.address,
-        phone: bill.location.phone,
+        // The invoice prints the hotel's phone and email (owner request 2026-12-18); the business's when the location has none.
+        phone: bill.location.phone ?? bill.location.business.contactPhone,
+        email: bill.location.business.contactEmail,
+        // The business logo from Settings (owner request 2026-12-18), printed above the hotel name.
+        logoUpdatedAt: bill.location.business.logoStorageKey ? (bill.location.business.logoUpdatedAt?.toISOString() ?? null) : null,
         taxNumber: bill.location.taxNumber,
         timezone: bill.location.timezone,
         // For the WhatsApp message after checkout (owner request 2026-11-24).
@@ -143,6 +147,8 @@ export class BillingService {
         phone: card?.phone ?? guest.phone,
         email: card?.email ?? guest.email,
         address: card?.address ?? null,
+        state: guest.state,
+        gstin: card?.guestGstin ?? guest.gstin,
       },
       reservation: { id: reservation.id, reservationNumber: reservation.reservationNumber, source: reservation.source as BillDetail['reservation']['source'], walkIn: reservation.source === 'WALK_IN', roomCount: reservation._count.rooms },
       room: { roomNumber: bill.stay.reservationRoom.room.roomNumber, roomTypeName: bill.stay.reservationRoom.room.roomType.name, floorName: bill.stay.reservationRoom.room.floor?.name ?? null },
@@ -158,7 +164,7 @@ export class BillingService {
         extraBeds: bill.stay.extraBeds + bill.stay.addedExtraBeds.reduce((sum, added) => sum + added.count, 0),
       },
       grcNumber: card?.grcNumber ?? null,
-      lines: charges.sort((a, b) => a.key - b.key).map(({ charge }) => lineView(charge)),
+      lines: charges.sort((a, b) => a.key - b.key).map(({ charge }) => ({ ...lineView(charge), taxable: charge.isTaxable })),
       subtotal: bill.subtotal.toFixed(2),
       tax: bill.taxTotal.toFixed(2),
       total: bill.grandTotal.toFixed(2),

@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { RoleLoginPage } from '@/features/business/login/role-login-page';
 
 // Browser tab title.
-export const metadata: Metadata = { title: 'Receptionist login · CloudInn' };
+export const metadata: Metadata = { title: 'Receptionist login · CloudMyHotel' };
 
 // Renders the shared login page for the Receptionist role.
 export default function ReceptionistLoginPage() {

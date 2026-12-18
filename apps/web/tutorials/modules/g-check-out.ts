@@ -2,7 +2,7 @@
 // (busy demo hotel): the Check-in list of guests in house (who is due today or overdue), a room's checkout page (stay,
 // itemised bill, Food & Services, additional charges, extra hours, reward code, payment, totals, review), the final bill
 // (print, WhatsApp, record a later payment), and the room going to Housekeeping. Arjun Pillai (room 101) leaves today.
-// CloudInn has no free-form discount at check-out (see planned.ts); lower rates are the "Given rate" and credit notes.
+// CloudMyHotel has no free-form discount at check-out (see planned.ts); lower rates are the "Given rate" and credit notes.
 // English narration only (no Malayalam voice yet).
 import type { Locator, Page } from '@playwright/test';
 import type { Director } from '../kit/director';
@@ -38,9 +38,9 @@ async function pay(d: Director, method: string, amount?: string): Promise<void> 
   await d.choose(field(payment, 'Method').first(), method);
 }
 
-// Review checkout, then Confirm checkout; ends on the bill.
+// Check-out, then Confirm checkout; ends on the bill.
 async function confirmCheckout(d: Director, room = '101'): Promise<void> {
-  await d.click(totals(d.page).getByRole('button', { name: 'Review checkout' }));
+  await d.click(totals(d.page).getByRole('button', { name: 'Check-out', exact: true }));
   const review = dialog(d.page, `Confirm checkout of room ${room}`);
   await review.waitFor();
   await d.wait(1200);
@@ -70,7 +70,7 @@ export const checkOut: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to see which guests are leaving today.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഇന്ന് ഏതൊക്കെ അതിഥികൾ പോകുന്നു എന്ന് എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to see which guests are leaving today.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഇന്ന് ഏതൊക്കെ അതിഥികൾ പോകുന്നു എന്ന് എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'At the bottom of the screen, the notifications show how many rooms check out today.',
         ml: 'ഇന്ന് എത്ര റൂമുകൾ ചെക്ക്-ഔട്ട് ചെയ്യുന്നു എന്ന് സ്ക്രീനിന്റെ താഴെയുള്ള നോട്ടിഫിക്കേഷനുകൾ കാണിക്കുന്നു.',
@@ -122,7 +122,7 @@ export const checkOut: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to check out a guest.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു അതിഥിയെ എങ്ങനെ ചെക്ക്-ഔട്ട് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to check out a guest.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു അതിഥിയെ എങ്ങനെ ചെക്ക്-ഔട്ട് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Check-in from the side menu, and click Check out on the guest’s row.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Check-in തുറന്ന് അതിഥിയുടെ വരിയിലെ Check out ക്ലിക്ക് ചെയ്യുക.',
@@ -132,10 +132,10 @@ export const checkOut: TutorialScript[] = [
         },
       },
       { en: 'Step one shows the stay: the guest, the room, when they checked in, and the actual check-out time, which is now.', ml: 'ഒന്നാമത്തെ ഘട്ടത്തിൽ താമസം കാണാം: അതിഥി, റൂം, ചെക്ക്-ഇൻ ചെയ്ത സമയം, യഥാർത്ഥ ചെക്ക്-ഔട്ട് സമയം, അതായത് ഇപ്പോൾ.', run: (d) => d.point(step(d.page, /^(1 )?Stay/), undefined, 2800) },
-      { en: 'Step two is the bill: every night of the room, extra beds, and the tax, worked out by CloudInn.', ml: 'രണ്ടാമത്തെ ഘട്ടം ബില്ലാണ്: റൂമിന്റെ ഓരോ രാത്രിയും, എക്സ്ട്രാ ബെഡുകളും, ടാക്സും, CloudInn കണക്കാക്കിയത്.', run: (d) => d.point(main(d.page).getByRole('table', { name: 'Bill lines' }), 'Bill', 2800) },
+      { en: 'Step two is the bill: every night of the room, extra beds, and the tax, worked out by CloudMyHotel.', ml: 'രണ്ടാമത്തെ ഘട്ടം ബില്ലാണ്: റൂമിന്റെ ഓരോ രാത്രിയും, എക്സ്ട്രാ ബെഡുകളും, ടാക്സും, CloudMyHotel കണക്കാക്കിയത്.', run: (d) => d.point(main(d.page).getByRole('table', { name: 'Bill lines' }), 'Bill', 2800) },
       { en: 'Step three is the payment. Choose Payment received, enter the amount, and the method, for example Cash.', ml: 'മൂന്നാമത്തെ ഘട്ടം പേയ്‌മെന്റാണ്. Payment received തിരഞ്ഞെടുത്ത് തുകയും രീതിയും നൽകുക, ഉദാഹരണത്തിന് Cash.', run: (d) => pay(d, 'Cash') },
       { en: 'The Totals show the total, what was paid before, what is paid now, and the balance due, here zero.', ml: 'Totals-ൽ ആകെ തുക, മുമ്പ് അടച്ചത്, ഇപ്പോൾ അടയ്ക്കുന്നത്, അടയ്ക്കാൻ ബാക്കി എന്നിവ കാണാം, ഇവിടെ പൂജ്യം.', run: (d) => d.point(totals(d.page), 'Totals', 2800) },
-      { en: 'Click Review checkout, check the summary, and click Confirm checkout.', ml: 'Review checkout ക്ലിക്ക് ചെയ്ത്, സംഗ്രഹം പരിശോധിച്ച്, Confirm checkout ക്ലിക്ക് ചെയ്യുക.', run: (d) => confirmCheckout(d) },
+      { en: 'Click Check-out, check the summary, and click Confirm checkout.', ml: 'Check-out ക്ലിക്ക് ചെയ്ത്, സംഗ്രഹം പരിശോധിച്ച്, Confirm checkout ക്ലിക്ക് ചെയ്യുക.', run: (d) => confirmCheckout(d) },
       {
         en: 'The guest is checked out. The final bill opens, ready to print or send, and the room goes to Housekeeping for cleaning.',
         ml: 'അതിഥി ചെക്ക്-ഔട്ട് ആയി. പ്രിന്റ് ചെയ്യാനോ അയയ്ക്കാനോ തയ്യാറായി അവസാന ബിൽ തുറക്കുന്നു, റൂം വൃത്തിയാക്കാനായി Housekeeping-ലേക്ക് പോകുന്നു.',
@@ -157,7 +157,7 @@ export const checkOut: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to check the bill before the guest leaves.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അതിഥി പോകുന്നതിന് മുമ്പ് ബിൽ എങ്ങനെ പരിശോധിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to check the bill before the guest leaves.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അതിഥി പോകുന്നതിന് മുമ്പ് ബിൽ എങ്ങനെ പരിശോധിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Check-in, and click Check out on the guest’s row.', ml: 'Check-in തുറന്ന് അതിഥിയുടെ വരിയിലെ Check out ക്ലിക്ക് ചെയ്യുക.', run: (d) => openCheckout(d) },
       {
         en: 'Under Bill, each line has a description, the quantity, the unit price, and the amount. Here, two nights in the Deluxe Room.',
@@ -174,8 +174,8 @@ export const checkOut: TutorialScript[] = [
         run: (d) => d.point(totals(d.page).getByText('Reservation payments applied'), undefined, 2200),
       },
       {
-        en: 'The Totals add it all up: the subtotal, the tax, the total, and the balance due. These are a preview; CloudInn works out every amount again when you confirm.',
-        ml: 'Totals എല്ലാം കൂട്ടുന്നു: സബ്ടോട്ടൽ, ടാക്സ്, ആകെ തുക, അടയ്ക്കാൻ ബാക്കി. ഇത് ഒരു മുൻകാഴ്ചയാണ്; നിങ്ങൾ ഉറപ്പാക്കുമ്പോൾ CloudInn എല്ലാ തുകയും വീണ്ടും കണക്കാക്കും.',
+        en: 'The Totals add it all up: the subtotal, the tax, the total, and the balance due. These are a preview; CloudMyHotel works out every amount again when you confirm.',
+        ml: 'Totals എല്ലാം കൂട്ടുന്നു: സബ്ടോട്ടൽ, ടാക്സ്, ആകെ തുക, അടയ്ക്കാൻ ബാക്കി. ഇത് ഒരു മുൻകാഴ്ചയാണ്; നിങ്ങൾ ഉറപ്പാക്കുമ്പോൾ CloudMyHotel എല്ലാ തുകയും വീണ്ടും കണക്കാക്കും.',
         run: (d) => d.point(totals(d.page), 'Totals', 3400),
       },
       {
@@ -203,7 +203,7 @@ export const checkOut: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to add extra charges when a guest checks out.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അതിഥി ചെക്ക്-ഔട്ട് ചെയ്യുമ്പോൾ അധിക ചാർജുകൾ എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to add extra charges when a guest checks out.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അതിഥി ചെക്ക്-ഔട്ട് ചെയ്യുമ്പോൾ അധിക ചാർജുകൾ എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Check-in, and click Check out on the guest’s row.', ml: 'Check-in തുറന്ന് അതിഥിയുടെ വരിയിലെ Check out ക്ലിക്ക് ചെയ്യുക.', run: (d) => openCheckout(d) },
       {
         en: 'Under the bill, click Add a charge. Describe the charge, for example laundry, and enter the amount.',
@@ -251,7 +251,7 @@ export const checkOut: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to add food charges to a guest’s room.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അതിഥിയുടെ റൂമിലേക്ക് ഭക്ഷണ ചാർജ് എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to add food charges to a guest’s room.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അതിഥിയുടെ റൂമിലേക്ക് ഭക്ഷണ ചാർജ് എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Check-in, and click Check out on the guest’s row. Food can be added any time during the stay, not only when leaving.', ml: 'Check-in തുറന്ന് അതിഥിയുടെ വരിയിലെ Check out ക്ലിക്ക് ചെയ്യുക. പോകുമ്പോൾ മാത്രമല്ല, താമസത്തിനിടെ എപ്പോൾ വേണമെങ്കിലും ഭക്ഷണം ചേർക്കാം.', run: (d) => openCheckout(d) },
       {
         en: 'Under Food and Services, there are three buttons: a restaurant bill, a food order, and a service. Click Add Food Order.',
@@ -305,7 +305,7 @@ export const checkOut: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to take the payment when a guest checks out.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അതിഥി ചെക്ക്-ഔട്ട് ചെയ്യുമ്പോൾ പേയ്‌മെന്റ് എങ്ങനെ വാങ്ങാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to take the payment when a guest checks out.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അതിഥി ചെക്ക്-ഔട്ട് ചെയ്യുമ്പോൾ പേയ്‌മെന്റ് എങ്ങനെ വാങ്ങാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Check-in, and click Check out on the guest’s row.', ml: 'Check-in തുറന്ന് അതിഥിയുടെ വരിയിലെ Check out ക്ലിക്ക് ചെയ്യുക.', run: (d) => openCheckout(d) },
       {
         en: 'The Totals show the balance due. Under Payment, choose Payment received.',
@@ -337,8 +337,8 @@ export const checkOut: TutorialScript[] = [
           await d.type(field(payment, 'Reference').nth(1), 'UPI 8812 4410');
         },
       },
-      { en: 'The balance due is now zero. CloudInn records card, UPI, and bank payments as you enter them; it does not charge them.', ml: 'അടയ്ക്കാനുള്ള ബാക്കി ഇപ്പോൾ പൂജ്യമാണ്. കാർഡ്, UPI, ബാങ്ക് പേയ്‌മെന്റുകൾ നിങ്ങൾ നൽകുന്നതുപോലെ CloudInn രേഖപ്പെടുത്തുന്നു; അവ ചാർജ് ചെയ്യുന്നില്ല.', run: (d) => d.point(totals(d.page), 'Totals', 2600) },
-      { en: 'Click Review checkout, and Confirm checkout. Both payments are on the final bill.', ml: 'Review checkout, തുടർന്ന് Confirm checkout ക്ലിക്ക് ചെയ്യുക. രണ്ട് പേയ്‌മെന്റുകളും അവസാന ബില്ലിൽ കാണാം.', run: (d) => confirmCheckout(d) },
+      { en: 'The balance due is now zero. CloudMyHotel records card, UPI, and bank payments as you enter them; it does not charge them.', ml: 'അടയ്ക്കാനുള്ള ബാക്കി ഇപ്പോൾ പൂജ്യമാണ്. കാർഡ്, UPI, ബാങ്ക് പേയ്‌മെന്റുകൾ നിങ്ങൾ നൽകുന്നതുപോലെ CloudMyHotel രേഖപ്പെടുത്തുന്നു; അവ ചാർജ് ചെയ്യുന്നില്ല.', run: (d) => d.point(totals(d.page), 'Totals', 2600) },
+      { en: 'Click Check-out, and Confirm checkout. Both payments are on the final bill.', ml: 'Check-out, തുടർന്ന് Confirm checkout ക്ലിക്ക് ചെയ്യുക. രണ്ട് പേയ്‌മെന്റുകളും അവസാന ബില്ലിൽ കാണാം.', run: (d) => confirmCheckout(d) },
       { en: 'You can now take payments at check-out. Thank you for watching.', ml: 'ഇനി ചെക്ക്-ഔട്ട് സമയത്ത് പേയ്‌മെന്റുകൾ വാങ്ങാം. കണ്ടതിന് നന്ദി.' },
     ],
   },
@@ -355,7 +355,7 @@ export const checkOut: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to check out a guest who pays only part of the bill now.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ബില്ലിന്റെ ഒരു ഭാഗം മാത്രം ഇപ്പോൾ അടയ്ക്കുന്ന അതിഥിയെ എങ്ങനെ ചെക്ക്-ഔട്ട് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to check out a guest who pays only part of the bill now.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ബില്ലിന്റെ ഒരു ഭാഗം മാത്രം ഇപ്പോൾ അടയ്ക്കുന്ന അതിഥിയെ എങ്ങനെ ചെക്ക്-ഔട്ട് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Check-in, and click Check out on the guest’s row.', ml: 'Check-in തുറന്ന് അതിഥിയുടെ വരിയിലെ Check out ക്ലിക്ക് ചെയ്യുക.', run: (d) => openCheckout(d) },
       {
         en: 'Under Payment, choose Payment received, and enter the part the guest pays now, for example three thousand by card.',
@@ -374,8 +374,8 @@ export const checkOut: TutorialScript[] = [
         },
       },
       {
-        en: 'Click Review checkout, and Confirm checkout. The bill shows the balance due.',
-        ml: 'Review checkout, തുടർന്ന് Confirm checkout ക്ലിക്ക് ചെയ്യുക. അടയ്ക്കാനുള്ള ബാക്കി ബില്ലിൽ കാണാം.',
+        en: 'Click Check-out, and Confirm checkout. The bill shows the balance due.',
+        ml: 'Check-out, തുടർന്ന് Confirm checkout ക്ലിക്ക് ചെയ്യുക. അടയ്ക്കാനുള്ള ബാക്കി ബില്ലിൽ കാണാം.',
         run: async (d) => {
           await confirmCheckout(d);
           await d.wait(800);
@@ -409,7 +409,7 @@ export const checkOut: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to print or send the final bill.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അവസാന ബിൽ എങ്ങനെ പ്രിന്റ് ചെയ്യാം, അല്ലെങ്കിൽ അയയ്ക്കാം എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to print or send the final bill.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അവസാന ബിൽ എങ്ങനെ പ്രിന്റ് ചെയ്യാം, അല്ലെങ്കിൽ അയയ്ക്കാം എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'When you confirm a checkout, the final bill opens by itself. Here we check out a guest who pays in full.',
         ml: 'ചെക്ക്-ഔട്ട് ഉറപ്പാക്കുമ്പോൾ അവസാന ബിൽ സ്വയം തുറക്കും. ഇവിടെ മുഴുവൻ തുകയും അടയ്ക്കുന്ന ഒരു അതിഥിയെ ചെക്ക്-ഔട്ട് ചെയ്യുന്നു.',
@@ -463,7 +463,7 @@ export const checkOut: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will see what happens to a room after the guest checks out.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അതിഥി ചെക്ക്-ഔട്ട് ചെയ്ത ശേഷം റൂമിന് എന്ത് സംഭവിക്കുന്നു എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will see what happens to a room after the guest checks out.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അതിഥി ചെക്ക്-ഔട്ട് ചെയ്ത ശേഷം റൂമിന് എന്ത് സംഭവിക്കുന്നു എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'We check out the guest of room 101.',
         ml: 'റൂം 101-ലെ അതിഥിയെ നമ്മൾ ചെക്ക്-ഔട്ട് ചെയ്യുന്നു.',

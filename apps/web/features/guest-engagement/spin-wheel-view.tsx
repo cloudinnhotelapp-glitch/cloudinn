@@ -51,6 +51,16 @@ const TABS: [Tab, string][] = [
   ['report', 'Report'],
 ];
 const PERCENT = /^\d{1,3}(\.\d{1,2})?$/;
+
+// What a number box keeps while typing (owner request 2026-12-18 "fix this": a chance of 1000000 could be typed): digits
+// with one point and at most two decimals; a percentage above 100 is not taken (the box keeps its last value).
+function typedAmount(next: string, previous: string, maxValue?: number): string {
+  const text = next.trim();
+  if (text === '') return '';
+  if (!/^\d{0,10}(\.\d{0,2})?$/.test(text)) return previous;
+  if (maxValue !== undefined && Number(text) > maxValue) return previous;
+  return text;
+}
 const MONEY = /^\d{1,10}(\.\d{1,2})?$/;
 
 // The page.
@@ -291,13 +301,13 @@ function WheelTab({ view, reload, timezone }: { view: SpinWheelView; reload: () 
                 </Field>
                 {hasValue(s.kind) ? (
                   <Field id={`segment-value-${s.key}`} label={s.kind === 'PERCENT_DISCOUNT' ? 'Discount (%)' : `Discount (${view.currencyCode})`}>
-                    <input id={`segment-value-${s.key}`} inputMode="decimal" className={inputClass} value={s.value} onChange={(e) => update(s.key, { value: e.target.value.trim() })} />
+                    <input id={`segment-value-${s.key}`} inputMode="decimal" className={inputClass} value={s.value} maxLength={s.kind === 'PERCENT_DISCOUNT' ? 6 : 13} onChange={(e) => update(s.key, { value: typedAmount(e.target.value, s.value, s.kind === 'PERCENT_DISCOUNT' ? 100 : undefined) })} />
                   </Field>
                 ) : (
                   <span className="hidden sm:block" aria-hidden="true" />
                 )}
                 <Field id={`segment-chance-${s.key}`} label="Chance %">
-                  <input id={`segment-chance-${s.key}`} inputMode="decimal" className={inputClass} value={s.probabilityPercent} onChange={(e) => update(s.key, { probabilityPercent: e.target.value.trim() })} />
+                  <input id={`segment-chance-${s.key}`} inputMode="decimal" className={inputClass} value={s.probabilityPercent} maxLength={6} onChange={(e) => update(s.key, { probabilityPercent: typedAmount(e.target.value, s.probabilityPercent, 100) })} />
                 </Field>
                 <Button variant="secondary" size="sm" aria-label={`Remove segment ${index + 1}`} onClick={() => setSegments((list) => list.filter((x) => x.key !== s.key))}>
                   <Icon name="trash" className="h-4 w-4" />

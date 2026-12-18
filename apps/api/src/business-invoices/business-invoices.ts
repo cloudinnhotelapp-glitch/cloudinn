@@ -1,4 +1,4 @@
-// Invoices from CloudInn to its client businesses (owner request 2026-12-09: "Generate and manage invoices for each
+// Invoices from CloudMyHotel to its client businesses (owner request 2026-12-09: "Generate and manage invoices for each
 // business through Super Admin"). Super Admin only.
 // - Create: for any business (blank, or prefilled from one of its subscriptions); the next number of the invoice date's
 //   year is given at once (INV-2026-0001); the parties are copied onto the invoice.
@@ -47,7 +47,7 @@ const INVOICE_INCLUDE = {
 type InvoiceRow = Prisma.BusinessInvoiceGetPayload<{ include: typeof INVOICE_INCLUDE }>;
 
 // The issuer printed on the first invoice, before any has been saved.
-const DEFAULT_ISSUER: InvoiceParty = { name: 'CloudInn', address: null, gstin: null, phone: null, email: null };
+const DEFAULT_ISSUER: InvoiceParty = { name: 'CloudMyHotel', address: null, gstin: null, phone: null, email: null };
 
 // The party columns of a prefix ("issuer" or "billTo").
 function partyColumns(prefix: 'issuer' | 'billTo', party: InvoicePartyDto): Record<string, string | null> {
@@ -267,10 +267,11 @@ export class BusinessInvoicesService {
     }
   }
 
-  // The issuer details of the most recent invoice, so they are typed once.
+  // The issuer details of the most recent invoice, so they are typed once. An invoice from before the product was renamed
+  // (2026-12-17) gives its details with the new name.
   private async lastIssuer(): Promise<InvoiceParty> {
     const last = await this.prisma.businessInvoice.findFirst({ orderBy: { createdAt: 'desc' }, select: { issuerName: true, issuerAddress: true, issuerGstin: true, issuerPhone: true, issuerEmail: true } });
-    return last ? { name: last.issuerName, address: last.issuerAddress, gstin: last.issuerGstin, phone: last.issuerPhone, email: last.issuerEmail } : DEFAULT_ISSUER;
+    return last ? { name: last.issuerName === 'CloudInn' ? DEFAULT_ISSUER.name : last.issuerName, address: last.issuerAddress, gstin: last.issuerGstin, phone: last.issuerPhone, email: last.issuerEmail } : DEFAULT_ISSUER;
   }
 
   // Saves every value of an unpaid invoice (its number and business stay).

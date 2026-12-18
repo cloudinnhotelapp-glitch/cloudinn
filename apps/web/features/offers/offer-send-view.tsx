@@ -2,7 +2,7 @@
 // Not sent) in one box; the guests who agreed to receive offers in the next box, one radio each, with who was sent it and
 // who not yet (filter and search); and the bar fixed at the bottom with "Send on WhatsApp" for the chosen guest
 // ("offer page … guest list with radio button, button fixed like image"). WhatsApp's click to chat opens with the
-// prepared message; staff send it themselves, and CloudInn records it as sent (it cannot know whether WhatsApp delivered
+// prepared message; staff send it themselves, and CloudMyHotel records it as sent (it cannot know whether WhatsApp delivered
 // it), then the next guest not sent yet is chosen. "?guest=<id>" (from Save & send on the Add offer page) opens WhatsApp
 // for that guest at once. When the business has WhatsApp Business set up (owner request 2026-12-07 "send image directly to
 // whatsapp"), "Send on WhatsApp" sends the offer, picture included, straight to the guest from the business's number.

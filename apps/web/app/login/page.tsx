@@ -7,7 +7,7 @@ import { T } from '@/lib/i18n/language-scope';
 import { RoleSelection, RoleSelectionFromAddress } from '@/features/business/login/role-selection';
 
 // Browser tab title.
-export const metadata: Metadata = { title: 'Business login · CloudInn' };
+export const metadata: Metadata = { title: 'Business login · CloudMyHotel' };
 
 // Renders the page behind the popup and the popup itself. Reading "?next=" from the URL needs Suspense; its fallback is
 // the same popup without the return address, so the popup is in the first HTML and shows at once (owner report

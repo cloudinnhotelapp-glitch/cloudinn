@@ -59,7 +59,7 @@ test.describe.serial('Advertisements on WhatsApp', () => {
     const section = page.getByRole('region', { name: 'WhatsApp' });
     await expect(section).toContainText('Not set up');
     await section.getByRole('button', { name: 'Set up WhatsApp' }).click();
-    // There is no template to choose (owner decision 2026-11-11); the one-time Meta step names CloudInn's fixed template.
+    // There is no template to choose (owner decision 2026-11-11); the one-time Meta step names CloudMyHotel's fixed template.
     await expect(section.getByLabel('Template name')).toHaveCount(0);
     await expect(section.getByLabel('Template language')).toHaveCount(0);
     await expect(section.getByRole('note')).toContainText('cloudinn_ad');
@@ -111,6 +111,8 @@ test.describe.serial('Advertisements on WhatsApp', () => {
     await dialog.getByLabel('Nationality').fill('Indian');
     // The ID type is required when saving a guest (owner request 2026-12-01); this guest was added without one.
     await dialog.getByLabel('ID type').selectOption('PASSPORT');
+    // The ID number is required (owner request 2026-12-18 "make id number required").
+    await dialog.getByLabel(/^ID number/).fill(`PA${Date.now()}`);
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(dialog).toBeHidden();
     await page.goto(`/guests/${guest.id}`);

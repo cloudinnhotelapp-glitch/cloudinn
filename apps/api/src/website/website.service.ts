@@ -214,7 +214,7 @@ export class WebsiteService {
     return rows.map((row) => ({ id: row.id, name: row.name, description: row.description, capacity: row.defaultCapacity, rate: row.defaultStandardRate.toFixed(2), currencyCode: row.location.currencyCode, locationName: row.location.name, checkInTime: row.location.standardCheckInTime, checkOutTime: row.location.standardCheckOutTime }));
   }
 
-  // Content for a business that has no website yet, filled in from its CloudInn details (nothing is copied until saved).
+  // Content for a business that has no website yet, filled in from its CloudMyHotel details (nothing is copied until saved).
   private async defaultContent(businessId: string, roomTypes: WebsiteRoomOption[]): Promise<WebsiteContent> {
     const business = await this.prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { name: true, contactEmail: true, contactPhone: true, address: true } });
     const location = await this.prisma.location.findFirst({ where: { businessId, status: 'ACTIVE', archivedAt: null }, orderBy: { createdAt: 'asc' }, select: { address: true, phone: true, googleReviewUrl: true } });

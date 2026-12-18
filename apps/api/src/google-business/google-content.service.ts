@@ -1,7 +1,7 @@
 // Reviews, Photos & Videos, and Google Posts of the mapped Google location (owner request 2026-12-11). Google is the
-// source of truth: CloudInn keeps a copy for listing, filtering, and paging, refreshed by synchronization. Replies,
+// source of truth: CloudMyHotel keeps a copy for listing, filtering, and paging, refreshed by synchronization. Replies,
 // uploads, and posts are sent only when an Admin confirms them; nothing is ever posted automatically. Every reply change
-// is kept in CloudInn's reply history, and posts stay in CloudInn's post history after deletion.
+// is kept in CloudMyHotel's reply history, and posts stay in CloudMyHotel's post history after deletion.
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   GOOGLE_PHOTO_MAX_BYTES,

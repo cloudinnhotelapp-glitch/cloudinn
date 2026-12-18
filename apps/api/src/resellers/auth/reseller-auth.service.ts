@@ -55,7 +55,7 @@ export class ResellerAuthService implements OnModuleInit {
     }
     if (reseller.status !== 'ACTIVE') {
       await this.auditFailure(reseller, 'account_disabled', meta);
-      throw new ForbiddenException('This reseller account is disabled. Please contact CloudInn.');
+      throw new ForbiddenException('This reseller account is disabled. Please contact CloudMyHotel.');
     }
     const sessionToken = generateSessionToken();
     await this.prisma.$transaction(async (tx) => {

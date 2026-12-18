@@ -1,4 +1,4 @@
-// The AI Assistant (owner request 2026-12-12): chat with tools over the normal CloudInn services, so it never has its own
+// The AI Assistant (owner request 2026-12-12): chat with tools over the normal CloudMyHotel services, so it never has its own
 // booking or billing logic. The Super Admin sets the Gemini key and models (AssistantSettingsService).
 import { Module } from '@nestjs/common';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module.js';

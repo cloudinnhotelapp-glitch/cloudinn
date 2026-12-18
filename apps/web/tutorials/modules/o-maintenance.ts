@@ -47,7 +47,7 @@ export const maintenance: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to register a maintenance complaint.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു മെയിന്റനൻസ് പരാതി എങ്ങനെ രജിസ്റ്റർ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to register a maintenance complaint.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു മെയിന്റനൻസ് പരാതി എങ്ങനെ രജിസ്റ്റർ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Maintenance from the side menu. The counts show open issues, work in progress, rooms under maintenance, and resolved issues.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Maintenance തുറക്കുക. തുറന്ന പ്രശ്നങ്ങൾ, നടന്നുകൊണ്ടിരിക്കുന്ന ജോലി, സർവീസിന് പുറത്തുള്ള റൂമുകൾ, പരിഹരിച്ച പ്രശ്നങ്ങൾ എന്നിവയുടെ എണ്ണം കാണാം.',
@@ -94,7 +94,7 @@ export const maintenance: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to describe a room’s problem well.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു റൂമിന്റെ പ്രശ്നം എങ്ങനെ നന്നായി വിവരിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to describe a room’s problem well.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു റൂമിന്റെ പ്രശ്നം എങ്ങനെ നന്നായി വിവരിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Maintenance. The Room number list shows each room with its type, and whether a guest is in it or it is under maintenance.',
         ml: 'Maintenance തുറക്കുക. Room number ലിസ്റ്റിൽ ഓരോ റൂമും അതിന്റെ തരവും, അതിൽ അതിഥിയുണ്ടോ സർവീസിന് പുറത്താണോ എന്നതും കാണാം.',
@@ -142,7 +142,7 @@ export const maintenance: TutorialScript[] = [
     start: '/dashboard',
     prepare: acIssue,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to update a maintenance issue.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു മെയിന്റനൻസ് പ്രശ്നം എങ്ങനെ പുതുക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to update a maintenance issue.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു മെയിന്റനൻസ് പ്രശ്നം എങ്ങനെ പുതുക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Maintenance. Open issues lists each issue with its room, kind, priority, and status.',
         ml: 'Maintenance തുറക്കുക. Open issues-ൽ ഓരോ പ്രശ്നവും റൂം, തരം, മുൻഗണന, സ്റ്റാറ്റസ് എന്നിവ സഹിതം കാണാം.',
@@ -197,7 +197,7 @@ export const maintenance: TutorialScript[] = [
     start: '/dashboard',
     prepare: acIssue,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to keep track of maintenance work.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. മെയിന്റനൻസ് ജോലികൾ എങ്ങനെ ശ്രദ്ധിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to keep track of maintenance work.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. മെയിന്റനൻസ് ജോലികൾ എങ്ങനെ ശ്രദ്ധിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Maintenance. The counts show at a glance what is open, in progress, under maintenance, and resolved.',
         ml: 'Maintenance തുറക്കുക. തുറന്നവ, നടന്നുകൊണ്ടിരിക്കുന്നവ, സർവീസിന് പുറത്തുള്ളവ, പരിഹരിച്ചവ എന്നിവ എണ്ണങ്ങളിൽ ഒറ്റനോട്ടത്തിൽ കാണാം.',

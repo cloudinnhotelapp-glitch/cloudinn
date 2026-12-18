@@ -3,7 +3,7 @@
 // adding links and preview after publishing link generate"). A business builds one phone-sized page with every way to
 // reach it: call, WhatsApp, directions, Google review, website, email, social pages, its own extra links, UPI payment
 // with a QR code, and "Save contact". Like Create Website it is edited as a draft with a live preview; publishing makes
-// it public at <CloudInn address>/<address>/go, and the builder then gives the link and its QR code to print.
+// it public at <CloudMyHotel address>/<address>/go, and the builder then gives the link and its QR code to print.
 import type { WebsiteStatus } from './website.js';
 
 /** Most extra links one page can have. */
@@ -80,10 +80,10 @@ export interface PublicAllInOne {
 
 // The builder's view of the business's page (GET /all-in-one).
 export interface AllInOneView {
-  /** False until the first save: the content shown is then filled in from the business's CloudInn details and website. */
+  /** False until the first save: the content shown is then filled in from the business's CloudMyHotel details and website. */
   exists: boolean;
   slug: string;
-  /** The page's public address (<CloudInn address>/<slug>/go). */
+  /** The page's public address (<CloudMyHotel address>/<slug>/go). */
   url: string;
   status: WebsiteStatus;
   publishedAt: string | null;

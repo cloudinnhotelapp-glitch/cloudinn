@@ -1,4 +1,4 @@
-// Calls the CloudInn API as the signed-in business user while a tutorial is prepared (off camera), for data a video needs
+// Calls the CloudMyHotel API as the signed-in business user while a tutorial is prepared (off camera), for data a video needs
 // that the demo hotel does not have yet (a conference hall, an inventory item…). Same API and checks as the app itself.
 import type { APIRequestContext } from '@playwright/test';
 import { CSRF_HEADER_NAME, SESSION_COOKIES } from '@hms/shared';

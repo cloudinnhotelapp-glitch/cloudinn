@@ -1,9 +1,9 @@
 // Room board at the top of the business dashboard (/dashboard): the front desk's main screen. Server-driven counters (clicking one
-// filters the rooms), filters (location, floor, room type, status) and a search (room, guest, GRC, or reservation number),
+// filters the rooms), filters (floor, room type, status; the location is changed in the header) and a search (room, guest, GRC, or reservation number),
 // and one card per room, grouped by floor, with its status and what matters for it: the guest in house (GRC, check-in,
 // expected checkout, money), today's reservation (arriving today stands out), the cleaning task, or why the room is out
 // of service. Each card leads into the existing workflows, never copies of them:
-// - Available → the walk-in check-in with the room preselected (/check-in/walk-in?roomId=…);
+// - Available → the walk-in check-in with the room preselected (/check-in/walk-in?roomId=…), except online rooms (Channel Manager);
 // - Reserved → the reservation, and its check-in;
 // - Occupied → the stay details, checkout (/check-out/stays/:id), and the GRC (the WhatsApp feedback link was removed, owner request
 //   2026-11-28);
@@ -63,10 +63,10 @@ interface Abilities {
 }
 
 // The Room Dashboard.
-export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', embedded = false }: { title?: string; idPrefix?: string; embedded?: boolean } = {}) {
+export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board' }: { title?: string; idPrefix?: string } = {}) {
   const searchParams = useSearchParams();
   const notify = useNotify();
-  const { info, can, switchLocation, uiStyle } = useBusinessSession();
+  const { info, can, uiStyle } = useBusinessSession();
   const classic = uiStyle === 'CLASSIC';
   const checkInLink = useLocationConfirmedLink({ action: 'check-in', confirmLabel: 'Yes, check in' });
   // Shown in the user's language (owner request 2026-12-08).
@@ -74,6 +74,8 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
   const [floorId, setFloorId] = useState('');
   const [roomTypeId, setRoomTypeId] = useState('');
   const [status, setStatus] = useState<RoomBoardStatus | ''>(initialStatus(searchParams.get('status')));
+  // The Online rooms counter (owner request 2026-12-18): shows only rooms allocated online in the Channel Manager.
+  const [onlineOnly, setOnlineOnly] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   // Phones show the filters behind one icon button (owner request 2026-12-13 "on mobile make filteration in one icon").
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -106,7 +108,7 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
 
   // Keeps the details popup in step with the latest data (or closes it when the room is no longer listed).
   // Inactive rooms are not shown on the website (owner request 2026-11-27 "remove inactive room status").
-  const rows = useMemo(() => board.data?.rows.filter((row) => row.boardStatus !== 'INACTIVE'), [board.data]);
+  const rows = useMemo(() => board.data?.rows.filter((row) => row.boardStatus !== 'INACTIVE' && (!onlineOnly || row.salesPool === 'ONLINE')), [board.data, onlineOnly]);
   const current = selected ? (rows?.find((row) => row.id === selected.id) ?? null) : null;
 
   // Groups the visible rows by floor, keeping the floor order; rooms without a floor (resort cottages, owner request
@@ -144,15 +146,6 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
     }
   }
 
-  // Switches the active location (the dashboard always shows the active location).
-  async function changeLocation(id: string) {
-    try {
-      await switchLocation(id);
-    } catch (error) {
-      notify(errorMessages(error).join(' '), 'error');
-    }
-  }
-
   // Applies the search text.
   function applySearch(event: FormEvent) {
     event.preventDefault();
@@ -161,21 +154,30 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
 
   const counts = board.data?.counts;
   const total = counts ? SHOWN_STATUSES.reduce((sum, value) => sum + counts[value], 0) : 0;
+  // Rooms allocated online (any status but inactive, from the unfiltered board); the counter shows only when there are some.
+  const onlineCount = all.data?.rows.filter((row) => row.boardStatus !== 'INACTIVE' && row.salesPool === 'ONLINE').length ?? 0;
+  const showOnline = onlineCount > 0 || onlineOnly;
+  // Choosing a status or Total rooms leaves the Online rooms view, and the other way round.
+  const pickStatus = (value: RoomBoardStatus | '') => {
+    setOnlineOnly(false);
+    setStatus(value);
+  };
+  const toggleOnline = () => {
+    setStatus('');
+    setOnlineOnly(!onlineOnly);
+  };
 
   const content = (
     <section className="flex flex-col gap-4">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          {embedded ? <h2 className="ui-section-title m-0">{t(title)}</h2> : <h1 className="ui-page-title">{t(title)}</h1>}
-          {/* Embedded in the Classic dashboard, whose heading already names the location and the day. */}
-          {!embedded && (
-            <p className="m-0 text-sm text-slate-500">
-              {locationName ? `${locationName} · ` : ''}
-              {board.data ? t('Today: {date}', { date: formatDay(board.data.date) }) : t('Loading rooms…')}
-            </p>
-          )}
+          <h1 className="ui-page-title">{t(title)}</h1>
+          <p className="m-0 text-sm text-slate-500">
+            {locationName ? `${locationName} · ` : ''}
+            {board.data ? t('Today: {date}', { date: formatDay(board.data.date) }) : t('Loading rooms…')}
+          </p>
         </div>
-        {/* A round refresh icon on the right, beside the title (owner request 2026-12-13 "instead of refresh button use icon and align right side"). In the Dark theme it is slate, like the other dark buttons, not white (2026-12-14). */}
+        {/* A round refresh icon on the right, beside the title (owner request 2026-12-13 "instead of refresh button use icon and align right side"). A grey icon on a light grey round button (owner requests 2026-12-17 "remove background and make it not highlighted", 2026-12-18 "light grey bg. Rounded button"). */}
         <button
           type="button"
           onClick={reload}
@@ -183,27 +185,29 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
           aria-busy={(board.loading && !!board.data) || undefined}
           aria-label={t('Refresh')}
           title={t('Refresh')}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white shadow-sm transition-colors hover:bg-slate-700 disabled:cursor-wait disabled:opacity-70 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-800 disabled:cursor-wait disabled:opacity-70 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
         >
           <Icon name="refresh" className={`h-5 w-5 ${board.loading && board.data ? 'motion-safe:animate-spin' : ''}`} />
         </button>
       </div>
 
       {counts && classic && (
-        <ul aria-label="Status counts" className="classic-counters m-0 grid list-none grid-cols-3 gap-3 p-0 sm:grid-cols-6">
-          <ClassicCounter label={t('Total rooms')} colour={CLASSIC_COLOURS.TOTAL} count={total} pressed={status === ''} onClick={() => setStatus('')} />
+        <ul aria-label="Status counts" className={`classic-counters m-0 grid list-none grid-cols-3 gap-3 p-0 ${showOnline ? 'sm:grid-cols-7' : 'sm:grid-cols-6'}`}>
+          <ClassicCounter label={t('Total rooms')} colour={CLASSIC_COLOURS.TOTAL} count={total} pressed={status === '' && !onlineOnly} onClick={() => pickStatus('')} />
           {CLASSIC_ORDER.map((value) => (
-            <ClassicCounter key={value} label={t(BOARD_STATUS_STYLES[value].label)} colour={CLASSIC_COLOURS[value]} count={counts[value]} pressed={status === value} onClick={() => setStatus(status === value ? '' : value)} />
+            <ClassicCounter key={value} label={t(BOARD_STATUS_STYLES[value].label)} colour={CLASSIC_COLOURS[value]} count={counts[value]} pressed={status === value} onClick={() => pickStatus(status === value ? '' : value)} />
           ))}
+          {showOnline && <ClassicCounter label={t('Online rooms')} colour={ONLINE_COLOUR} count={onlineCount} pressed={onlineOnly} onClick={toggleOnline} />}
         </ul>
       )}
       {/* Four small square tiles per row on phones, 14px apart both ways (owner requests 2026-12-13 "make it like in mobile", "add column spacing little more", "space increase little more"). */}
       {counts && !classic && (
-        <ul aria-label="Status counts" className="m-0 grid list-none grid-cols-4 gap-3.5 p-0 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
-          <Counter label={t('Total rooms')} count={total} look={COUNTER_TILES.TOTAL} pressed={status === ''} onClick={() => setStatus('')} />
+        <ul aria-label="Status counts" className={`m-0 grid list-none grid-cols-4 gap-3.5 p-0 sm:gap-4 ${showOnline ? 'sm:grid-cols-4 lg:grid-cols-7' : 'sm:grid-cols-3 lg:grid-cols-6'}`}>
+          <Counter label={t('Total rooms')} count={total} look={COUNTER_TILES.TOTAL} pressed={status === '' && !onlineOnly} onClick={() => pickStatus('')} />
           {SHOWN_STATUSES.map((value) => (
-            <Counter key={value} label={t(BOARD_STATUS_STYLES[value].label)} count={counts[value]} look={COUNTER_TILES[value]} pressed={status === value} onClick={() => setStatus(status === value ? '' : value)} />
+            <Counter key={value} label={t(BOARD_STATUS_STYLES[value].label)} count={counts[value]} look={COUNTER_TILES[value]} pressed={status === value} onClick={() => pickStatus(status === value ? '' : value)} />
           ))}
+          {showOnline && <Counter label={t('Online rooms')} count={onlineCount} look={{ tone: 'slate', icon: 'globe' }} pressed={onlineOnly} onClick={toggleOnline} />}
         </ul>
       )}
 
@@ -237,21 +241,8 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
               )}
             </button>
           </form>
-          <div id={`${idPrefix}-filters`} className={`${filtersOpen ? 'max-sm:grid' : 'max-sm:hidden'} w-full grid-cols-2 gap-2 sm:contents`}>
-          {locations.length > 1 && (
-            <>
-              <label htmlFor={`${idPrefix}-location`} className="sr-only">
-                {t('Property shown')}
-              </label>
-              <select id={`${idPrefix}-location`} className={`${compactInputClass} max-sm:col-span-2 max-sm:w-full`} value={info?.activeLocationId ?? ''} onChange={(e) => void changeLocation(e.target.value)}>
-                {locations.map((location) => (
-                  <option key={location.id} value={location.id}>
-                    {location.name}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
+          {/* Search on the left, dropdowns on the right (owner request 2026-12-18; the location dropdown was removed with it). */}
+          <div id={`${idPrefix}-filters`} className={`${filtersOpen ? 'max-sm:grid' : 'max-sm:hidden'} w-full grid-cols-2 gap-2 sm:ms-auto sm:flex sm:w-auto sm:flex-wrap sm:justify-end`}>
           <label htmlFor={`${idPrefix}-floor`} className="sr-only">
             {t('Floor')}
           </label>
@@ -298,8 +289,8 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
           groups.map((group) => (
           <section key={group.name ?? ''} aria-label={group.name ?? t(groups.length > 1 ? 'Other rooms' : 'Rooms')} className="flex flex-col gap-2">
             <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-slate-500">{group.name ?? t(groups.length > 1 ? 'Other rooms' : 'Rooms')}</h2>
-            {/* At most 5 room cards in a row in the Modern theme (owner request 2026-12-12 "for modern theme make it 5 in one row"; was 6 on wide screens); two per row on phones (owner request 2026-12-13 "make two columns in one row"; was one per row). */}
-            <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {/* At most 4 room cards in a row in the Modern theme (owner request 2026-12-18 "make it 4 box in row both themes"; was 5); two per row on phones (owner request 2026-12-13 "make two columns in one row"; was one per row). */}
+            <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 md:grid-cols-4">
               {group.rows.map((row) => (
                 <RoomCard key={row.id} row={row} timezone={board.data!.timezone} abilities={abilities} onOpen={() => setSelected(row)} onClean={markClean} />
               ))}
@@ -327,6 +318,8 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board', e
 
 // Colours of the Classic room board (shared with the check-in room grid).
 const CLASSIC_COLOURS = ROOM_STATUS_COLOURS;
+// The Online rooms counter and the Online tag on room cards (Channel Manager, owner request 2026-12-18).
+const ONLINE_COLOUR = '#0284c7';
 
 // Counter order of the Classic board (as in the owner's screenshot: total, occupied, vacant, blocked, housekeeping,
 // maintenance). Inactive rooms are not shown (owner request 2026-11-27).
@@ -366,8 +359,10 @@ function ClassicRoomCards({
   onClean: (row: RoomBoardRow) => Promise<void>;
 }) {
   return (
-    // One room per row on phones (owner request 2026-12-13 "on mobile make it one"); 3 to 5 from 640px up.
-    <ul aria-label="Rooms" className="m-0 grid list-none grid-cols-1 gap-3 pb-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+    // One room per row on phones (owner request 2026-12-13 "on mobile make it one"); 3 from 640px up and at most 4 from
+    // 1024px (owner request 2026-12-18 "make it 4 box in row both themes"; was 5). Every row is as tall as the tallest
+    // room box, so all boxes have the same height from 640px up (owner request 2026-12-18 "make same height for all boxes").
+    <ul aria-label="Rooms" className="m-0 grid list-none grid-cols-1 gap-3 pb-4 sm:auto-rows-fr sm:grid-cols-3 lg:grid-cols-4">
       {rows.map((row) => (
         <ClassicRoomCard key={row.id} row={row} timezone={timezone} abilities={abilities} onOpen={() => onOpen(row)} onClean={onClean} />
       ))}
@@ -376,8 +371,9 @@ function ClassicRoomCards({
 }
 
 // One Classic room card: a border in the status colour; the GRC or booking number, guest, check-in, days, given rent, and
-// source (or what the status needs); the room type; and a full-width room-number button in the status colour. The button
-// checks a guest into a free room, and opens the room's details (check-out, Food & Services, GRC, cleaning) otherwise.
+// source (or what the status needs); the room type; and the main action in the status colour. Pressing anywhere
+// else on the card opens the room's details (check-out, Food & Services, GRC, cleaning), for every status; it replaced the
+// Details button (owner request 2026-12-18).
 function ClassicRoomCard({
   row,
   timezone,
@@ -420,14 +416,15 @@ function ClassicRoomCard({
     if (row.housekeeping?.assignedStaffName) lines.push({ label: t('Assigned to'), value: row.housekeeping.assignedStaffName });
   } else if (row.boardStatus === 'AVAILABLE') {
     lines.push({ value: t('Available'), strong: true });
-    lines.push({ value: t('Ready for a guest') });
+    lines.push({ value: row.salesPool === 'ONLINE' ? t('Kept for online bookings') : t('Ready for a guest') });
   } else {
     lines.push({ value: style.label, strong: true });
     lines.push({ value: row.notes ?? t('Not available for guests.') });
   }
   // As on the Modern card (owner request 2026-11-27): the room number and type at the top (opening the room), and the
   // actions with their names at the bottom, each shown only when the user may do it.
-  const checkIn = row.boardStatus === 'AVAILABLE' && abilities.walkIn;
+  // Online rooms are for the website and channels only, until moved to Direct in the Channel Manager (owner request 2026-12-18).
+  const checkIn = row.boardStatus === 'AVAILABLE' && abilities.walkIn && row.salesPool !== 'ONLINE';
   const checkOut = row.boardStatus === 'OCCUPIED' && Boolean(row.stay) && abilities.checkInOut;
   const checkInReservation = row.boardStatus === 'RESERVED' && Boolean(r) && abilities.checkInOut;
   const clean = row.boardStatus === 'NEEDS_CLEANING' && abilities.clean;
@@ -439,26 +436,30 @@ function ClassicRoomCard({
   );
   return (
     <li className="classic-room-card" style={{ borderColor: colour, ['--room-colour' as string]: colour }} data-testid={`room-card-${row.roomNumber}`}>
-      {checkIn ? (
-        <Link onClick={(e) => checkInClick(e)} href={`/check-in/walk-in?roomId=${row.id}`} aria-label={`Room ${row.roomNumber}, ${style.label}: check in a guest`} className="classic-room-header">
-          {header}
-        </Link>
-      ) : (
-        <button type="button" onClick={onOpen} aria-label={`Room ${row.roomNumber}, ${style.label}: details`} className="classic-room-header">
-          {header}
-        </button>
-      )}
+      <button type="button" onClick={onOpen} aria-label={`Room ${row.roomNumber}, ${style.label}: details`} className="classic-room-header">
+        {header}
+      </button>
       <div className="classic-room-body">
         <span className="sr-only">
           {t('Room')} {row.roomNumber}, {t(style.label)}
         </span>
+        {/* Channel Manager (owner request 2026-12-18): the room is also sold by the website and OTAs while free. */}
+        {row.salesPool === 'ONLINE' && (
+          <span data-testid="room-online-tag" title={t('Kept for online bookings')} className="mb-1 inline-flex w-fit items-center gap-1 rounded-full bg-[#0284c7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+            <Icon name="globe" className="h-3 w-3" />
+            {t('Online')}
+          </span>
+        )}
         {lines.map((line, index) => (
           <p key={index} className={line.strong ? 'classic-room-title' : 'classic-room-line'}>
-            {line.label ? `${line.label}: ` : ''}
+            {/* Bold labels (owner request 2026-12-18). */}
+            {line.label && <strong className="font-bold">{line.label}:</strong>}
+            {line.label ? ' ' : ''}
             {line.value}
           </p>
         ))}
       </div>
+      {(checkIn || checkOut || checkInReservation || clean) && (
       <div className="classic-room-footer">
         {checkIn && (
           <Link onClick={(e) => checkInClick(e)} href={`/check-in/walk-in?roomId=${row.id}`} className="classic-room-button">
@@ -494,10 +495,8 @@ function ClassicRoomCard({
             {busy ? t('Saving…') : t('Mark cleaned')}
           </button>
         )}
-        <button type="button" onClick={onOpen} aria-label={`Details of room ${row.roomNumber}`} className="classic-room-details">
-          {t('Details')}
-        </button>
       </div>
+      )}
     </li>
   );
 }
@@ -532,15 +531,14 @@ function Counter({ label, count, look, pressed, onClick }: { label: string; coun
 }
 
 // Look of each room card by status (owner requests 2026-11-16), from the palette of the status tiles: the card's pastel
-// background and border, the strip along its top, the status icon and its chip, the main action, and the Details button.
-const CARD_LOOKS: Record<RoomBoardStatus, { card: string; bar: string; chip: string; icon: IconName; action: string; details: string }> = {
+// background and border, the strip along its top, the status icon and its chip, and the main action.
+const CARD_LOOKS: Record<RoomBoardStatus, { card: string; bar: string; chip: string; icon: IconName; action: string }> = {
   AVAILABLE: {
     card: 'border-[#b5e2bb] bg-[#eef9ee] dark:border-green-900 dark:bg-green-950/50',
     bar: 'bg-[#1d7a2b] dark:bg-green-500',
     chip: DASHBOARD_CHIPS.green,
     icon: 'checkCircle',
     action: 'bg-[#1d7a2b] text-white hover:bg-[#17631f]',
-    details: 'border-[#9fd8a6] text-[#1d7a2b] dark:border-green-700 dark:text-green-300',
   },
   RESERVED: {
     card: 'border-[#bcd4f6] bg-[#edf3fd] dark:border-blue-900 dark:bg-blue-950/50',
@@ -548,7 +546,6 @@ const CARD_LOOKS: Record<RoomBoardStatus, { card: string; bar: string; chip: str
     chip: DASHBOARD_CHIPS.blue,
     icon: 'calendarCheck',
     action: 'bg-[#1d5bb5] text-white hover:bg-[#174a93]',
-    details: 'border-[#a9c8f3] text-[#1d5bb5] dark:border-blue-700 dark:text-blue-300',
   },
   OCCUPIED: {
     card: 'border-[#d3caf8] bg-[#f4f1fe] dark:border-violet-900 dark:bg-violet-950/50',
@@ -556,7 +553,6 @@ const CARD_LOOKS: Record<RoomBoardStatus, { card: string; bar: string; chip: str
     chip: DASHBOARD_CHIPS.violet,
     icon: 'bed',
     action: 'bg-[#5a3fc0] text-white hover:bg-[#4a33a0]',
-    details: 'border-[#c4b8f5] text-[#5a3fc0] dark:border-violet-700 dark:text-violet-300',
   },
   NEEDS_CLEANING: {
     card: 'border-[#f4cdb6] bg-[#fdf1e9] dark:border-orange-900 dark:bg-orange-950/50',
@@ -564,7 +560,6 @@ const CARD_LOOKS: Record<RoomBoardStatus, { card: string; bar: string; chip: str
     chip: DASHBOARD_CHIPS.orange,
     icon: 'sparkles',
     action: 'bg-[#a3411c] text-white hover:bg-[#86351a]',
-    details: 'border-[#f0bea0] text-[#a3411c] dark:border-orange-700 dark:text-orange-300',
   },
   OUT_OF_SERVICE: {
     card: 'border-[#f5c1be] bg-[#fdecec] dark:border-red-900 dark:bg-red-950/50',
@@ -572,7 +567,6 @@ const CARD_LOOKS: Record<RoomBoardStatus, { card: string; bar: string; chip: str
     chip: DASHBOARD_CHIPS.red,
     icon: 'alertTriangle',
     action: 'bg-[#b4232c] text-white hover:bg-[#931c24]',
-    details: 'border-[#f1aeab] text-[#b4232c] dark:border-red-700 dark:text-red-300',
   },
   INACTIVE: {
     card: 'border-[#d5dde7] bg-[#f3f6f9] opacity-80 dark:border-slate-700 dark:bg-slate-900',
@@ -580,16 +574,16 @@ const CARD_LOOKS: Record<RoomBoardStatus, { card: string; bar: string; chip: str
     chip: DASHBOARD_CHIPS.slate,
     icon: 'toggleOff',
     action: 'bg-[#475569] text-white hover:bg-[#334155]',
-    details: 'border-[#cbd5e1] text-[#475569] dark:border-slate-600 dark:text-slate-300',
   },
 };
 
-// Classes of the main action button of a card (it fills the row beside the round Details button; on phones it takes a full
-// line of its own, owner request 2026-12-13 "button two line full width").
+// Classes of the main action button of a card (it fills the row).
 const ACTION_CLASS = 'inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-bold no-underline shadow-sm transition-colors max-sm:w-full max-sm:py-2';
 
 // One compact room card (six in a row on wide screens): a colour strip, the room number with its status icon, the room
-// type and status, a few short lines for that status, and the main action with a round Details button.
+// type and status, a few short lines for that status, and the main action. Pressing
+// anywhere else on the card opens the room's details, for every status (it replaced the info button, owner request
+// 2026-12-18).
 function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoardRow; timezone: string; abilities: Abilities; onOpen: () => void; onClean: (row: RoomBoardRow) => Promise<void> }) {
   const checkInClick = useContext(CheckInClick);
   const t = useT();
@@ -597,7 +591,8 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
   const look = CARD_LOOKS[row.boardStatus];
   const [busy, setBusy] = useState(false);
   const r = row.currentReservation;
-  const checkInHere = row.boardStatus === 'AVAILABLE' && abilities.walkIn;
+  // Online rooms are for the website and channels only, until moved to Direct in the Channel Manager (owner request 2026-12-18).
+  const checkInHere = row.boardStatus === 'AVAILABLE' && abilities.walkIn && row.salesPool !== 'ONLINE';
   const body = (
     <>
       <div className="flex items-start justify-between gap-2">
@@ -609,9 +604,18 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
           <Icon name={look.icon} className="h-[18px] w-[18px]" />
         </span>
       </div>
-      <span className="mt-2 inline-flex w-fit max-w-full items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">
-        <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`} />
-        <span className="truncate">{t(style.label)}</span>
+      <span className="mt-2 flex max-w-full flex-wrap items-center gap-1">
+        <span className="inline-flex w-fit max-w-full items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">
+          <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`} />
+          <span className="truncate">{t(style.label)}</span>
+        </span>
+        {/* Channel Manager (owner request 2026-12-18): the room is also sold by the website and OTAs while free. */}
+        {row.salesPool === 'ONLINE' && (
+          <span data-testid="room-online-tag" title={t('Kept for online bookings')} className="inline-flex w-fit items-center gap-1 rounded-full bg-[#0284c7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+            <Icon name="globe" className="h-3 w-3" />
+            {t('Online')}
+          </span>
+        )}
       </span>
       <div className="mt-2 flex min-h-[2.5rem] flex-col gap-0.5 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
         {row.boardStatus === 'OCCUPIED' && r && (
@@ -638,11 +642,12 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
         {row.boardStatus === 'NEEDS_CLEANING' && <span className="line-clamp-2">{row.housekeeping ? t('Cleaning needed since {time}', { time: formatDateTimeIn(row.housekeeping.createdAt, timezone) }) : t('Cleaning needed')}</span>}
         {row.boardStatus === 'NEEDS_CLEANING' && row.housekeeping?.assignedStaffName && <span className="truncate font-semibold">{row.housekeeping.assignedStaffName}</span>}
         {(row.boardStatus === 'OUT_OF_SERVICE' || row.boardStatus === 'INACTIVE') && <span className="line-clamp-2">{row.notes ?? t('Not available for guests.')}</span>}
-        {row.boardStatus === 'AVAILABLE' && <span>{t('Ready for a guest.')}</span>}
+        {row.boardStatus === 'AVAILABLE' && <span>{row.salesPool === 'ONLINE' ? t('Kept for online bookings.') : t('Ready for a guest.')}</span>}
       </div>
     </>
   );
-  const mainClass = 'block w-full flex-1 cursor-pointer border-0 bg-transparent px-3 pb-2 pt-3.5 text-start no-underline';
+  // The button covers the whole card (after:inset-0); the action below sits above it.
+  const mainClass = "after:absolute after:inset-0 after:content-[''] block w-full flex-1 cursor-pointer border-0 bg-transparent px-3 pb-2 pt-3.5 text-start no-underline";
   const hasAction =
     checkInHere ||
     (row.boardStatus === 'OCCUPIED' && Boolean(row.stay) && abilities.checkInOut) ||
@@ -654,16 +659,11 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
       data-testid={`room-tile-${row.roomNumber}`}
     >
       <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${look.bar}`} />
-      {checkInHere ? (
-        <Link onClick={(e) => checkInClick(e)} href={`/check-in/walk-in?roomId=${row.id}`} aria-label={`Room ${row.roomNumber}, ${style.label}: check in a guest`} className={mainClass}>
-          {body}
-        </Link>
-      ) : (
-        <button type="button" onClick={onOpen} aria-label={`Room ${row.roomNumber}, ${style.label}: details`} className={mainClass}>
-          {body}
-        </button>
-      )}
-      <div className="flex items-center gap-1.5 px-3 pb-3 max-sm:flex-col max-sm:items-stretch">
+      <button type="button" onClick={onOpen} aria-label={`Room ${row.roomNumber}, ${style.label}: details`} className={mainClass}>
+        {body}
+      </button>
+      {hasAction && (
+      <div className="pointer-events-none relative z-[1] flex items-center gap-1.5 px-3 pb-3 *:pointer-events-auto max-sm:flex-col max-sm:items-stretch">
         {checkInHere && (
           <Link onClick={(e) => checkInClick(e)} href={`/check-in/walk-in?roomId=${row.id}`} className={`${ACTION_CLASS} ${look.action}`}>
             <Icon name="key" className="h-4 w-4" />
@@ -702,18 +702,8 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
             <span className="truncate">{busy ? t('Saving…') : t('Mark cleaned')}</span>
           </button>
         )}
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-label={`Details of room ${row.roomNumber}`}
-          title={t('Details')}
-          className={`inline-flex h-[30px] items-center justify-center gap-1 rounded-lg border bg-white/90 text-[11px] font-bold transition-colors hover:bg-white dark:bg-slate-900/70 dark:hover:bg-slate-900 ${hasAction ? 'w-[30px] shrink-0 max-sm:w-full max-sm:px-2' : 'flex-1 px-2'} ${look.details}`}
-        >
-          <Icon name="info" className="h-4 w-4" />
-          {/* With an action beside it the button shows only the icon, except on phones where it has its own line. */}
-          <span className={hasAction ? 'max-sm:inline sm:hidden' : ''}>{t('Details')}</span>
-        </button>
       </div>
+      )}
     </li>
   );
 }
@@ -860,7 +850,8 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
                 {t('Print GRC')}
               </Link>
             )}
-            {row.boardStatus === 'AVAILABLE' && abilities.walkIn && (
+            {row.boardStatus === 'AVAILABLE' && row.salesPool === 'ONLINE' && <span className="self-center text-sm text-slate-500">{t('Kept for online bookings. Move it to Direct rooms in the Channel Manager to check a guest in.')}</span>}
+            {row.boardStatus === 'AVAILABLE' && abilities.walkIn && row.salesPool !== 'ONLINE' && (
               <Link onClick={(e) => checkInClick(e, onClose)} href={`/check-in/walk-in?roomId=${row.id}`} className={primaryClass}>
                 {t('Check in a guest')}
               </Link>

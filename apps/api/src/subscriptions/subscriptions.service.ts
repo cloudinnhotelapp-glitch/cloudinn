@@ -53,6 +53,9 @@ function latestInvoiceablePayment(payments: readonly { id: string; currency: Sub
 }
 
 // What one business row needs from the database.
+// Business names in English order (a collator is much faster than localeCompare on long lists).
+const BY_NAME = new Intl.Collator('en');
+
 const ROW_SELECT = {
   id: true,
   name: true,
@@ -129,7 +132,34 @@ export class SubscriptionsService {
   // Every live business with its subscriptions, after lapsed ones are marked Expired.
   private async loadBusinesses(): Promise<BusinessRowData[]> {
     await this.access.expireLapsed();
-    return this.prisma.business.findMany({ where: LIVE_BUSINESS, select: ROW_SELECT, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
+    // Four flat reads joined here (found 2026-12-18 with ~80,000 businesses in the test database): one nested query sends
+    // a parameter per business and fails past the database's limit of 32,767, and nested reads in batches were too slow.
+    const [businesses, subscriptions, payments, invoices] = await Promise.all([
+      this.prisma.business.findMany({ where: LIVE_BUSINESS, select: { id: true, name: true, status: true } }),
+      this.prisma.businessSubscription.findMany({ where: { business: LIVE_BUSINESS }, select: { businessId: true, ...ROW_SELECT.subscriptions.select, payments: false } }),
+      this.prisma.subscriptionPayment.findMany({
+        where: { subscription: { business: LIVE_BUSINESS } },
+        select: { subscriptionId: true, id: true, amount: true, currency: true, paymentDate: true, createdAt: true, refundedAt: true },
+      }),
+      this.prisma.businessInvoice.findMany({ where: { ...LIVE_INVOICE.where, paymentId: { not: null } }, select: { ...LIVE_INVOICE.select, paymentId: true } }),
+    ]);
+    const invoiceOf = new Map<string, { id: string; invoiceNumber: string }>();
+    for (const { paymentId, ...invoice } of invoices) if (paymentId && !invoiceOf.has(paymentId)) invoiceOf.set(paymentId, invoice);
+    const paymentsOf = new Map<string, BusinessRowData['subscriptions'][number]['payments']>();
+    for (const { subscriptionId, ...payment } of payments) {
+      const invoice = invoiceOf.get(payment.id);
+      const list = paymentsOf.get(subscriptionId) ?? [];
+      list.push({ ...payment, invoices: invoice ? [invoice] : [] });
+      paymentsOf.set(subscriptionId, list);
+    }
+    const subscriptionsOf = new Map<string, BusinessRowData['subscriptions']>();
+    for (const { businessId, ...subscription } of subscriptions) {
+      const list = subscriptionsOf.get(businessId) ?? [];
+      list.push({ ...subscription, payments: paymentsOf.get(subscription.id) ?? [] });
+      subscriptionsOf.set(businessId, list);
+    }
+    const rows: BusinessRowData[] = businesses.map((business) => ({ ...business, subscriptions: subscriptionsOf.get(business.id) ?? [] }));
+    return rows.sort((x, y) => BY_NAME.compare(x.name, y.name) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   }
 
   // Active subscriptions ending within SUBSCRIPTION_ENDING_NOTIFY_DAYS with no renewal recorded, soonest first (the bell).

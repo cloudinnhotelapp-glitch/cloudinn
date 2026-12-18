@@ -1,7 +1,7 @@
 // All-in-One QR page builder (owner requests 2026-12-10: "all in one Qr … abc.cloudinn.com/go", then "create this page
 // like we did on create website adding links and preview after publishing link generate"). One page per business, built
 // like Create Website: a draft filled in from the business's details, saved and published by its Admin, shown to the
-// public at <CloudInn address>/<address>/go only while published. The business always comes from the signed-in Admin's
+// public at <CloudMyHotel address>/<address>/go only while published. The business always comes from the signed-in Admin's
 // session, never from the request. The public side reads only published pages of active businesses, and only the logo
 // the published page uses.
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';

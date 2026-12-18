@@ -1,11 +1,11 @@
-// CloudInn brand: product name constants, the logo mark (a cloud with a hotel doorway), and the wordmark lockup used on
+// CloudMyHotel brand: product name constants, the logo mark (a cloud with a hotel doorway), and the wordmark lockup used on
 // the login pages, in the shared sidebar, and as the favicon (app/icon.svg draws the same mark).
 
 // Product name and descriptions shown to users. Internal identifiers (package names, database names, API paths, cookie
-// names) intentionally keep their original technical names.
-export const PRODUCT_NAME = 'CloudInn';
+// names, the CloudInn… component names) intentionally keep their original technical names.
+export const PRODUCT_NAME = 'CloudMyHotel';
 export const PRODUCT_TAGLINE = 'Hotel operations platform';
-export const PRODUCT_DESCRIPTION = 'CloudInn: the internal hotel operations platform for hotel teams.';
+export const PRODUCT_DESCRIPTION = 'CloudMyHotel: the internal hotel operations platform for hotel teams.';
 
 // The logo mark: a white cloud with an amber hotel doorway, on a rounded teal tile (or a white tile when inverted).
 export function CloudInnLogo({ inverted = false, className = 'h-10 w-10' }: { inverted?: boolean; className?: string }) {
@@ -25,7 +25,7 @@ export function CloudInnLogo({ inverted = false, className = 'h-10 w-10' }: { in
   );
 }
 
-// "CloudInn" set in the brand typeface: "Cloud" in the text colour and "Inn" in the accent (dark panels) or brand teal.
+// "CloudMyHotel" set in the brand typeface: "Cloud" and "Hotel" in the text colour and "My" in the accent (dark panels) or brand teal.
 export function CloudInnWordmark({ inverted = false, className = 'text-base' }: { inverted?: boolean; className?: string }) {
   return (
     <span className={`font-bold tracking-tight ${inverted ? 'text-white' : 'text-slate-900 dark:text-white'} ${className}`}>

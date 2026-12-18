@@ -1,9 +1,9 @@
-// CloudInn rating (owner request 2026-12-11: "Need a popup in every month 15th review about our cloud app. How's your
+// CloudMyHotel rating (owner request 2026-12-11: "Need a popup in every month 15th review about our cloud app. How's your
 // experience? 😔😐🙂😍 Anything we can improve? (Optional) also need this on side menu dropdown right side"; a text box
 // for the experience itself next to the smileys, owner request 2026-12-11).
 // - Monthly popup: from the 15th (hotel date) the server says whether to ask; the popup waits a few seconds after the page
 //   opens and never covers another popup (such as a maintenance reminder). "Not now" closes it for the month.
-// - Account menu (top right): "Rate CloudInn" opens the same form at any time (openAppFeedback()).
+// - Account menu (top right): "Rate CloudMyHotel" opens the same form at any time (openAppFeedback()).
 // Mounted once in the notification dock of the business app.
 'use client';
 
@@ -20,7 +20,7 @@ const OPEN_EVENT = 'hms:open-app-feedback';
 // How long the monthly popup waits after a page opens.
 const PROMPT_DELAY_MS = 3_000;
 
-// Opens the rating form (the account menu's "Rate CloudInn").
+// Opens the rating form (the account menu's "Rate CloudMyHotel").
 export function openAppFeedback() {
   window.dispatchEvent(new Event(OPEN_EVENT));
 }
@@ -103,7 +103,7 @@ export function AppFeedbackDialog() {
     try {
       await apiRequest('POST', '/app-feedback', { body: { rating, experience: experience.trim() || null, comment: comment.trim() || null, source } });
       reset();
-      notify('Thank you for your feedback! It helps us improve CloudInn.');
+      notify('Thank you for your feedback! It helps us improve CloudMyHotel.');
     } catch (error) {
       setErrors(errorMessages(error));
     } finally {
@@ -128,7 +128,7 @@ export function AppFeedbackDialog() {
           <Icon name="close" className="h-5 w-5" />
         </button>
         <div>
-          <p className="m-0 text-xs font-semibold uppercase tracking-wide text-brand-600">Rate CloudInn</p>
+          <p className="m-0 text-xs font-semibold uppercase tracking-wide text-brand-600">Rate CloudMyHotel</p>
           <h2 id={titleId} className="m-0 mt-1 text-xl font-bold">
             How’s your experience?
           </h2>
@@ -164,13 +164,13 @@ export function AppFeedbackDialog() {
           <label htmlFor={experienceId} className="mb-1 block text-sm font-semibold">
             Tell us about your experience <span className="font-normal text-slate-500">(Optional)</span>
           </label>
-          <textarea id={experienceId} className={`${inputClass} min-h-20`} maxLength={1000} placeholder="What do you like about CloudInn? How does it help your hotel?" value={experience} onChange={(e) => setExperience(e.target.value)} />
+          <textarea id={experienceId} className={`${inputClass} min-h-20`} maxLength={1000} placeholder="What do you like about CloudMyHotel? How does it help your hotel?" value={experience} onChange={(e) => setExperience(e.target.value)} />
         </div>
         <div className="w-full text-left">
           <label htmlFor={commentId} className="mb-1 block text-sm font-semibold">
             Anything we can improve? <span className="font-normal text-slate-500">(Optional)</span>
           </label>
-          <textarea id={commentId} className={`${inputClass} min-h-20`} maxLength={1000} placeholder="Tell us what would make CloudInn better for your hotel" value={comment} onChange={(e) => setComment(e.target.value)} />
+          <textarea id={commentId} className={`${inputClass} min-h-20`} maxLength={1000} placeholder="Tell us what would make CloudMyHotel better for your hotel" value={comment} onChange={(e) => setComment(e.target.value)} />
         </div>
         {errors.length > 0 && (
           <div className="w-full text-left">

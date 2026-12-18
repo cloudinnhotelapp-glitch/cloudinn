@@ -81,7 +81,18 @@ test.describe.serial('Room Dashboard', () => {
     await page.screenshot({ path: testInfo.outputPath('room-dashboard.png'), fullPage: true });
     const tile = page.getByTestId(`room-tile-${room}`).filter({ visible: true });
     await expect(tile).toContainText('Available');
-    await tile.getByRole('link', { name: `Room ${room}, Available: check in a guest` }).click();
+    await tile.scrollIntoViewIfNeeded();
+    // Pressing anywhere on the box opens the details, a free room's too, even at its edge beside the button (owner request
+    // 2026-12-18 "details button click to full box"); Check in starts the check-in.
+    for (const spot of ['middle', 'corner'] as const) {
+      const box = (await tile.boundingBox())!;
+      await page.mouse.click(spot === 'middle' ? box.x + box.width / 2 : box.x + 5, spot === 'middle' ? box.y + box.height / 2 : box.y + box.height - 12);
+      const freeRoom = page.getByRole('dialog', { name: `Room ${room}` });
+      await expect(freeRoom).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(freeRoom).toBeHidden();
+    }
+    await tile.getByRole('link', { name: 'Check in', exact: true }).click();
     await confirmLocation(page);
 
     await expect(page).toHaveURL(new RegExp(`/check-in/walk-in\\?roomId=${free[0]!.id}$`));
@@ -107,11 +118,13 @@ test.describe.serial('Room Dashboard', () => {
     await add.getByLabel('Full name').fill(guestName);
     await add.getByLabel('Mobile number').fill('+91 98470 77777');
     await add.getByLabel('ID type').selectOption('PASSPORT');
+    // The ID number is required (owner request 2026-12-18 "make id number required").
+    await add.getByLabel(/^ID number/).fill(`PA${Date.now()}`);
     await add.getByLabel('ID files').setInputFiles({ name: 'passport.png', mimeType: 'image/png', buffer: PNG });
     await add.getByRole('button', { name: 'Add guest' }).click();
     await expect(add).toBeHidden();
     await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
-    await page.getByRole('button', { name: 'Review check-in' }).click();
+    await page.getByRole('button', { name: 'Check-in', exact: true }).click();
     await page.getByRole('dialog', { name: 'Confirm walk-in check-in' }).getByRole('button', { name: 'Confirm check-in' }).click();
     await expect(page).toHaveURL(/\/registration-cards\//);
 
@@ -123,7 +136,7 @@ test.describe.serial('Room Dashboard', () => {
   // Proves the occupied room's details show the stay (and no WhatsApp feedback section any more), and that Check out opens that stay's checkout; afterwards the room needs cleaning until Mark cleaned.
   test('shows the stay and checks the room out', async ({ browser }) => {
     const tile = page.getByTestId(`room-tile-${room}`).filter({ visible: true });
-    await tile.getByRole('button', { name: `Details of room ${room}` }).click();
+    await tile.getByRole('button', { name: new RegExp(`^Room ${room}, .*: details$`) }).click();
     const details = page.getByRole('dialog', { name: `Room ${room}` });
     await expect(details).toContainText(guestName);
     // The GRC number is shown in place of the reservation number (owner request 2026-11-30).
@@ -148,7 +161,7 @@ test.describe.serial('Room Dashboard', () => {
     await setMaxBeds(0);
 
     await page.getByRole('button', { name: 'Refresh' }).click();
-    await tile.getByRole('button', { name: `Details of room ${room}` }).click();
+    await tile.getByRole('button', { name: new RegExp(`^Room ${room}, .*: details$`) }).click();
     // A room without extra beds says so and where to allow them (owner request 2026-11-17), instead of hiding the section.
     const beds = details.getByRole('region', { name: 'Extra beds' });
     await expect(beds).toContainText('This room takes no extra beds. To allow them, set the room’s “Max extra beds” in Property Setup → Rooms.');
@@ -158,7 +171,7 @@ test.describe.serial('Room Dashboard', () => {
     await consolePage.close();
 
     await page.getByRole('button', { name: 'Refresh' }).click();
-    await tile.getByRole('button', { name: `Details of room ${room}` }).click();
+    await tile.getByRole('button', { name: new RegExp(`^Room ${room}, .*: details$`) }).click();
 
     // An extra bed is added to the occupied room (owner request 2026-11-12); it is charged from tonight at checkout.
     await expect(beds).toContainText('0 of 2 in the room');
@@ -219,7 +232,7 @@ test.describe.serial('Room Dashboard', () => {
     await expect(page.getByText(/Extra bed × 1, added \d{1,2} \w{3} \(1 night\)/)).toHaveCount(2);
     await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
     await page.getByLabel('Reason for leaving the balance unpaid').fill('Company pays the bill');
-    await page.getByRole('button', { name: 'Review checkout' }).click();
+    await page.getByRole('button', { name: 'Check-out', exact: true }).click();
     await page.getByRole('dialog', { name: `Confirm checkout of room ${room}` }).getByRole('button', { name: 'Confirm checkout' }).click();
     await expect(page).toHaveURL(/\/bills\//);
 
@@ -252,7 +265,7 @@ test.describe.serial('Room Dashboard', () => {
     await expect(shown).not.toHaveCount(0);
     await page.getByRole('list', { name: 'Status counts' }).getByRole('button', { name: /Total rooms/ }).click();
 
-    await tile.getByRole('button', { name: `Details of room ${target.roomNumber}` }).click();
+    await tile.getByRole('button', { name: new RegExp(`^Room ${target.roomNumber}, .*: details$`) }).click();
     const details = page.getByRole('dialog', { name: `Room ${target.roomNumber}` });
     await expect(details).toContainText(made.reservationNumber);
     await expect(details).toContainText('arriving today');
@@ -314,6 +327,12 @@ test.describe.serial('Room Dashboard', () => {
     // Refresh is a round icon on the right, level with the title (owner request 2026-12-13), not a text button below it.
     const refresh = phone.getByRole('button', { name: 'Refresh', exact: true });
     await expect(refresh).toHaveText('refresh');
+    // A light grey round button without a shadow (owner requests 2026-12-17 and 2026-12-18).
+    // Tailwind slate-100 (the browser reports it in lab()); fully round (radius at least half the 40px size).
+    await expect(refresh).toHaveCSS('background-color', /^(rgb\(241, 245, 249\)|lab\(96\.\d+ -0\.\d+ -2\.\d+\))$/);
+    expect(await refresh.evaluate((button) => parseFloat(getComputedStyle(button).borderTopLeftRadius))).toBeGreaterThanOrEqual(20);
+    await expect(refresh).toHaveCSS('background-image', 'none');
+    expect(await refresh.evaluate((button) => getComputedStyle(button).boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, ''))).toMatch(/^(none)?$/);
     const [titleBox, refreshBox] = [(await phone.getByRole('heading', { name: 'Dashboard', level: 1 }).boundingBox())!, (await refresh.boundingBox())!];
     expect(refreshBox.y).toBeLessThan(titleBox.y + titleBox.height);
     expect(Math.round(390 - (refreshBox.x + refreshBox.width))).toBeLessThanOrEqual(24);
@@ -367,6 +386,30 @@ test.describe.serial('Room Dashboard', () => {
     // Tablets and computers show the dropdowns directly, without the filter button.
     await expect(phone.getByRole('button', { name: /^Filters/ })).toBeHidden();
     await expect(phone.getByLabel('Status', { exact: true })).toBeVisible();
+    // Search on the left and the dropdowns at the right edge, on one line, without a location dropdown (owner request
+    // 2026-12-18); the location is changed in the header.
+    await phone.setViewportSize({ width: 1440, height: 900 });
+    const bar = phone.getByRole('group', { name: 'Filters' });
+    await expect(bar.getByRole('combobox')).toHaveCount(3);
+    await expect(bar.getByRole('combobox', { name: 'Property shown' })).toHaveCount(0);
+    // After the resize the sidebar eases from its tablet width (80% of the screen, 2026-12-18) to 240px: measure once the
+    // bar has stopped moving.
+    await expect
+      .poll(async () => {
+        const before = (await bar.boundingBox())!;
+        await phone.waitForTimeout(150);
+        const after = (await bar.boundingBox())!;
+        return before.x === after.x && before.width === after.width;
+      })
+      .toBe(true);
+    const barBox = (await bar.boundingBox())!;
+    const formBox = (await bar.getByRole('search').boundingBox())!;
+    const floorBox = (await bar.getByRole('combobox', { name: 'Floor' }).boundingBox())!;
+    const statusBox = (await bar.getByRole('combobox', { name: 'Status' }).boundingBox())!;
+    expect(Math.abs(formBox.x - (barBox.x + 24))).toBeLessThan(2); // 24px: the panel's side padding
+    expect(Math.abs(statusBox.x + statusBox.width - (barBox.x + barBox.width - 24))).toBeLessThan(2);
+    expect(Math.abs(floorBox.y - formBox.y)).toBeLessThan(6);
+    expect(floorBox.x - (formBox.x + formBox.width)).toBeGreaterThan(40);
     await phone.setViewportSize({ width: 390, height: 844 });
     // Phones: the dropdowns sit behind one sliders button (owner request 2026-12-13 "on mobile make filteration in one icon").
     const filters = phone.getByRole('button', { name: /^Filters/ });

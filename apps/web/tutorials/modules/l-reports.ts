@@ -40,7 +40,7 @@ export const reports: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to see your bookings in Reports.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. Reports-ൽ നിങ്ങളുടെ ബുക്കിംഗുകൾ എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to see your bookings in Reports.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. Reports-ൽ നിങ്ങളുടെ ബുക്കിംഗുകൾ എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Reports from the side menu. Reports are for the location you are working at, and for the dates at the top: this month to begin with.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Reports തുറക്കുക. നിങ്ങൾ ജോലി ചെയ്യുന്ന ലൊക്കേഷന്റെയും മുകളിലെ തീയതികളുടെയും റിപ്പോർട്ടുകളാണ് കാണുന്നത്: തുടക്കത്തിൽ ഈ മാസം.',
@@ -81,7 +81,7 @@ export const reports: TutorialScript[] = [
     start: '/dashboard',
     prepare: somePayments,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to see check-ins and check-outs in Reports.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. Reports-ൽ ചെക്ക്-ഇന്നുകളും ചെക്ക്-ഔട്ടുകളും എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to see check-ins and check-outs in Reports.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. Reports-ൽ ചെക്ക്-ഇന്നുകളും ചെക്ക്-ഔട്ടുകളും എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Reports from the side menu.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Reports തുറക്കുക.', run: (d) => openReports(d) },
       {
         en: 'Under Arrivals, Checked in and Checked out count the guests for the dates chosen.',
@@ -119,7 +119,7 @@ export const reports: TutorialScript[] = [
     start: '/dashboard',
     prepare: somePayments,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to see the money collected.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. വാങ്ങിയ പണം എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to see the money collected.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. വാങ്ങിയ പണം എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Reports from the side menu.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Reports തുറക്കുക.', run: (d) => openReports(d) },
       {
         en: 'Payments by method shows how much was collected in cash, card, UPI, bank transfer, and other methods, for the dates chosen.',
@@ -150,7 +150,7 @@ export const reports: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to see your room revenue.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ റൂം വരുമാനം എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to see your room revenue.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ റൂം വരുമാനം എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Reports from the side menu.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Reports തുറക്കുക.', run: (d) => openReports(d) },
       {
         en: 'Key figures shows the room revenue from the nights booked in these dates, before tax, and the average rate per night.',
@@ -185,7 +185,7 @@ export const reports: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to see how full your hotel is.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടൽ എത്രത്തോളം നിറഞ്ഞിരിക്കുന്നു എന്ന് എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to see how full your hotel is.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടൽ എത്രത്തോളം നിറഞ്ഞിരിക്കുന്നു എന്ന് എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Reports from the side menu.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Reports തുറക്കുക.', run: (d) => openReports(d) },
       {
         en: 'Occupancy, under Key figures, is the share of room nights sold: the nights booked, out of your rooms times the days chosen.',
@@ -212,7 +212,7 @@ export const reports: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to choose the dates of your reports.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ റിപ്പോർട്ടുകളുടെ തീയതികൾ എങ്ങനെ തിരഞ്ഞെടുക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to choose the dates of your reports.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ റിപ്പോർട്ടുകളുടെ തീയതികൾ എങ്ങനെ തിരഞ്ഞെടുക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Reports from the side menu. The period shown is under the title: this month to begin with.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Reports തുറക്കുക. കാണിക്കുന്ന കാലയളവ് തലക്കെട്ടിന് താഴെയുണ്ട്: തുടക്കത്തിൽ ഈ മാസം.',

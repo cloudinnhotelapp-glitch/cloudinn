@@ -1,4 +1,4 @@
-// The AI Assistant page (/ai-assistant, owner request 2026-12-12): chat with CloudInn in Malayalam, English or Manglish,
+// The AI Assistant page (/ai-assistant, owner request 2026-12-12): chat with CloudMyHotel in Malayalam, English or Manglish,
 // by typing or speaking. The assistant looks things up with the user's own permissions (availability, reservations,
 // guests, bills, occupancy, housekeeping) and can prepare a change (book, edit, cancel, check in, check out) that is made
 // only when the user presses Confirm on its card. Conversations are kept per user and location. Voice: the microphone

@@ -1,5 +1,5 @@
 // AI Assistant endpoints for business users (/api/v1/assistant, owner request 2026-12-12). Everything needs
-// "assistant.use" and an active location; each tool the model may call also needs that tool's own CloudInn permissions,
+// "assistant.use" and an active location; each tool the model may call also needs that tool's own CloudMyHotel permissions,
 // and every change is made only after the user confirms it (POST actions/:id/confirm). The business, location and user
 // always come from the server-side session. Chat, voice and speech have per-user rate limits because they cost money.
 import {

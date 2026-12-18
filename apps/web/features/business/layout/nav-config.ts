@@ -65,6 +65,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Room Availability', href: '/availability', icon: 'roomSearch', permission: 'reservations.manage', available: true },
       // Conference hall bookings: list, day view, and the hall bill (owner request 2026-11-27).
       { label: 'Conference Hall', href: '/conference-hall', icon: 'hall', permission: 'reservations.manage', available: true },
+      // Channel Manager (owner request 2026-12-18): online and direct rooms of one central inventory, channels, and sync log.
+      { label: 'Channel Manager', href: '/channel-manager', icon: 'sync', permission: 'channels.view', available: true },
       // Check-in and Check-out are not menu items (owner decision 2026-11-10): they are opened from the dashboard's room
       // cards, from reservations, and from favourites.
     ],
@@ -81,7 +83,7 @@ export const NAV_GROUPS: NavGroup[] = [
       // Hotel assets and equipment with purchase, vendor, warranty details, and document scans (owner request 2026-11-30).
       { label: 'Assets', href: '/assets', icon: 'briefcase', permission: 'assets.manage', available: true },
       // Money paid out for expenses, for Admins only (owner request 2026-11-27).
-      { label: 'Payouts', href: '/payouts', icon: 'payments', permission: 'payouts.manage', available: true },
+      { label: 'Expenses', href: '/payouts', icon: 'payments', permission: 'payouts.manage', available: true },
     ],
   },
   // Basic reports of the active location for Admins and Managers (owner request 2026-11-16).
@@ -94,7 +96,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Revenue', href: '/reports/revenue', icon: 'insights', permission: 'reports.view', available: true },
       { label: 'Monthly GST Statement', href: '/reports/gst-statement', icon: 'receipt', permission: 'reports.view', available: true },
       { label: 'Guest Rate Report', href: '/reports/guest-rates', icon: 'tag', permission: 'reports.view', available: true },
-      { label: 'Payout Report', href: '/reports/payouts', icon: 'wallet', permission: 'payouts.manage', available: true },
+      { label: 'Expense Report', href: '/reports/payouts', icon: 'wallet', permission: 'payouts.manage', available: true },
       { label: 'Subscription', href: '/my-subscription', icon: 'payments', permission: 'subscription.view', available: true },
     ],
   },
@@ -179,10 +181,11 @@ export const NAV_GROUPS: NavGroup[] = [
 // icons, and permissions are unchanged); anything not placed here is listed under "More".
 const CLASSIC_LAYOUT: { title: string; hrefs: string[] }[] = [
   { title: 'Dashboard', hrefs: ['/dashboard', '/favourites'] },
-  { title: 'Front Desk', hrefs: ['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries'] },
-  { title: 'Rooms', hrefs: ['/room-reservation', '/group-reservation', '/availability', '/conference-hall'] },
+  // Expenses (the payouts page) moved here from Reports (owner request 2026-12-18 "move to frond desk").
+  { title: 'Front Desk', hrefs: ['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries', '/payouts'] },
+  { title: 'Rooms', hrefs: ['/room-reservation', '/group-reservation', '/availability', '/conference-hall', '/channel-manager'] },
   { title: 'Housekeeping & Inventory', hrefs: ['/housekeeping', '/inventory', '/maintenance', '/assets'] },
-  { title: 'Reports', hrefs: ['/reports', '/reports/revenue', '/reports/gst-statement', '/reports/guest-rates', '/reports/payouts', '/payouts', '/my-subscription'] },
+  { title: 'Reports', hrefs: ['/reports', '/reports/revenue', '/reports/gst-statement', '/reports/guest-rates', '/reports/payouts', '/my-subscription'] },
   { title: 'Staff', hrefs: ['/attendance', '/attendance/history'] },
   { title: 'Staff Management', hrefs: ['/staff-management', '/staff-management/settings', '/staff-management/permissions', '/attendance/manage', '/attendance/report', '/salary', '/salary/report'] },
   { title: 'Marketing', hrefs: ['/ads', '/offers', '/website', '/all-in-one', '/refer-earn'] },
@@ -236,5 +239,5 @@ export function pageTitle(pathname: string): string {
   if (pathname === '/check-in' || pathname.startsWith('/check-in/')) return 'Check-in';
   if (pathname === '/check-out' || pathname.startsWith('/check-out/')) return 'Check-out';
   if (pathname.startsWith('/bills/')) return 'Bill';
-  return EXTRA_TITLES[pathname] ?? 'CloudInn';
+  return EXTRA_TITLES[pathname] ?? 'CloudMyHotel';
 }

@@ -24,7 +24,7 @@ async function signIn(page: Page, user: FixtureUser) {
 // Clicks Excel and checks the download is an Excel workbook (.xlsx is a ZIP archive, so it starts with "PK").
 async function downloadsExcel(page: Page, kind: string, scope: Page | Locator = page) {
   const [file] = await Promise.all([page.waitForEvent('download'), scope.getByRole('button', { name: 'Excel', exact: true }).click()]);
-  expect(file.suggestedFilename()).toMatch(new RegExp(`^cloudinn-${kind}-\\d{4}-\\d{2}-\\d{2}\\.xlsx$`));
+  expect(file.suggestedFilename()).toMatch(new RegExp(`^cloudmyhotel-${kind}-\\d{4}-\\d{2}-\\d{2}\\.xlsx$`));
   expect((await readFile((await file.path())!)).subarray(0, 2).toString()).toBe('PK');
 }
 
@@ -55,7 +55,7 @@ test.describe('Export and Import on the list pages', () => {
     const height = (name: string) => page.getByRole('button', { name, exact: true }).evaluate((el) => el.getBoundingClientRect().height);
     const boxHeight = await page.locator('#guest-id-type-filter').evaluate((el) => el.getBoundingClientRect().height);
     for (const name of ['Excel', 'PDF', 'Import']) expect(Math.abs((await height(name)) - boxHeight), name).toBeLessThanOrEqual(1);
-    // Excel downloads a workbook; PDF prints a report with CloudInn's headers.
+    // Excel downloads a workbook; PDF prints a report with CloudMyHotel's headers.
     await downloadsExcel(page, 'guests');
     await printsReport(page, 'Guests', ['Full name', 'Phone', 'Email', 'Address', 'City', 'State', 'Country', 'Postal code', 'Nationality', 'Date of birth', 'ID type', 'ID number', 'Notes', 'WhatsApp offers']);
 
@@ -63,7 +63,7 @@ test.describe('Export and Import on the list pages', () => {
     const dialog = page.getByRole('dialog', { name: 'Import guests' });
     await expect(dialog).toBeVisible();
     const [template] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download template' }).click()]);
-    expect(template.suggestedFilename()).toBe('cloudinn-guests-template.csv');
+    expect(template.suggestedFilename()).toBe('cloudmyhotel-guests-template.csv');
     // Nothing to import until a file is checked.
     await expect(dialog.getByRole('button', { name: 'Import guests' })).toBeDisabled();
 
@@ -79,7 +79,7 @@ test.describe('Export and Import on the list pages', () => {
     await dialog.getByLabel('Excel or CSV file').setInputFiles({ name: 'old-guests.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
     const check = dialog.getByTestId('import-check');
     await expect(check.getByText('New guests').locator('..')).toContainText('2');
-    await expect(check.getByText('Already in CloudInn', { exact: true }).locator('..')).toContainText('1');
+    await expect(check.getByText('Already in CloudMyHotel', { exact: true }).locator('..')).toContainText('1');
     await expect(check.getByText('With mistakes', { exact: true }).locator('..')).toContainText('1');
     await expect(check).toContainText('Guest Name → Full name');
     await expect(check).toContainText('Mobile No. → Phone');
@@ -90,7 +90,7 @@ test.describe('Export and Import on the list pages', () => {
 
     await dialog.getByRole('button', { name: 'Import 2 guests' }).click();
     await expect(dialog).toBeHidden();
-    await expect(page.getByText(/Import finished: 2 guests added; 1 row already in CloudInn skipped; 1 row with mistakes not imported\./).last()).toBeVisible();
+    await expect(page.getByText(/Import finished: 2 guests added; 1 row already in CloudMyHotel skipped; 1 row with mistakes not imported\./).last()).toBeVisible();
     // The list is refreshed and shows the new guests.
     await page.getByLabel('Search guests').fill(runId);
     await page.getByRole('button', { name: 'Search' }).click();
@@ -180,7 +180,7 @@ test.describe('Export and Import on the list pages', () => {
     const check = dialog.getByTestId('import-check');
     await expect(check.getByText('New past stays').locator('..')).toContainText('1');
     await expect(check).toContainText('Arrival → Check-in date');
-    await expect(check).toContainText('1 guest is not in CloudInn yet and will be added.');
+    await expect(check).toContainText('1 guest is not in CloudMyHotel yet and will be added.');
     await page.screenshot({ path: testInfo.outputPath('stays-import-check.png') });
     await dialog.getByRole('button', { name: 'Import 1 past stay' }).click();
     await expect(dialog).toBeHidden();

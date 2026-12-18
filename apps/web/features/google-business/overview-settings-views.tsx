@@ -1,8 +1,8 @@
 // Overview and Settings pages of Google Business Profile (owner request 2026-12-11).
 // Overview: connection, the active location's Google location, its rating summary, unread notifications, synchronization,
-// and links to every page. Settings (Admins): connect the Google account (OAuth 2.0 on Google's own consent screen; CloudInn
+// and links to every page. Settings (Admins): connect the Google account (OAuth 2.0 on Google's own consent screen; CloudMyHotel
 // never sees the password and tokens never reach the browser), finish the connection when Google sends the browser back,
-// link Google locations to CloudInn locations, register real-time notifications, synchronize, and disconnect.
+// link Google locations to CloudMyHotel locations, register real-time notifications, synchronize, and disconnect.
 'use client';
 
 import Link from 'next/link';
@@ -162,7 +162,7 @@ function Tile({ label, value, detail, href }: { label: string; value: string; de
 const OAUTH_ERRORS: Record<string, string> = {
   invalid_state: 'The Google sign-in link expired or was already used. Click Connect Google Account again.',
   access_denied: 'Google access was not allowed. Click Connect Google Account and choose Allow to continue.',
-  no_refresh_token: 'Google did not grant lasting access. Remove CloudInn from your Google account’s third-party access, then connect again.',
+  no_refresh_token: 'Google did not grant lasting access. Remove CloudMyHotel from your Google account’s third-party access, then connect again.',
   scope_missing: 'The permission to manage your Business Profile was not granted. Connect again and tick the Business Profile permission.',
   token_exchange_failed: 'Google did not complete the sign-in. Try connecting again.',
   google_error: 'Google reported a problem during sign-in. Try connecting again.',
@@ -170,7 +170,7 @@ const OAUTH_ERRORS: Record<string, string> = {
 
 export function GoogleSettingsView() {
   return (
-    <GoogleFrame title="Google Business Profile Settings" description="Connect the Google account, link Google locations to your CloudInn locations, and set up notifications." needsMapping={false}>
+    <GoogleFrame title="Google Business Profile Settings" description="Connect the Google account, link Google locations to your CloudMyHotel locations, and set up notifications." needsMapping={false}>
       {(ctx) => <Settings status={ctx.status} canManage={ctx.canManage} reload={ctx.reloadStatus} />}
     </GoogleFrame>
   );
@@ -240,7 +240,7 @@ function Settings({ status, canManage, reload }: { status: GoogleBusinessStatus;
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="m-0 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
-              You sign in on Google’s own page and allow CloudInn to manage your Business Profile. CloudInn never sees your Google password; access is stored encrypted on the server and you can disconnect at any time.
+              You sign in on Google’s own page and allow CloudMyHotel to manage your Business Profile. CloudMyHotel never sees your Google password; access is stored encrypted on the server and you can disconnect at any time.
             </p>
             <Button busy={busy} onClick={connect}>
               <Icon name="link" className="h-4 w-4" />
@@ -255,7 +255,7 @@ function Settings({ status, canManage, reload }: { status: GoogleBusinessStatus;
         open={disconnecting}
         tone="danger"
         title="Disconnect Google"
-        description="CloudInn’s access to your Google account is revoked and its tokens are deleted. Your Business Profile on Google is not changed, and reply and post history stays in CloudInn."
+        description="CloudMyHotel’s access to your Google account is revoked and its tokens are deleted. Your Business Profile on Google is not changed, and reply and post history stays in CloudMyHotel."
         confirmLabel="Disconnect"
         onConfirm={async () => {
           await apiRequest('POST', '/google-business/disconnect');
@@ -268,7 +268,7 @@ function Settings({ status, canManage, reload }: { status: GoogleBusinessStatus;
         open={unmapping !== null}
         tone="danger"
         title="Unlink Google location"
-        description={unmapping ? `Unlink “${unmapping.title}” from ${unmapping.cloudInnLocation.name}? Nothing changes on Google. The copied reviews, photos, and figures are removed from CloudInn; reply and post history is kept.` : ''}
+        description={unmapping ? `Unlink “${unmapping.title}” from ${unmapping.cloudInnLocation.name}? Nothing changes on Google. The copied reviews, photos, and figures are removed from CloudMyHotel; reply and post history is kept.` : ''}
         confirmLabel="Unlink"
         onConfirm={async () => {
           await apiRequest('DELETE', `/google-business/locations/${unmapping!.id}`);
@@ -314,7 +314,7 @@ function LocationMapping({ status, onChanged, onUnmap }: { status: GoogleBusines
           ))}
         </ul>
       ) : (
-        <p className="m-0 text-sm text-slate-500">No CloudInn location is linked to Google yet.</p>
+        <p className="m-0 text-sm text-slate-500">No CloudMyHotel location is linked to Google yet.</p>
       )}
       {accounts.error ? <ErrorState error={accounts.error} onRetry={accounts.reload} /> : null}
       {accounts.data && accounts.data.length === 0 ? <Alert tone="warning">This Google account manages no Business Profile. Connect the Google account that owns or manages the hotel’s profile.</Alert> : null}
@@ -345,11 +345,11 @@ function LocationMapping({ status, onChanged, onUnmap }: { status: GoogleBusines
                   {g.mappedTo ? (
                     <span className="text-xs font-semibold text-emerald-700">Linked to {g.mappedTo.name}</span>
                   ) : g.unavailable ? (
-                    <span className="text-xs text-slate-500">Linked to another CloudInn business</span>
+                    <span className="text-xs text-slate-500">Linked to another CloudMyHotel business</span>
                   ) : (
                     <span className="flex flex-wrap items-center gap-2">
-                      <select aria-label={`CloudInn location for ${g.title}`} className={`${inputClass} w-auto`} value={picks[g.name] ?? ''} onChange={(e) => setPicks({ ...picks, [g.name]: e.target.value })}>
-                        <option value="">Choose CloudInn location…</option>
+                      <select aria-label={`CloudMyHotel location for ${g.title}`} className={`${inputClass} w-auto`} value={picks[g.name] ?? ''} onChange={(e) => setPicks({ ...picks, [g.name]: e.target.value })}>
+                        <option value="">Choose CloudMyHotel location…</option>
                         {freeLocations.map((l) => (
                           <option key={l.id} value={l.id}>
                             {l.name}
@@ -397,8 +397,8 @@ function NotificationSetup({ status, onChanged }: { status: GoogleBusinessStatus
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="m-0 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
             {status.connection?.notificationsRegisteredAt
-              ? `Google sends new reviews and profile updates to CloudInn as they happen (registered ${formatWhen(status.connection.notificationsRegisteredAt)}).`
-              : 'Ask Google to tell CloudInn about new reviews and profile updates as they happen. Without it, CloudInn still checks Google regularly.'}
+              ? `Google sends new reviews and profile updates to CloudMyHotel as they happen (registered ${formatWhen(status.connection.notificationsRegisteredAt)}).`
+              : 'Ask Google to tell CloudMyHotel about new reviews and profile updates as they happen. Without it, CloudMyHotel still checks Google regularly.'}
           </p>
           <Button
             variant="secondary"
@@ -421,7 +421,7 @@ function NotificationSetup({ status, onChanged }: { status: GoogleBusinessStatus
           </Button>
         </div>
       ) : (
-        <p className="m-0 text-sm text-slate-500">Real-time notifications are not set up on this CloudInn server. CloudInn checks Google regularly instead.</p>
+        <p className="m-0 text-sm text-slate-500">Real-time notifications are not set up on this CloudMyHotel server. CloudMyHotel checks Google regularly instead.</p>
       )}
     </Card>
   );

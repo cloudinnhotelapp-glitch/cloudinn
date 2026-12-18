@@ -145,7 +145,7 @@ function CommissionPanel() {
     <div className="flex flex-col gap-5">
       <div className="grid gap-5 md:grid-cols-2">
         <RateCard value={`${FIRST}%`} title="First time" icon="percent" tone="green" body={`Of the first subscription payment of every hotel you bring to ${PRODUCT_NAME}.`} />
-        <RateCard value={`${RENEWAL}%`} title="Yearly renewal" icon="renew" tone="amber" delay={120} body="Of every yearly renewal payment, for as long as the hotel stays with CloudInn." />
+        <RateCard value={`${RENEWAL}%`} title="Yearly renewal" icon="renew" tone="amber" delay={120} body="Of every yearly renewal payment, for as long as the hotel stays with CloudMyHotel." />
       </div>
       <p className="m-0 text-center text-sm text-slate-500">Standard rates. The exact rates for your referrals are the ones on your coupon, fixed when the hotel is linked to you.</p>
     </div>
@@ -371,7 +371,7 @@ export function ResellerMobileContact({ message = `Hello ${PRODUCT_NAME}, I woul
   return (
     <>
       <div aria-hidden="true" className="h-[54px] md:hidden" />
-      <nav aria-label="Contact the CloudInn team" data-testid="mobile-contact" className="fixed inset-x-0 bottom-0 z-40 flex shadow-[0_-4px_20px_rgba(0,0,0,0.07)] md:hidden">
+      <nav aria-label="Contact the CloudMyHotel team" data-testid="mobile-contact" className="fixed inset-x-0 bottom-0 z-40 flex shadow-[0_-4px_20px_rgba(0,0,0,0.07)] md:hidden">
         <a href={telHref(phone)} className="flex flex-1 items-center justify-center gap-2 bg-white px-2 py-[15px] text-[15px] font-bold text-slate-900 no-underline">
           <Icon name="phone" filled className="h-5 w-5" />
           Call Now

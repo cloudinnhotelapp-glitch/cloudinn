@@ -119,7 +119,7 @@ export async function recordTutorial(browser: Browser, script: TutorialScript, l
     category: CATEGORY_NAMES[script.category]?.[language] ?? script.category,
     languageLabel: LANGUAGE_LABELS[language],
     closing: language === 'ml' ? 'പൂർത്തിയായി' : 'You have completed',
-    brand: 'CloudInn Tutorial',
+    brand: 'CloudMyHotel Tutorial',
   };
   const videoFile = path.join(folder, `${script.id}.${language}.webm`);
   const seconds = await composeVideo(browser, { frames, recordingSeconds, marks: director.marks, card, out: videoFile });

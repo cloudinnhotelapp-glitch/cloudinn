@@ -405,7 +405,7 @@ export class ReferralProgramService {
       wallet,
       credited
         ? { type: 'CASHBACK_CREDITED', available: amount, earned: amount, cashbackId: cashback.id, description: `Cashback for referring ${referral.referred.name}.`, superAdminId: actor.superAdminId }
-        : { type: 'CASHBACK_PENDING', pending: amount, cashbackId: cashback.id, description: `Cashback for referring ${referral.referred.name}, waiting for CloudInn's approval.`, superAdminId: actor.superAdminId },
+        : { type: 'CASHBACK_PENDING', pending: amount, cashbackId: cashback.id, description: `Cashback for referring ${referral.referred.name}, waiting for CloudMyHotel's approval.`, superAdminId: actor.superAdminId },
     );
     await this.audit.record({ ...actor, businessId: referral.referrerBusinessId, action: credited ? 'referral_cashback.credited' : 'referral_cashback.created', entityType: 'ReferralCashback', entityId: cashback.id, metadata: { referralId: referral.id, paymentId: payment.id, amount: amount.toFixed(2), currency } }, tx);
   }
@@ -458,7 +458,7 @@ export class ReferralProgramService {
         where: { id: cashback.id },
         data: { status: 'CREDITED', decidedAt: new Date(), decidedBySuperAdminId: actor.superAdminId ?? null, expiresAt: settings.cashbackExpiryDays ? new Date(Date.now() + settings.cashbackExpiryDays * DAY_MS) : null },
       });
-      await postReferral(tx, wallet, { type: 'CASHBACK_CREDITED', available: cashback.amount, pending: cashback.amount.neg(), earned: cashback.amount, cashbackId: cashback.id, description: `Cashback for referring ${cashback.referral.referred.name}, approved by CloudInn.`, superAdminId: actor.superAdminId });
+      await postReferral(tx, wallet, { type: 'CASHBACK_CREDITED', available: cashback.amount, pending: cashback.amount.neg(), earned: cashback.amount, cashbackId: cashback.id, description: `Cashback for referring ${cashback.referral.referred.name}, approved by CloudMyHotel.`, superAdminId: actor.superAdminId });
       await this.audit.record({ ...actor, businessId: cashback.businessId, action: 'referral_cashback.approved', entityType: 'ReferralCashback', entityId: cashback.id, metadata: { amount: money(cashback.amount), currency: cashback.currency } }, tx);
       return cashback.referralId;
     });
@@ -631,7 +631,7 @@ export class ReferralProgramService {
       programEnabled: settings.enabled,
       code: settings.enabled ? code : null,
       linkPath: settings.enabled && code ? `/home?ref=${code}` : null,
-      unavailableReason: !settings.enabled ? 'The referral program is not running at the moment.' : code ? null : 'Your referral code appears once your business has an active CloudInn subscription.',
+      unavailableReason: !settings.enabled ? 'The referral program is not running at the moment.' : code ? null : 'Your referral code appears once your business has an active CloudMyHotel subscription.',
       offerText: settings.enabled && settings.offerType !== 'NONE' ? referralOfferText({ type: settings.offerType, value: settingsValues.offerValue, currency: settings.offerCurrency }) : null,
       cashbackText: settings.enabled && settings.cashbackValue.gt(0) ? referralCashbackText(settingsValues) : null,
       totals: { referrals: referrals.length, pending: referrals.filter((row) => row.status === 'PENDING').length, successful: referrals.filter((row) => row.status === 'SUCCESSFUL').length },

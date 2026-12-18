@@ -1,5 +1,5 @@
 // Integration tests against the test database for configurable GRC numbering (owner request 2026-12-11: "Implement
-// configurable GRC numbering for each CloudInn business"): the standard numbers by default; only Admins (and the Super
+// configurable GRC numbering for each CloudMyHotel business"): the standard numbers by default; only Admins (and the Super
 // Admin) read and change the configuration; validation; custom numbers with prefix, starting number, and digits; simultaneous
 // check-ins never sharing a number; no number ever issued twice (lower starting numbers refused, prefixes changed and
 // changed back); issued cards left unchanged; an independent series per business; audit entries; database constraints.

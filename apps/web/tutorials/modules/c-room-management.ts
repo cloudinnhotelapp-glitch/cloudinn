@@ -53,8 +53,8 @@ export const roomManagement: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to see all the rooms of your hotel in one list.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഹോട്ടലിലെ എല്ലാ റൂമുകളും ഒരു ലിസ്റ്റിൽ എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to see all the rooms of your hotel in one list.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഹോട്ടലിലെ എല്ലാ റൂമുകളും ഒരു ലിസ്റ്റിൽ എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {
@@ -149,8 +149,8 @@ export const roomManagement: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to add a floor to your property.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. പ്രോപ്പർട്ടിയിലേക്ക് ഒരു നില എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to add a floor to your property.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. പ്രോപ്പർട്ടിയിലേക്ക് ഒരു നില എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {
@@ -229,8 +229,8 @@ export const roomManagement: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to add a room type and set its rates.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു റൂം തരം ചേർത്ത് അതിന്റെ നിരക്കുകൾ എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to add a room type and set its rates.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു റൂം തരം ചേർത്ത് അതിന്റെ നിരക്കുകൾ എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {
@@ -311,8 +311,8 @@ export const roomManagement: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to add a new room.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു പുതിയ റൂം എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to add a new room.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു പുതിയ റൂം എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {
@@ -394,8 +394,8 @@ export const roomManagement: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to change a room’s details.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു റൂമിന്റെ വിവരങ്ങൾ എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to change a room’s details.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു റൂമിന്റെ വിവരങ്ങൾ എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {
@@ -461,8 +461,8 @@ export const roomManagement: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to put a room under maintenance, for example for a repair.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു റൂം സർവീസിൽ നിന്ന് എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം, ഉദാഹരണത്തിന് ഒരു അറ്റകുറ്റപ്പണിക്കായി.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to put a room under maintenance, for example for a repair.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു റൂം സർവീസിൽ നിന്ന് എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം, ഉദാഹരണത്തിന് ഒരു അറ്റകുറ്റപ്പണിക്കായി.',
         run: (d) => d.wait(1500),
       },
       {
@@ -538,8 +538,8 @@ export const roomManagement: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to make a room available again after a repair.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അറ്റകുറ്റപ്പണിക്ക് ശേഷം ഒരു റൂം വീണ്ടും എങ്ങനെ ലഭ്യമാക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to make a room available again after a repair.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അറ്റകുറ്റപ്പണിക്ക് ശേഷം ഒരു റൂം വീണ്ടും എങ്ങനെ ലഭ്യമാക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {
@@ -613,8 +613,8 @@ export const roomManagement: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to check which rooms are free on the dates a guest asks for.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അതിഥി ചോദിക്കുന്ന തീയതികളിൽ ഏതൊക്കെ റൂമുകൾ ഒഴിവാണെന്ന് എങ്ങനെ പരിശോധിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to check which rooms are free on the dates a guest asks for.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അതിഥി ചോദിക്കുന്ന തീയതികളിൽ ഏതൊക്കെ റൂമുകൾ ഒഴിവാണെന്ന് എങ്ങനെ പരിശോധിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {
@@ -698,8 +698,8 @@ export const roomManagement: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to use the room calendar.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. റൂം കലണ്ടർ എങ്ങനെ ഉപയോഗിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to use the room calendar.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. റൂം കലണ്ടർ എങ്ങനെ ഉപയോഗിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {
@@ -796,13 +796,13 @@ export const roomManagement: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to manage housekeeping: which rooms need cleaning, and who cleans them.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഹൗസ്‌കീപ്പിംഗ് എങ്ങനെ കൈകാര്യം ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം: ഏതൊക്കെ റൂമുകൾ വൃത്തിയാക്കണം, ആര് വൃത്തിയാക്കും.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to manage housekeeping: which rooms need cleaning, and who cleans them.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഹൗസ്‌കീപ്പിംഗ് എങ്ങനെ കൈകാര്യം ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം: ഏതൊക്കെ റൂമുകൾ വൃത്തിയാക്കണം, ആര് വൃത്തിയാക്കും.',
         run: (d) => d.wait(1500),
       },
       {
-        en: 'When a guest checks out, CloudInn adds a cleaning task for the room by itself. Open Housekeeping in the menu.',
-        ml: 'അതിഥി ചെക്ക്-ഔട്ട് ചെയ്യുമ്പോൾ CloudInn ആ റൂമിനായി ഒരു ക്ലീനിംഗ് ടാസ്ക് സ്വയം ചേർക്കുന്നു. മെനുവിൽ Housekeeping തുറക്കുക.',
+        en: 'When a guest checks out, CloudMyHotel adds a cleaning task for the room by itself. Open Housekeeping in the menu.',
+        ml: 'അതിഥി ചെക്ക്-ഔട്ട് ചെയ്യുമ്പോൾ CloudMyHotel ആ റൂമിനായി ഒരു ക്ലീനിംഗ് ടാസ്ക് സ്വയം ചേർക്കുന്നു. മെനുവിൽ Housekeeping തുറക്കുക.',
         run: async (d) => {
           await d.click(nav(d.page).getByRole('link', { name: 'Housekeeping', exact: true }));
           await d.page.getByRole('heading', { name: 'Housekeeping', level: 1 }).waitFor();
@@ -893,8 +893,8 @@ export const roomManagement: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to set up a conference hall, so you can book it for meetings and events.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. മീറ്റിംഗുകൾക്കും പരിപാടികൾക്കും ബുക്ക് ചെയ്യാൻ ഒരു കോൺഫറൻസ് ഹാൾ എങ്ങനെ സജ്ജമാക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to set up a conference hall, so you can book it for meetings and events.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. മീറ്റിംഗുകൾക്കും പരിപാടികൾക്കും ബുക്ക് ചെയ്യാൻ ഒരു കോൺഫറൻസ് ഹാൾ എങ്ങനെ സജ്ജമാക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
         run: (d) => d.wait(1500),
       },
       {

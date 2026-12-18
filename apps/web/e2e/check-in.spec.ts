@@ -12,6 +12,13 @@ const runId = randomBytes(3).toString('hex').toUpperCase();
 // A tiny but genuine PNG (the server checks the file's real content).
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
+// A "YYYY-MM-DD" date some days after another.
+function addDaysTo(date: string | null, days: number): string {
+  const next = new Date(`${date}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + days);
+  return next.toISOString().slice(0, 10);
+}
+
 // Signs in through the user's role login page, choosing the first location when asked.
 async function signIn(page: Page, user: FixtureUser) {
   await page.goto(`/login/${user.role.toLowerCase()}`);
@@ -77,6 +84,7 @@ test.describe.serial('Check-in', () => {
     // The actual rate is shown read-only; a Receptionist (no rate override permission) cannot change the given rate either.
     await expect(page.getByLabel(/^Actual rate for room /)).toHaveAttribute('readonly', '');
     await expect(page.getByLabel(/^Actual rate for room /)).toHaveValue('3000.00');
+    await expect(page.getByLabel(/^Actual rate for room /)).toHaveCSS('cursor', 'not-allowed');
     await expect(page.getByLabel(/^Given rate for room /)).toHaveAttribute('readonly', '');
     await expect(page.getByText('Only Admins and Managers can give a different rate.')).toBeVisible();
 
@@ -85,11 +93,18 @@ test.describe.serial('Check-in', () => {
     const guestStep = page.getByRole('region', { name: 'Guest and ID' });
     await expect(guestStep).toContainText(guestName);
     await expect(guestStep).toContainText('ID type missing');
-    await page.getByRole('button', { name: 'Review check-in' }).click();
+    await page.getByRole('button', { name: 'Check-in', exact: true }).click();
     await expect(page.getByText('Add the guest’s ID type before check-in (Edit guest details).')).toBeVisible();
     await guestStep.getByRole('button', { name: 'Edit guest details' }).click();
     const editGuest = page.getByRole('dialog', { name: 'Edit guest' });
     await editGuest.getByLabel('ID type').selectOption('PASSPORT');
+    // The ID number is required (owner request 2026-12-18 "make id number required").
+    await editGuest.getByLabel(/^ID number/).fill(`PA${Date.now()}`);
+    // The guest's GST number sits in the guest popup (owner request 2026-12-18 "guest gst number inside guest adding
+    // popup"), typed in capitals; the GRC prints it below.
+    const gstin = editGuest.getByLabel('GST No (guest GSTIN, if any)');
+    await gstin.fill('29abcde1234f1z5');
+    await expect(gstin).toHaveValue('29ABCDE1234F1Z5');
     await editGuest.getByRole('button', { name: 'Save changes' }).click();
     await expect(editGuest).toBeHidden();
     await expect(guestStep).not.toContainText('ID type missing');
@@ -145,7 +160,7 @@ test.describe.serial('Check-in', () => {
     await expect(upload).toBeHidden();
 
     // Nothing chosen for payment: the browser asks for a decision first.
-    await page.getByRole('button', { name: 'Review check-in' }).click();
+    await page.getByRole('button', { name: 'Check-in', exact: true }).click();
     await expect(page.getByText('Record the payment received, or choose “No payment received”.')).toBeVisible();
 
     const payment = page.getByRole('region', { name: 'Payment' });
@@ -155,8 +170,11 @@ test.describe.serial('Check-in', () => {
     await payment.getByLabel('Reference').fill(`SLIP-${runId}`);
     await expect(page.getByRole('complementary', { name: 'Estimate' })).toContainText('₹1,000.00');
     await page.getByLabel('Purpose of visit').fill('Business');
+    // The GST number is entered on the guest popup, not on the check-in page (owner request 2026-12-18).
+    // (The closed guest popup may stay in the page, hidden.)
+    await expect(page.getByLabel('GST No (guest GSTIN, if any)')).toBeHidden();
     await page.screenshot({ path: testInfo.outputPath('check-in-reservation.png'), fullPage: true });
-    await page.getByRole('button', { name: 'Review check-in' }).click();
+    await page.getByRole('button', { name: 'Check-in', exact: true }).click();
 
     const review = page.getByRole('dialog', { name: `Confirm check-in of ${reservationNumber}` });
     await expect(review).toContainText(guestName);
@@ -171,6 +189,7 @@ test.describe.serial('Check-in', () => {
     await expect(card).toContainText(guestName);
     await expect(card).toContainText(`${checkedInRoom} · Deluxe`);
     await expect(card).toContainText('Business');
+    await expect(card).toContainText('GST No (guest GSTIN)29ABCDE1234F1Z5');
     await expect(card).toContainText('Card ₹1,000.00');
     await expect(card).toContainText('Outstanding balance');
     await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
@@ -238,9 +257,57 @@ test.describe.serial('Check-in', () => {
     await page.getByRole('link', { name: /Walk-in check-in/ }).click();
     await expect(page.getByRole('heading', { name: 'Walk-in check-in', level: 1 })).toBeVisible();
 
+    // Check-in and check-out sit together on one line, and the check-out date is optional (owner request 2026-12-18).
+    const stay = page.getByTestId('stay-dates');
+    const summary = page.getByTestId('stay-summary');
+    // Check-out date and time are one field (owner request 2026-12-18 "make this fields in one field").
+    const checkOut = stay.getByLabel('Check-out (optional)');
+    await expect(checkOut).toHaveAttribute('type', 'datetime-local');
+    await expect(stay.getByLabel('Check-out time')).toHaveCount(0);
+    await expect(checkOut).not.toHaveAttribute('aria-required', 'true');
+    // Nights or hours is chosen first, above the dates, as buttons (owner request 2026-12-18 "make this section
+    // userfriendly"); Hours swaps the date for the number of hours, and Nights brings it back.
+    const stayBy = stay.getByRole('radiogroup', { name: 'Stay type' });
+    expect((await stayBy.boundingBox())!.y).toBeLessThan((await checkOut.boundingBox())!.y);
+    await expect(stayBy.getByRole('radio', { name: 'Nights' })).toHaveAttribute('aria-checked', 'true');
+    await stayBy.getByRole('radio', { name: /^Hours/ }).click();
+    await expect(checkOut).toHaveCount(0);
+    await expect(stay.getByRole('combobox', { name: /^Hours/ })).toBeVisible();
+    // No room of this hotel has hourly prices here (hourly-stays puts them back to none), so the page says so, and the
+    // rooms are grey "Not sold by the hour", not blue "Reserved" (owner question 2026-12-18 "when i choose hours display
+    // like this why?").
+    await expect(page.getByText('No room here has hourly prices yet.')).toBeVisible();
+    await expect(page.getByTestId('room-legend')).toContainText('Not sold by the hour');
+    const unpriced = page.getByRole('list', { name: 'Rooms' }).locator('label[title$=": Not sold by the hour"] > span[data-status]');
+    await expect(unpriced.first()).toBeVisible();
+    expect(await unpriced.evaluateAll((tiles) => tiles.filter((t) => t.getAttribute('data-status') === 'RESERVED').length)).toBe(0);
+    await expect(unpriced.and(page.locator('[data-status="INACTIVE"]')).first()).toBeVisible();
+    await stayBy.getByRole('radio', { name: 'Nights' }).click();
+    await expect(checkOut).toBeVisible();
+    const tops = await Promise.all(['Check-in', 'Check-out (optional)'].map(async (label) => Math.round((await stay.getByLabel(label, { exact: true }).boundingBox())!.y)));
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
+    // Fields staff can change have the same background as the other fields (Adults here); the fixed check-in is grey with a
+    // not-allowed cursor (owner requests 2026-12-18).
+    const fieldBg = await page.getByRole('spinbutton', { name: /^Adults/ }).evaluate((el) => getComputedStyle(el).backgroundColor);
+    await expect(checkOut).toHaveCSS('background-color', fieldBg);
+    await expect(stay.getByLabel('Check-in', { exact: true })).toHaveCSS('cursor', 'not-allowed');
+    await expect(stay.getByLabel('Check-in', { exact: true })).not.toHaveCSS('background-color', fieldBg);
+    await expect(summary).toHaveText(/^1 night: leaves \d{1,2} \w{3,4} \d{4}/);
+    // The green stay line sits below Adults and Children (owner request 2026-12-18).
+    expect((await summary.boundingBox())!.y).toBeGreaterThan((await page.getByRole('spinbutton', { name: /^Children/ }).boundingBox())!.y);
+    // No quick night buttons (owner request 2026-12-18 "no need this section"): the date is picked in the field.
+    await expect(stay.getByRole('group', { name: 'Length of stay' })).toHaveCount(0);
+    await checkOut.fill(`${addDaysTo((await checkOut.getAttribute('min'))!.slice(0, 10), 2)}T10:30`);
+    await expect(summary).toHaveText(/^3 nights: leaves .*, 10:30 am/);
+    await page.screenshot({ path: testInfo.outputPath('walk-in-stay.png') });
+    // Left empty, the guest is still checked in: the room is booked for one night (this check-in goes on without a date).
+    await checkOut.fill('');
+    await expect(summary).toHaveText(/^No check-out date chosen: booked for 1 night, until /);
+
     // The browser lists what is missing before review.
-    await page.getByRole('button', { name: 'Review check-in' }).click();
+    await page.getByRole('button', { name: 'Check-in', exact: true }).click();
     await expect(page.getByText('Choose an available room.')).toBeVisible();
+    await expect(page.getByText(/^Choose a check-out date/)).toHaveCount(0);
     await expect(page.getByText('Choose a guest or add a new one.')).toBeVisible();
 
     // The same room grid as a group check-in (owner request 2026-11-24): free rooms green, the others red.
@@ -264,6 +331,11 @@ test.describe.serial('Check-in', () => {
     await expect(selected).toContainText(room);
     await expect(selected).toContainText('Standard rate');
     await expect(selected).toContainText('₹3,000.00');
+    // The actual rate cannot be changed, and a Receptionist cannot give another rate: both look fixed (owner request 2026-12-18).
+    for (const label of [/^Actual rate \/ night/, /^Given rate \/ night/]) {
+      await expect(page.getByLabel(label)).toHaveAttribute('readonly', '');
+      await expect(page.getByLabel(label)).toHaveCSS('cursor', 'not-allowed');
+    }
     // Started from the Check-in page (no room chosen on the dashboard), the list stays visible.
     await expect(free).toBeVisible();
     await expect(page.getByRole('button', { name: 'Change room' })).toHaveCount(0);
@@ -273,6 +345,8 @@ test.describe.serial('Check-in', () => {
     await add.getByLabel('Full name').fill(walkInName);
     await add.getByLabel('Mobile number').fill('+91 98470 66666');
     await add.getByLabel('ID type').selectOption('NATIONAL_ID');
+    // The ID number is required (owner request 2026-12-18 "make id number required").
+    await add.getByLabel(/^ID number/).fill(`NA${Date.now()}`);
     // The ID files are added in two ways at check-in, from the computer or a printer scan (owner request 2026-11-30
     // "add on checkin"): the front from the computer, the back from the printer's scan folder (a stand-in folder, since
     // the folder dialog belongs to the operating system).
@@ -302,12 +376,17 @@ test.describe.serial('Check-in', () => {
     await expect(page.getByRole('region', { name: 'Guest and ID' })).toContainText(walkInName);
     // Both files were uploaded to the new guest.
     await expect(page.getByRole('region', { name: 'Guest and ID' }).getByRole('list', { name: 'Uploaded ID documents' }).getByRole('listitem')).toHaveCount(2);
+    // A red 'Remove guest' button takes the guest off this check-in (owner request 2026-12-18; was 'Change guest').
+    const removeGuest = page.getByRole('region', { name: 'Guest and ID' }).getByRole('button', { name: 'Remove guest' });
+    await expect(removeGuest).toHaveCSS('background-color', /^(oklch\(0\.63|rgb\(239, 68, 68|lab\(55\.4)/);
+    await expect(page.getByRole('button', { name: 'Change guest' })).toHaveCount(0);
 
     await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
     await page.screenshot({ path: testInfo.outputPath('check-in-walk-in.png'), fullPage: true });
-    await page.getByRole('button', { name: 'Review check-in' }).click();
+    await page.getByRole('button', { name: 'Check-in', exact: true }).click();
     const review = page.getByRole('dialog', { name: 'Confirm walk-in check-in' });
     await expect(review).toContainText(walkInName);
+    await expect(review).toContainText('(1 night)');
     await expect(review).toContainText('No payment received');
     // The review names the location (owner request 2026-12-08); a Receptionist with one location has nothing to change.
     await expect(review.getByTestId('location-check-name')).toHaveText(fixture().hotel.locations[0]!.name);
@@ -392,7 +471,7 @@ test('checks in a group of walk-in guests in several rooms', async ({ browser },
   await grid.getByRole('checkbox', { name: 'Room 101' }).check();
   const free = page.getByRole('table', { name: 'Selected rooms' });
   await expect(free.getByRole('row')).toHaveCount(2);
-  await page.getByRole('button', { name: 'Review check-in' }).click();
+  await page.getByRole('button', { name: 'Check-in', exact: true }).click();
   await expect(page.getByText('Tick at least two rooms for a group check-in.')).toBeVisible();
   await expect(page.getByText('Choose the group leader or add a new guest.')).toBeVisible();
 
@@ -405,7 +484,7 @@ test('checks in a group of walk-in guests in several rooms', async ({ browser },
   await expect(page.getByTestId('group-selection')).toHaveText('2 rooms · 3 adults, 1 child');
   // Too many guests for room 102 (it sleeps 2) is caught before review.
   await free.getByLabel('Adults in room 102').fill('2');
-  await page.getByRole('button', { name: 'Review check-in' }).click();
+  await page.getByRole('button', { name: 'Check-in', exact: true }).click();
   await expect(page.getByText('Room 102 sleeps at most 2 with 0 extra bed(s).')).toBeVisible();
   await free.getByLabel('Adults in room 102').fill('1');
 
@@ -414,6 +493,8 @@ test('checks in a group of walk-in guests in several rooms', async ({ browser },
   await add.getByLabel('Full name').fill(leader);
   await add.getByLabel('Mobile number').fill('+91 98470 88888');
   await add.getByLabel('ID type').selectOption('AADHAAR');
+  // The ID number is required (owner request 2026-12-18 "make id number required").
+  await add.getByLabel(/^ID number/).fill(String(Date.now()).slice(-12));
   await add.getByLabel('ID files').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PNG });
   await add.getByRole('button', { name: 'Add guest' }).click();
   await expect(add).toBeHidden();
@@ -421,7 +502,7 @@ test('checks in a group of walk-in guests in several rooms', async ({ browser },
 
   await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath('group-check-in.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Review check-in' }).click();
+  await page.getByRole('button', { name: 'Check-in', exact: true }).click();
   const review = page.getByRole('dialog', { name: 'Confirm group check-in' });
   await expect(review).toContainText(leader);
   await expect(review.getByTestId('group-review-rooms')).toHaveText('101 (2 adults) · 102 (1 adult, 1 child)');
@@ -486,7 +567,7 @@ test('gives a group check-in a percentage or fixed-amount discount', async ({ br
   await discount.getByLabel('Group discount').selectOption('PERCENT');
   await discount.getByLabel('Discount (%)').fill('150');
   await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
-  await page.getByRole('button', { name: 'Review check-in' }).click();
+  await page.getByRole('button', { name: 'Check-in', exact: true }).click();
   await expect(page.getByText('A percentage discount can be at most 100%.')).toBeVisible();
   await expect(page.getByText('Enter a reason for the discount.')).toBeVisible();
   await discount.getByLabel('Discount (%)').fill('10');
@@ -500,11 +581,13 @@ test('gives a group check-in a percentage or fixed-amount discount', async ({ br
   await add.getByLabel('Full name').fill(`Discount Group ${runId}`);
   await add.getByLabel('Mobile number').fill('+91 98470 77777');
   await add.getByLabel('ID type').selectOption('AADHAAR');
+  // The ID number is required (owner request 2026-12-18 "make id number required").
+  await add.getByLabel(/^ID number/).fill(String(Date.now()).slice(-12));
   await add.getByLabel('ID files').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PNG });
   await add.getByRole('button', { name: 'Add guest' }).click();
   await expect(add).toBeHidden();
   await page.screenshot({ path: testInfo.outputPath('group-discount.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Review check-in' }).click();
+  await page.getByRole('button', { name: 'Check-in', exact: true }).click();
   await page.getByRole('dialog', { name: 'Confirm group check-in' }).getByRole('button', { name: 'Confirm check-in' }).click();
   await expect(page).toHaveURL(/\/registration-cards\/[0-9a-f-]{36}$/);
 
@@ -516,5 +599,103 @@ test('gives a group check-in a percentage or fixed-amount discount', async ({ br
   await expect(page.getByText('Group discount (10%)')).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Totals' })).toContainText('₹3,024.00');
   await page.screenshot({ path: testInfo.outputPath('group-discount-checkout.png'), fullPage: true });
+  await page.close();
+});
+
+// Check-in options (owner request 2026-12-18, "add these option while checkin"): Nights, 24 hours, or Hours as one
+// Stay type, Chargeable or Complimentary (Admins and Managers, with a reason), and the guest type with its name; the review
+// and the reservation show them, and a complimentary room costs nothing.
+test('checks a walk-in in with the check-in options', async ({ browser }, testInfo) => {
+  const reception = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await signIn(reception, fixture().hotel.users.RECEPTIONIST);
+  await reception.goto('/check-in/walk-in');
+  // A Receptionist cannot change rates, so cannot give a complimentary room.
+  const receptionCharges = reception.getByRole('radiogroup', { name: 'Charges' });
+  await expect(receptionCharges.getByRole('radio', { name: 'Chargeable' })).toHaveAttribute('aria-checked', 'true');
+  await expect(receptionCharges.getByRole('radio', { name: 'Complimentary' })).toBeDisabled();
+  await expect(reception.getByTestId('check-in-options-hint')).toHaveText('Only users who can change room rates can give a complimentary room.');
+  await reception.close();
+
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await signIn(page, fixture().hotel.users.MANAGER);
+  await page.goto('/check-in/walk-in');
+  const stay = page.getByTestId('stay-dates');
+  // One "Stay type" choice (owner request 2026-12-18 "make simple logic"): Nights (the location's default here), 24
+  // hours, or Hours, with a line saying what the picked one means. 24 hours makes the check-out time the arrival time
+  // and counts days.
+  const stayType = stay.getByRole('radiogroup', { name: 'Stay type' });
+  await expect(stayType.getByRole('radio')).toHaveText(['Nights', '24 hours', 'Hours']);
+  await expect(stayType.getByRole('radio', { name: 'Nights' })).toHaveAttribute('aria-checked', 'true');
+  await expect(stay.getByTestId('stay-type-hint')).toHaveText('The guest leaves at the check-out time on the check-out date.');
+  await expect(stay.getByRole('radiogroup', { name: 'Check-out' })).toHaveCount(0);
+  await expect(stay.getByLabel('Check-out (optional)')).toHaveAttribute('type', 'datetime-local');
+  await stayType.getByRole('radio', { name: 'Hours', exact: true }).click();
+  await expect(stay.getByTestId('stay-type-hint')).toHaveText('A short stay of 3 to 12 hours from now.');
+  await stayType.getByRole('radio', { name: '24 hours' }).click();
+  await expect(stayType.getByRole('radio', { name: '24 hours' })).toHaveAttribute('aria-checked', 'true');
+  await expect(stay.getByTestId('stay-type-hint')).toHaveText(/^Each day lasts 24 hours from arrival/);
+  // Under 24 hours only the date is picked; the time is the arrival time.
+  await expect(stay.getByLabel('Check-out (optional)')).toHaveAttribute('type', 'date');
+  await expect(stay.getByTestId('walkin-check-out-time-note')).toHaveText(/^Leaves at \d{1,2}:\d\d [ap]m, the same time as arrival\.$/);
+  await expect(page.getByTestId('stay-summary')).toHaveText(/^1 day: leaves /);
+  // The check-in is now, shown read-only.
+  await expect(stay.getByLabel('Check-in', { exact: true })).toHaveValue(/, now \(\d{1,2}:\d\d [ap]m\)$/);
+  // The hotel location is chosen by the title, not among the guest's details (owner request 2026-12-18).
+  const atLocation = page.getByLabel('Checking in at');
+  await expect(atLocation).toBeVisible();
+  await expect(stay.getByLabel('Checking in at')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Stay' }).getByLabel('Location', { exact: true })).toHaveCount(0);
+  expect((await atLocation.boundingBox())!.y).toBeLessThan((await stay.boundingBox())!.y);
+  await page.screenshot({ path: testInfo.outputPath('stay-type.png'), clip: { x: 0, y: 0, width: 1440, height: 700 } });
+
+  const free = page.getByRole('list', { name: 'Rooms' });
+  await free.getByRole('radio', { disabled: false }).first().check();
+  const estimate = page.getByRole('complementary', { name: 'Estimate' });
+  await expect(estimate).toContainText('₹3,360.00');
+
+  // Complimentary needs a reason; the estimate drops to nothing.
+  const options = page.getByTestId('check-in-options');
+  await options.getByRole('radiogroup', { name: 'Charges' }).getByRole('radio', { name: 'Complimentary' }).click();
+  await expect(estimate).not.toContainText('₹3,360.00');
+  await expect(page.getByTestId('check-in-options-hint')).toHaveText('Complimentary: the room and extra beds are free; food and services are still charged.');
+  // Agent (guide), with the guide's name.
+  const guestType = options.getByRole('radiogroup', { name: 'Guest type' });
+  await expect(guestType.getByRole('radio')).toHaveText(['Direct', 'Travel agency (booking channel)', 'Agent (guide)', 'Company guest']);
+  await expect(guestType.getByRole('radio', { name: 'Direct' })).toHaveAttribute('aria-checked', 'true');
+  await expect(options.getByLabel(/name \(optional\)$/)).toHaveCount(0);
+  await guestType.getByRole('radio', { name: 'Agent (guide)' }).click();
+  await options.getByLabel('Agent or guide name (optional)').fill('Ravi');
+
+  await page.getByRole('button', { name: 'New guest' }).click();
+  const add = page.getByRole('dialog', { name: 'Add guest' });
+  await add.getByLabel('Full name').fill(`Options Guest ${runId}`);
+  await add.getByLabel('Mobile number').fill('+91 98470 55555');
+  await add.getByLabel('ID type').selectOption('AADHAAR');
+  // The ID number is required (owner request 2026-12-18 "make id number required").
+  await add.getByLabel(/^ID number/).fill(String(Date.now()).slice(-12));
+  await add.getByLabel('ID files').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PNG });
+  await add.getByRole('button', { name: 'Add guest' }).click();
+  await expect(add).toBeHidden();
+  await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
+  await page.getByRole('button', { name: 'Check-in', exact: true }).click();
+  await expect(page.getByText('Enter a reason for the complimentary stay (at least 3 characters).')).toBeVisible();
+  await options.getByLabel('Reason for the complimentary stay').fill('Guide stays free');
+  await page.screenshot({ path: testInfo.outputPath('check-in-options.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Check-in', exact: true }).click();
+  const review = page.getByRole('dialog', { name: 'Confirm walk-in check-in' });
+  await expect(review.getByTestId('review-charges')).toHaveText('Complimentary (Guide stays free)');
+  await expect(review.getByTestId('review-guest-type')).toHaveText('Agent (guide): Ravi');
+  await expect(review).toContainText('(24-hour check-in)');
+  await expect(review).toContainText('₹0.00');
+  // A Manager with several locations confirms at the named location.
+  await review.getByRole('button', { name: /^Confirm check-in at / }).click();
+  await expect(page).toHaveURL(/\/registration-cards\/[0-9a-f-]{36}$/);
+
+  // The reservation shows the guest type and the complimentary room.
+  const reservationId = page.url().split('/').pop()!;
+  await page.goto(`/reservations/${reservationId}`);
+  await expect(page.getByText('Agent (guide): Ravi')).toBeVisible();
+  await expect(page.getByText('Complimentary: Guide stays free')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('check-in-options-reservation.png'), fullPage: true });
   await page.close();
 });

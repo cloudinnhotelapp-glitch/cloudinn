@@ -69,8 +69,8 @@ export function configureApp(app: INestApplication): void {
     const document = SwaggerModule.createDocument(
       app,
       new DocumentBuilder()
-        .setTitle('CloudInn API')
-        .setDescription('REST API for CloudInn, the internal hotel operations platform. Cookie sessions; send the x-csrf-token header on POST/PUT/PATCH/DELETE.')
+        .setTitle('CloudMyHotel API')
+        .setDescription('REST API for CloudMyHotel, the internal hotel operations platform. Cookie sessions; send the x-csrf-token header on POST/PUT/PATCH/DELETE.')
         .setVersion(`v${API_VERSION}`)
         .addCookieAuth(SESSION_COOKIES.superAdmin.session, { type: 'apiKey', in: 'cookie' }, SESSION_COOKIES.superAdmin.session)
         .addCookieAuth(SESSION_COOKIES.businessUser.session, { type: 'apiKey', in: 'cookie' }, SESSION_COOKIES.businessUser.session)

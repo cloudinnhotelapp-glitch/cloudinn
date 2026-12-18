@@ -1,4 +1,4 @@
-// Partner expenses (owner request 2026-12-09 "Partner-wise expense management in Super Admin"): records CloudInn's own
+// Partner expenses (owner request 2026-12-09 "Partner-wise expense management in Super Admin"): records CloudMyHotel's own
 // business costs with the partner who paid each one, and works out per partner what they paid and what subscription
 // payments they received. Every change is audited; deleting keeps the row (deletedAt).
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';

@@ -1,5 +1,5 @@
-// Public landing page for resellers (/reseller, owner request 2026-12-07): what the CloudInn reseller programme is, how a
-// referral turns into commission, what resellers get (wallet, withdrawals, tracking), what they sell (CloudInn's own
+// Public landing page for resellers (/reseller, owner request 2026-12-07): what the CloudMyHotel reseller programme is, how a
+// referral turns into commission, what resellers get (wallet, withdrawals, tracking), what they sell (CloudMyHotel's own
 // features), and questions and answers, with links to the referral form and the reseller login.
 // Owner request 2026-12-10: a two-column banner (text and one button on the left, a phone on the right, on a light tint),
 // then tabs for the reseller commission (20% first time, 10% yearly renewals: the standard rates new coupons start with)
@@ -53,10 +53,10 @@ function SectionTitle({ eyebrow, title, intro }: { eyebrow: string; title: strin
 }
 
 const STEPS: { icon: IconName; title: string; body: string }[] = [
-  { icon: 'tag', title: 'Get your coupon code', body: 'The CloudInn team gives you a personal coupon code. It identifies every business you refer.' },
+  { icon: 'tag', title: 'Get your coupon code', body: 'The CloudMyHotel team gives you a personal coupon code. It identifies every business you refer.' },
   { icon: 'send', title: 'Refer a hotel', body: 'Fill in the short referral form with your coupon code and the business details. No account is needed to refer.' },
-  { icon: 'checkCircle', title: 'We review and set it up', body: 'The CloudInn team reviews the referral, contacts the business, and sets it up on CloudInn.' },
-  { icon: 'payments', title: 'Earn commission', body: 'When the business pays for its CloudInn subscription, your commission is added to your wallet.' },
+  { icon: 'checkCircle', title: 'We review and set it up', body: 'The CloudMyHotel team reviews the referral, contacts the business, and sets it up on CloudMyHotel.' },
+  { icon: 'payments', title: 'Earn commission', body: 'When the business pays for its CloudMyHotel subscription, your commission is added to your wallet.' },
 ];
 
 // The "Why partner with us" and FAQ sections were removed (owner request 2026-12-10).
@@ -208,7 +208,7 @@ export function ResellerLanding() {
             <h2 id="cta-title" className="m-0 max-w-2xl text-3xl font-black leading-tight text-white">
               Know a hotel that needs {PRODUCT_NAME}?
             </h2>
-            <p className="m-0 max-w-xl text-base text-teal-50/85">Send the referral with your coupon code. The CloudInn team takes it from there.</p>
+            <p className="m-0 max-w-xl text-base text-teal-50/85">Send the referral with your coupon code. The CloudMyHotel team takes it from there.</p>
             <div className="flex flex-wrap justify-center gap-3">
               <PrimaryLink href={REGISTER}>
                 Refer a business

@@ -66,7 +66,7 @@ export class AllInOneContentDto {
   @ApiProperty({ maxLength: 254 }) @Transform(textOrEmpty) @IsString() @MaxLength(254) @ValidateIf((_, v) => v !== '') @IsEmail({}, { message: 'Enter a valid email address, or leave it empty.' }) email!: string;
   @Link('Google Maps link') mapsUrl!: string;
   @Link('Google review link') googleReview!: string;
-  // The hotel's own website may still be http (and CloudInn's own address is http on a developer's computer).
+  // The hotel's own website may still be http (and CloudMyHotel's own address is http on a developer's computer).
   @Link('Website link', true) websiteUrl!: string;
 
   @ApiProperty({ type: AllInOneSocialDto }) @ValidateNested() @Type(() => AllInOneSocialDto) social!: AllInOneSocialDto;

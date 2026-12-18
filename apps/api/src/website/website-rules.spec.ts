@@ -43,8 +43,8 @@ describe('website addresses', () => {
   });
 });
 
-// Hotel websites live at <CloudInn address>/<website address> (owner request 2026-11-29), so no hotel may take the name
-// of a CloudInn page: every top-level page folder of the web app and every redirect must be reserved.
+// Hotel websites live at <CloudMyHotel address>/<website address> (owner request 2026-11-29), so no hotel may take the name
+// of a CloudMyHotel page: every top-level page folder of the web app and every redirect must be reserved.
 describe('reserved website addresses', () => {
   const app = new URL('../../../web/app/', import.meta.url);
   const folders = (dir: URL) =>
@@ -55,12 +55,12 @@ describe('reserved website addresses', () => {
   const topLevel = folders(app).flatMap((name) => (name.startsWith('(') ? folders(new URL(`${name}/`, app)) : [name])).filter((name) => !name.startsWith('[') && !name.startsWith('_'));
   const redirects = [...readFileSync(new URL('../../../web/next.config.ts', import.meta.url), 'utf8').matchAll(/source: '\/([a-z0-9-]+)/g)].map((match) => match[1]!);
 
-  it('reserves every CloudInn page and redirect', () => {
+  it('reserves every CloudMyHotel page and redirect', () => {
     expect(topLevel.length).toBeGreaterThan(20);
     expect([...topLevel, ...redirects].filter((name) => !RESERVED_WEBSITE_SLUGS.has(name))).toEqual([]);
   });
 
-  it('builds addresses under the CloudInn address', () => {
+  it('builds addresses under the CloudMyHotel address', () => {
     expect(websiteUrl('grand-palace-hotel', 'https://cloudinn-frontend.vercel.app')).toBe('https://cloudinn-frontend.vercel.app/grand-palace-hotel');
     expect(websiteUrl('grand-palace-hotel', 'https://cloudinn-frontend.vercel.app/')).toBe('https://cloudinn-frontend.vercel.app/grand-palace-hotel');
   });

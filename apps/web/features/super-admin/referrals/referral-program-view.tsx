@@ -1,4 +1,4 @@
-// The Super Admin's Referral Program (/super-admin/referrals, owner request 2026-12-12: "CloudInn – Business Referral &
+// The Super Admin's Referral Program (/super-admin/referrals, owner request 2026-12-12: "CloudMyHotel – Business Referral &
 // Cashback Program"). Three tabs:
 // - Referrals: every referral (pending, successful, rejected, expired, cancelled) with its offer and cashback; approve
 //   or reject cashback that waits for approval, and reject a pending referral.

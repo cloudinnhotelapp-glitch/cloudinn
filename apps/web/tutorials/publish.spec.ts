@@ -1,8 +1,8 @@
 // Publishes the produced tutorials (owner request 2026-12-05) and proves they work for business users.
 // - Default (the browser-test servers on the TEST database): publishes as a test Super Admin, then a Receptionist of the
 //   demo hotel finds each one in Help Center → Tutorials, plays it, seeks, and turns subtitles on.
-// - PUBLISH_TO=<CloudInn address> with PUBLISH_SA_EMAIL and PUBLISH_SA_PASSWORD (never stored): publishes to that
-//   CloudInn instead, for example the local development servers. Only with the owner's approval.
+// - PUBLISH_TO=<CloudMyHotel address> with PUBLISH_SA_EMAIL and PUBLISH_SA_PASSWORD (never stored): publishes to that
+//   CloudMyHotel instead, for example the local development servers. Only with the owner's approval.
 // - Videos still recorded as WebM are first converted to MP4 (owner request 2026-12-08: iPhones play WebM poorly); the
 //   manifest then points at the MP4, which is what gets uploaded. Needs ffmpeg (FFMPEG may name its full path).
 import { existsSync, statSync, writeFileSync } from 'node:fs';

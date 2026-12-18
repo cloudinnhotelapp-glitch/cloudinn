@@ -90,7 +90,7 @@ describe('Check-in and check-out import and export (e2e)', () => {
     expect(Object.fromEntries(check.failed.map((p) => [p.row, p.messages.join(' ')]))).toEqual({
       5: `Room 101 already has a stay from ${d(-10)} to ${d(-8)} (line 2 of this file).`,
       6: `Check-out date ${d(2)} is not in the past; only past stays can be imported.`,
-      7: 'Room 999 is not in CloudInn. Add it in Property Setup → Rooms (or import rooms) first.',
+      7: 'Room 999 is not in CloudMyHotel. Add it in Property Setup → Rooms (or import rooms) first.',
       8: 'Only past stays that have checked out can be imported (status "In House").',
       10: 'Give the Rate per night or the Total.',
     });
@@ -205,7 +205,7 @@ describe('Check-in and check-out import and export (e2e)', () => {
     expect(rows[1]).toMatch(new RegExp(`^[A-Z0-9]+-R[1-9]\\d*,[A-Z0-9-]+-\\d{4}-\\d{4}/\\d+,Now ${s},\\+91 90000 00009,102,Deluxe,${today} \\d{2}:\\d{2},${d(2)},1,0,Walk-in,In house$`));
   });
 
-  // Proves the in-house list is export only, the stays template has CloudInn's headers, and Receptionists have no access.
+  // Proves the in-house list is export only, the stays template has CloudMyHotel's headers, and Receptionists have no access.
   it('limits templates, imports, and access', async () => {
     const template = (await getText(sessions.ADMIN, '/data-transfer/stays/template').expect(200)).body as string;
     expect(template.replace(/^﻿/, '').split('\r\n')[0]).toContain('Guest name,Phone,Email,ID type,ID number,Room,Check-in date,Check-out date');

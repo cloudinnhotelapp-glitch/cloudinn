@@ -201,19 +201,19 @@ export function LocationForm({ initial, submitLabel, onSubmit, onCancel, wide = 
       <fieldset className="m-0 flex flex-col gap-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
         <legend className="px-1 text-sm font-semibold text-slate-700 dark:text-slate-200">Front desk settings</legend>
         <div className={`grid grid-cols-2 gap-4 ${wide ? 'lg:grid-cols-3' : ''}`}>
-          <Field id="location-check-in-time" label="Standard Check-in Time" error={fieldErrors.standardCheckInTime} required>
+          <Field id="location-check-in-time" label="Standard Check-in Time" hint="When guests usually arrive. Used for advance bookings." error={fieldErrors.standardCheckInTime} required>
             <input id="location-check-in-time" type="time" className={inputClass} value={values.standardCheckInTime} onChange={(e) => set('standardCheckInTime')(e.target.value)} />
           </Field>
-          <Field id="location-check-out-time" label="Standard Check-out Time" error={fieldErrors.standardCheckOutTime} required>
+          <Field id="location-check-out-time" label="Standard Check-out Time" hint="When guests leave on a common check-out. Staff can change it at check-in." error={fieldErrors.standardCheckOutTime} required>
             <input id="location-check-out-time" type="time" className={inputClass} value={values.standardCheckOutTime} onChange={(e) => set('standardCheckOutTime')(e.target.value)} />
           </Field>
           <Field
             id="location-stay-timing"
-            label="Check-in Type"
+            label="Default Check-out Type"
             hint={
               values.stayTimingPolicy === 'TWENTY_FOUR_HOURS'
-                ? 'Each day runs 24 hours from the guest’s actual arrival. Guests checked in from now on are counted this way; guests already in keep their type.'
-                : 'Nights run from the standard check-in time to the standard check-out time.'
+                ? 'Each day lasts 24 hours from the time the guest arrives (arrive 3:00 pm, leave 3:00 pm the next day). This is the starting choice at check-in; staff can change it for each guest.'
+                : 'Guests leave by the standard check-out time above, and each night is charged by date. This is the starting choice at check-in; staff can change it for each guest.'
             }
             required
           >
@@ -225,10 +225,10 @@ export function LocationForm({ initial, submitLabel, onSubmit, onCancel, wide = 
               ))}
             </select>
           </Field>
-          <Field id="location-grace" label="Grace Minutes" hint="Free time after a 24-hour day, or after an hourly guest’s booked hours, before extra hours are charged." error={fieldErrors.overstayGraceMinutes} required>
+          <Field id="location-grace" label="Grace Minutes" hint="Free late time before extra hours are charged, for 24-hour and hourly stays. For example, 60 = up to 1 hour late is free." error={fieldErrors.overstayGraceMinutes} required>
             <input id="location-grace" inputMode="numeric" className={inputClass} aria-invalid={!!fieldErrors.overstayGraceMinutes} maxLength={3} value={values.overstayGraceMinutes} onChange={(e) => set('overstayGraceMinutes')(e.target.value)} />
           </Field>
-          <Field id="location-full-day" label="Full Extra Day After (hours)" hint="With the 24-hour check-in, staying longer than this past a day charges one more full day instead of extra hours." error={fieldErrors.overstayFullDayAfterHours} required>
+          <Field id="location-full-day" label="Full Extra Day After (hours)" hint="24-hour stays: a guest who stays more than this many hours late pays one more full day instead of extra hours." error={fieldErrors.overstayFullDayAfterHours} required>
             <input id="location-full-day" inputMode="numeric" className={inputClass} aria-invalid={!!fieldErrors.overstayFullDayAfterHours} maxLength={2} value={values.overstayFullDayAfterHours} onChange={(e) => set('overstayFullDayAfterHours')(e.target.value)} />
           </Field>
         </div>

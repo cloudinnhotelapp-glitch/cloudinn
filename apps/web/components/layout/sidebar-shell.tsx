@@ -262,7 +262,8 @@ export function SidebarShell(props: SidebarShellProps) {
         aria-label="Sidebar"
         inert={hiddenDrawer || undefined}
         className={`fixed inset-y-0 start-0 z-40 border-e border-shell-line bg-shell transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none lg:sticky lg:top-0 lg:h-[calc(100vh/var(--app-zoom,1))] lg:translate-x-0 dark:border-slate-800 dark:bg-slate-950 ${
-          narrow ? 'w-[72px]' : 'w-[240px]'
+          // Phones and tablets: the drawer is 80% of the screen, at most 360px (owner request 2026-12-18).
+          narrow ? 'w-[72px]' : 'w-[240px] max-lg:w-[min(calc(80vw/var(--app-zoom,1)),360px)]'
         } ${hiddenDrawer ? '-translate-x-full rtl:translate-x-full' : 'translate-x-0'}`}
       >
         <div className="flex h-full flex-col overflow-hidden">

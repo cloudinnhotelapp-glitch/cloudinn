@@ -1,5 +1,5 @@
 // Configurable GRC numbering per business (owner request 2026-12-11: "Implement configurable GRC numbering for each
-// CloudInn business"): the business's Admins (Settings) or the Super Admin choose a prefix, a starting number, and the
+// CloudMyHotel business"): the business's Admins (Settings) or the Super Admin choose a prefix, a starting number, and the
 // number of digits. Without a custom format a business keeps the standard numbers (location code, financial year, and
 // running number). Shared by the server (which issues numbers) and the browser (which shows the same preview).
 

@@ -23,7 +23,7 @@ function RequestAgain({ reason }: { reason: 'ended' | 'unknown' }) {
         {reason === 'ended' ? 'This demo has ended' : 'This demo link is not valid'}
       </p>
       <p className="m-0 text-sm">
-        {reason === 'ended' ? 'Every demo lasts 24 hours.' : 'Check that you opened the whole link.'} Request a new demo to try CloudInn again, or contact us for a walk-through.
+        {reason === 'ended' ? 'Every demo lasts 24 hours.' : 'Check that you opened the whole link.'} Request a new demo to try CloudMyHotel again, or contact us for a walk-through.
       </p>
       <Link
         href="/home#demo"
@@ -79,7 +79,7 @@ export function DemoSignIn({ token }: { token: string }) {
   }
 
   const shown = loaded.kind === 'ready' || loaded.kind === 'ended' ? loaded.info : null;
-  const title = shown?.businessName ?? 'CloudInn demo';
+  const title = shown?.businessName ?? 'CloudMyHotel demo';
 
   return (
     <div className="flex flex-col gap-5">

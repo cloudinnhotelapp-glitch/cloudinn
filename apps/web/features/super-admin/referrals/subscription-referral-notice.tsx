@@ -1,4 +1,4 @@
-// The referral box of the Add / Renew Subscription form (owner request 2026-12-12: "CloudInn – Business Referral &
+// The referral box of the Add / Renew Subscription form (owner request 2026-12-12: "CloudMyHotel – Business Referral &
 // Cashback Program"). When the business was referred, it shows who referred it and the joining offer its first eligible
 // payment gets (the API applies the offer and the referrer's cashback when the payment is saved). A business with no
 // payment yet and no referral can still be linked to a referral code here.

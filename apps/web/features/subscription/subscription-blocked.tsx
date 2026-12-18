@@ -22,7 +22,7 @@ export interface SubscriptionBlockedProps {
   middleAction?: ReactNode;
   /** Shown below the buttons (for example the transaction tables); the popup widens to fit them. */
   children?: ReactNode;
-  /** Where the CloudInn logo above the popup leads. */
+  /** Where the CloudMyHotel logo above the popup leads. */
   homeHref?: string;
   /** Other locations the user may switch to (each location has its own subscription, owner request 2026-12-11). */
   locationSwitch?: ReactNode;
@@ -46,7 +46,7 @@ function InfoMark() {
   );
 }
 
-// Shows why the business cannot use CloudInn and how to renew.
+// Shows why the business cannot use CloudMyHotel and how to renew.
 export function SubscriptionBlocked({ businessName, subscription, onLogout, loggingOut = false, middleAction, children, homeHref = '/login', locationSwitch }: SubscriptionBlockedProps) {
   const [showRenewal, setShowRenewal] = useState(false);
   const expired = subscription.state === 'EXPIRED';
@@ -135,9 +135,9 @@ export function SubscriptionBlocked({ businessName, subscription, onLogout, logg
               <div id="renewal-instructions" className="w-full rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-left text-[13px] leading-snug text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
                 <p className="m-0 font-semibold text-slate-900 dark:text-white">How to renew</p>
                 <ol className="m-0 mt-1.5 list-decimal space-y-1 pl-5">
-                  <li>Contact your CloudInn administrator (Super Admin) and ask to renew the subscription for {businessName}.</li>
+                  <li>Contact your CloudMyHotel administrator (Super Admin) and ask to renew the subscription for {businessName}.</li>
                   <li>Make the payment the administrator asks for, and keep the payment receipt or transaction reference.</li>
-                  <li>Once the administrator records the payment and activates the subscription, sign in again to continue using CloudInn.</li>
+                  <li>Once the administrator records the payment and activates the subscription, sign in again to continue using CloudMyHotel.</li>
                 </ol>
               </div>
             )}

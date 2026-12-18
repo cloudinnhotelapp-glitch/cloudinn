@@ -1,4 +1,4 @@
-// Printable bill of one room (/bills/:billId, Phase 6.6): CloudInn and property details, the bill and GRC numbers, the
+// Printable bill of one room (/bills/:billId, Phase 6.6): the hotel's details (no CloudMyHotel name), the bill and GRC numbers, the
 // guest, room, and stay, the itemised lines (room nights, extra beds, additional charges, tax), subtotal, tax, total, the
 // payments applied (reservation payments such as advances, payments at checkout, and later payments), what was paid, and
 // the balance due. Reservation payments not yet applied to any room bill are shown as such, never twice. "Print" prints
@@ -10,8 +10,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { BOOKING_SOURCE_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type BillDetail, type PaymentMethod } from '@hms/shared';
-import { BrandMark } from '@/components/brand/cloudinn-brand';
+import { BOOKING_SOURCE_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type BillDetail, type BillLine, type PaymentMethod } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass } from '@/components/ui/fields';
@@ -19,12 +18,14 @@ import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { businessLogoUrl } from '@/features/business/business-logo-form';
 import { useBusinessSession } from '@/features/business/business-session';
-import { formatDateTimeIn, formatGuests, formatMoney } from '@/features/reservations/reservation-format';
+import { formatDateTimeIn, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { SendBillOnWhatsApp } from './bill-whatsapp';
 import { CreditNoteDialog, RefundDialog, ReversePaymentDialog, type RefundTarget, type ReverseTarget } from './refund-dialogs';
+import { amountInWords } from '@/lib/amount-words';
 import { cleanMoney } from '@/lib/money-input';
 
 // Where an applied payment came from, in words.
@@ -62,6 +63,17 @@ export function BillView() {
   const balanceDue = Number(b.balance) > 0;
   const refundDue = Number(b.refundDue) > 0;
   const credited = Number(b.credited) > 0;
+  // Indian rupee bills show GST as CGST + SGST (+ IGST, always 0 for a hotel room); others one tax column.
+  const gst = b.currencyCode === 'INR';
+  const rows = invoiceRows(b);
+  const num = (amount: string) => Number(amount).toLocaleString(gst ? 'en-IN' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Payments not reversed: advances (reservation payments) and those at or after checkout.
+  const live = b.payments.filter((p) => !p.reversed);
+  const advances = live.filter((p) => p.source === 'RESERVATION');
+  const others = live.filter((p) => p.source !== 'RESERVATION');
+  const advance = advances.reduce((total, p) => total + toCents(p.applied), 0);
+  const paidLater = others.reduce((total, p) => total + toCents(p.applied), 0);
+  const refunded = b.refunds.reduce((total, r) => total + toCents(r.amount), 0);
 
   return (
     <section className="flex flex-col gap-5">
@@ -101,7 +113,7 @@ export function BillView() {
               }}
             />
           )}
-          <Button onClick={() => window.print()}>
+          <Button onClick={() => printWithoutBrand(`${b.property.businessName} Bill ${b.billNumber ?? ''}`.trim())}>
             <Icon name="file" className="h-[18px] w-[18px]" />
             Print
           </Button>
@@ -109,94 +121,161 @@ export function BillView() {
       </div>
 
       <div className="print-area">
+        {/* The hotel's invoice template (owner request 2026-12-18, "use invoice template and logic with our invoice"): the
+            hotel centred on top, INVOICE with the bill number and date, the GRC and guest on the left and the stay on the
+            right, one row per line with its GST split into CGST and SGST, then Grand Total, Less Advance, Net Pay, and the
+            invoice value in figures and in words. A hotel room is supplied where the hotel is, so GST is always CGST + SGST
+            (half the rate each) and IGST stays 0. */}
         <article aria-label={`Bill ${b.billNumber ?? ''}`} className="grc-card ui-card p-6 text-sm text-slate-800 dark:text-slate-100">
-          <header className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-700">
-            <div>
-              <BrandMark />
-              <p className="m-0 mt-2 text-base font-bold">{b.property.businessName}</p>
-              <p className="m-0">{b.property.locationName}</p>
-              {b.property.address && <p className="m-0 text-slate-500">{b.property.address}</p>}
-              {b.property.phone && <p className="m-0 text-slate-500">{b.property.phone}</p>}
-              {/* The location's tax number (owner request 2026-11-24): "GSTIN" for Indian rupee locations. */}
-              {b.property.taxNumber && (
-                <p className="m-0 text-slate-500" data-testid="bill-tax-number">
-                  {b.currencyCode === 'INR' ? 'GSTIN' : 'Tax No.'}: <span className="font-semibold text-slate-700">{b.property.taxNumber}</span>
-                </p>
-              )}
-            </div>
-            <div className="text-right">
-              <p className="m-0 text-xs font-semibold uppercase tracking-wide text-slate-500">Bill</p>
-              <p className="m-0 text-xl font-black" data-testid="bill-number">
-                {b.billNumber}
+          <header className="flex flex-col items-center gap-1 text-center">
+            {/* The business logo from Settings (owner request 2026-12-18). */}
+            {b.property.logoUpdatedAt && (
+              // eslint-disable-next-line @next/next/no-img-element -- a private image served by the API
+              <img src={businessLogoUrl(b.property.logoUpdatedAt)} alt={`${b.property.businessName} logo`} className="mb-1 max-h-20 max-w-60 object-contain" data-testid="bill-logo" />
+            )}
+            <p className="m-0 text-2xl font-black">{b.property.businessName}</p>
+            {b.property.locationName !== b.property.businessName && <p className="m-0 font-semibold">{b.property.locationName}</p>}
+            {/* The location's tax number (owner request 2026-11-24): "GSTIN" for Indian rupee locations. */}
+            {b.property.taxNumber && (
+              <p className="m-0" data-testid="bill-tax-number">
+                {gst ? 'GSTIN' : 'Tax No.'}: <span className="font-semibold">{b.property.taxNumber}</span>
               </p>
-              <p className="m-0 text-slate-500">{b.finalizedAt ? formatDateTimeIn(b.finalizedAt, tz) : ''}</p>
-              <div className="mt-1">
-                <StatusBadge status={balanceDue || refundDue ? 'UNPAID' : 'PAID'} label={balanceDue ? 'Balance due' : refundDue ? 'Refund due' : 'Paid'} />
-              </div>
-            </div>
+            )}
+            {b.property.address && <p className="m-0">{b.property.address}</p>}
+            {b.property.phone && <p className="m-0">Mob: {b.property.phone}</p>}
+            {b.property.email && <p className="m-0">Email: {b.property.email}</p>}
+            <h1 className="m-0 mt-3 text-base font-black tracking-wide">INVOICE</h1>
           </header>
 
-          <dl className="m-0 mt-4 grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
-            <Pair label="Guest">{b.guest.fullName}</Pair>
-            <Pair label="Phone">{b.guest.phone ?? '—'}</Pair>
-            <Pair label="Address">{b.guest.address ?? '—'}</Pair>
-            <Pair label="Email">{b.guest.email ?? '—'}</Pair>
-            <Pair label={b.reservation.walkIn ? 'Check-in' : 'Reservation'}>
-              {/* (owner request 2026-11-29: a check-in is known by its GRC number, e.g. 2026-2027/1; the booking number is kept for reservations only) */}
-              {b.reservation.walkIn ? 'Walk-in' : b.reservation.reservationNumber}
-              {b.reservation.walkIn ? '' : b.reservation.source ? ` · ${BOOKING_SOURCE_LABELS[b.reservation.source]}` : ''}
-              {b.reservation.roomCount > 1 ? ` · ${b.reservation.roomCount} rooms` : ''}
-            </Pair>
-            <Pair label="GRC">{b.grcNumber ?? '—'}</Pair>
-            <Pair label="Room">
-              {b.room.roomNumber} · {b.room.roomTypeName}{b.room.floorName ? ` · ${b.room.floorName}` : ''}
-            </Pair>
-            <Pair label="Occupants">
-              {formatGuests(b.stay.adults, b.stay.children)}
-              {b.stay.extraBeds > 0 ? ` · ${b.stay.extraBeds} extra bed${b.stay.extraBeds === 1 ? '' : 's'}` : ''}
-            </Pair>
-            <Pair label="Checked in">{formatDateTimeIn(b.stay.checkedInAt, tz)}</Pair>
-            <Pair label="Checked out">{b.stay.checkedOutAt ? formatDateTimeIn(b.stay.checkedOutAt, tz) : '—'}</Pair>
-          </dl>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-b border-dashed border-slate-400 pb-2 font-bold">
+            <p className="m-0">
+              Bill No: <span data-testid="bill-number">{b.billNumber}</span>
+            </p>
+            <div className="print-hide">
+              <StatusBadge status={balanceDue || refundDue ? 'UNPAID' : 'PAID'} label={balanceDue ? 'Balance due' : refundDue ? 'Refund due' : 'Paid'} />
+            </div>
+            <p className="m-0">Date: {b.finalizedAt ? formatDateTimeIn(b.finalizedAt, tz) : '—'}</p>
+          </div>
 
-          <table className="mt-5 w-full border-collapse text-sm" aria-label="Bill lines">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700">
-                <th className="py-2 font-semibold">Description</th>
-                <th className="py-2 text-right font-semibold">Qty</th>
-                <th className="py-2 text-right font-semibold">Unit</th>
-                <th className="py-2 text-right font-semibold">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {b.lines.map((line, index) => (
-                <tr key={`${line.type}-${index}`} className="border-b border-slate-100 dark:border-slate-800">
-                  <td className="py-2">{line.description}</td>
-                  <td className="py-2 text-right tabular-nums">{Number(line.quantity)}</td>
-                  <td className="py-2 text-right tabular-nums">{money(line.unitAmount)}</td>
-                  <td className="py-2 text-right tabular-nums">{money(line.amount)}</td>
+          <div className="mt-4 grid grid-cols-1 gap-x-8 gap-y-2 sm:grid-cols-2">
+            <dl className="m-0 flex flex-col gap-2">
+              <Pair label="GRC No.">{b.grcNumber ?? '—'}</Pair>
+              <Pair label="To">{b.guest.fullName}</Pair>
+              <Pair label="Address">{b.guest.address ?? '—'}</Pair>
+              <Pair label="State">{b.guest.state ?? '—'}</Pair>
+              <Pair label="GST No">{b.guest.gstin ?? '—'}</Pair>
+            </dl>
+            <dl className="m-0 flex flex-col gap-2">
+              <Pair label="Check In">{formatDateTimeIn(b.stay.checkedInAt, tz)}</Pair>
+              <Pair label="Check Out">{b.stay.checkedOutAt ? formatDateTimeIn(b.stay.checkedOutAt, tz) : '—'}</Pair>
+              <Pair label="Mobile No.">{b.guest.phone ?? '—'}</Pair>
+              <Pair label="Booked By">
+                {/* (owner request 2026-11-29: a check-in is known by its GRC number; the booking number is kept for reservations only) */}
+                {b.reservation.walkIn ? 'Walk-in' : `${b.reservation.source ? `${BOOKING_SOURCE_LABELS[b.reservation.source]} · ` : ''}${b.reservation.reservationNumber}`}
+                {b.reservation.roomCount > 1 ? ` · ${b.reservation.roomCount} rooms` : ''}
+              </Pair>
+              <Pair label="Payment Mode">{paymentModes(live) || '—'}</Pair>
+            </dl>
+          </div>
+
+          <div className="mt-5 overflow-x-auto">
+            <table className="w-full border-collapse text-xs" aria-label="Bill lines">
+              <thead>
+                <tr className="text-left">
+                  <Th>Room No</Th>
+                  <Th>Particulars</Th>
+                  <Th right>Days / Qty</Th>
+                  <Th right>Rate</Th>
+                  <Th right>Total Rate</Th>
+                  {gst ? (
+                    <>
+                      <Th right>CGST%</Th>
+                      <Th right>CGST Amt</Th>
+                      <Th right>SGST%</Th>
+                      <Th right>SGST Amt</Th>
+                      <Th right>IGST%</Th>
+                      <Th right>IGST Amt</Th>
+                    </>
+                  ) : (
+                    <>
+                      <Th right>Tax%</Th>
+                      <Th right>Tax Amt</Th>
+                    </>
+                  )}
+                  <Th right>Amount</Th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((row, index) => (
+                  <tr key={`${row.line.type}-${index}`}>
+                    <Td>{row.line.type === 'ROOM' || row.line.type === 'EXTRA_BED' ? b.room.roomNumber : ''}</Td>
+                    <Td>{row.line.description}</Td>
+                    <Td right>{Number(row.line.quantity)}</Td>
+                    <Td right>{num(row.line.unitAmount)}</Td>
+                    <Td right>{num(row.line.amount)}</Td>
+                    {gst ? (
+                      <>
+                        <Td right>{pct(row.rate / 2)}</Td>
+                        <Td right>{num(cents(row.cgst))}</Td>
+                        <Td right>{pct(row.rate / 2)}</Td>
+                        <Td right>{num(cents(row.sgst))}</Td>
+                        <Td right />
+                        <Td right>0</Td>
+                      </>
+                    ) : (
+                      <>
+                        <Td right>{pct(row.rate)}</Td>
+                        <Td right>{num(cents(row.cgst + row.sgst))}</Td>
+                      </>
+                    )}
+                    <Td right>{num(cents(row.amount + row.cgst + row.sgst))}</Td>
+                  </tr>
+                ))}
+                <tr className="font-bold">
+                  <Td />
+                  <Td>Total</Td>
+                  <Td right />
+                  <Td right />
+                  <Td right>{num(b.subtotal)}</Td>
+                  {gst ? (
+                    <>
+                      <Td right />
+                      <Td right>{num(cents(sum(rows, 'cgst')))}</Td>
+                      <Td right />
+                      <Td right>{num(cents(sum(rows, 'sgst')))}</Td>
+                      <Td right />
+                      <Td right>0</Td>
+                    </>
+                  ) : (
+                    <>
+                      <Td right />
+                      <Td right>{num(b.tax)}</Td>
+                    </>
+                  )}
+                  <Td right>{num(b.total)}</Td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          {/* A bill without GST (owner request 2026-11-29) has a 0% rate. */}
+          <p className="m-0 mt-1 text-xs text-slate-500">
+            {Number(b.taxRatePercent) === 0 ? 'GST: not charged' : gst ? `GST ${Number(b.taxRatePercent)}% = CGST ${Number(b.taxRatePercent) / 2}% + SGST ${Number(b.taxRatePercent) / 2}%` : `Tax (${Number(b.taxRatePercent)}%)`}
+          </p>
 
-          <dl className="m-0 ml-auto mt-4 flex max-w-xs flex-col gap-1.5">
-            <Total label="Subtotal">{money(b.subtotal)}</Total>
-            {/* A bill without GST (owner request 2026-11-29) has a 0% rate. */}
-            <Total label={Number(b.taxRatePercent) === 0 ? 'GST: not charged' : `Tax (${Number(b.taxRatePercent)}%)`}>{money(b.tax)}</Total>
-            <Total label="Total" strong>
-              {money(b.total)}
-            </Total>
+          <dl className="m-0 mt-4 border border-slate-400 dark:border-slate-600" aria-label="Invoice totals">
+            <Total label="Grand Total">{money(b.total)}</Total>
             {credited && (
               <>
-                <Total label="Credit notes">−{money(b.credited)}</Total>
-                <Total label="Net total" strong>
+                <Total label="Less Credit notes">{money(b.credited)}</Total>
+                <Total label="Net Total" strong>
                   {money(b.netTotal)}
                 </Total>
               </>
             )}
-            <Total label="Paid">{money(b.paid)}</Total>
-            <Total label="Balance due" strong>
+            {advance > 0 && <Total label={`Less Advance (${paymentModes(advances)})`}>{money(cents(advance))}</Total>}
+            {paidLater > 0 && <Total label={`Less Paid (${paymentModes(others)})`}>{money(cents(paidLater))}</Total>}
+            {refunded > 0 && <Total label="Add Refunded">{money(cents(refunded))}</Total>}
+            <Total label="Net Pay" strong>
               {money(b.balance)}
             </Total>
             {refundDue && (
@@ -204,6 +283,12 @@ export function BillView() {
                 {money(b.refundDue)}
               </Total>
             )}
+            <Total label="Total Invoice Value (in figure)" left>
+              {money(b.total)}
+            </Total>
+            <Total label="Total Invoice Value (in words)" left>
+              <span data-testid="bill-amount-words">{amountInWords(b.total, b.currencyCode)}</span>
+            </Total>
           </dl>
 
           {b.creditNotes.length > 0 && (
@@ -280,9 +365,12 @@ export function BillView() {
             <p className="m-0 mt-3 text-xs text-slate-500">Card, UPI, and bank transfer payments are recorded as reported by the front desk.</p>
           </section>
 
-          <footer className="mt-8 grid grid-cols-2 gap-8 text-xs text-slate-500">
-            <div className="border-t border-slate-300 pt-1 dark:border-slate-600">Guest signature</div>
-            <div className="border-t border-slate-300 pt-1 dark:border-slate-600">Front desk: {b.finalizedBy ?? '—'}</div>
+          <footer className="mt-12 flex justify-between gap-8">
+            <div>Guest Signature</div>
+            <div className="text-right">
+              Receptionist Signature
+              {b.finalizedBy && <p className="m-0 mt-1 text-xs text-slate-500">{b.finalizedBy}</p>}
+            </div>
           </footer>
         </article>
       </div>
@@ -293,6 +381,15 @@ export function BillView() {
       <ReversePaymentDialog target={reversing} onClose={() => setReversing(null)} onDone={() => bill.reload()} />
     </section>
   );
+}
+
+// Prints the bill under the hotel's own title (owner request 2026-12-18: no CloudMyHotel name on the bill; the title is
+// also the suggested file name when saving as PDF), then puts the tab title back.
+function printWithoutBrand(title: string) {
+  const before = document.title;
+  document.title = title;
+  window.print();
+  document.title = before;
 }
 
 // Popup for a payment received after checkout (never more than the balance; the server checks again).
@@ -342,22 +439,86 @@ function BillPaymentDialog({ bill, onClose, onDone }: { bill: BillDetail | null;
   );
 }
 
-// One label/value pair.
+// One invoice row: a bill line (never the tax line) with its GST in paise, split into CGST and SGST.
+interface InvoiceRow {
+  line: BillLine;
+  rate: number;
+  amount: number;
+  cgst: number;
+  sgst: number;
+}
+
+// A decimal string in cents (paise), and back.
+function toCents(amount: string): number {
+  return Math.round(Number(amount) * 100);
+}
+function cents(value: number): string {
+  return (value / 100).toFixed(2);
+}
+
+// The total of one column of the rows, in cents.
+function sum(rows: InvoiceRow[], key: 'cgst' | 'sgst'): number {
+  return rows.reduce((total, row) => total + row[key], 0);
+}
+
+// A GST rate such as "6%" (0 when none).
+function pct(rate: number): string {
+  return rate ? `${rate}%` : '0';
+}
+
+// The payment methods, in words, e.g. "UPI, Cash".
+function paymentModes(payments: BillDetail['payments']): string {
+  return [...new Set(payments.map((p) => PAYMENT_METHOD_LABELS[p.method]))].join(', ');
+}
+
+// The bill's lines as invoice rows. The bill's tax is worked out once on the taxable total, so each taxable line gets its
+// share at the bill's rate and any paise left over from rounding go to the largest line: the rows always add up to the
+// bill's tax and total.
+function invoiceRows(b: BillDetail): InvoiceRow[] {
+  const rate = Number(b.taxRatePercent);
+  const rows: InvoiceRow[] = b.lines
+    .filter((line) => line.type !== 'TAX')
+    .map((line) => {
+      const amount = toCents(line.amount);
+      const taxable = rate > 0 && line.taxable !== false;
+      const tax = taxable ? Math.round((amount * rate) / 100) : 0;
+      const sgst = Math.floor(tax / 2);
+      return { line, rate: taxable ? rate : 0, amount, cgst: tax - sgst, sgst };
+    });
+  const diff = toCents(b.tax) - rows.reduce((total, row) => total + row.cgst + row.sgst, 0);
+  const largest = rows.filter((row) => row.rate > 0).sort((x, y) => y.amount - x.amount)[0];
+  if (diff !== 0 && largest) {
+    const tax = largest.cgst + largest.sgst + diff;
+    largest.sgst = Math.floor(tax / 2);
+    largest.cgst = tax - largest.sgst;
+  }
+  return rows;
+}
+
+// One label/value pair of the invoice's guest and stay details.
 function Pair({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex gap-2">
-      <dt className="w-28 shrink-0 text-slate-500">{label}</dt>
-      <dd className="m-0 min-w-0 break-words">{children}</dd>
+      <dt className="w-28 shrink-0">{label}</dt>
+      <dd className="m-0 min-w-0 break-words font-bold">{children}</dd>
     </div>
   );
 }
 
-// One line of the totals.
-function Total({ label, strong, children }: { label: string; strong?: boolean; children: ReactNode }) {
+// A header cell and a cell of the invoice table (bordered, as on the hotel's template).
+function Th({ right, children }: { right?: boolean; children?: ReactNode }) {
+  return <th className={`border border-slate-400 px-1.5 py-1 font-bold dark:border-slate-600 ${right ? 'text-right' : ''}`}>{children}</th>;
+}
+function Td({ right, children }: { right?: boolean; children?: ReactNode }) {
+  return <td className={`border border-slate-400 px-1.5 py-1 dark:border-slate-600 ${right ? 'text-right tabular-nums' : ''}`}>{children}</td>;
+}
+
+// One line of the totals box: right-aligned "label : amount", or (left) the invoice value rows.
+function Total({ label, strong, left, children }: { label: string; strong?: boolean; left?: boolean; children: ReactNode }) {
   return (
-    <div className={`flex justify-between gap-6 ${strong ? 'border-t border-slate-200 pt-1.5 font-bold dark:border-slate-700' : ''}`}>
-      <dt className={strong ? '' : 'text-slate-500'}>{label}</dt>
-      <dd className="m-0 tabular-nums">{children}</dd>
+    <div className={`flex gap-2 border-b border-slate-400 px-2 py-1.5 last:border-b-0 dark:border-slate-600 ${left ? '' : 'justify-end text-right'} ${strong ? 'font-bold' : ''}`}>
+      <dt className={left ? 'w-60 shrink-0' : ''}>{label}</dt>
+      <dd className="m-0 tabular-nums">: {children}</dd>
     </div>
   );
 }

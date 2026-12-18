@@ -54,7 +54,7 @@ function png(width: number, height: number, bytes: number): Buffer {
   return Buffer.concat([head, Buffer.alloc(Math.max(0, bytes - head.length))]);
 }
 
-/** The CloudInn page the OAuth callback sends the browser to (a same-site meta refresh, not a 302). */
+/** The CloudMyHotel page the OAuth callback sends the browser to (a same-site meta refresh, not a 302). */
 function landing(response: { text: string; headers: Record<string, string> }): string {
   expect(response.headers['content-type']).toContain('text/html');
   expect(response.headers['cache-control']).toBe('no-store');
@@ -97,7 +97,7 @@ describe('Google Business Profile (e2e)', () => {
 
   beforeEach(async () => {
     await fake.control('reset');
-    // Google locations are unique across CloudInn: earlier tests' mappings would block these.
+    // Google locations are unique across CloudMyHotel: earlier tests' mappings would block these.
     const ids = (await prisma.googleBusinessLocation.findMany({ select: { id: true } })).map((r) => r.id);
     if (ids.length) {
       await prisma.googleBusinessReviewReplyHistory.updateMany({ where: { review: { googleLocationId: { in: ids } } }, data: { reviewId: null } });
@@ -220,7 +220,7 @@ describe('Google Business Profile (e2e)', () => {
     expect(reason(await oauth(admin))).toBe('no_refresh_token');
     await fake.control('next-login', { user: 'owner1', scope: 'openid email' });
     expect(reason(await oauth(admin))).toBe('scope_missing');
-    // The token CloudInn could not use was revoked at Google.
+    // The token CloudMyHotel could not use was revoked at Google.
     expect(fake.requests.some((r) => r.path === '/oauth/revoke')).toBe(true);
   });
 
@@ -243,7 +243,7 @@ describe('Google Business Profile (e2e)', () => {
     const other = await tenant();
     await connect(other.admin, 'owner2');
     await api(other.admin).post('/google-business/locations', { cloudInnLocationId: other.t.locations[0]!.id, googleAccountName: 'accounts/101', googleLocationName: 'locations/1001' }).expect(502);
-    // Nor a CloudInn location of another business.
+    // Nor a CloudMyHotel location of another business.
     await api(other.admin).post('/google-business/locations', { cloudInnLocationId: t.locations[0]!.id, googleAccountName: 'accounts/202', googleLocationName: 'locations/2001' }).expect(404);
     // A third business with the same Google user sees the location as unavailable and cannot map it.
     const third = await tenant();

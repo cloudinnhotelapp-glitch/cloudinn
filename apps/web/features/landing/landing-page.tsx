@@ -1,5 +1,5 @@
 // Public landing page for hotel and resort owners (/home, owner request 2026-12-08: "create landing page for customers for
-// contact super admin regarding or buy web app for their business"): what CloudInn does, who it is for, how getting
+// contact super admin regarding or buy web app for their business"): what CloudMyHotel does, who it is for, how getting
 // started works, pricing (on request), questions and answers, and a Contact us form that reaches the Super Admin. A
 // simple, single-call-to-action page in the style of the reseller landing page; static apart from the pricing and form.
 import Link from 'next/link';
@@ -14,6 +14,8 @@ const CONTACT = '#contact';
 // The 1-Day Demo form (owner request 2026-12-11).
 const DEMO = '#demo';
 const LOGIN = '/login';
+// The online business registration (owner request 2026-12-18).
+const REGISTER = '/register-business';
 
 function SectionTitle({ eyebrow, title, intro, id }: { eyebrow: string; title: string; intro?: string; id: string }) {
   return (
@@ -38,7 +40,7 @@ function PrimaryLink({ href, children }: { href: string; children: ReactNode }) 
   );
 }
 
-// What CloudInn does, feature by feature (all of it exists in the app today).
+// What CloudMyHotel does, feature by feature (all of it exists in the app today).
 const FEATURES: { icon: IconName; title: string; body: string }[] = [
   { icon: 'calendarCheck', title: 'Reservations', body: 'Book rooms from a day-by-day grid, take group bookings and advances, and see availability at a glance.' },
   { icon: 'idCard', title: 'Check-in in minutes', body: 'Walk-ins and arrivals with ID upload or scan, the guest registration card, extra beds, and room moves.' },
@@ -61,18 +63,18 @@ const FOR_WHOM: { icon: IconName; title: string; body: string }[] = [
 
 const STEPS: { icon: IconName; title: string; body: string }[] = [
   { icon: 'send', title: 'Contact us', body: 'Fill in the short form below. Tell us your property and how many rooms it has.' },
-  { icon: 'payments', title: 'Pick your plan', body: 'The CloudInn team calls you, answers your questions, and sets up the plan you choose: 3, 6, or 12 months.' },
+  { icon: 'payments', title: 'Pick your plan', body: 'The CloudMyHotel team calls you, answers your questions, and sets up the plan you choose: 3, 6, or 12 months.' },
   { icon: 'settings', title: 'We set you up', body: 'Your locations, floors, room types, rooms, and rates are added for you.' },
   { icon: 'play', title: 'Start working', body: 'Your team signs in and learns with short step-by-step videos in the Help Center.' },
 ];
 
 const FAQ: { q: string; a: string }[] = [
-  { q: 'How much does CloudInn cost?', a: 'Quarterly is ₹4,000 for 3 months, half-yearly is ₹7,000 for 6 months, and yearly is ₹12,000 for 12 months. Every plan has every feature.' },
+  { q: 'How much does CloudMyHotel cost?', a: 'Quarterly is ₹4,000 for 3 months, half-yearly is ₹7,000 for 6 months, and yearly is ₹12,000 for 12 months. Every plan has every feature.' },
   { q: 'Does it work for resorts with cottages or villas?', a: 'Yes. Rooms do not need a floor, so cottages, villas, and tents fit just as well as hotel rooms.' },
-  { q: 'Can I use it on my phone?', a: 'Yes. CloudInn works in the browser on a phone, a tablet, or a computer. There is nothing to install.' },
+  { q: 'Can I use it on my phone?', a: 'Yes. CloudMyHotel works in the browser on a phone, a tablet, or a computer. There is nothing to install.' },
   { q: 'Can I manage more than one property?', a: 'Yes. One business can have several locations, and each person sees the locations they work at.' },
-  { q: 'Who sets up my rooms?', a: 'The CloudInn team adds your locations, room types, rooms, and rates, so you can start working straight away.' },
-  { q: 'How will my staff learn it?', a: 'The Help Center inside CloudInn has short videos and articles for every task, from check-in to reports.' },
+  { q: 'Who sets up my rooms?', a: 'The CloudMyHotel team adds your locations, room types, rooms, and rates, so you can start working straight away.' },
+  { q: 'How will my staff learn it?', a: 'The Help Center inside CloudMyHotel has short videos and articles for every task, from check-in to reports.' },
 ];
 
 export function LandingPage() {
@@ -104,8 +106,9 @@ export function LandingPage() {
             <a href={DEMO} className="hidden rounded-lg border border-[#2d7d62] px-3 py-2 text-sm font-bold text-[#2d7d62] no-underline hover:bg-emerald-50 sm:inline sm:px-3.5">
               Request demo
             </a>
-            <a href={CONTACT} className="rounded-lg bg-[#2d7d62] px-3 py-2 text-sm font-bold text-white no-underline hover:bg-[#236350] sm:px-3.5">
-              Contact us
+            {/* "Contact" below 640px, so the header fits the smallest phones beside the CloudMyHotel name. */}
+            <a href={CONTACT} aria-label="Contact us" className="rounded-lg bg-[#2d7d62] px-3 py-2 text-sm font-bold text-white no-underline hover:bg-[#236350] sm:px-3.5">
+              Contact<span className="hidden sm:inline"> us</span>
             </a>
           </nav>
         </div>
@@ -140,6 +143,14 @@ export function LandingPage() {
                   <Icon name="rocket" className="h-5 w-5" />
                   Request demo
                 </a>
+                {/* The online business registration (owner request 2026-12-18). */}
+                <Link
+                  href={REGISTER}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 px-6 py-3 text-base font-bold text-white no-underline transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/30"
+                >
+                  <Icon name="clipboard" className="h-5 w-5" />
+                  Register your property
+                </Link>
               </div>
               <ul className="m-0 mt-6 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-sm font-semibold text-teal-50/90">
                 {['Set-up help included', 'Phone, tablet, and computer', 'Nothing to install'].map((line) => (
@@ -192,7 +203,7 @@ export function LandingPage() {
         </section>
 
         {/* Who it is for */}
-        <section aria-label="Who CloudInn is for" className="border-b border-slate-100 py-10">
+        <section aria-label="Who CloudMyHotel is for" className="border-b border-slate-100 py-10">
           <ul className="mx-auto m-0 grid max-w-6xl list-none grid-cols-2 gap-4 px-4 sm:px-6 lg:grid-cols-4">
             {FOR_WHOM.map((item) => (
               <li key={item.title} className="flex items-center gap-3">
@@ -285,11 +296,16 @@ export function LandingPage() {
             <h2 id="cta-title" className="m-0 max-w-2xl text-3xl font-black leading-tight text-white">
               Ready to run your property with {PRODUCT_NAME}?
             </h2>
-            <p className="m-0 max-w-xl text-base text-teal-50/85">Tell us about your hotel or resort. The CloudInn team will get back to you with a walk-through.</p>
-            <PrimaryLink href={CONTACT}>
-              Contact us
-              <Icon name="arrowRight" className="h-5 w-5" />
-            </PrimaryLink>
+            <p className="m-0 max-w-xl text-base text-teal-50/85">Tell us about your hotel or resort. The CloudMyHotel team will get back to you with a walk-through.</p>
+            <div className="flex flex-wrap justify-center gap-3">
+              <PrimaryLink href={REGISTER}>
+                Register your property
+                <Icon name="arrowRight" className="h-5 w-5" />
+              </PrimaryLink>
+              <a href={CONTACT} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 px-6 py-3 text-base font-bold text-white no-underline hover:bg-white/10">
+                Contact us
+              </a>
+            </div>
           </div>
         </section>
       </main>
@@ -304,6 +320,9 @@ export function LandingPage() {
             <a href={DEMO} className="text-slate-600 no-underline hover:text-[#2d7d62]">
               Request demo
             </a>
+            <Link href={REGISTER} className="text-slate-600 no-underline hover:text-[#2d7d62]">
+              Register your property
+            </Link>
             <Link href={LOGIN} className="text-slate-600 no-underline hover:text-[#2d7d62]">
               Log in
             </Link>

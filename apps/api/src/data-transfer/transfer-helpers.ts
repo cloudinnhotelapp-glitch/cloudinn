@@ -1,5 +1,5 @@
 // Shared helpers of data import and export: who is asking, uploaded and downloaded files, reading a CSV file into
-// rows matched to CloudInn fields, the result shape, guest matching keys, and readers for dates, numbers, and amounts.
+// rows matched to CloudMyHotel fields, the result shape, guest matching keys, and readers for dates, numbers, and amounts.
 import { BadRequestException } from '@nestjs/common';
 import {
   DATA_IMPORT_MAX_ROWS,

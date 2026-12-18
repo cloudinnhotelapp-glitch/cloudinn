@@ -102,7 +102,7 @@ function DemoReady({ result, onAnother }: { result: DemoRequestResult; onAnother
 // The words above the form: for hotel owners on the home page, for resellers (who show the demo to hotels) on theirs.
 const COPY: Record<DemoRequestSource, { title: string; intro: string }> = {
   HOME: {
-    title: 'Try CloudInn free for a day',
+    title: 'Try CloudMyHotel free for a day',
     intro: 'Get your own demo hotel in seconds. Make bookings, check guests in, take payments, and see the reports, exactly as your front desk would.',
   },
   RESELLER_PAGE: {

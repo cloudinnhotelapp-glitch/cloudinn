@@ -44,7 +44,7 @@ export function whatsAppLink(digits: string, message: string): string {
 // settings; the guest receives the ad uploaded on the Ads page). Its image header is the ad's own picture and its body
 // holds the guest's name, the ad title, and the description and link. Meta only delivers marketing messages to guests who
 // have not written in the last 24 hours through an approved template, and accepts a plain message without reporting
-// that it was not delivered, so CloudInn always uses this template. Each business creates it once in WhatsApp Manager:
+// that it was not delivered, so CloudMyHotel always uses this template. Each business creates it once in WhatsApp Manager:
 // Marketing, name "cloudinn_ad", English (en), an Image header, and the body "Hello {{1}}, {{2}}: {{3}}".
 export const WHATSAPP_AD_TEMPLATE = { name: 'cloudinn_ad', language: 'en', body: 'Hello {{1}}, {{2}}: {{3}}' } as const;
 

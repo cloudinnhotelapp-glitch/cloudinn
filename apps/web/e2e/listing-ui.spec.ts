@@ -61,17 +61,17 @@ test.describe('Sign-in pages', () => {
     await expect(page.locator('a[href^="/login"]')).toHaveCount(0);
     await page.goto('/login');
     await expect(page.locator('a[href^="/super-admin"]')).toHaveCount(0);
-    const popup = page.getByRole('dialog', { name: 'Welcome to CloudInn' });
+    const popup = page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' });
     await expect(popup).toBeVisible();
   });
 
-  // Proves the role-selection popup opens on /login with the CloudInn logo and no close button or footer (no system status
+  // Proves the role-selection popup opens on /login with the CloudMyHotel logo and no close button or footer (no system status
   // or "Maybe later", per the owner), closes with Escape, reopens, and that each role card opens its own login page while
   // keeping the "next" return address.
   test('role-selection popup opens, closes, reopens, and navigates', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/login?next=%2Frooms');
-    const popup = page.getByRole('dialog', { name: 'Welcome to CloudInn' });
+    const popup = page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' });
     await expect(popup).toBeVisible();
     await expect(popup.getByRole('list', { name: 'Choose how you sign in' }).getByRole('link')).toHaveCount(4);
     // The Staff card opens the staff sign-in; a business-app return address does not apply there.
@@ -89,13 +89,13 @@ test.describe('Sign-in pages', () => {
 
     for (const [label, slug] of [['Admin', 'admin'], ['Manager', 'manager'], ['Receptionist', 'receptionist']] as const) {
       await page.goto('/login?next=%2Frooms');
-      await page.getByRole('dialog', { name: 'Welcome to CloudInn' }).getByRole('link', { name: `Continue as ${label}` }).click();
+      await page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' }).getByRole('link', { name: `Continue as ${label}` }).click();
       await expect(page).toHaveURL(new RegExp(`/login/${slug}\\?next=%2Frooms$`));
       await expect(page.getByRole('heading', { name: `${label} Login` })).toBeVisible();
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/login');
-    await expect(page.getByRole('dialog', { name: 'Welcome to CloudInn' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('role-popup-mobile.png') });
     await page.setViewportSize({ width: 820, height: 1180 });
     await page.screenshot({ path: testInfo.outputPath('role-popup-tablet.png') });
@@ -107,10 +107,10 @@ test.describe('Sign-in pages', () => {
     for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(size);
       await page.goto('/login');
-      const popup = page.getByRole('dialog', { name: 'Welcome to CloudInn' });
+      const popup = page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' });
       await expect(popup).toBeVisible();
       await expect(page.getByTestId('landing-arrow')).toHaveCount(0);
-      await expect(page.getByText('Learn more about CloudInn')).toHaveCount(0);
+      await expect(page.getByText('Learn more about CloudMyHotel')).toHaveCount(0);
     }
     await page.goto('/home');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -119,7 +119,7 @@ test.describe('Sign-in pages', () => {
   // Proves links and clickable controls show the pointer cursor site-wide, and disabled controls show "not allowed".
   test('links and buttons use the pointer cursor', async ({ page }) => {
     await page.goto('/login');
-    await expect(page.getByRole('dialog', { name: 'Welcome to CloudInn' }).getByRole('link', { name: 'Continue as Admin' })).toHaveCSS('cursor', 'pointer');
+    await expect(page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' }).getByRole('link', { name: 'Continue as Admin' })).toHaveCSS('cursor', 'pointer');
     await page.goto('/login/admin');
     await expect(page.getByRole('link', { name: 'Back to role selection' })).toHaveCSS('cursor', 'pointer');
     await expect(page.getByRole('button', { name: 'Sign In' })).toHaveCSS('cursor', 'pointer');

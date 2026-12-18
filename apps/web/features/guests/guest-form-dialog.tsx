@@ -6,7 +6,8 @@
 'use client';
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { GUEST_DOCUMENT_ACCEPT, GUEST_DOCUMENT_MAX_PER_GUEST, GUEST_DOCUMENT_TYPE_LABELS, GUEST_DOCUMENT_TYPES, normalizeWhatsAppPhone, type GuestDetail } from '@hms/shared';
+import { GSTIN_PATTERN, GUEST_DOCUMENT_ACCEPT, GUEST_DOCUMENT_MAX_PER_GUEST, GUEST_DOCUMENT_TYPE_LABELS, GUEST_DOCUMENT_TYPES, GUEST_OTHER_IDS_MAX, normalizeWhatsAppPhone, type GuestDetail, type GuestOtherId } from '@hms/shared';
+import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass, RequiredFields } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
@@ -33,8 +34,22 @@ interface GuestFormValues {
   postalCode: string;
   country: string;
   idDocumentType: string;
+  idDocumentNumber: string;
+  gstin: string;
   notes: string;
 }
+
+// One extra ID row in the form (owner request 2026-12-18 "option to add no.of guest id type and id number").
+interface OtherIdRow {
+  type: string;
+  number: string;
+}
+
+// The extra IDs as sent: trimmed and upper-cased.
+const cleanOtherIds = (rows: OtherIdRow[]) => rows.map((row) => ({ type: row.type, number: row.number.trim().toUpperCase() }));
+
+// Same rules as the server for an ID number.
+const ID_NUMBER = /^[A-Z0-9][A-Z0-9 /-]{1,58}[A-Z0-9]$/;
 
 // Field names in the order they are sent.
 const KEYS = Object.keys({
@@ -49,6 +64,8 @@ const KEYS = Object.keys({
   postalCode: 0,
   country: 0,
   idDocumentType: 0,
+  idDocumentNumber: 0,
+  gstin: 0,
   notes: 0,
 }) as (keyof GuestFormValues)[];
 
@@ -71,9 +88,17 @@ function problems(values: GuestFormValues): string[] {
   // The mobile number is required (owner request 2026-11-19).
   if (!values.phone.trim()) list.push('Enter the guest’s mobile number.');
   else if (!PHONE.test(values.phone.trim())) list.push('Enter a valid mobile number (digits, with an optional leading +).');
+  if (values.gstin.trim() && !GSTIN_PATTERN.test(values.gstin.trim().toUpperCase())) list.push('Enter a valid GST No: 15 characters, for example 29ABCDE1234F1Z5.');
   if (values.dateOfBirth && values.dateOfBirth > new Date().toISOString().slice(0, 10)) list.push('The date of birth cannot be in the future.');
-  // The ID type is required and the ID number is not asked for (owner request 2026-12-01); a number saved earlier is kept.
+  // The ID type (owner request 2026-12-01) and the ID number next to it (owner requests 2026-12-18 "add guest id number
+  // field", "make id number required") are required.
   if (!values.idDocumentType) list.push('Choose the guest’s ID type.');
+  const number = values.idDocumentNumber.trim().toUpperCase();
+  if (!number) list.push('Enter the guest’s ID number.');
+  else {
+    if (values.idDocumentType === 'AADHAAR' && !/^\d{12}$/.test(number.replace(/[\s-]/g, ''))) list.push('ID number: an Aadhaar number has 12 digits.');
+    else if (!ID_NUMBER.test(number)) list.push('The ID number must be 3-60 letters or digits.');
+  }
   return list;
 }
 
@@ -95,6 +120,8 @@ export interface GuestFormDialogProps {
 // Renders the guest form inside the shared form dialog and saves it through the API.
 export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, printerScan = false, onClose, onSaved }: GuestFormDialogProps) {
   const [values, setValues] = useState<GuestFormValues>(() => initialValues(guest));
+  // More IDs besides the main one, added with the + button.
+  const [otherIds, setOtherIds] = useState<OtherIdRow[]>(() => guest?.otherIds ?? []);
   const editing = Boolean(guest);
   // Unique per popup, so the Add and Edit popups on one page never share field IDs (labels must point at their own field).
   const uid = useId();
@@ -113,6 +140,7 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
     if (!open) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the form when the popup is reopened
     setValues(initialValues(guest));
+    setOtherIds(guest?.otherIds ?? []);
     setConsent(guest?.whatsappOffersConsent ?? false);
     setFiles([]);
     setUploadStatus(null);
@@ -134,9 +162,18 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
       const phone = normalizeWhatsAppPhone(values.phone);
       if (!phone.ok) found.push(`To send offers on WhatsApp: ${phone.reason}`);
     }
+    otherIds.forEach((row, index) => {
+      const number = row.number.trim().toUpperCase();
+      if (!row.type) found.push(`Choose the ID ${index + 2} type.`);
+      if (!number) found.push(`Enter the ID ${index + 2} number.`);
+      else if (row.type === 'AADHAAR' && !/^\d{12}$/.test(number.replace(/[\s-]/g, ''))) found.push(`ID ${index + 2} number: an Aadhaar number has 12 digits.`);
+      else if (!ID_NUMBER.test(number)) found.push(`ID ${index + 2} number: use 3-60 letters or digits.`);
+    });
     if (found.length > 0) throw new FormValidationError(found);
     const original = initialValues(guest);
-    const body: Record<string, string | boolean | null> = {};
+    const body: Record<string, string | boolean | null | GuestOtherId[]> = {};
+    const sentIds = cleanOtherIds(otherIds) as GuestOtherId[];
+    if (editing ? JSON.stringify(sentIds) !== JSON.stringify(guest!.otherIds) : sentIds.length > 0) body.otherIds = sentIds;
     if (SHOW_WHATSAPP_CONSENT && consent !== (guest?.whatsappOffersConsent ?? false)) body.whatsappOffersConsent = consent;
     for (const key of KEYS) {
       if (key === 'notes' && !canEditNotes) continue;
@@ -199,6 +236,14 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
       <RequiredFields>
         {text('fullName', 'Full name', { maxLength: 160, required: true, autoComplete: 'name' })}
         {text('phone', 'Mobile number', { type: 'tel', maxLength: 40, required: true, placeholder: '+91 98765 43210', autoComplete: 'tel' })}
+        {/* The address line sits right below the name (owner request 2026-12-18 "move address field below full name field"); city,
+            state, postal code and country stay in the Address part. */}
+        {/* A little taller than one line (owner request 2026-12-18 "add little height to address field"). */}
+        <div className="sm:col-span-2">
+          <Field id={`${uid}-addressLine`} label="Address">
+            <textarea id={`${uid}-addressLine`} className={`${inputClass} min-h-20 resize-y`} rows={2} maxLength={300} autoComplete="off" value={values.addressLine} onChange={(e) => set('addressLine')(e.target.value)} />
+          </Field>
+        </div>
         <Field id={`${uid}-idDocumentType`} label="ID type" required>
           <select id={`${uid}-idDocumentType`} className={inputClass} value={values.idDocumentType} onChange={(e) => set('idDocumentType')(e.target.value)}>
             <option value="" disabled>
@@ -211,6 +256,78 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
             ))}
           </select>
         </Field>
+        {/* The ID number sits next to the ID type, with + to add more IDs (owner request 2026-12-18). */}
+        <Field id={`${uid}-idDocumentNumber`} label="ID number" required>
+          {/* The button sits on the input's row, so it stays level with the input when a message shows below (owner request 2026-12-18 "fix alignment issue"). */}
+          <div className="flex items-center gap-2">
+            <input
+              id={`${uid}-idDocumentNumber`}
+              className={`${inputClass} min-w-0 flex-1 uppercase`}
+              maxLength={60}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={values.idDocumentType === 'AADHAAR' ? '1234 5678 9012' : ''}
+              value={values.idDocumentNumber}
+              onChange={(e) => set('idDocumentNumber')(e.target.value)}
+            />
+            {/* A + on the same dark background as the Cancel button (owner requests 2026-12-18 "like other plus button style",
+                "use cancel button background"). */}
+            <Button
+              variant="secondary"
+              aria-label="Add another ID"
+              title={otherIds.length >= GUEST_OTHER_IDS_MAX ? `At most ${GUEST_OTHER_IDS_MAX} more IDs` : 'Add another ID'}
+              disabled={otherIds.length >= GUEST_OTHER_IDS_MAX}
+              onClick={() => setOtherIds((rows) => [...rows, { type: '', number: '' }])}
+              className="h-11 w-11 shrink-0 px-0! py-0!"
+            >
+              <Icon name="plus" className="h-5 w-5" />
+            </Button>
+          </div>
+        </Field>
+        {otherIds.map((row, index) => (
+          <div key={index} role="group" aria-label={`ID ${index + 2}`} className="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2" data-testid="other-id">
+            <Field id={`${uid}-other-type-${index}`} label={`ID ${index + 2} type`}>
+              <select
+                id={`${uid}-other-type-${index}`}
+                className={inputClass}
+                value={row.type}
+                onChange={(e) => setOtherIds((rows) => rows.map((r, i) => (i === index ? { ...r, type: e.target.value } : r)))}
+              >
+                <option value="" disabled>
+                  Choose ID type
+                </option>
+                {GUEST_DOCUMENT_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {GUEST_DOCUMENT_TYPE_LABELS[type]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field id={`${uid}-other-number-${index}`} label={`ID ${index + 2} number`}>
+              {/* The button sits on the input's row, so it stays level with the input when a message shows below (owner request 2026-12-18 "fix alignment issue"). */}
+              <div className="flex items-center gap-2">
+                <input
+                  id={`${uid}-other-number-${index}`}
+                  className={`${inputClass} min-w-0 flex-1 uppercase`}
+                  maxLength={60}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={row.number}
+                  onChange={(e) => setOtherIds((rows) => rows.map((r, i) => (i === index ? { ...r, number: e.target.value } : r)))}
+                />
+                <Button
+                  variant="softDanger"
+                  aria-label={`Remove ID ${index + 2}`}
+                  title="Remove this ID"
+                  onClick={() => setOtherIds((rows) => rows.filter((_, i) => i !== index))}
+                  className="h-11 w-11 shrink-0 px-0! py-0!"
+                >
+                  <Icon name="minus" className="h-5 w-5" />
+                </Button>
+              </div>
+            </Field>
+          </div>
+        ))}
         {canUpload && (
           <div className="sm:col-span-2">
             {printerScan && (
@@ -289,6 +406,20 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
         {text('email', 'Email address', { type: 'email', maxLength: 254, placeholder: 'guest@example.com' })}
         {text('dateOfBirth', 'Date of birth', { type: 'date', maxLength: 10 })}
         {text('nationality', 'Nationality', { maxLength: 100 })}
+        {/* The guest's GST number, copied onto the GRC at check-in (owner request 2026-12-18 "guest gst number inside guest
+            adding popup"). */}
+        <Field id={`${uid}-gstin`} label="GST No (guest GSTIN, if any)">
+          <input
+            id={`${uid}-gstin`}
+            className={`${inputClass} uppercase`}
+            maxLength={15}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="29ABCDE1234F1Z5"
+            value={values.gstin}
+            onChange={(e) => set('gstin')(e.target.value.toUpperCase().replace(/\s/g, ''))}
+          />
+        </Field>
         {SHOW_WHATSAPP_CONSENT && (
           <div className="sm:col-span-2">
             {/* Only the short sentence is the tick box's name; the hint is its description (so "Phone" names one field only). */}
@@ -315,7 +446,6 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
         )}
       </Section>
       <Section title="Address">
-        <div className="sm:col-span-2">{text('addressLine', 'Address', { maxLength: 300 })}</div>
         {text('city', 'City', { maxLength: 100 })}
         {text('state', 'State / region', { maxLength: 100 })}
         {text('postalCode', 'Postal code', { maxLength: 20 })}

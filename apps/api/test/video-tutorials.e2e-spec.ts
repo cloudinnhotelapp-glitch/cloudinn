@@ -152,7 +152,7 @@ describe('Video Tutorials (e2e)', () => {
     expect(await ids({ search: tag, language: 'ml' })).toEqual([malayalamOnly.id]);
     expect(await ids({ search: tag, language: 'en' })).toEqual([englishOnly.id]);
     expect(await ids({ search: tag, language: 'en', categoryId: guestCategory.id })).toEqual([]);
-    // A link-only version has no streaming address on CloudInn.
+    // A link-only version has no streaming address on CloudMyHotel.
     await http().get(`/api/v1/video-tutorials/${malayalamOnly.id}/languages/ml/video`).set(sessionHeaders(receptionist)).expect(404);
     await http().get(`/api/v1/video-tutorials/${englishOnly.id}/languages/ml/video`).set(sessionHeaders(receptionist)).expect(404);
     for (const bad of [{ language: 'fr' }, { categoryId: 'nope' }, { search: 'x'.repeat(101) }]) {
@@ -160,7 +160,7 @@ describe('Video Tutorials (e2e)', () => {
     }
     const categories = (await http().get('/api/v1/video-tutorials/categories').set(sessionHeaders(receptionist)).expect(200)).body as VideoTutorialCategory[];
     expect(categories).toHaveLength(19);
-    expect(categories[0]).toMatchObject({ name: 'Getting Started with CloudInn', displayOrder: 1 });
+    expect(categories[0]).toMatchObject({ name: 'Getting Started with CloudMyHotel', displayOrder: 1 });
     expect(categories.find((category) => category.slug === 'billing-and-payments')!.tutorialCount).toBeGreaterThanOrEqual(1);
     // The Super Admin sees unpublished ones too.
     const all = ((await http().get(adminApi()).query({ search: tag, status: 'unpublished' }).set(sessionHeaders(sa)).expect(200)).body as VideoTutorialSummary[]).map((t) => t.id);

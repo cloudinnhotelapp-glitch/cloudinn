@@ -5,7 +5,7 @@
 import type { SalesLeadSource } from './demo.js';
 import type { SubscriptionPlan } from './subscriptions.js';
 
-/** Where a lead stands: new, the Super Admin has been in touch, it became a CloudInn customer, or it was closed. */
+/** Where a lead stands: new, the Super Admin has been in touch, it became a CloudMyHotel customer, or it was closed. */
 export const SALES_LEAD_STATUSES = ['NEW', 'CONTACTED', 'CONVERTED', 'CLOSED'] as const;
 export type SalesLeadStatus = (typeof SALES_LEAD_STATUSES)[number];
 

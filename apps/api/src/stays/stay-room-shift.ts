@@ -75,6 +75,7 @@ export class StayRoomShiftService {
                 nightlyRate: true,
                 rateOverridden: true,
                 rateOverrideReason: true,
+                complimentary: true,
                 reservation: { select: { id: true, reservationNumber: true } },
                 room: { select: { roomNumber: true } },
               },
@@ -106,10 +107,12 @@ export class StayRoomShiftService {
           throw new ConflictException(`Room ${target.roomNumber} sleeps ${target.capacity}${extraBeds ? ` with ${extraBeds} extra bed${extraBeds === 1 ? '' : 's'}` : ''}; this stay has ${guests} guests.`);
         }
 
-        // Move the booked room and the stay; the new price applies from tonight.
+        // Move the booked room and the stay; the new price applies from tonight. A complimentary room stays free in the
+        // new room (owner request 2026-12-18).
+        const newRate = allocation.complimentary ? allocation.nightlyRate : target.standardRate;
         await tx.reservationRoom.update({
           where: { id: allocation.id },
-          data: { roomId: target.id, nightlyRate: target.standardRate, rateOverridden: false, rateOverrideReason: null },
+          data: allocation.complimentary ? { roomId: target.id } : { roomId: target.id, nightlyRate: target.standardRate, rateOverridden: false, rateOverrideReason: null },
         });
         await tx.stayRoomShift.create({
           data: {
@@ -121,7 +124,7 @@ export class StayRoomShiftService {
             previousNightlyRate: allocation.nightlyRate,
             previousRateOverridden: allocation.rateOverridden,
             previousRateOverrideReason: allocation.rateOverrideReason,
-            newNightlyRate: target.standardRate,
+            newNightlyRate: newRate,
             reason: dto.reason ?? null,
             shiftedByUserId: actor.businessUserId!,
           },
@@ -146,11 +149,11 @@ export class StayRoomShiftService {
             action: 'stay.room_shifted',
             entityType: 'Stay',
             entityId: stay.id,
-            metadata: { fromRoom: allocation.room.roomNumber, toRoom: target.roomNumber, shiftDate: today, previousNightlyRate: allocation.nightlyRate.toFixed(2), newNightlyRate: target.standardRate.toFixed(2), reason: dto.reason ?? null },
+            metadata: { fromRoom: allocation.room.roomNumber, toRoom: target.roomNumber, shiftDate: today, previousNightlyRate: allocation.nightlyRate.toFixed(2), newNightlyRate: newRate.toFixed(2), reason: dto.reason ?? null },
           },
           tx,
         );
-        return { stayId: stay.id, fromRoomNumber: allocation.room.roomNumber, toRoomNumber: target.roomNumber, shiftDate: today, previousNightlyRate: allocation.nightlyRate.toFixed(2), newNightlyRate: target.standardRate.toFixed(2) };
+        return { stayId: stay.id, fromRoomNumber: allocation.room.roomNumber, toRoomNumber: target.roomNumber, shiftDate: today, previousNightlyRate: allocation.nightlyRate.toFixed(2), newNightlyRate: newRate.toFixed(2) };
       });
     } catch (error) {
       if (isReservationOverlapError(error)) throw new ConflictException('That room was just booked by someone else. Choose another room.');

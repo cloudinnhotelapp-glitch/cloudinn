@@ -3,7 +3,7 @@
 // Everything is for the session's active location.
 // - An enquiry gets a reminder date: 3 days after the enquiry (the hotel's day) unless staff choose another date or none.
 // - From that date, while it is open or followed up, it is "due": the header's reminder bell lists it.
-// - Following it up (staff open WhatsApp with the prepared message and send it themselves; CloudInn sends nothing)
+// - Following it up (staff open WhatsApp with the prepared message and send it themselves; CloudMyHotel sends nothing)
 //   records the follow-up and clears the reminder, or sets the next reminder date if one is chosen.
 // - Booked or Closed ends the reminders; Open again restores them (with the reminder date it has).
 // Every change is audited (no message contents).

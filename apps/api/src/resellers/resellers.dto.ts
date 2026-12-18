@@ -62,7 +62,7 @@ export class SaveCouponDto {
   @MaxLength(120)
   name!: string;
 
-  @ApiProperty({ example: 'CLOUDINN100', description: '3–40 letters, digits, "-" or "_"; stored in capitals' })
+  @ApiProperty({ example: 'CLOUDMYHOTEL100', description: '3–40 letters, digits, "-" or "_"; stored in capitals' })
   @Transform(upper)
   @IsString()
   @Matches(/^[A-Z0-9][A-Z0-9_-]{2,39}$/, { message: 'The coupon code must be 3–40 letters or digits (and - or _), starting with a letter or digit.' })
@@ -340,7 +340,7 @@ export class RejectApplicationDto extends ReviewApplicationDto {
 }
 
 export class LinkBusinessDto {
-  @ApiProperty({ description: 'The CloudInn business this referral became' })
+  @ApiProperty({ description: 'The CloudMyHotel business this referral became' })
   @IsUUID()
   businessId!: string;
 

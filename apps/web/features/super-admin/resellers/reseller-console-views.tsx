@@ -1423,7 +1423,7 @@ function PricingEditor({ pricing, onSaved }: { pricing: ResellerPricing | null; 
             <fieldset className="m-0 flex flex-col gap-3 border-0 border-t border-slate-100 p-0 pt-4 dark:border-slate-800">
               <legend className="mb-1 p-0 pt-4 text-sm font-semibold text-slate-800 dark:text-slate-100">Bulk packages for resellers</legend>
               <p className="m-0 text-xs text-slate-500">
-                One unit is one hotel location&apos;s CloudInn subscription for a year. The prices ({form.currency}, for the whole package) are for the CloudInn team only: the reseller landing page shows no prices and asks visitors to contact you.
+                One unit is one hotel location&apos;s CloudMyHotel subscription for a year. The prices ({form.currency}, for the whole package) are for the CloudMyHotel team only: the reseller landing page shows no prices and asks visitors to contact you.
               </p>
               <div className="grid gap-4 sm:grid-cols-4">
                 {RESELLER_BULK_PACKAGE_UNITS.map((units) => (

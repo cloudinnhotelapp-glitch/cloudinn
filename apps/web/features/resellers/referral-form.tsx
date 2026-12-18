@@ -3,7 +3,7 @@
 // duplicates, when the form is sent. City, country, and remarks are not asked (owner request 2026-12-07). The business's
 // locations are listed (+ adds a location; the room count is optional since 2026-12-11). The total amount (locations × the
 // price per location for the chosen duration, plus GST shown separately, owner request 2026-12-11) and the reseller's
-// commission are shown, and only then can the business be sent. Sending creates no CloudInn account: the referral waits
+// commission are shown, and only then can the business be sent. Sending creates no CloudMyHotel account: the referral waits
 // for the Super Admin's review; approval creates the business, and each location starts once it is paid.
 'use client';
 
@@ -175,7 +175,7 @@ export function ReferralForm({ mode, onSubmitted }: { mode: 'public' | 'reseller
           <Icon name="checkCircle" className="h-5 w-5" />
           Referral submitted
         </p>
-        <p className="m-0 text-sm">The business was saved as Pending Review. The CloudInn team will review it; no account is created until then.</p>
+        <p className="m-0 text-sm">The business was saved as Pending Review. The CloudMyHotel team will review it; no account is created until then.</p>
         <Button variant="secondary" onClick={() => setDone(false)}>
           Register another business
         </Button>
@@ -348,7 +348,7 @@ export function ReferralForm({ mode, onSubmitted }: { mode: 'public' | 'reseller
 
       {pricingState.loading && !pricingState.data ? null : !pricing ? (
         <p className="m-0 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100" role="status">
-          Pricing has not been set up yet, so a business cannot be registered. Please contact CloudInn.
+          Pricing has not been set up yet, so a business cannot be registered. Please contact CloudMyHotel.
         </p>
       ) : quote ? (
         <QuoteSummary quote={quote} missingCommission="Enter a valid coupon code to see the commission." />

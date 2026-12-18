@@ -16,6 +16,7 @@
 // from the session. Final bills and checkout belong to Phase 6.6.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { withoutGstChoice } from './without-gst.js';
+import { complimentaryChoice, complimentaryRoomFields, guestTypeFields, withStayTiming } from './check-in-options.js';
 import { groupDiscountCents, RESERVATION_LIMITS, toCents, type CheckInArrival, type CheckInPreview, type CheckInResult, type RegistrationCard } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
@@ -185,7 +186,10 @@ export class CheckInService {
   // Checks in a reservation: the chosen waiting rooms (all of them for a single room) each become an in-house stay with
   // its own GRC; other rooms stay reserved for a later check-in.
   async checkInReservation(access: ReservationAccess, id: string, dto: ReservationCheckInDto, actor: AuditActor): Promise<CheckInResult> {
-    const location = await this.location(access);
+    // Common check-out or 24 hours, as chosen at check-in (owner request 2026-12-18); the location setting otherwise.
+    const location = withStayTiming(await this.location(access), dto.stayTiming);
+    // Complimentary rooms (owner request 2026-12-18): rate 0, with permission and a reason.
+    const free = complimentaryChoice(access, dto);
     const today = todayInTimeZone(location.timezone);
     assertPaymentChoice(dto.payments, dto.noPaymentReceived);
     if (dto.payments?.length) requirePermission(access, 'payments.record', 'You do not have permission to record payments.');
@@ -252,7 +256,7 @@ export class CheckInService {
           const given = new Map<string, ReturnType<typeof priceRoom>>();
           for (const booked of selected) {
             const input = dto.rooms?.find((entry) => entry.reservationRoomId === booked.id);
-            if (booked.hourly || input?.nightlyRate === undefined || booked.nightlyRate.equals(input.nightlyRate)) continue;
+            if (free || booked.hourly || input?.nightlyRate === undefined || booked.nightlyRate.equals(input.nightlyRate)) continue;
             given.set(booked.id, priceRoom(access, { roomId: booked.roomId, nightlyRate: input.nightlyRate, rateOverrideReason: input.rateOverrideReason }, bookable.get(booked.roomId)!));
           }
           await lockReservation(tx, id);
@@ -268,6 +272,7 @@ export class CheckInService {
                     ? { checkOutTime: timeValue(dto.checkOutTime) }
                     : {}),
               ...(dto.specialRequests !== undefined ? { notes: dto.specialRequests } : {}),
+              ...guestTypeFields(dto),
             },
           });
           if (count === 0) throw new ConflictException('This reservation was changed in the meantime. Reload it.');
@@ -277,8 +282,8 @@ export class CheckInService {
           const checkingIn = new Set(selected.map((r) => r.id));
           const money = estimate(
             billableRooms(existing.rooms).map((r) => ({
-              nightlyRate: given.get(r.id)?.nightlyRate ?? r.nightlyRate,
-              extraBedRate: r.extraBedRate,
+              nightlyRate: free && checkingIn.has(r.id) ? new Prisma.Decimal(0) : (given.get(r.id)?.nightlyRate ?? r.nightlyRate),
+              extraBedRate: free && checkingIn.has(r.id) ? new Prisma.Decimal(0) : r.extraBedRate,
               extraBeds: occupancy.get(r.id)?.extraBeds ?? r.extraBeds,
               discountPercent: r.discountPercent,
               discountAmount: r.discountAmount,
@@ -306,6 +311,7 @@ export class CheckInService {
                 ...(rate ? { nightlyRate: rate.nightlyRate, rateOverridden: rate.rateOverridden, rateOverrideReason: rate.rateOverrideReason } : {}),
                 // The hours start now (the price of the booked hours is unchanged).
                 ...(plan && booked.hourly ? { startDate: dateOnly(plan.checkInDate), endDate: dateOnly(plan.checkOutDate), startAt: plan.startAt, endAt: plan.endAt } : {}),
+                ...(free ? complimentaryRoomFields(free, booked.hourly) : {}),
               },
             });
             if (moved.count === 0) throw new ConflictException(`Room ${booked.room.roomNumber} was checked in or changed in the meantime. Reload the reservation.`);
@@ -360,7 +366,11 @@ export class CheckInService {
     if (totalAdults > RESERVATION_LIMITS.maxAdults || totalChildren > RESERVATION_LIMITS.maxChildren) {
       throw new BadRequestException([`A check-in can have at most ${RESERVATION_LIMITS.maxAdults} adults and ${RESERVATION_LIMITS.maxChildren} children.`]);
     }
-    const location = await this.location(access);
+    // Common check-out or 24 hours, as chosen at check-in (owner request 2026-12-18); an hourly stay keeps its hours.
+    const location = withStayTiming(await this.location(access), dto.hourly ? undefined : dto.stayTiming);
+    // Complimentary rooms (owner request 2026-12-18): rate 0, with permission and a reason; no discount on top.
+    const free = complimentaryChoice(access, dto);
+    if (free && dto.discount) throw new BadRequestException(['A complimentary stay has no discount.']);
     const now = new Date();
     const today = todayInTimeZone(location.timezone, now);
     const plan = dto.hourly ? planFrom(now, dto.hourly.hours, location.timezone) : null;
@@ -431,10 +441,12 @@ export class CheckInService {
           const priced = parts.map((p) => {
             const room = rooms.get(p.input.roomId)!;
             const hourly = plan ? hourlyRoomFields(room, plan) : null;
-            return { ...p, room, hourly, price: hourly ? { nightlyRate: hourly.nightlyRate, rateOverridden: false, rateOverrideReason: null } : priceRoom(access, p.input, room) };
+            const extraBedRate = free ? new Prisma.Decimal(0) : room.extraBedRate;
+            if (free) return { ...p, room, hourly, extraBedRate, price: { nightlyRate: new Prisma.Decimal(0), rateOverridden: true, rateOverrideReason: `Complimentary: ${free.reason}` } };
+            return { ...p, room, hourly, extraBedRate, price: hourly ? { nightlyRate: hourly.nightlyRate, rateOverridden: false, rateOverrideReason: null } : priceRoom(access, p.input, room) };
           });
           // Each room's part of a group discount, in cents, from its room nights and extra beds for the stay.
-          const bases = priced.map((p) => toCents(p.price.nightlyRate.mul(nights).add(p.room.extraBedRate.mul(p.extraBeds).mul(nights)).toFixed(2)));
+          const bases = priced.map((p) => toCents(p.price.nightlyRate.mul(nights).add(p.extraBedRate.mul(p.extraBeds).mul(nights)).toFixed(2)));
           if (dto.discount?.type === 'FIXED' && toCents(dto.discount.value) > bases.reduce((sum, base) => sum + base, 0)) {
             throw new BadRequestException([`The discount cannot be more than the room charges (${location.currencyCode} ${(bases.reduce((sum, base) => sum + base, 0) / 100).toFixed(2)}).`]);
           }
@@ -443,7 +455,7 @@ export class CheckInService {
           const money = estimate(
             priced.map((p, index) => ({
               nightlyRate: p.price.nightlyRate,
-              extraBedRate: p.room.extraBedRate,
+              extraBedRate: p.extraBedRate,
               extraBeds: p.extraBeds,
               discountPercent: dto.discount?.type === 'PERCENT' ? new Prisma.Decimal(dto.discount.value) : null,
               discountAmount: dto.discount?.type === 'FIXED' ? new Prisma.Decimal(shares[index]!).div(100) : null,
@@ -470,6 +482,7 @@ export class CheckInService {
               adults: totalAdults,
               children: totalChildren,
               source: 'WALK_IN',
+              ...guestTypeFields(dto, 'DIRECT'),
               notes: dto.specialRequests ?? null,
               ...(dto.discount ? { discountType: dto.discount.type, discountValue: dto.discount.value, discountReason: dto.discount.reason } : {}),
               createdByUserId: actor.businessUserId!,
@@ -487,13 +500,14 @@ export class CheckInService {
                 status: 'CHECKED_IN',
                 extraBeds: p.extraBeds,
                 nightlyRate: p.price.nightlyRate,
-                extraBedRate: p.room.extraBedRate,
+                extraBedRate: p.extraBedRate,
                 rateOverridden: p.price.rateOverridden,
                 rateOverrideReason: p.price.rateOverrideReason,
                 discountPercent: dto.discount?.type === 'PERCENT' ? dto.discount.value : null,
                 discountAmount: dto.discount?.type === 'FIXED' ? new Prisma.Decimal(shares[index]!).div(100) : null,
                 ...gst,
                 ...(p.hourly ?? NIGHTLY_FIELDS),
+                ...(free ? complimentaryRoomFields(free, Boolean(p.hourly)) : {}),
               },
             });
             allocations.push(allocation.id);
@@ -615,7 +629,7 @@ export class CheckInService {
           extraBeds: r.stay.extraBeds,
           nights,
         },
-        travel: { arrivingFrom: card.arrivingFrom, goingTo: card.goingTo, purposeOfVisit: card.purposeOfVisit },
+        travel: { arrivingFrom: card.arrivingFrom, goingTo: card.goingTo, purposeOfVisit: card.purposeOfVisit, guestGstin: card.guestGstin },
         roomCharges: { nightlyRate: r.nightlyRate.toFixed(2), extraBedRate: r.extraBedRate.toFixed(2), amount: roomAmount(r, nights).toFixed(2) },
         estimate: money,
         payments: row.payments.map((p) => ({ method: p.method, amount: (p.entryType === 'PAYMENT' ? p.amount : p.amount.neg()).toFixed(2), reference: p.reference, receivedAt: p.receivedAt.toISOString() })),
@@ -667,6 +681,8 @@ export class CheckInService {
         address: addressLine([guest.addressLine, guest.city, guest.state, guest.postalCode, guest.country]),
         phone: guest.phone,
         email: guest.email,
+        // The guest's GST number as it is now (entered on the guest form; owner request 2026-12-18).
+        guestGstin: guest.gstin,
         ...stay.travel,
         adults: stay.adults,
         children: stay.children,
@@ -704,7 +720,17 @@ export class CheckInService {
     stays: IssuedStay[],
     adults: number,
     children: number,
-    dto: { payments?: CheckInPaymentDto[]; noPaymentReceived?: boolean; idDocumentOverrideReason?: string | null; withoutGst?: boolean; withoutGstReason?: string | null },
+    dto: {
+      payments?: CheckInPaymentDto[];
+      noPaymentReceived?: boolean;
+      idDocumentOverrideReason?: string | null;
+      withoutGst?: boolean;
+      withoutGstReason?: string | null;
+      stayTiming?: string;
+      complimentary?: boolean;
+      complimentaryReason?: string | null;
+      guestType?: string;
+    },
     extra: { idOverridden: boolean; roomsStillReserved: number; ratesChanged?: string[] },
   ): Promise<void> {
     await this.audit.record(
@@ -729,6 +755,9 @@ export class CheckInService {
           ...(extra.ratesChanged?.length ? { ratesChanged: extra.ratesChanged } : {}),
           ...(extra.idOverridden ? { idDocumentOverride: true, idDocumentOverrideReason: dto.idDocumentOverrideReason } : {}),
           ...(dto.withoutGst ? { withoutGst: true, withoutGstReason: dto.withoutGstReason } : {}),
+          ...(dto.stayTiming ? { stayTiming: dto.stayTiming } : {}),
+          ...(dto.complimentary ? { complimentary: true, complimentaryReason: dto.complimentaryReason } : {}),
+          ...(dto.guestType ? { guestType: dto.guestType } : {}),
         },
       },
       tx,

@@ -1,4 +1,4 @@
-// Invoices from CloudInn to its client businesses (owner request 2026-12-09: "Generate and manage invoices for each
+// Invoices from CloudMyHotel to its client businesses (owner request 2026-12-09: "Generate and manage invoices for each
 // business through Super Admin"). The Super Admin creates an invoice for a business (blank, or prefilled from one of its
 // subscriptions), edits it while it is unpaid, marks it paid, or cancels it with a reason; invoices are never deleted.
 // Numbers run per calendar year of the invoice date: INV-2026-0001, INV-2026-0002, … Amounts are in Indian rupees; GST

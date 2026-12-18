@@ -141,10 +141,10 @@ describe('Business features and invoices (e2e)', () => {
     invoiceDate: '2091-03-15',
     dueDate: '2091-03-22',
     subscriptionId: null,
-    issuer: { name: 'CloudInn', address: 'Kochi, Kerala', gstin: '32ABCDE1234F1Z5', phone: null, email: 'billing@cloudinn.test' },
+    issuer: { name: 'CloudMyHotel', address: 'Kochi, Kerala', gstin: '32ABCDE1234F1Z5', phone: null, email: 'billing@cloudinn.test' },
     billTo: { name: 'Green Valley Resort', address: 'Munnar', gstin: null, phone: '+91 98450 11223', email: null },
     lines: [
-      { description: 'CloudInn subscription – Yearly plan', quantity: '1', unitPrice: '12000' },
+      { description: 'CloudMyHotel subscription – Yearly plan', quantity: '1', unitPrice: '12000' },
       { description: 'Setup and training', quantity: '2', unitPrice: '500.50' },
     ],
     taxMode: 'CGST_SGST',
@@ -223,7 +223,7 @@ describe('Business features and invoices (e2e)', () => {
     await post(invoiceBody({ taxPercent: '101' })).expect(400);
     await post(invoiceBody({ taxMode: 'VAT' })).expect(400);
     await post(invoiceBody({ dueDate: '2091-03-01' })).expect(400);
-    await post(invoiceBody({ issuer: { name: 'CloudInn', gstin: 'NOT-A-GSTIN' } })).expect(400);
+    await post(invoiceBody({ issuer: { name: 'CloudMyHotel', gstin: 'NOT-A-GSTIN' } })).expect(400);
     await post(invoiceBody({ billTo: { name: '' } })).expect(400);
     await post(invoiceBody({ subscriptionId: foreign.id })).expect(400);
     await saPost('/businesses/00000000-0000-7000-8000-000000000000/invoices', invoiceBody()).expect(404);
@@ -242,8 +242,8 @@ describe('Business features and invoices (e2e)', () => {
     });
     const paymentBody = (overrides: object = {}) => ({
       invoiceDate: '2091-03-15',
-      description: 'CloudInn subscription – Yearly plan',
-      issuer: { name: 'CloudInn', address: 'Kochi, Kerala', gstin: '32ABCDE1234F1Z5', phone: null, email: null },
+      description: 'CloudMyHotel subscription – Yearly plan',
+      issuer: { name: 'CloudMyHotel', address: 'Kochi, Kerala', gstin: '32ABCDE1234F1Z5', phone: null, email: null },
       billTo: { name: 'Green Valley Resort', address: 'Munnar', gstin: null, phone: null, email: null },
       taxMode: 'CGST_SGST',
       taxPercent: '18',
@@ -266,7 +266,7 @@ describe('Business features and invoices (e2e)', () => {
     // ₹12,000 includes 18% GST: 12000 × 18 ÷ 118 = 1830.51; before GST 10169.49.
     expect(invoice).toMatchObject({ status: 'PAID', paymentId: payment.id, subscriptionId: subscription.id, paidOn: '2091-03-15', paymentReference: 'UPI 991', subtotal: '10169.49', taxAmount: '1830.51', total: '12000.00', taxMode: 'CGST_SGST', taxPercent: '18.00' });
     expect(invoice.invoiceNumber).toMatch(/^INV-2091-\d{4}$/);
-    expect(invoice.lines).toEqual([{ description: 'CloudInn subscription – Yearly plan', quantity: '1.00', unitPrice: '10169.49', amount: '10169.49' }]);
+    expect(invoice.lines).toEqual([{ description: 'CloudMyHotel subscription – Yearly plan', quantity: '1.00', unitPrice: '10169.49', amount: '10169.49' }]);
     expect((await saGet(`/subscription-payments/${payment.id}/invoice-draft`).expect(200)).body.invoice).toEqual({ id: invoice.id, invoiceNumber: invoice.invoiceNumber });
     await saPost(`/subscription-payments/${payment.id}/invoice`, paymentBody()).expect(409);
     // Already paid: not marked paid again, not edited.
@@ -304,7 +304,7 @@ describe('Business features and invoices (e2e)', () => {
     const usd = await pay({ currency: 'USD' });
     const refunded = await pay({ refundedAt: new Date(), refundReason: 'Duplicate' });
     const ok = await pay({});
-    const body = { invoiceDate: '2091-06-01', description: 'Quarterly plan', issuer: { name: 'CloudInn' }, billTo: { name: 'Green Valley Resort' }, taxMode: 'CGST_SGST', taxPercent: '18', notes: null };
+    const body = { invoiceDate: '2091-06-01', description: 'Quarterly plan', issuer: { name: 'CloudMyHotel' }, billTo: { name: 'Green Valley Resort' }, taxMode: 'CGST_SGST', taxPercent: '18', notes: null };
 
     await saGet(`/subscription-payments/${usd.id}/invoice-draft`).expect(409);
     await saPost(`/subscription-payments/${usd.id}/invoice`, body).expect(409);

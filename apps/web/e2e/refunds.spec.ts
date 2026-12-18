@@ -128,7 +128,7 @@ test.describe.serial('Refunds, credit notes and reversals', () => {
     const notes = bill.getByRole('region', { name: 'Credit notes' });
     await expect(notes).toContainText(/-CN000001/);
     await expect(notes).toContainText('AC not working the first night');
-    await expect(bill).toContainText('Net total');
+    await expect(bill).toContainText('Net Total');
     await expect(bill).toContainText('₹2,800.00');
     await expect(bill).toContainText('Refund due');
 

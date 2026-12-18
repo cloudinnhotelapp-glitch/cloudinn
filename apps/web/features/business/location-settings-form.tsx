@@ -158,7 +158,7 @@ export function LocationSettingsForm() {
             <dd className="ui-detail-value m-0 font-semibold text-slate-800 dark:text-slate-100">{value}</dd>
           </div>
         ))}
-        <p className="m-0 text-xs text-slate-500 sm:col-span-3">The code, time zone, and currency are set by CloudInn support. Ask them if these need to change.</p>
+        <p className="m-0 text-xs text-slate-500 sm:col-span-3">The code, time zone, and currency are set by CloudMyHotel support. Ask them if these need to change.</p>
       </dl>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -184,20 +184,20 @@ export function LocationSettingsForm() {
             <input id="location-google-review" type="url" inputMode="url" className={inputClass} value={values.googleReviewUrl} maxLength={500} placeholder="https://g.page/r/…/review" onChange={(e) => set('googleReviewUrl', e.target.value)} />
           </Field>
         </div>
-        <Field id="location-check-in" label="Standard Check-in Time" required>
+        <Field id="location-check-in" label="Standard Check-in Time" hint="When guests usually arrive. Used for advance bookings." required>
           <input id="location-check-in" type="time" className={inputClass} value={values.standardCheckInTime} onChange={(e) => set('standardCheckInTime', e.target.value)} />
         </Field>
-        <Field id="location-check-out" label="Standard Check-out Time" required>
+        <Field id="location-check-out" label="Standard Check-out Time" hint="When guests leave on a common check-out. Staff can change it at check-in." required>
           <input id="location-check-out" type="time" className={inputClass} value={values.standardCheckOutTime} onChange={(e) => set('standardCheckOutTime', e.target.value)} />
         </Field>
         <div className="md:col-span-2">
           <Field
             id="location-stay-timing"
-            label="Check-in Type"
+            label="Default Check-out Type"
             hint={
               values.stayTimingPolicy === 'TWENTY_FOUR_HOURS'
-                ? 'Each day runs 24 hours from the guest’s actual arrival. Guests checked in from now on are counted this way; guests already in keep their type.'
-                : 'Nights run from the standard check-in time to the standard check-out time.'
+                ? 'Each day lasts 24 hours from the time the guest arrives (arrive 3:00 pm, leave 3:00 pm the next day). This is the starting choice at check-in; staff can change it for each guest.'
+                : 'Guests leave by the standard check-out time above, and each night is charged by date. This is the starting choice at check-in; staff can change it for each guest.'
             }
             required
           >
@@ -210,10 +210,10 @@ export function LocationSettingsForm() {
             </select>
           </Field>
         </div>
-        <Field id="location-grace" label="Grace Minutes" hint="Free time after a 24-hour day, or after an hourly guest’s booked hours, before extra hours are charged." required>
+        <Field id="location-grace" label="Grace Minutes" hint="Free late time before extra hours are charged, for 24-hour and hourly stays. For example, 60 = up to 1 hour late is free." required>
           <input id="location-grace" inputMode="numeric" className={inputClass} value={values.overstayGraceMinutes} maxLength={3} onChange={(e) => set('overstayGraceMinutes', e.target.value)} />
         </Field>
-        <Field id="location-full-day" label="Full Extra Day After (hours)" hint="With the 24-hour check-in, staying longer than this past a day charges one more full day instead of extra hours." required>
+        <Field id="location-full-day" label="Full Extra Day After (hours)" hint="24-hour stays: a guest who stays more than this many hours late pays one more full day instead of extra hours." required>
           <input id="location-full-day" inputMode="numeric" className={inputClass} value={values.overstayFullDayAfterHours} maxLength={2} onChange={(e) => set('overstayFullDayAfterHours', e.target.value)} />
         </Field>
       </div>

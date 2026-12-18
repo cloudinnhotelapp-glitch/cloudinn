@@ -64,7 +64,7 @@ export function CancelHallBookingDialog({ booking, onClose, onDone }: { booking:
     <ConfirmDialog
       open={booking !== null}
       title="Cancel this hall booking?"
-      description={booking ? `${hallBookingSummary(booking)}. The hall becomes free for this time. Any refund of the advance is handled outside CloudInn.` : undefined}
+      description={booking ? `${hallBookingSummary(booking)}. The hall becomes free for this time. Any refund of the advance is handled outside CloudMyHotel.` : undefined}
       confirmLabel="Cancel booking"
       tone="danger"
       onClose={onClose}

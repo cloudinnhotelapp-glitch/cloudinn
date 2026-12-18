@@ -6,7 +6,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { BOOKING_SOURCE_LABELS, PAYMENT_ENTRY_TYPE_LABELS, PAYMENT_METHOD_LABELS, RESERVATION_STATUS_LABELS, type ReservationDetail, type ReservationRoomDetail, formatClock } from '@hms/shared';
+import { BOOKING_SOURCE_LABELS, GUEST_TYPE_LABELS, PAYMENT_ENTRY_TYPE_LABELS, PAYMENT_METHOD_LABELS, RESERVATION_STATUS_LABELS, type ReservationDetail, type ReservationRoomDetail, formatClock } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
@@ -188,6 +188,12 @@ export function ReservationDetailView({ from }: { from?: 'check-in' } = {}) {
             </>
           )}
           <Item label="Booking source">{r.source ? BOOKING_SOURCE_LABELS[r.source] : '—'}</Item>
+          {r.guestType && (
+            <Item label="Guest type">
+              {GUEST_TYPE_LABELS[r.guestType]}
+              {r.guestTypeName ? `: ${r.guestTypeName}` : ''}
+            </Item>
+          )}
           <Item label="Special requests" wide>
             <span className="whitespace-pre-wrap">{r.notes ?? '—'}</span>
           </Item>
@@ -230,7 +236,11 @@ export function ReservationDetailView({ from }: { from?: 'check-in' } = {}) {
                   </td>
                   <td className="text-right tabular-nums">
                     {money(room.nightlyRate)}
-                    {room.rateOverridden && <div className="text-xs text-amber-700">Agreed rate: {room.rateOverrideReason}</div>}
+                    {room.complimentary ? (
+                      <div className="text-xs text-amber-700">{room.rateOverrideReason}</div>
+                    ) : (
+                      room.rateOverridden && <div className="text-xs text-amber-700">Agreed rate: {room.rateOverrideReason}</div>
+                    )}
                   </td>
                   <td className="text-right tabular-nums">{money(room.amount)}</td>
                   {r.rooms.some((other) => other.stay) && (

@@ -9,7 +9,9 @@
 //   (or leave after the next guest arrives);
 // - the current occupant does not hold it: an in-house stay holds the room until its expected checkout, or for tonight
 //   when that date has passed; a room marked occupied without a stay record is held for tonight;
-// - when guest numbers are given, the room sleeps them with its allowed extra beds.
+// - when guest numbers are given, the room sleeps them with its allowed extra beds;
+// - Channel Manager (owner request 2026-12-18): it is not allocated online, unless the booking being changed or checked in
+//   already holds it (online rooms are sold only by the website and channels until moved to Direct).
 // Hourly bookings (owner request 2026-12-10) are compared with every other booking by the exact hours they hold (see
 // availability-rules.ts); a room without hourly prices cannot be booked by the hour, and an hourly booking has no extra
 // beds. The database keeps a second exclusion constraint for hourly bookings against each other.
@@ -22,6 +24,7 @@ import { HOURLY_MAX_HOURS, HOURLY_MIN_HOURS, hourlyPrice, RESERVATION_LIMITS, ty
 import { Prisma } from '../generated/prisma/client.js';
 import { dateOnly, formatDateOnly, todayInTimeZone, zonedDateTime } from '../common/time/location-date.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { ONLINE_ROOM_REASON, onlineRoomsReserved } from '../channel-manager/online-rooms.js';
 import { addDays, estimate, formatTime, nightsBetween } from '../reservations/reservation-rules.js';
 import {
   allocationBlock,
@@ -74,6 +77,7 @@ export const BOOKABLE_ROOM_SELECT = {
   operationalStatus: true,
   occupancyStatus: true,
   housekeepingStatus: true,
+  salesPool: true,
   floor: { select: { id: true, name: true, isActive: true, sortOrder: true } },
   roomType: { select: { id: true, name: true, isActive: true, hourlyBaseRate: true, hourlyExtraRate: true } },
 } as const;
@@ -157,6 +161,7 @@ export class RoomAvailabilityService {
     ]);
 
     const verdicts = await this.verdicts(this.prisma, scope, rooms, stay, today, clockOf(location));
+    const online = await this.onlineOnly(this.prisma, scope, rooms, stay.excludeReservationId);
     const guests = query.adults !== undefined || query.children !== undefined ? (query.adults ?? 1) + (query.children ?? 0) : null;
     const zero = new Prisma.Decimal(0);
     const all: AvailabilityRoom[] = rooms.map((room) => {
@@ -166,7 +171,7 @@ export class RoomAvailabilityService {
       const rates = hourlyRatesOf(room);
       // Hourly: only rooms with hourly prices, and no extra beds.
       const hourlyReason = hourly && !rates ? 'Not sold by the hour' : hourly && fit.extraBedsNeeded > 0 ? `Sleeps at most ${room.capacity} for an hourly stay` : null;
-      const reason = unbookableReason(room) ?? hourlyReason ?? verdict.reason ?? occupiedNow ?? (fit.fits ? null : `Sleeps at most ${room.capacity + room.maxExtraBeds}`);
+      const reason = unbookableReason(room) ?? (online.has(room.id) ? ONLINE_ROOM_REASON : null) ?? hourlyReason ?? verdict.reason ?? occupiedNow ?? (fit.fits ? null : `Sleeps at most ${room.capacity + room.maxExtraBeds}`);
       const extraBeds = hourly ? 0 : Math.min(fit.extraBedsNeeded, room.maxExtraBeds);
       const price = hourly && rates ? new Prisma.Decimal(hourlyPrice(rates.baseRate.toFixed(2), rates.extraRate.toFixed(2), hoursOf(hourly))) : room.standardRate;
       const money = estimate([{ nightlyRate: price, extraBedRate: room.extraBedRate, extraBeds }], nights, location.taxRatePercent, zero, location.currencyCode);
@@ -245,6 +250,13 @@ export class RoomAvailabilityService {
       }
     }
 
+    // Online rooms are for the website and channels only, unless this booking already holds them.
+    const online = await this.onlineOnly(tx, scope, rows, stay.excludeReservationId);
+    for (const input of requested) {
+      const room = rooms.get(input.roomId)!;
+      if (online.has(room.id)) throw new ConflictException(`Room ${room.roomNumber} is kept for online bookings. Move it to Direct rooms in the Channel Manager to book it at the front desk.`);
+    }
+
     const location = await tx.location.findFirstOrThrow({ where: { id: scope.locationId, businessId: scope.businessId }, select: CLOCK_SELECT });
     const verdicts = await this.verdicts(tx, scope, rows, stay, today, clockOf(location));
     const taken = requested
@@ -254,6 +266,38 @@ export class RoomAvailabilityService {
       .map(({ room, detail }) => `${room.roomNumber} (${detail})`);
     if (taken.length > 0) throw new ConflictException(`Not available for ${stay.hourly ? 'these hours' : 'these dates'}: room ${taken.join(', ')}. Choose other rooms or ${stay.hourly ? 'times' : 'dates'}.`);
     return rooms;
+  }
+
+  // Channel Manager (owner request 2026-12-18): of the given rooms, the ones that can be booked for the stay, in the
+  // order given, decided by the same rules as assertBookable (sellable, not held by a booking or the current occupant).
+  // Call inside the booking transaction after lockRooms, so the answer stays true until commit.
+  async freeRoomIds(tx: Prisma.TransactionClient, scope: AvailabilityScope, stay: BookingWindow, roomIds: string[], today: string): Promise<string[]> {
+    if (roomIds.length === 0) return [];
+    const rows = await tx.room.findMany({ where: { id: { in: roomIds }, ...scope, archivedAt: null }, select: BOOKABLE_ROOM_SELECT });
+    const location = await tx.location.findFirstOrThrow({ where: { id: scope.locationId, businessId: scope.businessId }, select: CLOCK_SELECT });
+    const verdicts = await this.verdicts(tx, scope, rows, stay, today, clockOf(location));
+    const byId = new Map(rows.map((room) => [room.id, room]));
+    return roomIds.filter((id) => {
+      const room = byId.get(id);
+      return room !== undefined && unbookableReason(room) === null && verdicts.get(id)?.reason === null;
+    });
+  }
+
+  // Channel Manager (owner request 2026-12-18): the rooms the front desk may not take because they are allocated online
+  // (only while the business has the Channel Manager feature), leaving out the rooms the given reservation already holds.
+  private async onlineOnly(
+    db: Pick<Prisma.TransactionClient, 'business' | 'reservationRoom'>,
+    scope: AvailabilityScope,
+    rooms: Pick<BookableRoom, 'id' | 'salesPool'>[],
+    reservationId: string | undefined,
+  ): Promise<Set<string>> {
+    const onlineIds = rooms.filter((room) => room.salesPool === 'ONLINE').map((room) => room.id);
+    if (onlineIds.length === 0 || !(await onlineRoomsReserved(db, scope.businessId))) return new Set();
+    const held = reservationId
+      ? await db.reservationRoom.findMany({ where: { ...scope, reservationId, roomId: { in: onlineIds }, status: { in: HOLDING } }, select: { roomId: true } })
+      : [];
+    const own = new Set(held.map((row) => row.roomId));
+    return new Set(onlineIds.filter((id) => !own.has(id)));
   }
 
   // Takes a transaction-level lock per room, in sorted order. Every booking path calls this before checking a room,

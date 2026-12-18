@@ -237,7 +237,7 @@ export async function thumbnail(browser: Browser, input: { still: Buffer; title:
   await page.setContent(`<!doctype html><html><body style="margin:0;width:${WIDTH}px;height:${HEIGHT}px;position:relative;overflow:hidden;font-family:'Segoe UI','Nirmala UI',sans-serif">
     <img src="data:image/jpeg;base64,${input.still.toString('base64')}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
     <div style="position:absolute;left:0;right:0;bottom:0;padding:34px 56px 40px;background:linear-gradient(90deg,rgba(4,120,87,.96),rgba(5,150,105,.93) 60%,rgba(14,165,233,.9))">
-      <div style="color:rgba(255,255,255,.9);font:600 26px 'Segoe UI',sans-serif">CloudInn Tutorial · ${escape(input.category)}</div>
+      <div style="color:rgba(255,255,255,.9);font:600 26px 'Segoe UI',sans-serif">CloudMyHotel Tutorial · ${escape(input.category)}</div>
       <div style="color:#fff;font:700 52px/1.15 'Segoe UI','Nirmala UI',sans-serif;margin-top:8px">${escape(input.title)}</div>
     </div>
     <div style="position:absolute;left:592px;top:222px;width:96px;height:96px;border-radius:9999px;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center">

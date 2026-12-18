@@ -1,7 +1,7 @@
 // "Send on WhatsApp" for a Guest Registration Card (owner request 2026-11-20): after check-in, staff send the guest the
 // check-in details and the bill so far (room rate, estimated total with tax, payments, and the balance) through
-// WhatsApp's "click to chat" link, the same way as the WhatsApp feedback on the Room Dashboard. CloudInn prepares the
-// message; staff check the number and send it themselves from WhatsApp (nothing is sent or stored by CloudInn).
+// WhatsApp's "click to chat" link, the same way as the WhatsApp feedback on the Room Dashboard. CloudMyHotel prepares the
+// message; staff check the number and send it themselves from WhatsApp (nothing is sent or stored by CloudMyHotel).
 'use client';
 
 import { PAYMENT_METHOD_LABELS, type RegistrationCard, formatClock } from '@hms/shared';

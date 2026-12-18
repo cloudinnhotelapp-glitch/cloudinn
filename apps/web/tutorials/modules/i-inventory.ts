@@ -71,7 +71,7 @@ export const inventory: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to add an item to your inventory.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഇൻവെന്ററിയിൽ ഒരു സാധനം എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to add an item to your inventory.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഇൻവെന്ററിയിൽ ഒരു സാധനം എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Inventory from the side menu. Each location of your hotel has its own inventory. Click Add Item.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Inventory തുറക്കുക. നിങ്ങളുടെ ഹോട്ടലിന്റെ ഓരോ ലൊക്കേഷനും സ്വന്തം ഇൻവെന്ററിയുണ്ട്. Add Item ക്ലിക്ക് ചെയ്യുക.',
@@ -121,7 +121,7 @@ export const inventory: TutorialScript[] = [
     start: '/dashboard',
     prepare: stockRoom,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to add stock when new goods arrive.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. പുതിയ സാധനങ്ങൾ എത്തുമ്പോൾ സ്റ്റോക്ക് എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to add stock when new goods arrive.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. പുതിയ സാധനങ്ങൾ എത്തുമ്പോൾ സ്റ്റോക്ക് എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Inventory from the side menu. Find the item, and open the actions button at the end of its row. Choose Adjust stock.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Inventory തുറക്കുക. സാധനം കണ്ടെത്തി അതിന്റെ വരിയുടെ അവസാനമുള്ള ആക്ഷൻസ് ബട്ടൺ തുറക്കുക. Adjust stock തിരഞ്ഞെടുക്കുക.',
@@ -155,7 +155,7 @@ export const inventory: TutorialScript[] = [
     start: '/dashboard',
     prepare: stockRoom,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to check what is in stock.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. സ്റ്റോക്കിൽ എന്തൊക്കെയുണ്ടെന്ന് എങ്ങനെ നോക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to check what is in stock.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. സ്റ്റോക്കിൽ എന്തൊക്കെയുണ്ടെന്ന് എങ്ങനെ നോക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Inventory from the side menu. Each row is an item, with its stock count, its type, and its status.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Inventory തുറക്കുക. ഓരോ വരിയും ഒരു സാധനമാണ്, അതിന്റെ സ്റ്റോക്ക് എണ്ണവും തരവും സ്റ്റാറ്റസും സഹിതം.',
@@ -206,7 +206,7 @@ export const inventory: TutorialScript[] = [
     start: '/dashboard',
     prepare: stockRoom,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to record stock that is used up or damaged.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഉപയോഗിച്ചു തീർന്നതോ കേടായതോ ആയ സ്റ്റോക്ക് എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to record stock that is used up or damaged.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഉപയോഗിച്ചു തീർന്നതോ കേടായതോ ആയ സ്റ്റോക്ക് എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Inventory. Open the item’s actions button, and choose Adjust stock. Choose Remove stock.',
         ml: 'Inventory തുറക്കുക. സാധനത്തിന്റെ ആക്ഷൻസ് ബട്ടൺ തുറന്ന് Adjust stock തിരഞ്ഞെടുക്കുക. Remove stock തിരഞ്ഞെടുക്കുക.',
@@ -251,7 +251,7 @@ export const inventory: TutorialScript[] = [
     start: '/dashboard',
     prepare: stockRoom,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will see how stock goes down by itself when guests use consumable items.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അതിഥികൾ ഉപയോഗിച്ചു തീരുന്ന സാധനങ്ങൾ ഉപയോഗിക്കുമ്പോൾ സ്റ്റോക്ക് എങ്ങനെ സ്വയം കുറയുന്നു എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will see how stock goes down by itself when guests use consumable items.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അതിഥികൾ ഉപയോഗിച്ചു തീരുന്ന സാധനങ്ങൾ ഉപയോഗിക്കുമ്പോൾ സ്റ്റോക്ക് എങ്ങനെ സ്വയം കുറയുന്നു എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Check-in, and click Check out on the guest’s row. The checkout page has a Consumables used section.',
         ml: 'Check-in തുറന്ന് അതിഥിയുടെ വരിയിലെ Check out ക്ലിക്ക് ചെയ്യുക. ചെക്ക്-ഔട്ട് പേജിൽ Consumables used എന്ന ഭാഗമുണ്ട്.',
@@ -315,7 +315,7 @@ export const inventory: TutorialScript[] = [
       await callApi(api, 'POST', `/inventory/items/${towel.id}/adjustments`, { change: 20, reason: 'New towels delivered' });
     },
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to see every change to an item’s stock.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു സാധനത്തിന്റെ സ്റ്റോക്കിലെ ഓരോ മാറ്റവും എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to see every change to an item’s stock.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു സാധനത്തിന്റെ സ്റ്റോക്കിലെ ഓരോ മാറ്റവും എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Inventory from the side menu.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Inventory തുറക്കുക.', run: (d) => openInventory(d) },
       {
         en: 'Open the item’s actions button, and choose Stock history.',
@@ -360,7 +360,7 @@ export const inventory: TutorialScript[] = [
     start: '/dashboard',
     prepare: stockRoom,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to see which items are running low.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഏതൊക്കെ സാധനങ്ങൾ തീരാറായി എന്ന് എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to see which items are running low.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഏതൊക്കെ സാധനങ്ങൾ തീരാറായി എന്ന് എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Inventory. The Status column shows Low Stock when an item is at or below its low-stock level, and Out of Stock at zero.',
         ml: 'Inventory തുറക്കുക. ഒരു സാധനം അതിന്റെ കുറഞ്ഞ സ്റ്റോക്ക് നിലയിലോ അതിന് താഴെയോ ആകുമ്പോൾ Status കോളം Low Stock എന്നും, പൂജ്യമാകുമ്പോൾ Out of Stock എന്നും കാണിക്കും.',

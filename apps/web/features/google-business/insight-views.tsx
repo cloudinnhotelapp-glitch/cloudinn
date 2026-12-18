@@ -232,7 +232,7 @@ function MonthlyTable({ view }: { view: GooglePerformanceView }) {
 
 export function GoogleNotificationsView() {
   return (
-    <GoogleFrame title="Notifications" description="What Google told CloudInn about your Business Profile." needsMapping={false}>
+    <GoogleFrame title="Notifications" description="What Google told CloudMyHotel about your Business Profile." needsMapping={false}>
       {(ctx) => <Notifications canManage={ctx.canManage} onRead={ctx.reloadStatus} />}
     </GoogleFrame>
   );

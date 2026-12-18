@@ -56,7 +56,7 @@ export const website: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to open the builder for your hotel’s own website.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടലിന്റെ സ്വന്തം വെബ്സൈറ്റിനുള്ള ബിൽഡർ എങ്ങനെ തുറക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to open the builder for your hotel’s own website.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടലിന്റെ സ്വന്തം വെബ്സൈറ്റിനുള്ള ബിൽഡർ എങ്ങനെ തുറക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Create Website from the side menu, under Marketing.',
         ml: 'സൈഡ് മെനുവിലെ Marketing-ൽ നിന്ന് Create Website തുറക്കുക.',
@@ -66,8 +66,8 @@ export const website: TutorialScript[] = [
         },
       },
       {
-        en: 'Your hotel’s name, rooms, address, and contact details from CloudInn are filled in for you. You only add what is missing.',
-        ml: 'CloudInn-ലുള്ള നിങ്ങളുടെ ഹോട്ടലിന്റെ പേര്, റൂമുകൾ, വിലാസം, ബന്ധപ്പെടാനുള്ള വിവരങ്ങൾ എന്നിവ നേരത്തെ പൂരിപ്പിച്ചിട്ടുണ്ട്. ഇല്ലാത്തത് മാത്രം ചേർത്താൽ മതി.',
+        en: 'Your hotel’s name, rooms, address, and contact details from CloudMyHotel are filled in for you. You only add what is missing.',
+        ml: 'CloudMyHotel-ലുള്ള നിങ്ങളുടെ ഹോട്ടലിന്റെ പേര്, റൂമുകൾ, വിലാസം, ബന്ധപ്പെടാനുള്ള വിവരങ്ങൾ എന്നിവ നേരത്തെ പൂരിപ്പിച്ചിട്ടുണ്ട്. ഇല്ലാത്തത് മാത്രം ചേർത്താൽ മതി.',
         run: (d) => d.point(section(d.page, 'Hotel Information'), undefined, 2800),
       },
       {
@@ -107,7 +107,7 @@ export const website: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to choose your website’s look.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ വെബ്സൈറ്റിന്റെ രൂപം എങ്ങനെ തിരഞ്ഞെടുക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to choose your website’s look.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ വെബ്സൈറ്റിന്റെ രൂപം എങ്ങനെ തിരഞ്ഞെടുക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Create Website from the side menu, and scroll to Theme and Section Order.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Create Website തുറന്ന് Theme and Section Order വരെ സ്ക്രോൾ ചെയ്യുക.', run: async (d) => {
           await openBuilder(d);
           await d.point(section(d.page, 'Theme & Section Order'), undefined, 1500);
@@ -162,7 +162,7 @@ export const website: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to add your hotel’s details to the website.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടലിന്റെ വിവരങ്ങൾ വെബ്സൈറ്റിൽ എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to add your hotel’s details to the website.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടലിന്റെ വിവരങ്ങൾ വെബ്സൈറ്റിൽ എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Create Website from the side menu.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Create Website തുറക്കുക.', run: (d) => openBuilder(d) },
       {
         en: 'Under Hotel Information, check the name, and add a short tagline and a description.',
@@ -217,7 +217,7 @@ export const website: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to add your logo and photos to the website.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ലോഗോയും ഫോട്ടോകളും വെബ്സൈറ്റിൽ എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to add your logo and photos to the website.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ലോഗോയും ഫോട്ടോകളും വെബ്സൈറ്റിൽ എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Create Website from the side menu. Logos and banners are under Branding.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Create Website തുറക്കുക. ലോഗോയും ബാനറുകളും Branding-ലാണ്.', run: async (d) => {
           await openBuilder(d);
           await d.point(section(d.page, 'Branding'), undefined, 1500);
@@ -272,10 +272,10 @@ export const website: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to show your rooms on the website.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ റൂമുകൾ വെബ്സൈറ്റിൽ എങ്ങനെ കാണിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to show your rooms on the website.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ റൂമുകൾ വെബ്സൈറ്റിൽ എങ്ങനെ കാണിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'Open Create Website, and scroll to Rooms. Your room types from CloudInn are listed, with their capacity and standard rate. Tick the ones to show.',
-        ml: 'Create Website തുറന്ന് Rooms വരെ സ്ക്രോൾ ചെയ്യുക. CloudInn-ലെ നിങ്ങളുടെ റൂം തരങ്ങൾ ശേഷിയും സാധാരണ നിരക്കും സഹിതം ഇവിടെയുണ്ട്. കാണിക്കേണ്ടവ ടിക്ക് ചെയ്യുക.',
+        en: 'Open Create Website, and scroll to Rooms. Your room types from CloudMyHotel are listed, with their capacity and standard rate. Tick the ones to show.',
+        ml: 'Create Website തുറന്ന് Rooms വരെ സ്ക്രോൾ ചെയ്യുക. CloudMyHotel-ലെ നിങ്ങളുടെ റൂം തരങ്ങൾ ശേഷിയും സാധാരണ നിരക്കും സഹിതം ഇവിടെയുണ്ട്. കാണിക്കേണ്ടവ ടിക്ക് ചെയ്യുക.',
         run: async (d) => {
           await openBuilder(d);
           await d.point(section(d.page, 'Rooms'), undefined, 2600);
@@ -300,7 +300,7 @@ export const website: TutorialScript[] = [
           await d.wait(2400);
         },
       },
-      { en: 'Prices and capacity come from your room types in CloudInn, so they stay correct. Click Save Draft.', ml: 'വിലയും ശേഷിയും CloudInn-ലെ നിങ്ങളുടെ റൂം തരങ്ങളിൽ നിന്ന് വരുന്നു, അതിനാൽ അവ എപ്പോഴും ശരിയായിരിക്കും. Save Draft ക്ലിക്ക് ചെയ്യുക.', run: (d) => saveDraft(d) },
+      { en: 'Prices and capacity come from your room types in CloudMyHotel, so they stay correct. Click Save Draft.', ml: 'വിലയും ശേഷിയും CloudMyHotel-ലെ നിങ്ങളുടെ റൂം തരങ്ങളിൽ നിന്ന് വരുന്നു, അതിനാൽ അവ എപ്പോഴും ശരിയായിരിക്കും. Save Draft ക്ലിക്ക് ചെയ്യുക.', run: (d) => saveDraft(d) },
       { en: 'You can now show your rooms on your website. Thank you for watching.', ml: 'ഇനി നിങ്ങളുടെ റൂമുകൾ വെബ്സൈറ്റിൽ കാണിക്കാം. കണ്ടതിന് നന്ദി.' },
     ],
   },
@@ -317,7 +317,7 @@ export const website: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to list your hotel’s facilities on the website.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടലിലെ സൗകര്യങ്ങൾ വെബ്സൈറ്റിൽ എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to list your hotel’s facilities on the website.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടലിലെ സൗകര്യങ്ങൾ വെബ്സൈറ്റിൽ എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Create Website, and scroll to Amenities. The highlighted ones are shown on your website.',
         ml: 'Create Website തുറന്ന് Amenities വരെ സ്ക്രോൾ ചെയ്യുക. ഹൈലൈറ്റ് ചെയ്തവ നിങ്ങളുടെ വെബ്സൈറ്റിൽ കാണിക്കും.',
@@ -360,7 +360,7 @@ export const website: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to preview your website before publishing it.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. പബ്ലിഷ് ചെയ്യുന്നതിന് മുമ്പ് വെബ്സൈറ്റ് എങ്ങനെ പ്രിവ്യൂ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to preview your website before publishing it.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. പബ്ലിഷ് ചെയ്യുന്നതിന് മുമ്പ് വെബ്സൈറ്റ് എങ്ങനെ പ്രിവ്യൂ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Create Website from the side menu, and click Preview at the top.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Create Website തുറന്ന് മുകളിലെ Preview ക്ലിക്ക് ചെയ്യുക.', run: async (d) => {
           await openBuilder(d);
           await d.click(main(d.page).getByRole('button', { name: 'Preview' }).first());
@@ -402,7 +402,7 @@ export const website: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to put your website online.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ വെബ്സൈറ്റ് എങ്ങനെ ഓൺലൈനിൽ ഇടാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to put your website online.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ വെബ്സൈറ്റ് എങ്ങനെ ഓൺലൈനിൽ ഇടാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Create Website. Under Branding, the website address is made from your hotel name. You can change it before publishing.',
         ml: 'Create Website തുറക്കുക. Branding-ൽ നിങ്ങളുടെ ഹോട്ടലിന്റെ പേരിൽ നിന്നാണ് വെബ്സൈറ്റ് വിലാസം ഉണ്ടാക്കുന്നത്. പബ്ലിഷ് ചെയ്യുന്നതിന് മുമ്പ് അത് മാറ്റാം.',
@@ -446,7 +446,7 @@ export const website: TutorialScript[] = [
     start: '/dashboard',
     prepare: published,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to open your published website.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. പബ്ലിഷ് ചെയ്ത നിങ്ങളുടെ വെബ്സൈറ്റ് എങ്ങനെ തുറക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to open your published website.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. പബ്ലിഷ് ചെയ്ത നിങ്ങളുടെ വെബ്സൈറ്റ് എങ്ങനെ തുറക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Create Website. At the top, Website Published shows the address. Click View Website.',
         ml: 'Create Website തുറക്കുക. മുകളിൽ Website Published വിലാസം കാണിക്കുന്നു. View Website ക്ലിക്ക് ചെയ്യുക.',
@@ -490,7 +490,7 @@ export const website: TutorialScript[] = [
     start: '/dashboard',
     prepare: published,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to change your website after it is published.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. പബ്ലിഷ് ചെയ്ത ശേഷം നിങ്ങളുടെ വെബ്സൈറ്റ് എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to change your website after it is published.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. പബ്ലിഷ് ചെയ്ത ശേഷം നിങ്ങളുടെ വെബ്സൈറ്റ് എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Create Website. Click Edit Website, or simply change any section.',
         ml: 'Create Website തുറക്കുക. Edit Website ക്ലിക്ക് ചെയ്യുക, അല്ലെങ്കിൽ ഏതെങ്കിലും ഭാഗം നേരിട്ട് മാറ്റുക.',

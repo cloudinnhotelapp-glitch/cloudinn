@@ -1,4 +1,4 @@
-// Integration tests for the CloudInn rating (owner request 2026-12-11: a popup every month from the 15th, "How's your
+// Integration tests for the CloudMyHotel rating (owner request 2026-12-11: a popup every month from the 15th, "How's your
 // experience? 😔😐🙂😍 Anything we can improve? (Optional)", also from the account menu): when the popup asks (from the
 // 15th, hotel date; not for accounts younger than a week; once a month until answered or dismissed; again next month),
 // submitting from the popup and the menu, input checks, one rating a minute, sign-in required, and the Super Admin's
@@ -18,7 +18,7 @@ const TZ = 'Asia/Kolkata';
 // Noon at the hotel on a date.
 const noon = (date: string) => new Date(`${date}T06:30:00.000Z`);
 
-describe('CloudInn rating (e2e)', () => {
+describe('CloudMyHotel rating (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let service: AppFeedbackService;

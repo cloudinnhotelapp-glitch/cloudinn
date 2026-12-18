@@ -1,4 +1,4 @@
-// CloudInn Reseller Management System (owner request 2026-12-11), end to end against the test database:
+// CloudMyHotel Reseller Management System (owner request 2026-12-11), end to end against the test database:
 // subscription pricing with history and GST settings; Single and Bulk resellers; coupons that identify their reseller;
 // approval creating the business, its locations, and Pending location subscriptions; per-location access; payments
 // activating locations with commission per paid location; Add Location requests under the same referral; renewals;

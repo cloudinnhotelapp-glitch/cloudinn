@@ -6,7 +6,7 @@ import { MyAttendanceView } from '@/features/attendance/my-attendance-view';
 import { InteractiveAfterHydration } from '@/components/layout/interactive-after-hydration';
 
 // Browser tab title.
-export const metadata: Metadata = { title: 'My Attendance · CloudInn' };
+export const metadata: Metadata = { title: 'My Attendance · CloudMyHotel' };
 
 // Renders the page body inside Suspense, because it reads session data that is only known in the browser.
 export default function MyAttendancePage() {

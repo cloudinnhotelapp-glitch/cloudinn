@@ -366,7 +366,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(page).toHaveURL(/\/staff\/attendance$/);
     await page.getByRole('button', { name: 'Log out' }).click();
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByRole('dialog', { name: 'Welcome to CloudInn' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' })).toBeVisible();
     // The session is over: a staff page sends the visitor to the Staff sign-in again.
     await page.goto('/staff/attendance');
     await expect(page).toHaveURL(/\/login\/staff\?next=%2Fstaff%2Fattendance$/);
@@ -456,7 +456,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(manager.getByRole('button', { name: 'PDF' })).toHaveCount(0);
     const month = await manager.getByLabel('Month').inputValue();
     const [salaryFile] = await Promise.all([manager.waitForEvent('download'), manager.getByRole('button', { name: 'Excel', exact: true }).click()]);
-    expect(salaryFile.suggestedFilename()).toBe(`cloudinn-salary-${month}.xlsx`);
+    expect(salaryFile.suggestedFilename()).toBe(`cloudmyhotel-salary-${month}.xlsx`);
     await manager.getByRole('button', { name: 'Import', exact: true }).click();
     const salaryDialog = manager.getByRole('dialog', { name: 'Import salaries' });
     await salaryDialog.getByLabel('Excel or CSV file').setInputFiles({ name: 'salaries.csv', mimeType: 'text/csv', buffer: Buffer.from(`Employee ID,Base salary\n${staff.employeeCode},15000\n`) });
@@ -468,7 +468,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await openStaffMenu(manager, 'Attendance Report');
     await expect(manager.getByRole('button', { name: 'Print' })).toHaveCount(0);
     const [attendanceFile] = await Promise.all([manager.waitForEvent('download'), manager.getByRole('button', { name: 'Excel', exact: true }).click()]);
-    expect(attendanceFile.suggestedFilename()).toBe(`cloudinn-attendance-${month}.xlsx`);
+    expect(attendanceFile.suggestedFilename()).toBe(`cloudmyhotel-attendance-${month}.xlsx`);
     await manager.getByRole('button', { name: 'Import', exact: true }).click();
     const attendanceDialog = manager.getByRole('dialog', { name: 'Import attendance days' });
     await expect(attendanceDialog).toContainText('“In Time”');

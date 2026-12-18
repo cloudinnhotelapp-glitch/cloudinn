@@ -26,15 +26,19 @@ export function ClassicDashboard() {
   return (
     // data-dashboard: the Classic Theme refresh of 2026-12-09 leaves the dashboards as they are (owner: "dont change dashboard style").
     <div data-dashboard className="classic-dashboard flex flex-col gap-5">
-      <div>
-        <h1 className="ui-page-title">{t('Dashboard')}</h1>
-        <p className="m-0 text-sm text-slate-600">
-          {location ? `${location.name} · ` : ''}
-          {t('Today: {date}', { date: formatDay(today) })}
-        </p>
-      </div>
-      {/* Room Status first (owner request 2026-11-24), then Today's Operations, then arrivals and departures. */}
-      {can('roomStatus.view') && <RoomStatusBoardView title="Room Status" idPrefix="classic-board" embedded />}
+      {/* The rooms first (owner request 2026-11-24), then Today's Operations, then arrivals and departures. The room board
+          brings the page title with Refresh beside it; it has no "Room Status" heading of its own (owner request 2026-12-18). */}
+      {can('roomStatus.view') ? (
+        <RoomStatusBoardView idPrefix="classic-board" />
+      ) : (
+        <div>
+          <h1 className="ui-page-title">{t('Dashboard')}</h1>
+          <p className="m-0 text-sm text-slate-600">
+            {location ? `${location.name} · ` : ''}
+            {t('Today: {date}', { date: formatDay(today) })}
+          </p>
+        </div>
+      )}
       <TodaysOperations />
       {can('stays.checkInOut') && (
         <div className="grid items-start gap-5 xl:grid-cols-2">

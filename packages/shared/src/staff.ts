@@ -36,7 +36,7 @@ import type { Permission } from './permissions.js';
 export const THEME_PREFERENCES = ['LIGHT', 'DARK'] as const;
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 
-// Interface style a business user can choose (owner request 2026-11-20): the CloudInn design or the Classic Theme, a
+// Interface style a business user can choose (owner request 2026-11-20): the CloudMyHotel design or the Classic Theme, a
 // plain and compact internal-software look. Presentation only; no value means Modern.
 export const UI_STYLES = ['MODERN', 'CLASSIC'] as const;
 export type UiStyle = (typeof UI_STYLES)[number];
@@ -210,7 +210,7 @@ export const FAVOURITE_ITEMS: readonly FavouriteItem[] = [
   { key: 'inventory', label: 'Inventory', href: '/inventory', icon: 'clipboard', permission: 'inventory.view' },
   { key: 'maintenance', label: 'Maintenance', href: '/maintenance', icon: 'build', permission: 'maintenance.manage' },
   { key: 'assets', label: 'Assets', href: '/assets', icon: 'briefcase', permission: 'assets.manage' },
-  { key: 'payouts', label: 'Payouts', href: '/payouts', icon: 'payments', permission: 'payouts.manage' },
+  { key: 'payouts', label: 'Expenses', href: '/payouts', icon: 'payments', permission: 'payouts.manage' },
   { key: 'reports', label: 'Reports', href: '/reports', icon: 'reports', permission: 'reports.view' },
   { key: 'my-subscription', label: 'Subscription', href: '/my-subscription', icon: 'payments', permission: 'subscription.view' },
   { key: 'staff-registration', label: 'Staff Registration', href: '/staff-management', icon: 'idCard', permission: 'staff.manage' },

@@ -63,7 +63,7 @@ export interface StaffSessionInfo {
   business: { id: string; name: string };
   locations: AssignedLocation[];
   activeLocationId: string | null;
-  /** Whether the business's subscription allows using CloudInn today (owner request 2026-12-04). */
+  /** Whether the business's subscription allows using CloudMyHotel today (owner request 2026-12-04). */
   subscription: SubscriptionAccess;
 }
 
@@ -76,6 +76,6 @@ export interface BusinessSessionInfo {
   business: { id: string; name: string };
   locations: AssignedLocation[];
   activeLocationId: string | null;
-  /** Whether the business's subscription allows using CloudInn today (owner request 2026-12-04). */
+  /** Whether the business's subscription allows using CloudMyHotel today (owner request 2026-12-04). */
   subscription: SubscriptionAccess;
 }

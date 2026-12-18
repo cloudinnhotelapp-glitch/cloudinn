@@ -1,5 +1,5 @@
 {
-  "//": "NestJS REST API for CloudInn (the hotel management SaaS). Native ESM, matching NestJS 12.",
+  "//": "NestJS REST API for CloudMyHotel (the hotel management SaaS). Native ESM, matching NestJS 12.",
   "name": "@hms/api",
   "version": "0.1.0",
   "private": true,

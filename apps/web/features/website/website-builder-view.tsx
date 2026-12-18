@@ -1,5 +1,5 @@
 // Create Website (owner request 2026-11-29): the business Admin fills in the hotel's website section by section, sees a
-// live preview beside the form, saves a draft, previews it full screen, and publishes it to <CloudInn address>/<slug>. Everything
+// live preview beside the form, saves a draft, previews it full screen, and publishes it to <CloudMyHotel address>/<slug>. Everything
 // is the Admin's own business (the API takes the business from the session). Design family of the reference builder
 // online-shopy.com (see website-builder.css).
 /* eslint-disable @next/next/no-img-element -- the business's own uploaded images, served by the API to the signed-in Admin */
@@ -176,7 +176,7 @@ function Builder({ initial }: { initial: WebsiteView }) {
               {published ? 'Published' : 'Draft'}
             </span>
           </h1>
-          <p className="wb-subtitle">Fill in your hotel&apos;s details, choose your rooms and photos, then publish. Your details from CloudInn are filled in for you.</p>
+          <p className="wb-subtitle">Fill in your hotel&apos;s details, choose your rooms and photos, then publish. Your details from CloudMyHotel are filled in for you.</p>
         </div>
         <div className="wb-actions">
           <button type="button" className="wb-btn" onClick={() => setPreviewOpen(true)}>
@@ -301,7 +301,7 @@ function Builder({ initial }: { initial: WebsiteView }) {
             </div>
           </Section>
 
-          <Section number={6} title="Rooms" hint="Your room types from CloudInn, with their capacity and standard rate. Tick the ones to show.">
+          <Section number={6} title="Rooms" hint="Your room types from CloudMyHotel, with their capacity and standard rate. Tick the ones to show.">
             {view.roomTypes.length === 0 ? (
               <p className="wb-hint">No room types yet. Add them in Property Setup and they appear here.</p>
             ) : (
@@ -658,7 +658,7 @@ function ImageField(props: {
 // A room's photos and website-only details (owner request 2026-12-01 "add multi image upload for rooms and room details
 // edit option for only website"): thumbnails with an Add photos button (several at once), and Edit details opening the
 // room's photos (move, remove) and its name, description, rate and guests as the website shows them. Empty fields keep
-// the CloudInn values; CloudInn's own room types are not changed.
+// the CloudMyHotel values; CloudMyHotel's own room types are not changed.
 function RoomEditor(props: {
   label: string;
   room: WebsiteRoomOption;
@@ -671,9 +671,9 @@ function RoomEditor(props: {
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [open, setOpen] = useState(false);
-  // The boxes as typed, filled in from the website's own values or else CloudInn's when Edit details opens (owner request
-  // 2026-12-01 "fetch room details here"). A value equal to CloudInn's is stored as "use CloudInn's", so the website keeps
-  // following CloudInn until the Admin changes it.
+  // The boxes as typed, filled in from the website's own values or else CloudMyHotel's when Edit details opens (owner request
+  // 2026-12-01 "fetch room details here"). A value equal to CloudMyHotel's is stored as "use CloudMyHotel's", so the website keeps
+  // following CloudMyHotel until the Admin changes it.
   const cloudRate = Number(room.rate).toFixed(2);
   const filled = () => ({
     name: details.name || room.name,
@@ -772,7 +772,7 @@ function RoomEditor(props: {
           ) : (
             <p className="wb-hint">No photos yet. Use Photos to add several at once (up to {WEBSITE_ROOM_PHOTOS_MAX}).</p>
           )}
-          <p className="wb-hint">Filled in from the room type in CloudInn. Changes here show on your website only; the room type in CloudInn stays as it is. Empty a box to use the CloudInn value again.</p>
+          <p className="wb-hint">Filled in from the room type in CloudMyHotel. Changes here show on your website only; the room type in CloudMyHotel stays as it is. Empty a box to use the CloudMyHotel value again.</p>
           <div className="wb-grid">
             <TextField id={`wb-room-${key}-name`} label="Name on website" value={form.name} max={80} placeholder={room.name} onChange={(name) => edit({ name })} />
             <div className="wb-field">

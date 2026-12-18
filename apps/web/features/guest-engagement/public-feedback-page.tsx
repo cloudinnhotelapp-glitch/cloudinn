@@ -201,7 +201,7 @@ export function PublicFeedbackPageView({ token }: { token: string }) {
         <RewardCard key={reward.code} reward={reward} />
       ))}
 
-      <footer className="pb-6 text-center text-xs text-slate-400">{page.businessName} · powered by CloudInn</footer>
+      <footer className="pb-6 text-center text-xs text-slate-400">{page.businessName} · powered by CloudMyHotel</footer>
     </Shell>
   );
 }

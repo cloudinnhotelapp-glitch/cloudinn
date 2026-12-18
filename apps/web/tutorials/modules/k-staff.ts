@@ -79,7 +79,7 @@ export const staff: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to register a new staff member.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. പുതിയ ഒരു ജീവനക്കാരനെ എങ്ങനെ രജിസ്റ്റർ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to register a new staff member.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. പുതിയ ഒരു ജീവനക്കാരനെ എങ്ങനെ രജിസ്റ്റർ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Staff Registration from the side menu, under Staff Management. The form is at the top, and the registered staff below.',
         ml: 'സൈഡ് മെനുവിലെ Staff Management-ൽ നിന്ന് Staff Registration തുറക്കുക. ഫോം മുകളിലും രജിസ്റ്റർ ചെയ്ത ജീവനക്കാർ താഴെയുമാണ്.',
@@ -89,8 +89,8 @@ export const staff: TutorialScript[] = [
         },
       },
       {
-        en: 'Choose the role. Staff use CloudInn only for attendance. A Receptionist also does front office work, and needs an email address.',
-        ml: 'റോൾ തിരഞ്ഞെടുക്കുക. Staff ഹാജറിനായി മാത്രമാണ് CloudInn ഉപയോഗിക്കുന്നത്. Receptionist ഫ്രണ്ട് ഓഫീസ് ജോലിയും ചെയ്യുന്നു, അവർക്ക് ഇമെയിൽ വിലാസം വേണം.',
+        en: 'Choose the role. Staff use CloudMyHotel only for attendance. A Receptionist also does front office work, and needs an email address.',
+        ml: 'റോൾ തിരഞ്ഞെടുക്കുക. Staff ഹാജറിനായി മാത്രമാണ് CloudMyHotel ഉപയോഗിക്കുന്നത്. Receptionist ഫ്രണ്ട് ഓഫീസ് ജോലിയും ചെയ്യുന്നു, അവർക്ക് ഇമെയിൽ വിലാസം വേണം.',
         run: (d) => d.point(form(d.page).getByRole('group', { name: 'Role' }), 'Role', 3000),
       },
       {
@@ -135,7 +135,7 @@ export const staff: TutorialScript[] = [
     start: '/dashboard',
     prepare: sureshPlaced,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to change a staff member’s details.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു ജീവനക്കാരന്റെ വിവരങ്ങൾ എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to change a staff member’s details.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു ജീവനക്കാരന്റെ വിവരങ്ങൾ എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Staff Registration from the side menu.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Staff Registration തുറക്കുക.', run: (d) => openMenu(d, 'Staff Registration', 'Staff Registration') },
       {
         en: 'Find the person in Registered staff, and click the Edit button in their row.',
@@ -172,7 +172,7 @@ export const staff: TutorialScript[] = [
     start: '/dashboard',
     prepare: sureshPlaced,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to give staff a sign-in, and how to stop it.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ജീവനക്കാർക്ക് സൈൻ-ഇൻ എങ്ങനെ നൽകാം, എങ്ങനെ നിർത്താം എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to give staff a sign-in, and how to stop it.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ജീവനക്കാർക്ക് സൈൻ-ഇൻ എങ്ങനെ നൽകാം, എങ്ങനെ നിർത്താം എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Staff Registration, and click Edit for the staff member.',
         ml: 'Staff Registration തുറന്ന് ജീവനക്കാരന്റെ Edit ക്ലിക്ക് ചെയ്യുക.',
@@ -220,7 +220,7 @@ export const staff: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn about roles, and how to register a Receptionist.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. റോളുകളെക്കുറിച്ചും ഒരു Receptionist-നെ എങ്ങനെ രജിസ്റ്റർ ചെയ്യാമെന്നും ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn about roles, and how to register a Receptionist.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. റോളുകളെക്കുറിച്ചും ഒരു Receptionist-നെ എങ്ങനെ രജിസ്റ്റർ ചെയ്യാമെന്നും ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Staff Registration from the side menu.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Staff Registration തുറക്കുക.', run: (d) => openMenu(d, 'Staff Registration', 'Staff Registration') },
       {
         en: 'There are two roles here. Staff only mark attendance, on the Staff app. A Receptionist signs in at the business login, for front office work.',
@@ -268,7 +268,7 @@ export const staff: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to choose what each user may do.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഓരോ ഉപയോക്താവിനും എന്തൊക്കെ ചെയ്യാമെന്ന് എങ്ങനെ തിരഞ്ഞെടുക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to choose what each user may do.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഓരോ ഉപയോക്താവിനും എന്തൊക്കെ ചെയ്യാമെന്ന് എങ്ങനെ തിരഞ്ഞെടുക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Staff Permissions from the side menu. Choose the person.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Staff Permissions തുറക്കുക. ആളെ തിരഞ്ഞെടുക്കുക.',
@@ -317,7 +317,7 @@ export const staff: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to set up departments, designations, and shifts.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഡിപ്പാർട്ട്മെന്റുകൾ, തസ്തികകൾ, ഷിഫ്റ്റുകൾ എന്നിവ എങ്ങനെ സജ്ജമാക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to set up departments, designations, and shifts.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഡിപ്പാർട്ട്മെന്റുകൾ, തസ്തികകൾ, ഷിഫ്റ്റുകൾ എന്നിവ എങ്ങനെ സജ്ജമാക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Staff Settings from the side menu. Choose items lists everything you can set up. Department is open first.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Staff Settings തുറക്കുക. സജ്ജമാക്കാവുന്നതെല്ലാം Choose items-ൽ കാണാം. ആദ്യം Department തുറന്നിരിക്കും.',
@@ -384,7 +384,7 @@ export const staff: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to check your staff’s attendance.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ജീവനക്കാരുടെ ഹാജർ എങ്ങനെ പരിശോധിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to check your staff’s attendance.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ജീവനക്കാരുടെ ഹാജർ എങ്ങനെ പരിശോധിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Staff Attendance from the side menu. Staff punch in and out on the Staff app, with a photo, at the hotel.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Staff Attendance തുറക്കുക. ജീവനക്കാർ ഹോട്ടലിൽ വെച്ച് ഫോട്ടോ സഹിതം Staff ആപ്പിൽ പഞ്ച് ഇൻ, പഞ്ച് ഔട്ട് ചെയ്യുന്നു.',
@@ -430,7 +430,7 @@ export const staff: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to read the monthly attendance report.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. മാസ ഹാജർ റിപ്പോർട്ട് എങ്ങനെ വായിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to read the monthly attendance report.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. മാസ ഹാജർ റിപ്പോർട്ട് എങ്ങനെ വായിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Attendance Report from the side menu. Choose the month.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Attendance Report തുറക്കുക. മാസം തിരഞ്ഞെടുക്കുക.',
@@ -462,7 +462,7 @@ export const staff: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to set a staff member’s salary.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു ജീവനക്കാരന്റെ ശമ്പളം എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to set a staff member’s salary.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു ജീവനക്കാരന്റെ ശമ്പളം എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Salary Details from the side menu. Each staff member is listed for the month. Click Set salary.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Salary Details തുറക്കുക. ആ മാസത്തെ ഓരോ ജീവനക്കാരനെയും കാണാം. Set salary ക്ലിക്ക് ചെയ്യുക.',
@@ -527,7 +527,7 @@ export const staff: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to read the monthly salary report.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. മാസ ശമ്പള റിപ്പോർട്ട് എങ്ങനെ വായിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to read the monthly salary report.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. മാസ ശമ്പള റിപ്പോർട്ട് എങ്ങനെ വായിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Salary Report from the side menu, and choose the month.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Salary Report തുറന്ന് മാസം തിരഞ്ഞെടുക്കുക.',
@@ -558,7 +558,7 @@ export const staff: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to see each staff member’s collections and check-ins.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഓരോ ജീവനക്കാരന്റെയും കളക്ഷനും ചെക്ക്-ഇന്നുകളും എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to see each staff member’s collections and check-ins.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഓരോ ജീവനക്കാരന്റെയും കളക്ഷനും ചെക്ക്-ഇന്നുകളും എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Reports from the side menu, and scroll down to Staff Performance.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Reports തുറന്ന് Staff Performance വരെ താഴേക്ക് സ്ക്രോൾ ചെയ്യുക.',

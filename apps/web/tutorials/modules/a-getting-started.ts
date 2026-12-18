@@ -22,8 +22,8 @@ export const gettingStarted: TutorialScript[] = [
     module: 'A. Getting Started',
     category: 'getting-started',
     order: 1,
-    title: 'How to Sign In to CloudInn',
-    titleMl: 'CloudInn-ൽ സൈൻ ഇൻ ചെയ്യുന്ന വിധം',
+    title: 'How to Sign In to CloudMyHotel',
+    titleMl: 'CloudMyHotel-ൽ സൈൻ ഇൻ ചെയ്യുന്ന വിധം',
     description: 'Choose your role, enter your email address and password, and open your hotel’s dashboard.',
     descriptionMl: 'നിങ്ങളുടെ റോൾ തിരഞ്ഞെടുത്ത്, ഇമെയിലും പാസ്‌വേഡും നൽകി ഹോട്ടലിന്റെ ഡാഷ്‌ബോർഡ് തുറക്കുക.',
     role: 'ADMIN',
@@ -31,12 +31,12 @@ export const gettingStarted: TutorialScript[] = [
     start: '/login',
     steps: [
       {
-        en: 'Welcome to CloudInn. In this video, you will learn how to sign in as a business user.',
-        ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു ബിസിനസ് യൂസറായി എങ്ങനെ സൈൻ ഇൻ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'Welcome to CloudMyHotel. In this video, you will learn how to sign in as a business user.',
+        ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു ബിസിനസ് യൂസറായി എങ്ങനെ സൈൻ ഇൻ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
       },
       {
-        en: 'Open the CloudInn sign-in page in your web browser. A window asks you to choose your role.',
-        ml: 'വെബ് ബ്രൗസറിൽ CloudInn സൈൻ ഇൻ പേജ് തുറക്കുക. നിങ്ങളുടെ റോൾ തിരഞ്ഞെടുക്കാൻ ഒരു വിൻഡോ വരും.',
+        en: 'Open the CloudMyHotel sign-in page in your web browser. A window asks you to choose your role.',
+        ml: 'വെബ് ബ്രൗസറിൽ CloudMyHotel സൈൻ ഇൻ പേജ് തുറക്കുക. നിങ്ങളുടെ റോൾ തിരഞ്ഞെടുക്കാൻ ഒരു വിൻഡോ വരും.',
         run: (d) => d.point(d.page.getByRole('list', { name: 'Choose how you sign in' }), 'Choose your role'),
       },
       {
@@ -84,12 +84,12 @@ export const gettingStarted: TutorialScript[] = [
         },
       },
       {
-        en: 'If you work at more than one location, CloudInn first asks which location to open. If you forget your password, ask your administrator to reset it.',
-        ml: 'ഒന്നിലധികം ലൊക്കേഷനുകളിൽ ജോലി ചെയ്യുന്നുണ്ടെങ്കിൽ, ഏത് ലൊക്കേഷൻ തുറക്കണമെന്ന് CloudInn ആദ്യം ചോദിക്കും. പാസ്‌വേഡ് മറന്നാൽ അഡ്മിനിസ്ട്രേറ്ററോട് റീസെറ്റ് ചെയ്യാൻ പറയുക.',
+        en: 'If you work at more than one location, CloudMyHotel first asks which location to open. If you forget your password, ask your administrator to reset it.',
+        ml: 'ഒന്നിലധികം ലൊക്കേഷനുകളിൽ ജോലി ചെയ്യുന്നുണ്ടെങ്കിൽ, ഏത് ലൊക്കേഷൻ തുറക്കണമെന്ന് CloudMyHotel ആദ്യം ചോദിക്കും. പാസ്‌വേഡ് മറന്നാൽ അഡ്മിനിസ്ട്രേറ്ററോട് റീസെറ്റ് ചെയ്യാൻ പറയുക.',
       },
       {
-        en: 'For your safety, CloudInn signs you out automatically after some time without activity. That is all. You can now sign in to CloudInn.',
-        ml: 'സുരക്ഷയ്ക്കായി, കുറച്ചു സമയം ഉപയോഗിക്കാതിരുന്നാൽ CloudInn തനിയെ സൈൻ ഔട്ട് ചെയ്യും. ഇത്രയേ ഉള്ളൂ. ഇനി നിങ്ങൾക്ക് CloudInn-ൽ സൈൻ ഇൻ ചെയ്യാം.',
+        en: 'For your safety, CloudMyHotel signs you out automatically after some time without activity. That is all. You can now sign in to CloudMyHotel.',
+        ml: 'സുരക്ഷയ്ക്കായി, കുറച്ചു സമയം ഉപയോഗിക്കാതിരുന്നാൽ CloudMyHotel തനിയെ സൈൻ ഔട്ട് ചെയ്യും. ഇത്രയേ ഉള്ളൂ. ഇനി നിങ്ങൾക്ക് CloudMyHotel-ൽ സൈൻ ഇൻ ചെയ്യാം.',
       },
     ],
   },
@@ -98,16 +98,16 @@ export const gettingStarted: TutorialScript[] = [
     module: 'A. Getting Started',
     category: 'getting-started',
     order: 2,
-    title: 'How to Find Your Way Around CloudInn',
-    titleMl: 'CloudInn-ൽ പേജുകൾ കണ്ടെത്തുന്ന വിധം',
+    title: 'How to Find Your Way Around CloudMyHotel',
+    titleMl: 'CloudMyHotel-ൽ പേജുകൾ കണ്ടെത്തുന്ന വിധം',
     description: 'Use the left menu, its sections, and the top bar: zoom, plan, location, reminders, and your account.',
     descriptionMl: 'ഇടതുവശത്തെ മെനു, അതിലെ വിഭാഗങ്ങൾ, മുകളിലെ ബാർ എന്നിവ ഉപയോഗിക്കുന്ന വിധം.',
     role: 'ADMIN',
     start: '/dashboard',
     steps: [
       {
-        en: 'In this video, you will learn how to move around CloudInn: the menu on the left and the bar at the top.',
-        ml: 'ഈ വീഡിയോയിൽ CloudInn-ൽ എങ്ങനെ പേജുകൾ മാറാമെന്ന് കാണാം: ഇടതുവശത്തെ മെനുവും മുകളിലെ ബാറും.',
+        en: 'In this video, you will learn how to move around CloudMyHotel: the menu on the left and the bar at the top.',
+        ml: 'ഈ വീഡിയോയിൽ CloudMyHotel-ൽ എങ്ങനെ പേജുകൾ മാറാമെന്ന് കാണാം: ഇടതുവശത്തെ മെനുവും മുകളിലെ ബാറും.',
       },
       {
         en: 'The menu on the left lists every page you can open. Pages are grouped into sections, such as Overview, Guest Management, Reservations, and Operations.',
@@ -158,8 +158,8 @@ export const gettingStarted: TutorialScript[] = [
         run: (d) => d.point(d.page.getByRole('group', { name: 'Zoom' }), 'Zoom'),
       },
       {
-        en: 'The green label shows until when your CloudInn plan is active. Next to it is the location you are working in.',
-        ml: 'പച്ച ലേബലിൽ നിങ്ങളുടെ CloudInn പ്ലാൻ എന്നുവരെ ആക്ടീവ് ആണെന്ന് കാണാം. അതിനടുത്ത് നിങ്ങൾ ജോലി ചെയ്യുന്ന ലൊക്കേഷനും.',
+        en: 'The green label shows until when your CloudMyHotel plan is active. Next to it is the location you are working in.',
+        ml: 'പച്ച ലേബലിൽ നിങ്ങളുടെ CloudMyHotel പ്ലാൻ എന്നുവരെ ആക്ടീവ് ആണെന്ന് കാണാം. അതിനടുത്ത് നിങ്ങൾ ജോലി ചെയ്യുന്ന ലൊക്കേഷനും.',
         run: async (d, demo) => {
           await d.point(d.page.getByRole('link', { name: /Plan active till/ }), undefined, 1800);
           await d.point(banner(d.page).getByText(demo.location.name), undefined, 1800);
@@ -179,8 +179,8 @@ export const gettingStarted: TutorialScript[] = [
         },
       },
       {
-        en: 'Now you know your way around CloudInn: open a section, choose a page, and use the top bar.',
-        ml: 'ഇപ്പോൾ CloudInn-ൽ പേജുകൾ എങ്ങനെ കണ്ടെത്താമെന്ന് മനസ്സിലായി: വിഭാഗം തുറക്കുക, പേജ് തിരഞ്ഞെടുക്കുക, മുകളിലെ ബാർ ഉപയോഗിക്കുക.',
+        en: 'Now you know your way around CloudMyHotel: open a section, choose a page, and use the top bar.',
+        ml: 'ഇപ്പോൾ CloudMyHotel-ൽ പേജുകൾ എങ്ങനെ കണ്ടെത്താമെന്ന് മനസ്സിലായി: വിഭാഗം തുറക്കുക, പേജ് തിരഞ്ഞെടുക്കുക, മുകളിലെ ബാർ ഉപയോഗിക്കുക.',
       },
     ],
   },
@@ -262,8 +262,8 @@ export const gettingStarted: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       {
-        en: 'In this video, you will learn how to use your account menu: change how CloudInn looks, and log out.',
-        ml: 'ഈ വീഡിയോയിൽ അക്കൗണ്ട് മെനു ഉപയോഗിക്കുന്ന വിധം കാണാം: CloudInn-ന്റെ രൂപം മാറ്റാനും ലോഗ് ഔട്ട് ചെയ്യാനും.',
+        en: 'In this video, you will learn how to use your account menu: change how CloudMyHotel looks, and log out.',
+        ml: 'ഈ വീഡിയോയിൽ അക്കൗണ്ട് മെനു ഉപയോഗിക്കുന്ന വിധം കാണാം: CloudMyHotel-ന്റെ രൂപം മാറ്റാനും ലോഗ് ഔട്ട് ചെയ്യാനും.',
       },
       {
         en: 'Choose your name at the top right. The menu shows your email address, your role, and your hotel.',
@@ -316,8 +316,8 @@ export const gettingStarted: TutorialScript[] = [
         },
       },
       {
-        en: 'That is all. You can now change how CloudInn looks and log out safely.',
-        ml: 'ഇത്രയേ ഉള്ളൂ. ഇനി CloudInn-ന്റെ രൂപം മാറ്റാനും സുരക്ഷിതമായി ലോഗ് ഔട്ട് ചെയ്യാനും അറിയാം.',
+        en: 'That is all. You can now change how CloudMyHotel looks and log out safely.',
+        ml: 'ഇത്രയേ ഉള്ളൂ. ഇനി CloudMyHotel-ന്റെ രൂപം മാറ്റാനും സുരക്ഷിതമായി ലോഗ് ഔട്ട് ചെയ്യാനും അറിയാം.',
       },
     ],
   },
@@ -369,10 +369,10 @@ export const gettingStarted: TutorialScript[] = [
         },
       },
       {
-        en: 'The password is changed, and the dashboard opens again. For your safety, CloudInn signs you out on your other devices, and you stay signed in here.',
-        ml: 'പാസ്‌വേഡ് മാറ്റി, ഡാഷ്‌ബോർഡ് വീണ്ടും തുറന്നു. സുരക്ഷയ്ക്കായി മറ്റ് ഡിവൈസുകളിൽ നിന്ന് CloudInn സൈൻ ഔട്ട് ചെയ്യും, ഇവിടെ നിങ്ങൾ സൈൻ ഇൻ ആയി തുടരും.',
+        en: 'The password is changed, and the dashboard opens again. For your safety, CloudMyHotel signs you out on your other devices, and you stay signed in here.',
+        ml: 'പാസ്‌വേഡ് മാറ്റി, ഡാഷ്‌ബോർഡ് വീണ്ടും തുറന്നു. സുരക്ഷയ്ക്കായി മറ്റ് ഡിവൈസുകളിൽ നിന്ന് CloudMyHotel സൈൻ ഔട്ട് ചെയ്യും, ഇവിടെ നിങ്ങൾ സൈൻ ഇൻ ആയി തുടരും.',
         run: async (d) => {
-          // After saving, CloudInn returns to the dashboard and shows the confirmation (a toast, shown as it is).
+          // After saving, CloudMyHotel returns to the dashboard and shows the confirmation (a toast, shown as it is).
           await d.page.waitForURL(/\/dashboard$/);
           await d.page.getByText('Password changed. Other devices were signed out.').first().waitFor();
           await d.keepThumbnail();
@@ -389,16 +389,16 @@ export const gettingStarted: TutorialScript[] = [
     module: 'A. Getting Started',
     category: 'subscription-and-account-access',
     order: 1,
-    title: 'How to Check Your CloudInn Subscription',
-    titleMl: 'CloudInn സബ്‌സ്‌ക്രിപ്‌ഷൻ പരിശോധിക്കുന്ന വിധം',
+    title: 'How to Check Your CloudMyHotel Subscription',
+    titleMl: 'CloudMyHotel സബ്‌സ്‌ക്രിപ്‌ഷൻ പരിശോധിക്കുന്ന വിധം',
     description: 'See until when your plan is active, what has been paid, and the subscription and payment history.',
     descriptionMl: 'പ്ലാൻ എന്നുവരെ ആക്ടീവ് ആണ്, എത്ര പണം അടച്ചു, സബ്‌സ്‌ക്രിപ്‌ഷൻ, പേയ്‌മെന്റ് ചരിത്രം എന്നിവ കാണുക.',
     role: 'ADMIN',
     start: '/dashboard',
     steps: [
       {
-        en: 'In this video, you will learn how to check your CloudInn subscription.',
-        ml: 'CloudInn സബ്‌സ്‌ക്രിപ്‌ഷൻ എങ്ങനെ പരിശോധിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
+        en: 'In this video, you will learn how to check your CloudMyHotel subscription.',
+        ml: 'CloudMyHotel സബ്‌സ്‌ക്രിപ്‌ഷൻ എങ്ങനെ പരിശോധിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.',
       },
       {
         en: 'Choose the green Plan active label at the top, or Subscription in the Reports section of the menu.',
@@ -420,8 +420,8 @@ export const gettingStarted: TutorialScript[] = [
         },
       },
       {
-        en: 'Renew before the end date, so your team can keep working without interruption. When the plan ends, CloudInn stops letting your team in until it is renewed.',
-        ml: 'തടസ്സമില്ലാതെ ജോലി തുടരാൻ അവസാന തീയതിക്ക് മുമ്പ് പുതുക്കുക. പ്ലാൻ അവസാനിച്ചാൽ, പുതുക്കുന്നതുവരെ ടീമിന് CloudInn ഉപയോഗിക്കാൻ കഴിയില്ല.',
+        en: 'Renew before the end date, so your team can keep working without interruption. When the plan ends, CloudMyHotel stops letting your team in until it is renewed.',
+        ml: 'തടസ്സമില്ലാതെ ജോലി തുടരാൻ അവസാന തീയതിക്ക് മുമ്പ് പുതുക്കുക. പ്ലാൻ അവസാനിച്ചാൽ, പുതുക്കുന്നതുവരെ ടീമിന് CloudMyHotel ഉപയോഗിക്കാൻ കഴിയില്ല.',
         run: (d) => d.point(d.page.getByText('Renew before this date to avoid interruption'), undefined, 2500),
       },
       {
@@ -433,8 +433,8 @@ export const gettingStarted: TutorialScript[] = [
         },
       },
       {
-        en: 'To renew or change your plan, contact CloudInn support. That is all.',
-        ml: 'പ്ലാൻ പുതുക്കാനോ മാറ്റാനോ CloudInn സപ്പോർട്ടുമായി ബന്ധപ്പെടുക. ഇത്രയേ ഉള്ളൂ.',
+        en: 'To renew or change your plan, contact CloudMyHotel support. That is all.',
+        ml: 'പ്ലാൻ പുതുക്കാനോ മാറ്റാനോ CloudMyHotel സപ്പോർട്ടുമായി ബന്ധപ്പെടുക. ഇത്രയേ ഉള്ളൂ.',
       },
     ],
   },

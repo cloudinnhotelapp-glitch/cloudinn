@@ -20,7 +20,7 @@ export const DATA_IMPORT_MAX_ROWS = 5000;
 export const DATA_IMPORT_MAX_STAY_ROWS = 1000;
 export const DATA_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 
-// One column of a CSV file: the field it fills, the header CloudInn writes, other header names it accepts, whether
+// One column of a CSV file: the field it fills, the header CloudMyHotel writes, other header names it accepts, whether
 // every row needs it, and an example value for the template.
 export interface DataColumn {
   field: string;
@@ -165,7 +165,7 @@ export interface DataImportResult {
   total: number;
   // Rows added (or, for a check, that would be added).
   created: number;
-  // Rows left out because the record is already in CloudInn (or appears earlier in the same file).
+  // Rows left out because the record is already in CloudMyHotel (or appears earlier in the same file).
   skipped: DataImportProblem[];
   // Rows with mistakes; nothing of them is saved.
   failed: DataImportProblem[];

@@ -52,11 +52,11 @@ test.describe('Business subscriptions', () => {
     await expect(renew).toHaveAttribute('aria-expanded', 'false');
     await renew.click();
     await expect(renew).toHaveAttribute('aria-expanded', 'true');
-    await expect(panel.locator('#renewal-instructions')).toContainText('Contact your CloudInn administrator (Super Admin)');
-    // No green brand panel on this page (owner request 2026-12-07); the CloudInn logo sits above the message instead.
+    await expect(panel.locator('#renewal-instructions')).toContainText('Contact your CloudMyHotel administrator (Super Admin)');
+    // No green brand panel on this page (owner request 2026-12-07); the CloudMyHotel logo sits above the message instead.
     await expect(page.getByText('Run every')).toHaveCount(0);
     await expect(page.getByText('Authorised staff only.')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'CloudInn home' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'CloudMyHotel home' })).toBeVisible();
     // Expired is shown in red (owner request 2026-12-07), and "View transaction details" sits between Renew Subscription
     // and Log out.
     await expect(panel.getByRole('alert')).toHaveClass(/bg-red-50/);
@@ -246,7 +246,7 @@ test.describe('Business subscriptions', () => {
     const badge = admin.getByTestId('subscription-notice');
     await expect(badge).toHaveAttribute('data-tone', 'urgent');
     await expect(badge.getByText('Plan ends in 5 days', { exact: true })).toBeVisible();
-    await expect(badge).toHaveAttribute('title', `Plan ends in 5 days (${shown(subscriptionRenewal.endDate)}). Contact your CloudInn administrator to renew.`);
+    await expect(badge).toHaveAttribute('title', `Plan ends in 5 days (${shown(subscriptionRenewal.endDate)}). Contact your CloudMyHotel administrator to renew.`);
     // A notice only: no upgrade or renew button.
     await expect(admin.getByRole('button', { name: /upgrade|renew/i })).toHaveCount(0);
     // It stays on every page, and opens the Subscription page with the renewal note.
@@ -254,7 +254,7 @@ test.describe('Business subscriptions', () => {
     await badge.click();
     await expect(admin).toHaveURL(/\/my-subscription$/);
     await expect(admin.getByTestId('renewal-due')).toContainText(`Plan ends in 5 days (${shown(subscriptionRenewal.endDate)}).`);
-    await expect(admin.getByTestId('renewal-due')).toContainText('Contact your CloudInn administrator (Super Admin) to renew');
+    await expect(admin.getByTestId('renewal-due')).toContainText('Contact your CloudMyHotel administrator (Super Admin) to renew');
     await admin.context().close();
 
     // On a phone the Manager sees the short form.

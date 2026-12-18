@@ -232,7 +232,7 @@ function ReviewCard({ review, canManage, onChanged, onHistory }: { review: Googl
         open={confirming === 'delete'}
         tone="danger"
         title="Delete reply"
-        description="Your reply is removed from Google. It stays in CloudInn’s reply history."
+        description="Your reply is removed from Google. It stays in CloudMyHotel’s reply history."
         confirmLabel="Delete reply"
         onConfirm={async () => {
           await apiRequest('DELETE', `/google-business/reviews/${review.id}/reply`);
@@ -253,7 +253,7 @@ function HistoryDialog({ review, onClose }: { review: GoogleReviewRow; onClose: 
     <ConfirmDialog open title="Reply history" confirmLabel="Close" onConfirm={async () => undefined} onClose={onClose}>
       {history.error ? <ErrorState error={history.error} /> : null}
       {history.loading && !history.data ? <LoadingState /> : null}
-      {history.data && history.data.length === 0 ? <p className="m-0 text-sm text-slate-500">No replies were sent from CloudInn.</p> : null}
+      {history.data && history.data.length === 0 ? <p className="m-0 text-sm text-slate-500">No replies were sent from CloudMyHotel.</p> : null}
       {history.data && history.data.length > 0 ? (
         <ol className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
           {history.data.map((h) => (
@@ -506,7 +506,7 @@ function Posts({ canManage }: { canManage: boolean }) {
         open={removing !== null}
         tone="danger"
         title="Delete post"
-        description="The post is removed from your Google Business Profile. CloudInn keeps it in the post history."
+        description="The post is removed from your Google Business Profile. CloudMyHotel keeps it in the post history."
         confirmLabel="Delete post"
         onConfirm={async () => {
           await apiRequest('DELETE', `/google-business/posts/${removing!.id}`);

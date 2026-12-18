@@ -1,6 +1,6 @@
 // Some browser form-filling extensions (and Edge's own autofill) stamp marker attributes such as "fdprocessedid" on
 // inputs and buttons before React has loaded. React then sees HTML that differs from what the server sent and reports a
-// hydration error that has nothing to do with CloudInn. This early script removes those markers while the page loads,
+// hydration error that has nothing to do with CloudMyHotel. This early script removes those markers while the page loads,
 // and stops watching once the page has finished loading, so the extension keeps working afterwards.
 const MARKERS = ['fdprocessedid'];
 

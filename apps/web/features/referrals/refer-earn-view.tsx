@@ -1,9 +1,9 @@
-// The business's Refer & Earn page (/refer-earn, owner request 2026-12-12: "CloudInn – Business Referral & Cashback
+// The business's Refer & Earn page (/refer-earn, owner request 2026-12-12: "CloudMyHotel – Business Referral & Cashback
 // Program"). An Admin of a business with an active subscription gets a unique referral code and link to share (copy or
 // WhatsApp). A new business that registers through the link is linked to this business; when that business pays its
 // first eligible subscription, this business earns cashback in its referral wallet and the new business gets the joining
 // offer. The page shows the totals, the wallet, every referral (name and subscription status only) and the wallet
-// history. Read-only: cashback is approved and used by the CloudInn administrator. The API checks "referrals.view".
+// history. Read-only: cashback is approved and used by the CloudMyHotel administrator. The API checks "referrals.view".
 'use client';
 
 import {
@@ -50,7 +50,7 @@ function ReferEarnPage() {
         <SummaryCard label="Pending" value={data.totals.pending} icon="pending" tone="amber" detail="Waiting for their first eligible payment" />
         <SummaryCard label="Successful" value={data.totals.successful} icon="checkCircle" tone="green" detail="Subscribed and rewarded" />
         <SummaryCard label="Cashback Earned" value={earned.length ? formatAmounts(earned) : '—'} icon="payments" tone="violet" detail={pendingCash.length ? `${formatAmounts(pendingCash)} waiting for approval` : 'Credited to your wallet'} />
-        <SummaryCard label="Available Balance" value={available.length ? formatAmounts(available) : '—'} icon="wallet" tone="green" detail="Usable towards your CloudInn subscription" />
+        <SummaryCard label="Available Balance" value={available.length ? formatAmounts(available) : '—'} icon="wallet" tone="green" detail="Usable towards your CloudMyHotel subscription" />
       </dl>
       {data.wallets.length > 1 && <WalletTable wallets={data.wallets} />}
       <ReferralsTable data={data} />
@@ -76,7 +76,7 @@ function ShareCard({ data }: { data: OwnReferralDashboard }) {
   // The data loads in the browser, so the page origin is known here.
   const link = typeof window === 'undefined' ? data.linkPath : `${window.location.origin}${data.linkPath}`;
   const message = [
-    'I use CloudInn to run my hotel and I recommend it.',
+    'I use CloudMyHotel to run my hotel and I recommend it.',
     data.offerText ? `Join with my referral link and get ${data.offerText} on your first subscription:` : 'Join with my referral link:',
     link,
     `Referral code: ${data.code}`,
@@ -86,7 +86,7 @@ function ShareCard({ data }: { data: OwnReferralDashboard }) {
       <div className="flex flex-col gap-1">
         <p className="m-0 flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
           <Icon name="gift" className="h-5 w-5 text-brand-600" />
-          Invite other hotels to CloudInn
+          Invite other hotels to CloudMyHotel
         </p>
         <p className="m-0 text-sm text-slate-600 dark:text-slate-300">
           {data.cashbackText ? `You earn ${data.cashbackText}` : 'You earn cashback'} when a business you refer pays its first eligible subscription.
@@ -277,7 +277,7 @@ function HowItWorks({ data }: { data: OwnReferralDashboard }) {
     <Panel title="How It Works" icon="help">
       <ol className="m-0 grid list-decimal gap-2 pl-5 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
         <li>Share your referral link or code with another hotel or business.</li>
-        <li>They register with CloudInn through your link (or give your code when they sign up).</li>
+        <li>They register with CloudMyHotel through your link (or give your code when they sign up).</li>
         <li>
           When they pay their first eligible subscription, you earn {data.cashbackText ?? 'cashback'}
           {data.offerText ? ` and they get ${data.offerText}` : ''}.

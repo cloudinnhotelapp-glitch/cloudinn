@@ -5,7 +5,7 @@
 // - Reminders: the schedules whose reminder time has come; the business app shows them in a popup on every page.
 // - Start: registers a maintenance issue for the room (taking it out of service unless told not to, which is refused
 //   while a guest is in it) and moves the schedule on. Done: moves the schedule on without an issue (work done outside
-//   CloudInn, such as a vendor's visit).
+//   CloudMyHotel, such as a vendor's visit).
 // - Moving on: a one-off schedule is completed; a repeating one gets its next date after now, at the same hotel time.
 //   The move only succeeds for the due date the user saw, so two people pressing at once cannot move it twice.
 // Every change is audited.

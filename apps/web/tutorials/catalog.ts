@@ -22,7 +22,7 @@ import { PLANNED } from './planned';
 
 // Category names (as in the video_tutorial_categories table).
 export const CATEGORY_NAMES: Record<string, { en: string; ml: string }> = {
-  'getting-started': { en: 'Getting Started with CloudInn', ml: 'CloudInn ഉപയോഗിച്ചു തുടങ്ങാം' },
+  'getting-started': { en: 'Getting Started with CloudMyHotel', ml: 'CloudMyHotel ഉപയോഗിച്ചു തുടങ്ങാം' },
   'dashboard-overview': { en: 'Dashboard Overview', ml: 'ഡാഷ്‌ബോർഡ് പരിചയം' },
   'room-management': { en: 'Room Management', ml: 'റൂം മാനേജ്‌മെന്റ്' },
   'guest-management': { en: 'Guest Management', ml: 'അതിഥി മാനേജ്‌മെന്റ്' },

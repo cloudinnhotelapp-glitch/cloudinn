@@ -531,7 +531,7 @@ export class PurgeService {
     await tx.googleBusinessSyncLog.deleteMany({ where: b });
     await tx.googleOAuthState.deleteMany({ where: b });
     await tx.googleBusinessConnection.deleteMany({ where: b });
-    // CloudInn ratings by its users (owner request 2026-12-11).
+    // CloudMyHotel ratings by its users (owner request 2026-12-11).
     await tx.appFeedback.deleteMany({ where: b });
     const files = [...receipts, ...(await this.removeLocations(tx, locations))];
     files.push(...(await tx.advertisement.findMany({ where: b, select: { imageStorageKey: true } })).map((row) => row.imageStorageKey));

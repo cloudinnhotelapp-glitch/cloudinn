@@ -44,7 +44,7 @@ test.describe.serial('Classic Theme', () => {
 
   // Proves the account-menu switch, the Classic look, and that the choice is saved for this user only.
   test('switches between Modern and Classic from the account menu and remembers the choice', async ({ browser }, testInfo) => {
-    // Modern first: the current CloudInn design with its room cards.
+    // Modern first: the current CloudMyHotel design with its room cards.
     // The header has no Theme drop-down any more (owner request 2026-12-04 "remove theme from header").
     await expect(page.getByRole('banner').getByRole('combobox', { name: 'Theme:' })).toHaveCount(0);
     expect(await shownUiStyle(page)).toBe('MODERN');
@@ -67,8 +67,9 @@ test.describe.serial('Classic Theme', () => {
     const frontDesk = nav.getByRole('group', { name: 'Front Desk' });
     // Enquiries joined the Front Desk group (owner request 2026-11-30). The AI Assistant left the menu for a floating
     // button (owner request 2026-12-12).
-    await expect(frontDesk.getByRole('link')).toHaveCount(5);
-    for (const [index, name] of ['Reservations', 'Check-in', 'Check-out', 'Guests', 'Enquiries'].entries()) {
+    // Expenses moved here from Reports (owner request 2026-12-18).
+    await expect(frontDesk.getByRole('link')).toHaveCount(6);
+    for (const [index, name] of ['Reservations', 'Check-in', 'Check-out', 'Guests', 'Enquiries', 'Expenses'].entries()) {
       await expect(frontDesk.getByRole('link').nth(index)).toHaveAccessibleName(name);
     }
     // Room Status is not in the menu (owner request 2026-11-27); the Rooms group starts with Room Reservation.
@@ -96,7 +97,7 @@ test.describe.serial('Classic Theme', () => {
     await expect.poll(() => frontDeskItems.evaluate((el) => el.getBoundingClientRect().height)).toBe(0);
     await expect(frontDesk.getByRole('link')).toHaveCount(0);
     await frontDeskHeading.click();
-    await expect(frontDesk.getByRole('link')).toHaveCount(5);
+    await expect(frontDesk.getByRole('link')).toHaveCount(6);
     // The sidebar's scrollbar is light grey (owner request 2026-11-27), and only shows while the pointer is over the
     // sidebar (owner request 2026-12-13).
     const sidebarScroll = page.locator('#business-sidebar .sidebar-scroll');
@@ -165,13 +166,19 @@ test.describe.serial('Classic Theme', () => {
     await expect(operations.getByRole('definition')).toHaveCount(8);
     await expect(operations).toContainText('Departures');
     await expect(operations).toContainText('Occupied');
-    // Order (owner request 2026-11-24): Room Status, then Today's Operations, then arrivals and departures.
+    // Order (owner request 2026-11-24): the rooms, then Today's Operations, then arrivals and departures. The rooms have no
+    // "Room Status" heading of their own (owner request 2026-12-18); Refresh sits beside the page title.
     const headings = await page.getByRole('main').getByRole('heading', { level: 2 }).allTextContents();
     const at = (name: string) => headings.findIndex((h) => h.trim() === name);
-    expect(at('Room Status')).toBe(0);
-    expect(at("Today's Operations")).toBe(1);
-    expect(at("Today's Arrivals")).toBeGreaterThan(1);
-    expect(at("Today's Departures")).toBeGreaterThan(1);
+    expect(at('Room Status')).toBe(-1);
+    expect(at("Today's Operations")).toBe(0);
+    expect(at("Today's Arrivals")).toBeGreaterThan(0);
+    expect(at("Today's Departures")).toBeGreaterThan(0);
+    const titleBox = (await page.getByRole('heading', { name: 'Dashboard', level: 1 }).boundingBox())!;
+    const refreshBox = (await page.getByRole('button', { name: 'Refresh', exact: true }).boundingBox())!;
+    expect(refreshBox.y).toBeLessThan(titleBox.y + titleBox.height);
+    const countersBox = (await page.getByRole('list', { name: 'Status counts' }).boundingBox())!;
+    expect(countersBox.y).toBeLessThan((await operations.boundingBox())!.y);
     await expect(page.getByText('No arrivals are expected today.')).toBeVisible();
     const departures = page.getByRole('table', { name: "Today's departures" });
     await expect(departures).toContainText(classicTheme.guest.guestName);
@@ -184,6 +191,9 @@ test.describe.serial('Classic Theme', () => {
     await expect(occupiedCard).toContainText(`Name: ${classicTheme.guest.guestName}`);
     await expect(occupiedCard).toContainText(/Check-in: \d{1,2} \w{3} \d{4}/);
     await expect(occupiedCard).toContainText('Days: 1');
+    // Bold labels, values in normal weight (owner request 2026-12-18).
+    for (const label of ['Name:', 'Check-in:', 'Days:', 'Given rent:', 'Via:']) await expect(occupiedCard.locator('strong', { hasText: label })).toHaveCSS('font-weight', '700');
+    await expect(occupiedCard.locator('.classic-room-line').first()).toHaveCSS('font-weight', '400');
     await expect(occupiedCard).toContainText('Given rent: ₹3,000.00');
     await expect(occupiedCard).toContainText('Via:');
     await expect(occupiedCard).toContainText('Deluxe');
@@ -201,15 +211,24 @@ test.describe.serial('Classic Theme', () => {
     await expect(checkOut).toHaveText('Check out');
     expect(await checkOut.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(220, 20, 60)');
     expect(await checkOut.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
-    await expect(occupiedCard.getByRole('button', { name: `Details of room ${rooms.occupied}` })).toHaveText('Details');
+    // No separate Details button (owner request 2026-12-18): pressing the card's text opens the details.
+    await expect(roomList.getByRole('button', { name: /^Details of room/ })).toHaveCount(0);
+    const guestLine = (await occupiedCard.getByText(`Name: ${classicTheme.guest.guestName}`).boundingBox())!;
+    await page.mouse.click(guestLine.x + guestLine.width / 2, guestLine.y + guestLine.height / 2);
+    const roomDialog = page.getByRole('dialog', { name: `Room ${rooms.occupied}` });
+    await expect(roomDialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(roomDialog).toBeHidden();
     const freeCard = roomList.getByTestId(`room-card-${rooms.free}`);
     await expect(freeCard).toContainText('Available');
-    await expect(freeCard.getByRole('link', { name: `Room ${rooms.free}, Available: check in a guest` })).toContainText(rooms.free);
+    await expect(freeCard.getByRole('button', { name: `Room ${rooms.free}, Available: details` })).toContainText(rooms.free);
     await expect(freeCard.getByRole('link', { name: 'Check in', exact: true })).toBeVisible();
-    // At most 5 room boxes per row, also on a very wide screen (owner request 2026-11-27 "row set 5 boxes").
+    // At most 4 room boxes per row, also on a very wide screen (owner request 2026-12-18 "make it 4 box in row both themes"; was 5).
     const viewport = page.viewportSize();
     await page.setViewportSize({ width: 1920, height: 1080 });
-    await expect.poll(() => roomList.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(5);
+    await expect.poll(() => roomList.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(4);
+    // Every room box has the same height, whatever it shows (owner request 2026-12-18 "make same height for all boxes").
+    await expect.poll(() => roomList.evaluate((el) => new Set([...el.children].map((li) => Math.round(li.getBoundingClientRect().height))).size)).toBe(1);
     // One room box per row on a phone (owner request 2026-12-13 "on mobile make it one").
     await page.setViewportSize({ width: 390, height: 844 });
     await expect.poll(() => roomList.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
@@ -242,7 +261,7 @@ test.describe.serial('Classic Theme', () => {
     expect(await shownUiStyle(page)).toBe('CLASSIC');
     await expect(page.getByRole('list', { name: 'Rooms' })).toBeVisible();
 
-    // Logging out returns the sign-in pages to the CloudInn design; signing in again brings Classic back.
+    // Logging out returns the sign-in pages to the CloudMyHotel design; signing in again brings Classic back.
     await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Log out' }).click();
     await expect(page).toHaveURL(/\/login/);
     await expect(page.locator('html')).not.toHaveAttribute('data-ui', /.*/);
@@ -270,7 +289,19 @@ test.describe.serial('Classic Theme', () => {
     await page.keyboard.press('Escape');
     await expect(details).toBeHidden();
 
-    await roomList.getByRole('link', { name: `Room ${rooms.free}, Available: check in a guest` }).click();
+    const freeBox = roomList.getByTestId(`room-card-${rooms.free}`);
+    await freeBox.scrollIntoViewIfNeeded();
+    // Pressing anywhere on the box opens the details, a free room's too, even at its edge beside the button (owner request
+    // 2026-12-18 "details button click to full box"); Check in starts the check-in.
+    for (const spot of ['middle', 'corner'] as const) {
+      const box = (await freeBox.boundingBox())!;
+      await page.mouse.click(spot === 'middle' ? box.x + box.width / 2 : box.x + 5, spot === 'middle' ? box.y + box.height / 2 : box.y + box.height - 12);
+      const freeRoom = page.getByRole('dialog', { name: `Room ${rooms.free}` });
+      await expect(freeRoom).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(freeRoom).toBeHidden();
+    }
+    await freeBox.getByRole('link', { name: 'Check in', exact: true }).click();
     await expect(page).toHaveURL(/\/check-in\/walk-in\?roomId=/);
     await expect(page.getByRole('region', { name: 'Selected room' })).toContainText(rooms.free);
     // Classic form fields: readable labels (not small capitals) and white fields with a visible border.
@@ -282,12 +313,14 @@ test.describe.serial('Classic Theme', () => {
     await add.getByLabel('Full name').fill(guestName);
     await add.getByLabel('Mobile number').fill('+91 98470 12345');
     await add.getByLabel('ID type').selectOption('PASSPORT');
+    // The ID number is required (owner request 2026-12-18 "make id number required").
+    await add.getByLabel(/^ID number/).fill(`PA${Date.now()}`);
     await add.getByLabel('ID files').setInputFiles({ name: 'passport.png', mimeType: 'image/png', buffer: PNG });
     await add.getByRole('button', { name: 'Add guest' }).click();
     await expect(add).toBeHidden();
     await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
     await page.screenshot({ path: testInfo.outputPath('classic-check-in.png'), fullPage: true });
-    await page.getByRole('button', { name: 'Review check-in' }).click();
+    await page.getByRole('button', { name: 'Check-in', exact: true }).click();
     await page.getByRole('dialog', { name: 'Confirm walk-in check-in' }).getByRole('button', { name: 'Confirm check-in' }).click();
     await expect(page).toHaveURL(/\/registration-cards\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('article', { name: /Registration card/ })).toContainText(guestName);

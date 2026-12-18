@@ -6,7 +6,7 @@ import { StaffPermissionsView } from '@/features/staff-portal/staff-permissions-
 import { InteractiveAfterHydration } from '@/components/layout/interactive-after-hydration';
 
 // Browser tab title.
-export const metadata: Metadata = { title: 'Staff Permissions · CloudInn' };
+export const metadata: Metadata = { title: 'Staff Permissions · CloudMyHotel' };
 
 // Renders the page body inside Suspense, because it reads session data that is only known in the browser.
 export default function StaffPermissionsPage() {

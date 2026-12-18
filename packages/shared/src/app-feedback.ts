@@ -1,4 +1,4 @@
-// CloudInn app rating (owner request 2026-12-11: "Need a popup in every month 15th review about our cloud app. How's your
+// CloudMyHotel app rating (owner request 2026-12-11: "Need a popup in every month 15th review about our cloud app. How's your
 // experience? 😔😐🙂😍 Anything we can improve? (Optional)", also from the account menu at the top right). Business users
 // (Admin, Manager, Receptionist) see the popup once a month from the 15th (hotel date) until they answer or dismiss it;
 // the Super Admin reads the ratings and comments.

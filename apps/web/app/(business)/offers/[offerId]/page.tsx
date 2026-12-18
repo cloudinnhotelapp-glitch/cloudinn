@@ -5,7 +5,7 @@ import { InteractiveAfterHydration } from '@/components/layout/interactive-after
 import { LoadingState } from '@/components/ui/states';
 import { OfferSendView } from '@/features/offers/offer-send-view';
 
-export const metadata: Metadata = { title: 'Send promotion · CloudInn' };
+export const metadata: Metadata = { title: 'Send promotion · CloudMyHotel' };
 
 export default function OfferSendPage() {
   return (

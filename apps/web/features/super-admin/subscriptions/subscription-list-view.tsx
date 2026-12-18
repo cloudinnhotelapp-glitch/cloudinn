@@ -40,7 +40,7 @@ function SummaryCards() {
   return (
     <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 2xl:grid-cols-6" aria-label="Subscription summary">
       <SummaryCard label="Total Registered Businesses" value={data.totalBusinesses} icon="building" tone="blue" detail={`${data.noSubscription} without a subscription`} />
-      <SummaryCard label="Active Subscriptions" value={data.active} icon="checkCircle" tone="green" detail="Can use CloudInn today" />
+      <SummaryCard label="Active Subscriptions" value={data.active} icon="checkCircle" tone="green" detail="Can use CloudMyHotel today" />
       <SummaryCard label="Expired Subscriptions" value={data.expired} icon="alertTriangle" tone="rose" detail="Blocked until renewed" />
       <SummaryCard label="Upcoming Expirations" value={data.expiringSoon} icon="calendar" tone="amber" detail="Ending within 30 days" />
       <SummaryCard label="Suspended Businesses" value={data.suspended} icon="lock" tone="slate" detail="Blocked by the Super Admin" />

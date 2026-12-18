@@ -7,7 +7,7 @@ import { LoadingState } from '@/components/ui/states';
 import { SuperAdminLoginForm } from '@/features/super-admin/login-form';
 
 // Browser tab title.
-export const metadata: Metadata = { title: 'Super Admin login · CloudInn' };
+export const metadata: Metadata = { title: 'Super Admin login · CloudMyHotel' };
 
 // Renders the heading and the form; the form reads "?next=" from the URL, so it sits inside Suspense.
 export default function SuperAdminLoginPage() {

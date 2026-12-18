@@ -6,7 +6,7 @@ import { WalkInCheckInView } from '@/features/check-in/walk-in-check-in-view';
 import { InteractiveAfterHydration } from '@/components/layout/interactive-after-hydration';
 
 // Browser tab title.
-export const metadata: Metadata = { title: 'Walk-in check-in · CloudInn' };
+export const metadata: Metadata = { title: 'Walk-in check-in · CloudMyHotel' };
 
 // Renders the page body inside Suspense, because it reads session data and the address, known only in the browser.
 export default function WalkInCheckInPage() {

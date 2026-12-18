@@ -1,4 +1,4 @@
-// Module Q. Other CloudInn features (owner request 2026-12-08: "create balance steps videos"), scripted from the real
+// Module Q. Other CloudMyHotel features (owner request 2026-12-08: "create balance steps videos"), scripted from the real
 // screens (busy demo hotel): the Help Center (tutorials and knowledge base) and the Assets register.
 // WhatsApp advertisements need WhatsApp set up for the business by the platform (see planned.ts).
 // English narration only (no Malayalam voice yet).
@@ -6,7 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { Director } from '../kit/director';
 import type { TutorialScript } from '../kit/types';
 
-const MODULE = 'Q. Other CloudInn features';
+const MODULE = 'Q. Other CloudMyHotel features';
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 const main = (page: Page) => page.getByRole('main');
 const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name });
@@ -32,7 +32,7 @@ export const other: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to get help inside CloudInn.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. CloudInn-നുള്ളിൽ തന്നെ സഹായം എങ്ങനെ നേടാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to get help inside CloudMyHotel.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. CloudMyHotel-നുള്ളിൽ തന്നെ സഹായം എങ്ങനെ നേടാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Help Center from the side menu. Tutorials has step-by-step videos like this one.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Help Center തുറക്കുക. Tutorials-ൽ ഇതുപോലുള്ള ഘട്ടം ഘട്ടമായുള്ള വീഡിയോകളുണ്ട്.',
@@ -91,7 +91,7 @@ export const other: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to keep a register of your hotel’s equipment.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടലിലെ ഉപകരണങ്ങളുടെ രജിസ്റ്റർ എങ്ങനെ സൂക്ഷിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to keep a register of your hotel’s equipment.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടലിലെ ഉപകരണങ്ങളുടെ രജിസ്റ്റർ എങ്ങനെ സൂക്ഷിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Assets from the side menu. The counts show all assets, warranties ending soon or expired, and items under repair.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Assets തുറക്കുക. എല്ലാ ആസ്തികളും, ഉടൻ തീരുന്നതോ തീർന്നതോ ആയ വാറന്റികളും, റിപ്പയറിലുള്ള സാധനങ്ങളും എണ്ണങ്ങളിൽ കാണാം.',
@@ -135,8 +135,8 @@ export const other: TutorialScript[] = [
         },
       },
       {
-        en: 'Click Add asset. CloudInn warns you thirty days before a warranty ends, so repairs can be claimed in time.',
-        ml: 'Add asset ക്ലിക്ക് ചെയ്യുക. വാറന്റി തീരുന്നതിന് മുപ്പത് ദിവസം മുമ്പ് CloudInn നിങ്ങളെ അറിയിക്കും, അതിനാൽ റിപ്പയറുകൾ സമയത്ത് ക്ലെയിം ചെയ്യാം.',
+        en: 'Click Add asset. CloudMyHotel warns you thirty days before a warranty ends, so repairs can be claimed in time.',
+        ml: 'Add asset ക്ലിക്ക് ചെയ്യുക. വാറന്റി തീരുന്നതിന് മുപ്പത് ദിവസം മുമ്പ് CloudMyHotel നിങ്ങളെ അറിയിക്കും, അതിനാൽ റിപ്പയറുകൾ സമയത്ത് ക്ലെയിം ചെയ്യാം.',
         run: async (d) => {
           const form = dialog(d.page, 'Add asset');
           await d.click(form.getByRole('button', { name: 'Add asset' }));

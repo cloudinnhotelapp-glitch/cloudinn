@@ -1,6 +1,6 @@
 // A business's WhatsApp Business Platform settings (owner decision 2026-11-11): entered by the Super Admin under
 // /api/v1/super-admin/businesses/:businessId/whatsapp, read by the advertisement sender: the phone number ID and the access
-// token only. There is no template to choose (owner decision 2026-11-11): every advertisement goes out as CloudInn's fixed
+// token only. There is no template to choose (owner decision 2026-11-11): every advertisement goes out as CloudMyHotel's fixed
 // template WHATSAPP_AD_TEMPLATE, with the ad's own picture. The access token is encrypted before it is stored and is never
 // returned; leaving it empty on a later save keeps the stored one.
 import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, Param, ParseUUIDPipe, Put, Req, UseGuards } from '@nestjs/common';

@@ -114,9 +114,10 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     if ((await shownUiStyle(page)) === 'CLASSIC') await chooseUiStyle(page, 'Modern');
     await expect(html).not.toHaveAttribute('data-ui', /.+/);
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
-    // Section-wise like the business menu (owner request 2026-12-11): the Dashboard plus five titled sections.
+    // Section-wise like the business menu (owner request 2026-12-11): the Dashboard plus six titled sections (Help
+    // included).
     await expect(sidebar.getByRole('group', { name: 'Business Management' })).toHaveCount(1);
-    await expect(sidebar.locator('nav .sidebar-group')).toHaveCount(6);
+    await expect(sidebar.locator('nav .sidebar-group')).toHaveCount(7);
     // Section icons follow the theme colour: green in Modern, blue in Classic (owner request 2026-11-27).
     const panelIcon = page.getByRole('region', { name: 'Recent Activity' }).locator('span').first();
     const modernIcon = await panelIcon.evaluate((el) => getComputedStyle(el).color);
@@ -126,7 +127,7 @@ test.describe.serial('Super Admin Light and Dark theme', () => {
     await expect.poll(() => panelIcon.evaluate((el) => getComputedStyle(el).color)).not.toBe(modernIcon);
     // Classic keeps the same sections (owner request 2026-12-11).
     await expect(sidebar.getByRole('group', { name: 'Business Management' })).toHaveCount(1);
-    await expect(sidebar.locator('nav .sidebar-group')).toHaveCount(6);
+    await expect(sidebar.locator('nav .sidebar-group')).toHaveCount(7);
     // The current page is a solid #1e64ef row with white text (owner request 2026-11-24).
     const current = sidebar.getByRole('link', { name: 'Dashboard', exact: true });
     await expect(current).toHaveAttribute('aria-current', 'page');

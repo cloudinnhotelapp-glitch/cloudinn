@@ -6,11 +6,11 @@ import { Suspense } from 'react';
 import { AuthLayout } from '@/components/auth/auth-layout';
 import { DemoSignInFromAddress } from '@/features/demo/demo-sign-in';
 
-export const metadata: Metadata = { title: '1-Day Demo · CloudInn', robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: '1-Day Demo · CloudMyHotel', robots: { index: false, follow: false } };
 
 export default function DemoPage() {
   return (
-    <AuthLayout footnote="Your 1-Day Demo of CloudInn" homeHref="/home">
+    <AuthLayout footnote="Your 1-Day Demo of CloudMyHotel" homeHref="/home">
       <Suspense fallback={<p className="m-0 text-sm text-slate-500">Loading your demo…</p>}>
         <DemoSignInFromAddress />
       </Suspense>

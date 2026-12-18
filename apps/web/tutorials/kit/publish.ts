@@ -1,4 +1,4 @@
-// Puts the produced tutorials into CloudInn's Video Tutorials (owner request 2026-12-05: "Upload them… Add the tutorial
+// Puts the produced tutorials into CloudMyHotel's Video Tutorials (owner request 2026-12-05: "Upload them… Add the tutorial
 // records… Link English and Malayalam versions… thumbnails… categories… duration… Publish"). Uses the Super Admin API,
 // exactly like the console, so every file goes through the same checks and the same storage. Re-running updates the
 // tutorial with the same English title instead of adding a second one.
@@ -30,7 +30,11 @@ export async function publishTutorial(request: APIRequestContext, csrf: Record<s
   const category = categories.find((item) => item.slug === entry.category);
   if (!category) throw new Error(`${entry.id}: unknown category ${entry.category}`);
   const details = { title: entry.title, titleMl: entry.titleMl ?? null, description: entry.description, descriptionMl: entry.descriptionMl ?? null, categoryId: category.id, displayOrder: entry.order };
-  const existing = (await ok<VideoTutorialSummary[]>(await request.get(api(), { params: { search: entry.title } }), 'list')).find((item) => item.title === entry.title);
+  // A tutorial published before the product was renamed (CloudInn → CloudMyHotel, 2026-12-17) is updated, not duplicated.
+  const find = async (title: string) =>
+    (await ok<VideoTutorialSummary[]>(await request.get(api(), { params: { search: title } }), 'list')).find((item) => item.title === title);
+  const oldTitle = entry.title.replaceAll('CloudMyHotel', 'CloudInn');
+  const existing = (await find(entry.title)) ?? (oldTitle === entry.title ? undefined : await find(oldTitle));
   const tutorial = existing
     ? await ok<VideoTutorialSummary>(await request.patch(api(`/${existing.id}`), { headers: csrf, data: details }), `${entry.id}: update`)
     : await ok<VideoTutorialSummary>(await request.post(api(), { headers: csrf, data: details }), `${entry.id}: create`);

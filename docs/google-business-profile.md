@@ -1,8 +1,8 @@
 # Google Business Profile integration
 
-CloudInn connects to each hotel's Google Business Profile through Google's official APIs only (no scraping, no unofficial
+CloudMyHotel connects to each hotel's Google Business Profile through Google's official APIs only (no scraping, no unofficial
 endpoints). Each business connects its own Google account with OAuth 2.0 (scope `https://www.googleapis.com/auth/business.manage`);
-CloudInn stores the refresh token encrypted and never sends tokens to the browser.
+CloudMyHotel stores the refresh token encrypted and never sends tokens to the browser.
 
 Until the four core settings below are set, the integration stays off: the pages say it is not set up, and nothing is sent to Google.
 
@@ -10,7 +10,7 @@ Until the four core settings below are set, the integration stays off: the pages
 
 | Page (business app, `/google-business/...`) | Google API used | Who |
 |---|---|---|
-| Overview | (CloudInn data) | Admin, Manager |
+| Overview | (CloudMyHotel data) | Admin, Manager |
 | Business Profile: name, description, phone, website, address, opening date | Business Information v1 `locations.get` / `locations.patch` (`validateOnly` for "Check with Google") | view: Admin, Manager; edit: Admin |
 | Google Maps: place, map link, embedded map | Business Information v1 (`metadata`, `latlng`); Maps Embed API | Admin, Manager |
 | Reviews: list, filters, reply / update / delete, reply history | Business Profile v4 `reviews.list`, `reviews.updateReply`, `reviews.deleteReply` | view: Admin, Manager; reply: Admin |
@@ -28,14 +28,14 @@ of the last 24 hours, each business's status, and recent Google errors. It shows
 Behaviour worth knowing:
 
 - Nothing is ever posted automatically. Replies, posts, and profile changes are sent only after an Admin confirms.
-- A Google location can be linked to one CloudInn business only. Before linking, CloudInn reads the location with the business's own token, which proves that Google account manages it.
+- A Google location can be linked to one CloudMyHotel business only. Before linking, CloudMyHotel reads the location with the business's own token, which proves that Google account manages it.
 - Scheduled synchronization: every 5 minutes the API takes up to 5 linked locations that were last synchronized more than
   `GOOGLE_SYNC_INTERVAL_MINUTES` ago (default 6 hours). It refreshes profile, reviews, photos, posts, and 45 days of
   performance. A location is claimed atomically, so two API instances never synchronize it at once. Each step is logged
   (`google_business_sync_logs`). Google's 429/5xx answers are retried with backoff. "Sync now" is limited to once every two minutes per location.
 - If Google refuses because API access is not approved (quota 0) or the API is disabled, users see a plain explanation (`GOOGLE_ACCESS_NOT_APPROVED`). Pages that have a saved copy show it, marked as stale.
 - If Google revokes access, the connection becomes "Reconnect needed". Reconnecting keeps the location links.
-- Disconnect revokes the token at Google, deletes it from CloudInn, and keeps reply and post history.
+- Disconnect revokes the token at Google, deletes it from CloudMyHotel, and keeps reply and post history.
 
 ## Settings (API server)
 
@@ -54,19 +54,19 @@ Behaviour worth knowing:
 
 \* All four or none: the API refuses to start with only some of them.
 
-**Why the web address for the redirect URI.** CloudInn's session cookies are `SameSite=Strict`. The callback therefore
+**Why the web address for the redirect URI.** CloudMyHotel's session cookies are `SameSite=Strict`. The callback therefore
 answers with a small page that moves the browser on to Settings by itself, instead of a 302. When that page is served from
 the web app's own address, the move counts as same-site and the Admin arrives still signed in. The connection is finished
 by a second, signed-in request that must come from the same business and user who started it.
 
 ## Deployment checklist
 
-### Google Cloud (CloudInn's project, done once)
+### Google Cloud (CloudMyHotel's project, done once)
 
 - [ ] Create or choose the Google Cloud project that will own the integration.
 - [ ] Apply for **Business Profile API access** (Google's "GBP API contact form" / access request). Until Google approves it, every quota is 0 and users see "API access not approved". Google usually expects a verified Business Profile that is 60+ days old and has a website.
 - [ ] Enable these APIs: My Business Account Management API, My Business Business Information API, Google My Business API (v4: reviews, media, posts), My Business Lodging API, Business Profile Performance API, My Business Notifications API, and (for the map) Maps Embed API.
-- [ ] Configure the **OAuth consent screen**: app name CloudInn, support e-mail, privacy policy and terms URLs, authorized domain(s), scope `.../auth/business.manage` (plus `openid`, `email`). Publish the app; `business.manage` is a sensitive scope, so complete Google's verification.
+- [ ] Configure the **OAuth consent screen**: app name CloudMyHotel, support e-mail, privacy policy and terms URLs, authorized domain(s), scope `.../auth/business.manage` (plus `openid`, `email`). Publish the app; `business.manage` is a sensitive scope, so complete Google's verification.
 - [ ] Create an **OAuth client ID** (Web application). Authorized redirect URI: `https://<web app>/api/v1/public/google-business/oauth/callback` (add `http://localhost:3000/api/v1/public/google-business/oauth/callback` on a separate dev client if needed).
 - [ ] (Map) Create an API key restricted to **Maps Embed API** and to the web app's HTTP referrers.
 - [ ] (Notifications, optional) In the **same project**:
@@ -74,7 +74,7 @@ by a second, signed-in request that must come from the same business and user wh
   - [ ] Grant `mybusiness-api-pubsub@system.gserviceaccount.com` the *Pub/Sub Publisher* role on it.
   - [ ] Create a **push** subscription to `https://<api>/api/v1/public/google-business/pubsub`, with authentication on (a service account and an audience).
 
-### CloudInn servers
+### CloudMyHotel servers
 
 - [ ] Set the variables above on the **API** host (secrets in the host's secret store).
 - [ ] Apply the database migrations `20261211180000_google_business_profile` and `20261211181000_google_business_history_links`. They are additive (new tables only, nothing dropped). They need the owner's approval for Neon.
@@ -83,7 +83,7 @@ by a second, signed-in request that must come from the same business and user wh
 ### Smoke test (a real hotel with an approved project)
 
 - [ ] As a business Admin: Google Business Profile → Settings → Connect Google Account. After Google's consent you return signed in and see the Google e-mail.
-- [ ] Link the hotel's Google location to the CloudInn location.
+- [ ] Link the hotel's Google location to the CloudMyHotel location.
 - [ ] Reviews → Refresh from Google shows the reviews. Reply to one and confirm. The reply appears on Google (Google may show it as pending first).
 - [ ] Performance → Refresh from Google shows figures (Google's newest days lag by a few days).
 - [ ] (Notifications) Settings → Turn on notifications. A new review creates a notification within minutes.
@@ -106,7 +106,7 @@ The tables, all scoped by business:
 | `google_business_sync_logs` | One row per synchronization step |
 | `google_business_notifications` | Notifications, de-duplicated by Pub/Sub message id |
 
-Permanently deleting a business (Super Admin archive) removes all of these rows. Changes made from CloudInn are also
+Permanently deleting a business (Super Admin archive) removes all of these rows. Changes made from CloudMyHotel are also
 written to the audit log (`google_business.*`).
 
 ## Tests
@@ -122,4 +122,4 @@ No test uses real Google credentials or reaches Google.
 These need checking with an approved project:
 
 - **The Pub/Sub message format.** Google's sample payload page was unavailable when this was built, so the parser accepts the common field spellings (`type`/`notificationType`, `location`/`locationName`, `review`). A message it cannot read is acknowledged and ignored; the schedule still picks the change up.
-- **Lodging field coverage.** Only check-in and check-out times are editable from CloudInn. Other lodging fields are shown as Google returns them.
+- **Lodging field coverage.** Only check-in and check-out times are editable from CloudMyHotel. Other lodging fields are shown as Google returns them.

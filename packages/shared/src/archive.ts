@@ -24,7 +24,7 @@ export const ARCHIVED_KIND_LABELS: Record<ArchivedKind, string> = {
   EMPLOYEE: 'Employee',
   ADVERTISEMENT: 'Advertisement',
   RESERVATION: 'Reservation',
-  PAYOUT: 'Payout',
+  PAYOUT: 'Expense',
 };
 
 // URL segment of each kind (/super-admin/archived/:kind/:id, /archived/:kind/:id).

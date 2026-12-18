@@ -89,7 +89,7 @@ test.describe.serial('Check-out', () => {
     const payment = page.getByRole('region', { name: 'Payment' });
     await payment.getByText('No payment received', { exact: true }).click();
     await expect(page.getByText('Collect the full balance before checkout, or ask an Admin or Manager to check the guest out.')).toBeVisible();
-    await page.getByRole('button', { name: 'Review checkout' }).click();
+    await page.getByRole('button', { name: 'Check-out', exact: true }).click();
     await expect(page.getByText(/Collect the balance of ₹2,472.00 before checkout/)).toBeVisible();
 
     await payment.getByText('Payment received', { exact: true }).click();
@@ -99,7 +99,7 @@ test.describe.serial('Check-out', () => {
     await payment.getByLabel('Method').selectOption('CASH');
     await expect(totals).toContainText('₹0.00');
     await page.screenshot({ path: testInfo.outputPath('check-out.png'), fullPage: true });
-    await page.getByRole('button', { name: 'Review checkout' }).click();
+    await page.getByRole('button', { name: 'Check-out', exact: true }).click();
     const review = page.getByRole('dialog', { name: `Confirm checkout of room ${room}` });
     await expect(review).toContainText(guestName);
     // No review or spin wheel tick in the confirmation (owner request 2026-12-06 "remove from checkout"); only the tick for
@@ -170,7 +170,16 @@ test.describe.serial('Check-out', () => {
     const bill = page.getByRole('article', { name: /Bill .+-B\d{6}/ });
     await expect(bill).toContainText(guestName);
     await expect(bill).toContainText('Laundry');
-    await expect(bill).toContainText('Tax (12%)');
+    // The hotel's invoice template (owner request 2026-12-18): INVOICE, GST split into CGST and SGST per line, Grand
+    // Total, Net Pay, and the value in words.
+    await expect(bill).toContainText('INVOICE');
+    await expect(bill).toContainText('GST 12% = CGST 6% + SGST 6%');
+    await expect(bill.getByRole('columnheader', { name: 'CGST Amt' })).toBeVisible();
+    await expect(bill.getByRole('columnheader', { name: 'IGST Amt' })).toBeVisible();
+    await expect(bill.getByLabel('Invoice totals')).toContainText(/Grand Total\s*: ₹3,472\.00/);
+    await expect(bill.getByLabel('Invoice totals')).toContainText('Net Pay');
+    await expect(bill.getByTestId('bill-amount-words')).toHaveText('Three Thousand Four Hundred and Seventy-Two Only');
+    await expect(bill).toContainText('Receptionist Signature');
     await expect(bill).toContainText('₹3,472.00');
     await expect(bill).toContainText('Paid');
     await expect(bill).toContainText('At checkout');
@@ -222,10 +231,10 @@ test.describe.serial('Check-out', () => {
     await page.getByRole('link', { name: `Check out room ${room}` }).click();
     const payment = page.getByRole('region', { name: 'Payment' });
     await payment.getByText('No payment received', { exact: true }).click();
-    await page.getByRole('button', { name: 'Review checkout' }).click();
+    await page.getByRole('button', { name: 'Check-out', exact: true }).click();
     await expect(page.getByText('Enter a reason (at least 5 characters) for leaving a balance unpaid.')).toBeVisible();
     await page.getByLabel('Reason for leaving the balance unpaid').fill('Company pays by bank transfer');
-    await page.getByRole('button', { name: 'Review checkout' }).click();
+    await page.getByRole('button', { name: 'Check-out', exact: true }).click();
     await page.getByRole('dialog', { name: `Confirm checkout of room ${room}` }).getByRole('button', { name: 'Confirm checkout' }).click();
 
     // The WhatsApp popup shows the balance still due; staff may close it without sending. This location has no Google
@@ -281,7 +290,7 @@ test.describe.serial('Check-out', () => {
     await expect(lines).toContainText(/Extra hours × 2 \(after \d{1,2}:\d{2} [ap]m check-out\)/);
     // A discount above the charge is refused; 100.00 off: 3,500.00 + 12% = 3,920.00.
     await extra.getByRole('textbox', { name: /^Discount/ }).fill('700');
-    await page.getByRole('button', { name: 'Review checkout' }).click();
+    await page.getByRole('button', { name: 'Check-out', exact: true }).click();
     await expect(page.getByText('The extra-hour discount cannot be more than the extra-hour charge (₹600.00).')).toBeVisible();
     await extra.getByRole('textbox', { name: /^Discount/ }).fill('100');
     await expect(lines).toContainText('Extra hours discount');
@@ -293,7 +302,7 @@ test.describe.serial('Check-out', () => {
     await payment.getByText('Payment received', { exact: true }).click();
     await payment.getByLabel(/^Amount \(INR\)/).fill('3920');
     await payment.getByLabel('Method').selectOption('CASH');
-    await page.getByRole('button', { name: 'Review checkout' }).click();
+    await page.getByRole('button', { name: 'Check-out', exact: true }).click();
     const review = page.getByRole('dialog', { name: `Confirm checkout of room ${room}` });
     await expect(review).toContainText('2 × ₹300.00 less ₹100.00 discount');
     await review.getByRole('button', { name: 'Confirm checkout' }).click();
@@ -355,11 +364,13 @@ test('bills every guest with GST: no Without GST choice at check-in or checkout'
   await add.getByLabel('Full name').fill(`GST Guest ${testInfo.workerIndex}${Date.now() % 100000}`);
   await add.getByLabel('Mobile number').fill('+91 98470 66666');
   await add.getByLabel('ID type').selectOption('AADHAAR');
+  // The ID number is required (owner request 2026-12-18 "make id number required").
+  await add.getByLabel(/^ID number/).fill(String(Date.now()).slice(-12));
   await add.getByLabel('ID files').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PNG });
   await add.getByRole('button', { name: 'Add guest' }).click();
   await expect(add).toBeHidden();
   await page.getByRole('region', { name: 'Payment' }).getByText('No payment received', { exact: true }).click();
-  await page.getByRole('button', { name: 'Review check-in' }).click();
+  await page.getByRole('button', { name: 'Check-in', exact: true }).click();
   await page.getByRole('dialog', { name: /Confirm/ }).getByRole('button', { name: 'Confirm check-in' }).click();
   await expect(page).toHaveURL(/\/registration-cards\/[0-9a-f-]{36}$/);
 
@@ -376,7 +387,7 @@ test('bills every guest with GST: no Without GST choice at check-in or checkout'
   await payment.getByText('Payment received', { exact: true }).click();
   await payment.getByLabel(/^Amount \(INR\)/).fill('3360');
   await payment.getByLabel('Method').selectOption('CASH');
-  await page.getByRole('button', { name: 'Review checkout' }).click();
+  await page.getByRole('button', { name: 'Check-out', exact: true }).click();
   await page.getByRole('dialog', { name: 'Confirm checkout of room 101' }).getByRole('button', { name: 'Confirm checkout' }).click();
   await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1$/);
   const whatsapp = page.getByRole('dialog', { name: /on WhatsApp/ });

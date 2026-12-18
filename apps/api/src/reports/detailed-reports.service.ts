@@ -389,24 +389,24 @@ export class DetailedReportsService {
     const methodRows = [...byMethod].sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0])).map(([name, e]) => [name, String(e.count), fromCents(e.total)]);
     const sections: ReportSection[] = [
       {
-        title: 'Payouts',
+        title: 'Expenses',
         columns: [col('Date', 'date'), col('Paid to'), col('Mobile'), col('Expense type'), col('Payee'), col('Description'), col('Method'), col('Amount', 'money'), col('GST', 'money'), col('Total', 'money')],
         rows,
         totals: ['Total', '', '', '', '', '', '', fromCents(total.amount), fromCents(total.gst), fromCents(total.total)],
-        empty: 'No payouts in this range.',
+        empty: 'No expenses in this range.',
       },
-      { title: 'By expense type', columns: [col('Expense type'), col('Payouts', 'number'), col('Amount', 'money'), col('GST', 'money'), col('Total', 'money')], rows: typeRows, totals: typeRows.length ? ['Total', String(payouts.length), fromCents(total.amount), fromCents(total.gst), fromCents(total.total)] : null, empty: 'No payouts in this range.' },
-      { title: 'By payment method', columns: [col('Method'), col('Payouts', 'number'), col('Total', 'money')], rows: methodRows, totals: methodRows.length ? ['Total', String(payouts.length), fromCents(total.total)] : null, empty: 'No payouts in this range.' },
+      { title: 'By expense type', columns: [col('Expense type'), col('Expenses', 'number'), col('Amount', 'money'), col('GST', 'money'), col('Total', 'money')], rows: typeRows, totals: typeRows.length ? ['Total', String(payouts.length), fromCents(total.amount), fromCents(total.gst), fromCents(total.total)] : null, empty: 'No expenses in this range.' },
+      { title: 'By payment method', columns: [col('Method'), col('Expenses', 'number'), col('Total', 'money')], rows: methodRows, totals: methodRows.length ? ['Total', String(payouts.length), fromCents(total.total)] : null, empty: 'No expenses in this range.' },
     ];
     return {
       summary: [
         { label: 'Total paid out', value: fromCents(total.total), kind: 'money' },
         { label: 'Amount before GST', value: fromCents(total.amount), kind: 'money' },
         { label: 'GST paid', value: fromCents(total.gst), kind: 'money' },
-        { label: 'Payouts', value: String(payouts.length), kind: 'number' },
+        { label: 'Expenses', value: String(payouts.length), kind: 'number' },
       ],
       sections,
-      notes: ['Payouts by their payout date. Deleted (archived) payouts are left out.'],
+      notes: ['Expenses by their date. Deleted (archived) expenses are left out.'],
     };
   }
 }

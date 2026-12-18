@@ -157,7 +157,7 @@ export interface WebsiteContent {
   aboutTitle: string;
   aboutText: string;
   aboutFileId: string | null;
-  // Rooms: CloudInn room types shown on the website, in this order, each with an optional photo.
+  // Rooms: CloudMyHotel room types shown on the website, in this order, each with an optional photo.
   roomTypeIds: string[];
   roomPhotos: WebsiteRoomPhoto[];
   /** Per room type: its photos, and details changed for the website only (owner request 2026-12-01). Missing for websites
@@ -185,7 +185,7 @@ export interface WebsiteRoomPhoto {
 }
 
 // A room type's photos and website-only details (owner request 2026-12-01 "multi image upload for rooms and room details
-// edit option for only website"). Empty text or null keeps the CloudInn value; CloudInn's own room types never change.
+// edit option for only website"). Empty text or null keeps the CloudMyHotel value; CloudMyHotel's own room types never change.
 export interface WebsiteRoomDetails {
   roomTypeId: string;
   /** Photos in order (the first is the room's main photo). */
@@ -209,7 +209,7 @@ export function websiteRoomDetails(content: Pick<WebsiteContent, 'roomDetails' |
   return { roomTypeId, fileIds: photo ? [photo.fileId] : [], name: '', description: '', rate: '', capacity: null };
 }
 
-// A CloudInn room type the Admin can show, with what the website prints about it.
+// A CloudMyHotel room type the Admin can show, with what the website prints about it.
 export interface WebsiteRoomOption {
   id: string;
   name: string;
@@ -234,7 +234,7 @@ export interface WebsiteFileView {
 
 // The builder's view of the business's website (GET /website).
 export interface WebsiteView {
-  /** False until the first save: the content shown is then filled in from the business's CloudInn details. */
+  /** False until the first save: the content shown is then filled in from the business's CloudMyHotel details. */
   exists: boolean;
   slug: string;
   url: string;
@@ -306,23 +306,23 @@ export function slugifyHotelName(name: string): string {
   return slug.length >= 3 ? slug : `hotel${slug ? `-${slug}` : ''}`;
 }
 
-// Website addresses that can never be used. Hotel websites live at <CloudInn address>/<website address>, so every
-// top-level CloudInn path is reserved (a test compares this list with the web app's pages), plus a few for later use.
+// Website addresses that can never be used. Hotel websites live at <CloudMyHotel address>/<website address>, so every
+// top-level CloudMyHotel path is reserved (a test compares this list with the web app's pages), plus a few for later use.
 export const RESERVED_WEBSITE_SLUGS = new Set([
-  // CloudInn pages and redirects
-  'ads', 'ai-assistant', 'all-in-one', 'api', 'archived', 'attendance', 'availability', 'bills', 'calendar', 'change-password', 'check-in', 'check-out',
+  // CloudMyHotel pages and redirects
+  'ads', 'ai-assistant', 'all-in-one', 'api', 'archived', 'attendance', 'availability', 'bills', 'calendar', 'change-password', 'channel-manager', 'check-in', 'check-out',
   'conference-hall', 'dashboard', 'favourites', 'floors', 'group-reservation', 'guests', 'housekeeping', 'inventory', 'login', 'maintenance', 'enquiries', 'my-subscription', 'subscription', 'video-tutorials', 'help-center', 'home',
   'feedback', 'guest-feedback', 'spin', 'spin-wheel', 'offer', 'offers', 'reseller', 'resellers', 'google-business',
-  'payouts', 'property', 'refer-earn', 'registration-cards', 'reports', 'reservations', 'room-reservation', 'room-status', 'room-types',
+  'payouts', 'property', 'refer-earn', 'register-business', 'registration-cards', 'reports', 'reservations', 'room-reservation', 'room-status', 'room-types',
   'rooms', 'salary', 'select-location', 'settings', 'site', 'staff', 'staff-management', 'super-admin', 'walk-ins', 'website',
   // Kept for the platform
-  'www', 'app', 'admin', 'cloudinn', 'static', 'assets', 'help', 'support', 'status', 'blog', 'docs', 'demo', 'icon', 'favicon',
+  'www', 'app', 'admin', 'register', 'onboarding', 'cloudinn', 'cloudmyhotel', 'static', 'assets', 'help', 'support', 'status', 'blog', 'docs', 'demo', 'icon', 'favicon',
 ]);
 
 // Rule for a website address chosen by the Admin.
 export const WEBSITE_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,48}[a-z0-9])$/;
 
-// The public address of a website: <CloudInn address>/<website address> (owner request 2026-11-29), for example
+// The public address of a website: <CloudMyHotel address>/<website address> (owner request 2026-11-29), for example
 // https://cloudinn-frontend.vercel.app/grand-palace-hotel.
 export function websiteUrl(slug: string, baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, '')}/${slug}`;
@@ -367,7 +367,7 @@ export function resolveWebsite(
     rooms: content.roomTypeIds.flatMap((id) => {
       const room = roomsById.get(id);
       if (!room) return [];
-      // Website-only details win over CloudInn's (owner request 2026-12-01).
+      // Website-only details win over CloudMyHotel's (owner request 2026-12-01).
       const details = websiteRoomDetails(content, id);
       const images = details.fileIds.map((fileId) => context.fileUrl(fileId));
       return [

@@ -49,8 +49,8 @@ export const REFERRAL_WALLET_TRANSACTION_LABELS: Record<ReferralWalletTransactio
   CASHBACK_REJECTED: 'Cashback rejected',
   CASHBACK_REVERSED: 'Cashback reversed',
   CASHBACK_EXPIRED: 'Cashback expired',
-  ADJUSTMENT_CREDIT: 'Added by CloudInn',
-  ADJUSTMENT_DEBIT: 'Deducted by CloudInn',
+  ADJUSTMENT_CREDIT: 'Added by CloudMyHotel',
+  ADJUSTMENT_DEBIT: 'Deducted by CloudMyHotel',
   REDEEMED: 'Used for a subscription',
 };
 

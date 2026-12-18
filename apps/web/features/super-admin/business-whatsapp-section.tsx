@@ -61,7 +61,7 @@ export function BusinessWhatsAppSection({ businessId }: { businessId: string }) 
         <p role="note" className="m-0 rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
           One-time step in Meta’s WhatsApp Manager: WhatsApp only delivers offers through an approved message. Create one Marketing
           template named <strong>{WHATSAPP_AD_TEMPLATE.name}</strong>, language English (<strong>{WHATSAPP_AD_TEMPLATE.language}</strong>), with an Image header and
-          the body <strong>{WHATSAPP_AD_TEMPLATE.body}</strong>. CloudInn fills it with each advertisement’s own picture, the guest’s name, the title,
+          the body <strong>{WHATSAPP_AD_TEMPLATE.body}</strong>. CloudMyHotel fills it with each advertisement’s own picture, the guest’s name, the title,
           and the description and link.
         </p>
       )}

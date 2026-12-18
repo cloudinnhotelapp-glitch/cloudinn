@@ -6,8 +6,8 @@
 export const STAY_TIMING_POLICIES = ['FIXED_TIMES', 'TWENTY_FOUR_HOURS'] as const;
 export type StayTimingPolicy = (typeof STAY_TIMING_POLICIES)[number];
 export const STAY_TIMING_LABELS: Readonly<Record<StayTimingPolicy, string>> = {
-  FIXED_TIMES: 'Fixed check-in and check-out times',
-  TWENTY_FOUR_HOURS: '24-hour check-in (from the guest’s arrival)',
+  FIXED_TIMES: 'Common check-out (leave at the standard check-out time)',
+  TWENTY_FOUR_HOURS: '24 hours (each day counted from the guest’s arrival time)',
 };
 
 // Hourly bookings: at least 3 hours (the price of the first 3 hours is the base price), at most 12.

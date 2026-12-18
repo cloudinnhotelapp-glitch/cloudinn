@@ -1,4 +1,4 @@
-// GRC Number Configuration (owner request 2026-12-11: "Implement configurable GRC numbering for each CloudInn business"):
+// GRC Number Configuration (owner request 2026-12-11: "Implement configurable GRC numbering for each CloudMyHotel business"):
 // the standard numbers (location code, financial year, running number) or the business's own prefix, starting number, and
 // number of digits, with a preview of the next card's number. Used on the business Admin's Settings ("/grc-numbering")
 // and on the Super Admin's business page ("/super-admin/businesses/:id/grc-numbering"). Issued cards never change.

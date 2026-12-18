@@ -1,7 +1,7 @@
 // Module N. Enquiry Management (owner request 2026-12-08: "create balance steps videos"), scripted from the real Enquiries
 // page (busy demo hotel, which has Lakshmi Iyer's enquiry from three days ago, due for a follow-up today): the counts,
 // the tabs, search, New enquiry, the row actions (edit, mark booked, close, open again), the WhatsApp follow-up, and the
-// reminder bell. WhatsApp itself is never opened in the recordings (the link is blocked); CloudInn only prepares the
+// reminder bell. WhatsApp itself is never opened in the recordings (the link is blocked); CloudMyHotel only prepares the
 // message. English narration only (no Malayalam voice yet).
 import type { Locator, Page } from '@playwright/test';
 import type { Director } from '../kit/director';
@@ -46,7 +46,7 @@ export const enquiries: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to record an enquiry from a customer.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു കസ്റ്റമറുടെ എൻക്വയറി എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to record an enquiry from a customer.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു കസ്റ്റമറുടെ എൻക്വയറി എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Enquiries from the side menu, and click New enquiry.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Enquiries തുറന്ന് New enquiry ക്ലിക്ക് ചെയ്യുക.',
@@ -118,7 +118,7 @@ export const enquiries: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to find your enquiries.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ എൻക്വയറികൾ എങ്ങനെ കണ്ടെത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to find your enquiries.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ എൻക്വയറികൾ എങ്ങനെ കണ്ടെത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Enquiries from the side menu. The counts at the top show active enquiries, those due for a follow-up, those followed up, and those booked.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Enquiries തുറക്കുക. ആക്ടീവ് എൻക്വയറികൾ, ഫോളോ-അപ്പ് സമയമായവ, ഫോളോ-അപ്പ് ചെയ്തവ, ബുക്ക് ചെയ്തവ എന്നിവയുടെ എണ്ണം മുകളിൽ കാണാം.',
@@ -168,7 +168,7 @@ export const enquiries: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to change an enquiry’s status.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു എൻക്വയറിയുടെ സ്റ്റാറ്റസ് എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to change an enquiry’s status.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു എൻക്വയറിയുടെ സ്റ്റാറ്റസ് എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Enquiries from the side menu.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Enquiries തുറക്കുക.', run: (d) => openEnquiries(d) },
       {
         en: 'Open the actions button at the end of the row. Edit changes the details, for example new dates.',
@@ -217,7 +217,7 @@ export const enquiries: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to follow up an enquiry.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു എൻക്വയറി എങ്ങനെ ഫോളോ-അപ്പ് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to follow up an enquiry.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു എൻക്വയറി എങ്ങനെ ഫോളോ-അപ്പ് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Enquiries. Every new enquiry gets a follow-up date three days later, shown in the Follow-up column. Open the Due for follow-up tab.',
         ml: 'Enquiries തുറക്കുക. ഓരോ പുതിയ എൻക്വയറിക്കും മൂന്ന് ദിവസം കഴിഞ്ഞുള്ള ഫോളോ-അപ്പ് തീയതി ലഭിക്കുന്നു, അത് Follow-up കോളത്തിൽ കാണാം. Due for follow-up ടാബ് തുറക്കുക.',
@@ -229,8 +229,8 @@ export const enquiries: TutorialScript[] = [
         },
       },
       {
-        en: 'Click WhatsApp on the row. CloudInn prepares a polite follow-up message with the dates and rooms asked for.',
-        ml: 'വരിയിലെ WhatsApp ക്ലിക്ക് ചെയ്യുക. ചോദിച്ച തീയതികളും റൂമുകളും ചേർത്ത് മര്യാദയുള്ള ഒരു ഫോളോ-അപ്പ് സന്ദേശം CloudInn തയ്യാറാക്കുന്നു.',
+        en: 'Click WhatsApp on the row. CloudMyHotel prepares a polite follow-up message with the dates and rooms asked for.',
+        ml: 'വരിയിലെ WhatsApp ക്ലിക്ക് ചെയ്യുക. ചോദിച്ച തീയതികളും റൂമുകളും ചേർത്ത് മര്യാദയുള്ള ഒരു ഫോളോ-അപ്പ് സന്ദേശം CloudMyHotel തയ്യാറാക്കുന്നു.',
         run: async (d) => {
           await d.click(main(d.page).getByRole('button', { name: 'Send WhatsApp to Lakshmi Iyer' }));
           await dialog(d.page, /on WhatsApp$/).waitFor();
@@ -243,8 +243,8 @@ export const enquiries: TutorialScript[] = [
         run: (d) => d.point(dialog(d.page, /on WhatsApp$/), undefined, 2800),
       },
       {
-        en: 'Click Open WhatsApp. WhatsApp opens with the message, and you send it there. CloudInn records the follow-up.',
-        ml: 'Open WhatsApp ക്ലിക്ക് ചെയ്യുക. സന്ദേശവുമായി WhatsApp തുറക്കുന്നു, അവിടെ നിന്ന് നിങ്ങൾ അയയ്ക്കുക. CloudInn ഫോളോ-അപ്പ് രേഖപ്പെടുത്തുന്നു.',
+        en: 'Click Open WhatsApp. WhatsApp opens with the message, and you send it there. CloudMyHotel records the follow-up.',
+        ml: 'Open WhatsApp ക്ലിക്ക് ചെയ്യുക. സന്ദേശവുമായി WhatsApp തുറക്കുന്നു, അവിടെ നിന്ന് നിങ്ങൾ അയയ്ക്കുക. CloudMyHotel ഫോളോ-അപ്പ് രേഖപ്പെടുത്തുന്നു.',
         run: async (d) => {
           await d.click(dialog(d.page, /on WhatsApp$/).getByRole('button', { name: 'Open WhatsApp' }));
           await d.wait(1500);
@@ -268,7 +268,7 @@ export const enquiries: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how the enquiry reminders work.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. എൻക്വയറി റിമൈൻഡറുകൾ എങ്ങനെ പ്രവർത്തിക്കുന്നു എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how the enquiry reminders work.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. എൻക്വയറി റിമൈൻഡറുകൾ എങ്ങനെ പ്രവർത്തിക്കുന്നു എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'On every page, the notifications show how many enquiries are due for a follow-up. Click it.',
         ml: 'എത്ര എൻക്വയറികൾക്ക് ഫോളോ-അപ്പ് സമയമായി എന്ന് എല്ലാ പേജിലും നോട്ടിഫിക്കേഷനുകൾ കാണിക്കുന്നു. അതിൽ ക്ലിക്ക് ചെയ്യുക.',
@@ -298,13 +298,13 @@ export const enquiries: TutorialScript[] = [
     order: 6,
     title: 'How to Message a Customer on WhatsApp',
     titleMl: 'WhatsApp-ൽ കസ്റ്റമർക്ക് സന്ദേശം അയയ്ക്കുന്ന വിധം',
-    description: 'Send a customer a prepared WhatsApp message from CloudInn; WhatsApp opens and you send it there.',
-    descriptionMl: 'CloudInn-ൽ നിന്ന് തയ്യാറാക്കിയ ഒരു WhatsApp സന്ദേശം കസ്റ്റമർക്ക് അയയ്ക്കുക; WhatsApp തുറക്കും, അവിടെ നിന്ന് നിങ്ങൾ അയയ്ക്കുക.',
+    description: 'Send a customer a prepared WhatsApp message from CloudMyHotel; WhatsApp opens and you send it there.',
+    descriptionMl: 'CloudMyHotel-ൽ നിന്ന് തയ്യാറാക്കിയ ഒരു WhatsApp സന്ദേശം കസ്റ്റമർക്ക് അയയ്ക്കുക; WhatsApp തുറക്കും, അവിടെ നിന്ന് നിങ്ങൾ അയയ്ക്കുക.',
     role: 'RECEPTIONIST',
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to message a customer on WhatsApp.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. WhatsApp-ൽ ഒരു കസ്റ്റമർക്ക് എങ്ങനെ സന്ദേശം അയയ്ക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to message a customer on WhatsApp.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. WhatsApp-ൽ ഒരു കസ്റ്റമർക്ക് എങ്ങനെ സന്ദേശം അയയ്ക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Enquiries, and click WhatsApp on the customer’s row.',
         ml: 'Enquiries തുറന്ന് കസ്റ്റമറുടെ വരിയിലെ WhatsApp ക്ലിക്ക് ചെയ്യുക.',
@@ -322,8 +322,8 @@ export const enquiries: TutorialScript[] = [
         run: (d) => d.point(dialog(d.page, /on WhatsApp$/).getByRole('textbox').first(), undefined, 2400),
       },
       {
-        en: 'The message is ready. Open WhatsApp opens WhatsApp on this computer or phone with it, and you press send there. CloudInn never sends messages by itself.',
-        ml: 'സന്ദേശം തയ്യാറാണ്. Open WhatsApp ഈ കമ്പ്യൂട്ടറിലോ ഫോണിലോ സന്ദേശവുമായി WhatsApp തുറക്കുന്നു, അവിടെ നിങ്ങൾ send അമർത്തുക. CloudInn ഒരിക്കലും സ്വയം സന്ദേശങ്ങൾ അയയ്ക്കുന്നില്ല.',
+        en: 'The message is ready. Open WhatsApp opens WhatsApp on this computer or phone with it, and you press send there. CloudMyHotel never sends messages by itself.',
+        ml: 'സന്ദേശം തയ്യാറാണ്. Open WhatsApp ഈ കമ്പ്യൂട്ടറിലോ ഫോണിലോ സന്ദേശവുമായി WhatsApp തുറക്കുന്നു, അവിടെ നിങ്ങൾ send അമർത്തുക. CloudMyHotel ഒരിക്കലും സ്വയം സന്ദേശങ്ങൾ അയയ്ക്കുന്നില്ല.',
         run: (d) => d.point(dialog(d.page, /on WhatsApp$/).getByRole('button', { name: 'Open WhatsApp' }), 'Open WhatsApp', 3200),
       },
       {
@@ -350,7 +350,7 @@ export const enquiries: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn what to do when an enquiry becomes a booking.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു എൻക്വയറി ബുക്കിംഗാകുമ്പോൾ എന്ത് ചെയ്യണമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn what to do when an enquiry becomes a booking.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു എൻക്വയറി ബുക്കിംഗാകുമ്പോൾ എന്ത് ചെയ്യണമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Enquiries, and look at the enquiry: the dates, the guests, and the rooms asked for.',
         ml: 'Enquiries തുറന്ന് എൻക്വയറി നോക്കുക: ചോദിച്ച തീയതികൾ, അതിഥികൾ, റൂമുകൾ.',

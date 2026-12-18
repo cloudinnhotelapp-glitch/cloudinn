@@ -111,7 +111,7 @@ th, td { border: 1px solid #e2e8f0; padding: 3px 4px; vertical-align: top; word-
 .num { text-align: right; white-space: nowrap; } .empty { text-align: center; color: #64748b; padding: 10px; } .notes { margin-top: 8px; color: #64748b; }
 </style></head><body>
 <header><div><h1>${html(report.title)}</h1><div>${html(business)} · ${html(report.location.name)}${report.location.taxNumber ? ` · GSTIN ${html(report.location.taxNumber)}` : ''}</div><div>${html(periodText(report))}</div></div>
-<div class="meta">CloudInn<br>Printed ${html(new Date().toLocaleString('en-IN'))}</div></header>
+<div class="meta">CloudMyHotel<br>Printed ${html(new Date().toLocaleString('en-IN'))}</div></header>
 <div class="stats">${summary}</div>${report.sections.map(table).join('')}
 <div class="notes">${report.notes.map(html).join('<br>')}</div></body></html>`;
   const id = 'detailed-report-print-frame';

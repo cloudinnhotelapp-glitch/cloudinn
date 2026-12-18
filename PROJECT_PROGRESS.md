@@ -4260,7 +4260,7 @@ Owner question: "how i sett staff attendance and late hours connect to salary cu
 - Per hour: the first *Late days allowed* late days of the month (in date order) are free; every minute late on the later late days is cut at the hourly amount, rounded half up to 2 decimals, never more than the pay earned. Example: 15, 90, 45 minutes late, 1 day allowed, ₹60/hour → (90 + 45) minutes = ₹135.00.
 - Only the chosen rule's amount is stored, so switching rules never leaves a hidden second cut. Existing salaries stay "Per late day" with unchanged figures.
 - Salary Details shows **Time late** and, for per hour, "Late deduction (2h 15m at ₹60.00/hour)". A finalized month keeps its late minutes and rule.
-- **Database (additive migration `20261214120000_late_deduction_per_hour`):** `staff_salaries.lateDeductionMode` (default PER_DAY) and `lateDeductionPerHour`; `salary_statements.lateMinutes` (default 0) and `lateDeductionMode` (default PER_DAY). Applied to the local dev and test databases; schema diff empty. **Not applied to Neon (needs owner approval).**
+- **Database (additive migration `20261214120000_late_deduction_per_hour`):** `staff_salaries.lateDeductionMode` (default PER_DAY) and `lateDeductionPerHour`; `salary_statements.lateMinutes` (default 0) and `lateDeductionMode` (default PER_DAY). Applied to the local dev and test databases; schema diff empty. **Applied to Neon 2026-12-17 (item 478).**
 - Files: `prisma/schema.prisma`, `src/staff/salary/salary-rules.ts`, `src/staff/salary/salary.controller.ts`, `packages/shared/src/staff.ts`, `features/staff-portal/basic-salary-settings.tsx`, `features/salary/salary-view.tsx`.
 - Tests: unit (`staff-rules.spec.ts`, per-hour rule, rounding, allowance, cap) 274/274; API integration `staff-features`, `staff-settings`, `staff-transfer` 63 passed (new: per-hour cut, validation, only the chosen amount kept, finalized month keeps minutes and rule, switch back to per day, audit); Playwright `staff-settings` + `staff-features` 43 passed (new: per-hour form, label, hint, saved values, Salary Details label; screenshots checked).
 
@@ -4270,6 +4270,369 @@ Owner request: "move leave setting to above basic salary" (the "Choose items" li
 
 - `features/staff-portal/staff-settings-view.tsx`: the list is now Department, Designation, Shift, Assign Shift, Shift Details, Leave Settings, Basic Salary. Links with `?tab=` are unchanged.
 - Tests: `staff-portal.spec.ts` checks the exact order; `staff-settings.spec.ts` opens the tabs in the new order. Playwright staff-portal + staff-settings 16 passed.
+
+## 477. Revenue "Day by day": Advance and Refunds columns (2026-12-14)
+
+Owner request: "add advance amount and refund amount to this table" (Revenue page).
+
+- `apps/api/src/reports/detailed-reports.service.ts`: two columns between Net revenue and Collected, with totals. Advance is advance payments received that day less reversed advances; Refunds is money given back that day, shown as a negative amount. Same rules as Reports → Day by day (item 470). Both are already part of Collected, which is unchanged; a note under the table says so.
+- The table is wider than the page on common screens, so the last columns are reached by scrolling it sideways.
+- Tests: API integration detailed-reports + reports 13 passed (new: advance, reversed advance, refund, totals); Playwright reports 7 passed (new: column headers).
+
+## 478. Neon: late-deduction migration applied (owner approval 2026-12-17, "yes")
+
+- Before: `prisma migrate status` on Neon (neondb) listed exactly one pending migration, `20261214120000_late_deduction_per_hour` (four added columns on `staff_salaries` and `salary_statements`; additive only).
+- Applied with `prisma migrate deploy`. After: 78 migrations, "Database schema is up to date!". Drift check from Neon to `schema.prisma`: empty.
+- `.env` was not changed and nothing secret was printed. The live site's Salary pages were not opened as part of this step.
+
+## 479. Product renamed from CloudInn to CloudMyHotel (2026-12-17)
+
+Owner request: "CloudInn change this name to CloudMyHotel site wide".
+
+- The name is changed in every page, title, message, translation, API text, tutorial script, document, and code comment, and in export file names (`cloudmyhotel-guests-….xlsx`). New invoices use the new issuer name even when the last invoice had the old one.
+- **Kept on purpose** (changing them would break something): encryption key labels, saved browser settings, the WhatsApp template `cloudinn_ad` (approved at Meta by that name), the address cloudinn-frontend.vercel.app, API field names, component names, and older migrations. `cloudmyhotel` is added to the reserved website addresses.
+- **Database (migration `20261217120000_rename_product_text`):** updates the name inside Help Center text only (categories, tutorials, articles); no table changes. Applied to local dev and test. **Not applied to Neon** (the owner said to do nothing on live). Invoices, notifications, and audit logs already written keep the old name.
+- Already recorded tutorial videos still say and show the old name.
+- `/home` header: "Contact" instead of "Contact us" below 640px, because the longer name pushed the button off 320px phones.
+- Tests: API unit 274 passed. API integration 580 of 591 passed; of the 11 failures, the tutorials one was fixed by the migration, 6 are the query limit exceeded by the 70,557 businesses in the test database, and 4 expect the AI Assistant permission that is now hidden by default. Playwright full run 362 passed, 12 failed: 6 on the subscription and invoice pages, which fail with that same test database; landing fixed; hourly-stays, location-confirm, and resellers passed on a re-run; still failing: `super-admin-theme` (expects 6 menu groups, there are 7) and `form-keyboard` (focus in the Add guest popup; cause not investigated further).
+
+## 480. Local database: Hill Crest Hotels and Hayyat hotel removed (2026-12-17)
+
+Owner request: "remove these two business and related data from this platform and database"; then "only do in local dont do anything in live".
+
+- Deleted permanently from local `hotel_management_dev` through the platform's own archive and purge services; no rows with either business ID are left. Hayyat's two old open reservations were cancelled first. Backups made for this step were deleted at the owner's request.
+- Live (Neon) was only read: Hayyat hotel is there and unchanged; Hill Crest Hotels is not there.
+- `prisma/sample-data.ts` still contains Hill Crest Hotels.
+
+## 481. Dashboard Refresh: plain icon (2026-12-17)
+
+Owner request: "remove background and make it not highlighted" (the round dark Refresh button).
+
+- `features/business/room-status-board-view.tsx`: a grey icon with no background or shadow, slightly darker on hover (lighter in the Dark theme); same 40px tap area and place.
+- Tests: Playwright room-dashboard + room-shift 7 passed (new: no background, no shadow); phone screenshot checked.
+
+## 482. Dashboard filters: no location dropdown, dropdowns on the right (2026-12-18)
+
+Owner request: "remove location filter from here and move dropdown filters to right and keep searchbar left".
+
+- `features/business/room-status-board-view.tsx`: the location dropdown is gone (the header's location picker changes it); floor, room type, and status sit at the right edge, search stays on the left. Phones keep the filter button, also without the location. The same board is used on Room Status and the Classic dashboard.
+- Tests: Playwright room-dashboard + room-shift passed (new: three dropdowns, search left, dropdowns right, one line); classic-theme, location-switcher, and language passed.
+
+## 483. Dashboard room cards: info button removed (2026-12-18)
+
+Owner request: "remove this button from dashboard" (the round info button beside Check in / Check out).
+
+- `features/business/room-status-board-view.tsx` (Modern theme; also Room Status): the button is gone and the main action fills the card's width. Pressing the card itself still opens the details (extra bed, room shift, Food & Services, money). A free room's card opens the check-in for those who may check in, so its details popup is no longer reachable for them. The Classic theme's own "Details" button is unchanged.
+- The dashboard tutorial script now says to click the card; recorded videos still show the button.
+- Tests: Playwright room-dashboard, room-shift, food-services, business-ui, housekeeping, classic-theme, and location-confirm 38 passed (tests open the details through the card; new: no info button).
+
+## 484. Classic dashboard: "Room Status" heading removed (2026-12-18)
+
+Owner request: "remove this from dashboard" (the "Room Status" heading above the room counters).
+
+- `features/business/classic-dashboard.tsx`, `room-status-board-view.tsx`: the room board now brings the page title itself, so Refresh sits beside "Dashboard" as in the Modern theme, and the second heading is gone. Users without Room Status permission still see the title. The Room Status page keeps its title.
+- Tests: Playwright classic-theme, room-dashboard, business-ui, and mobile-theme 28 passed (new: no such heading, Refresh beside the title, rooms still first); screenshot checked.
+
+## 485. Room cards: the whole box opens the details, in both themes (2026-12-18)
+
+Owner requests: "remove details button" (Classic) and "both classic and modern theme details button click to full box".
+
+- `features/business/room-status-board-view.tsx`, `app/globals.css`: the Classic "Details" button is gone and its main action fills the row. In both themes pressing anywhere on a card opens the room's details, for every status. A free room's card opened the check-in before (item 483); now only its Check in button does.
+- Tests: Playwright classic-theme, room-dashboard, room-shift, mobile-theme, business-ui, food-services, housekeeping, location-confirm, check-in, and check-out 51 passed (new in both themes: pressing the middle and the edge of a free room's box opens the details; Check in still starts the check-in); Classic screenshot checked.
+
+## 486. Classic room cards: bold labels (2026-12-18)
+
+Owner request: "make bold labels".
+
+- `features/business/room-status-board-view.tsx`: Name, Check-in, Days, Given rent, Via, and the other labels on the Classic room cards are bold; the values stay in normal weight.
+- Tests: Playwright classic-theme run with a new check of the label and value weights; screenshot checked.
+
+## 487. Walk-in check-in: check-in and check-out together, check-out date optional (2026-12-18)
+
+Owner request: "check-in and check-out is same line together and check-out is not mandatory. and make this field more userfriendly to understand".
+
+- `features/check-in/walk-in-check-in-view.tsx` (single and group): the Stay step starts with a "Check-in and check-out" box: Check-in, Check-out date (optional), and Check-out time on one line; buttons for 1, 2, 3, and 7 nights; and the stay in words ("3 nights: leaves 21 Dec 2026, 11:00 am"). Stay by (Nights or Hours) comes first in the box, as before (owner follow-up "do like previous functionality"); Adults, Children, and Location follow below it.
+- The date starts as tomorrow. Left empty, the room is booked for 1 night and the form says so; the API still receives a date (unchanged).
+- "Expected departure time" is now "Check-out time", also on the reservation check-in. By the hour, the box shows the hours and the check-out time.
+- This replaces the walk-in's "Required details" box (2026-12-13): only Adults is required there now.
+- Tests: Playwright check-in, hourly-stays, required-fields, location-confirm, classic-theme, and room-dashboard passed (new: one line, optional, quick buttons, a real check-in with the date left empty). `form-keyboard` still has its earlier failure in the Add guest popup (item 479).
+
+## 488. Phone sidebar is 80% of the screen (2026-12-18)
+
+Owner request: "increase left sidebar width on mobile like 80% of screen".
+
+- `components/layout/sidebar-shell.tsx`: below the large-screen size, the open menu drawer is 80% of the screen width, at most 360px (it was 240px). It follows the page zoom setting. Applies to the business, Super Admin and reseller menus. The desktop sidebar and the collapsed 72px rail are unchanged.
+- Tests: Playwright business-ui (the phone drawer test now checks the width: 312px on a 390px screen), branding, mobile-theme, language, super-admin-ui and resellers passed (4 failures in the first full run passed when rerun alone: test-database load). room-dashboard now waits for the sidebar to finish easing to 240px after a resize before measuring the filter bar.
+
+## 489. Dashboard Refresh: light grey round button (2026-12-18)
+
+Owner request: "Change refresh button to light grey bg. Rounded button."
+
+- `features/business/room-status-board-view.tsx`: the Refresh icon button beside the dashboard title is now a 40px round button with a light grey background (slate-100, darker grey on hover; dark mode uses slate-800). Still no shadow or gradient (item 481). Both themes.
+- Tests: Playwright room-dashboard (checks the grey background, as the browser reports it in lab(), and the round shape), room-shift and classic-theme passed.
+
+## 490. Check-in options: check-out rule, complimentary, guest type (2026-12-18)
+
+Owner request (screenshot of Commoncheckout / 24hour, Chargeable / Complementary, Direct / Travel Agency (Booking Channel) / Agent (Guide) / Company Guest): "add these option while checkin".
+
+- Walk-in and reservation check-in now have three choices (`features/check-in/check-in-parts.tsx`, `CheckInOptionsFields`):
+  - **Check-out**: Common check-out or 24 hours. Starts from the location's setting and can be changed for this guest; kept on the stay (`Stay.twentyFourHour`). On the walk-in it sits beside Stay by; not shown for hourly stays.
+  - **Charges**: Chargeable or Complimentary. Complimentary needs a reason and the "Change the room rate" permission (Admins and Managers by default; greyed out for others). The rooms checked in get room and extra-bed rates of 0 (hourly prices too), marked "Complimentary: reason". Food and services are still charged. A room shift keeps the room free. No group discount on top.
+  - **Guest type**: Direct, Travel agency (booking channel), Agent (guide), or Company guest, with an optional agency, agent, or company name. Walk-ins default to Direct. This is separate from the booking source (walk-ins keep "Walk-in").
+- The review shows Charges and Guest type; the reservation page shows the guest type and "Complimentary: reason" on the room. The check-in audit entry records the choices.
+- API: `stays/check-in-options.ts`, new fields on the check-in request (`stayTiming`, `complimentary`, `complimentaryReason`, `guestType`, `guestTypeName`), `stay-room-shift.ts` keeps complimentary rooms free.
+- Database: migration `20261218120000_check_in_guest_type_complimentary` (additive: `reservations.guestType`, `guestTypeName`; `reservation_rooms.complimentary`, `complimentaryReason`). Applied to the local dev and test databases only. **Not applied to Neon (live)** — needs the owner's approval before deploying this.
+- Tests: new API integration test `test/check-in-options.e2e-spec.ts` (3 passed) with check-in, check-out, hourly-and-24-hour, stay-room-shift and group-discount (33 passed); API unit tests 274 passed. Playwright: new options test plus check-in, hourly-stays, required-fields, classic-theme, room-shift, room-dashboard and business-ui passed.
+
+## 491. Clearer wording for the check-in time settings (2026-12-18)
+
+Owner request: "make wording understandale" (Settings > Location Details: standard times and check-in type, after item 490 made the check-out rule a choice at check-in).
+
+- Business Settings and the Super Admin location form (`features/business/location-settings-form.tsx`, `features/super-admin/location-form.tsx`):
+  - "Check-in Type" is now **Default Check-out Type**, with the options **Common check-out (leave at the standard check-out time)** and **24 hours (each day counted from the guest's arrival time)** (`STAY_TIMING_LABELS` in `packages/shared/src/stay-timing.ts`).
+  - The help line explains each choice with an example and says it is only the starting choice: staff can change it for each guest at check-in.
+  - Standard Check-in Time: "When guests usually arrive. Used for advance bookings." Standard Check-out Time: "When guests leave on a common check-out. Staff can change it at check-in."
+  - Grace Minutes and Full Extra Day After have plainer help lines (with an example for the grace).
+- Wording only: nothing saved changes.
+- Tests: Playwright hourly-stays (4 passed) and super-admin (13 passed; label updated).
+
+## 492. Walk-in stay box made simpler; location moved by the title (2026-12-18)
+
+Owner requests on the walk-in check-in: "no need this section" (1/2/3/7 night buttons), "make this section userfriendly", "this section little bit confusing make simple logic" (Stay by + Check-out rows), "remove this text" (box heading), "option to change" then "undo this field like before" (check-in time), "remove location from here it confuses with guest location move to top or convienet place".
+
+- `features/check-in/walk-in-check-in-view.tsx`:
+  - The 1, 2, 3 and 7 night buttons and the "Check-in and check-out" heading are gone.
+  - "Stay by" and "Check-out" are one choice, **Stay type**: Nights, 24 hours, or Hours (Hours for a single room only), with a line under it saying what the picked one means. It starts from the location's default (Settings > Default Check-out Type).
+  - The check-in stays read-only ("18 Dec 2026, now (1:26 pm)"): an editable check-in time was added and then undone at the owner's request the same day.
+  - The stay summary is a highlighted line with an icon (amber when the date is not valid).
+  - The hotel location picker moved from the guests row to beside the page title, as "Checking in at" (only for users with more than one location).
+- Reservation check-in: the same choice is now also called "Stay type" (Nights / 24 hours).
+- API: unchanged by this item (the optional check-in time was removed again with the field).
+- Tests: Playwright check-in, hourly-stays (Stay type buttons, location by the title), required-fields, classic-theme and location-confirm passed.
+
+## 493. Check-in fields look editable or fixed; one check-out field; buttons renamed (2026-12-18)
+
+Owner requests: "editable field background change to white, not editable field cursor disabled", "make this field not editable" (actual rate), "change button text to check-in remove review from check-in and check-out button", "make this fields in one field" (check-out date and time).
+
+- Walk-in stay box: fields staff can change (check-out, hours, given rate) first got a white background, then were set back to the normal field background like the other fields ("checkout and given rate field background color like other fields"); fixed fields (check-in "now", the hourly end time) are grey with a not-allowed cursor.
+- Check-out date and time are now one field, "Check-out (optional)" (date and time picker). Under the 24-hour check-in only the date is picked, with the line "Leaves at <arrival time>, the same time as arrival."
+- The inner box around the walk-in stay fields (border and tinted background) was removed ("no need inside box seperation"); the fields sit straight in the Stay card.
+- A tidier stay section (segmented Stay type switch, - and + buttons for adults and children, bordered summary) was tried for "make this section ui look better" and then undone at the owner's request ("undo this section ui to previous"); the section is back to the pill buttons and plain number fields, without the inner box.
+- The green stay line ("1 night: leaves …") moved below the Adults and Children fields ("move green below adults children field").
+- Actual rate / night (walk-in and reservation check-in) looks fixed: grey, not-allowed cursor. Given rate looks the same for users who cannot change rates.
+- Buttons: "Review check-in" is now "Check-in" (walk-in and reservation check-in), "Review checkout" is now "Check-out". The confirmation popup still opens before anything is saved. Tutorial script texts updated locally (not published).
+- Browser tests updated: check-in, check-out, hourly-stays, required-fields, classic-theme, location-confirm, room-dashboard, spin-wheel.
+- Tests: Playwright check-in, required-fields, check-out, location-confirm, hourly-stays and classic-theme passed (busy specs run on their own).
+- Nothing committed, pushed or deployed; live site and Neon not touched.
+
+## 494. Room Dashboard: at most 4 room boxes per row in both themes (2026-12-18)
+
+Owner request: "make it 4 box in row both themes".
+
+- Modern theme: room cards 2 per row on phones, 3 from 640px, 4 from 768px; the 5-per-row step on wide screens was removed.
+- Classic theme: 1 per row on phones, 3 from 640px, 4 from 1024px; the 5-per-row step on wide screens was removed.
+- Browser tests updated: business-ui and classic-theme now expect 4 columns on a 1920px-wide screen.
+- Tests: Playwright classic-theme 4 and business-ui 16 passed.
+- Nothing committed, pushed or deployed; live site and Neon not touched.
+
+## 495. Walk-in by the hour: rooms without hourly prices shown clearly (2026-12-18)
+
+Owner question: "when i choose hours display like this why?" (every room blue "Reserved", "No room is free now"). Cause: no room in the local dev locations has hourly prices, so the server marks every room "Not sold by the hour"; the walk-in grid had no colour for that and showed it as Reserved.
+
+- Under Hours, a room without hourly prices is grey (INACTIVE colour) and the colour key adds "Not sold by the hour". Occupied rooms stay red.
+- When no room has hourly prices, the empty box says "No room here has hourly prices yet. Set hourly prices in Room Types to sell rooms by the hour."
+- When the room chosen on the dashboard has no hourly prices, the note says "The room chosen on the dashboard is not sold by the hour. Choose another room, or set its hourly prices in Room Types."
+- No API change. Browser tests: check-in checks the message, the key entry and grey (not Reserved) tiles with no hourly prices; hourly-stays checks the key entry. Playwright check-in 6 and hourly-stays 4 passed.
+- Nothing committed, pushed or deployed; live site and Neon not touched.
+
+## 496. Classic Room Dashboard: every room box the same height (2026-12-18)
+
+Owner request: "make same height for all boxes".
+
+- The Classic room grid uses equal row heights (`auto-rows-fr`) from 640px up, so every box is as tall as the tallest one (an occupied room with guest details). Phones (one box per row) keep their own heights.
+- Browser test: classic-theme checks that all room boxes have one height on a 1920px-wide screen. Playwright classic-theme 4 passed.
+- Nothing committed, pushed or deployed; live site and Neon not touched.
+
+## 497. Guest GST number (GSTIN) on the guest, printed on the GRC (2026-12-18)
+
+Owner requests: "add customer gst number in checkin" (screenshot of a GRC line "9. GST No (Guest GSTIN if any)"), then "guest gst number inside guest adding popup not here".
+
+- First added as a field on the check-in pages; moved the same day into the Add / Edit guest popup (Other contact details): "GST No (guest GSTIN, if any)", optional, typed in capitals without spaces; a wrong format shows "Enter a valid 15-character GST number, for example 29ABCDE1234F1Z5." The check-in pages no longer have the field.
+- The guest page (Identification) shows "GST No (GSTIN)". At each check-in the guest's GST number is copied onto the GRC, which prints "GST No (guest GSTIN)".
+- API: guests have `gstin` (checked against `GSTIN_PATTERN` in `@hms/shared`; null clears it); the GRC keeps `guestGstin` as it was at check-in. The check-in body has no GST field.
+- Migrations (local dev and test; Neon on 2026-12-18, see 500): `20261218130000_grc_guest_gstin` (`guest_registration_cards.guestGstin VARCHAR(15)`), `20261218150000_guest_gstin` (`guests.gstin VARCHAR(15)`).
+- Tests: API guests (saved, cleaned, wrong one refused, cleared) and check-in-options (copied onto the GRC) passed.
+- Nothing committed, pushed or deployed; live site and Neon not touched.
+
+## 498. Guest ID number next to the ID type, and more IDs with + (2026-12-18)
+
+Owner request: "add guest id number field and option to add no.of guest id type and id number option".
+
+- Add/Edit guest popup: an "ID number" field next to "ID type" (Aadhaar checked as 12 digits), required in the popup since "make id number required" (the API still accepts a guest without one, for imports and older records), with a + button ("Add another ID") on the dark Cancel-button background ("use cancel button background"); the - button uses the soft red style. Each extra ID has its own type and number and a - button to remove it; at most 4 extra IDs.
+- Guest page (Identification) lists the extra IDs as "ID 2", "ID 3", ...
+- Fields inside every "Required details" box (all forms that use it) are white so they stand out from the tinted box ("required box fields background change to white for visible"); read-only, disabled and invalid fields keep their own look.
+- The Address line moved into the top box, right below Full name and Mobile number, as a two-line box ("move address field below full name field", "add little height to address field"); city, state, postal code and country stay in the Address part.
+- API: guests have `otherIds` ([{ type, number }]); numbers upper-cased, Aadhaar 12 digits without spaces, the same ID twice refused; an edit replaces the list, an empty list removes them. The main ID number keeps its duplicate check; extra IDs are not checked against other guests.
+- Migration `20261218140000_guest_other_ids` (adds `guests.otherIds JSONB NOT NULL DEFAULT '[]'`): applied to local dev and test, and to Neon on 2026-12-18 (see 500).
+- The GRC still prints the main ID only.
+- Tests: API guests (extra IDs saved, refused cases, edit and clear), guest-documents, check-in, guest-engagement passed; unit 274 passed. Playwright guests 6 (ID number, +, remove, Aadhaar check, guest page), guest-documents 7, form-capitalize 2, required-fields 1 passed.
+- Nothing committed, pushed or deployed; live site and Neon not touched.
+
+## 499. Form errors below their fields, site wide; Remove guest button (2026-12-18)
+
+Owner requests: "Remove red validation summary boxes ... Display each validation error directly below its corresponding input field. Highlight invalid fields with a red border. Show clear, short error messages below each field." (site wide); "fix alignment issue"; "change button background to red and text to remove guest".
+
+- The shared `FormErrors` (components/ui/form-errors.tsx; every popup and about 50 page forms) now puts each message below the field whose label it names (longest label wins, so "Email address" beats "Address"; "ID files" also matches "ID file"), gives that field a red border (`data-invalid`, CSS in globals.css), scrolls to the first one and puts the cursor in it. Each message keeps `role="alert"` (testid `field-error`).
+- A message that names no field (server messages such as a duplicate guest, "Could not reach the server", messages about choice buttons) still shows in a small red box where the form showed its errors, so no problem is hidden.
+- `Field` has `data-field` and an empty slot for the message. The guest form's messages were reworded to name their field ("Enter the ID 2 number.", "ID 2 number: an Aadhaar number has 12 digits.", "Enter a valid GST No: 15 characters, for example 29ABCDE1234F1Z5.", same GST text from the API).
+- Guest popup: the + (and the - on extra IDs) sit on the input's row, so they stay level with the input when a message shows below.
+- Guest ID documents: Preview, Download and Delete document are round icon buttons in each row (blue, green, red; name as tooltip and for screen readers) instead of the ⋮ menu ("display icon shows in line instead of dot click"). Asset documents keep their menu.
+- Walk-in check-in: "Change guest" is now a red "Remove guest" button (takes the guest off the check-in; the guest record is kept).
+- Tests: guests checks messages under ID type and ID number, red border, no box, + level with the input; check-in checks the red Remove guest button.
+- Nothing committed, pushed or deployed; live site and Neon not touched.
+
+## 500. Neon: five migrations applied (owner approval 2026-12-18, "yes")
+
+- Before: `prisma migrate status` on Neon (neondb) listed five pending migrations: `20261217120000_rename_product_text` (CloudInn -> CloudMyHotel in Help Center text only), `20261218120000_check_in_guest_type_complimentary`, `20261218130000_grc_guest_gstin`, `20261218140000_guest_other_ids`, `20261218150000_guest_gstin` (all column additions). The owner approved all five, including the rename text.
+- Applied with `prisma migrate deploy`. After: 83 migrations, "Database schema is up to date!". Drift check from Neon to `schema.prisma`: empty.
+- `.env` was not changed and nothing secret was printed. Nothing was deployed; the live site still runs the old code until the owner deploys.
+
+## 501. Guest bill in the invoice template layout (owner request 2026-12-18, "use invoice template and logic with our invoice")
+
+- The guest bill follows the sample hotel invoice: centred header (logo when set, business name, location, GSTIN, address, "Mob:", "Email:"), "INVOICE", Bill No / Date row, two columns (GRC No., To, Address, State, GST No | Check In, Check Out, Mobile No., Booked By, Payment Mode), a bordered lines table (Room No, Particulars, Days / Qty, Rate, Total Rate, CGST/SGST/IGST % and amount for INR, otherwise Tax % / Tax Amt, Amount, Total row), the GST split note, totals (Grand Total, credit notes, Less Advance, Less Paid, Add Refunded, Net Pay, Total Invoice Value in figures and in words) and Guest / Receptionist signatures.
+- Amount in words: `apps/web/lib/amount-words.ts` (Indian Lakh/Crore with Rupees and Paise for INR).
+- API bill detail adds the business email, logo date, guest state and GSTIN (the GRC's guest GSTIN first), and `taxable` per line.
+- Printing has no CloudMyHotel name or address ("dont include any cloudmyhotel name and url in this bill"): `@page { margin: 0 }` removes the browser's header and footer, and the print title is "<business> Bill <number>".
+- Tests: Playwright check-out 5 and refunds 2 passed (template headers, Grand Total, Net Pay, words, signatures).
+
+## 502. Business logo on the bill (owner request 2026-12-18, "Add business logo on invoice to sett on settings")
+
+- Settings → Business Logo (permission location.manage): upload JPG/PNG up to 2 MB (stored as WebP, longest side 600), change, or remove. API `business-logo` (GET info, GET image, POST, DELETE), audit entries.
+- Migration `20261218160000_business_logo` (`businesses.logoStorageKey`, `logoUpdatedAt`, additive): local dev and test; Neon on 2026-12-18 (see 505).
+- Tests: API business-logo passed; Playwright business-logo 1 passed.
+
+## 503. Customer business onboarding (owner requests 2026-12-18)
+
+- Public page `/register-business` (links on the landing page: "Register your property"). After "NO NEED STEPS JUST BASIC DETAILS ONLY" it is one page with no steps; after the owner's list ("business name, business contact no, locations(branch), location name, location address, room number each branch, gstnumber, tax rate(%), grc number format, checkout type (fixed or arrival time), floors & room type, business users, Features you want to use") it has these sections: Business details (name, type, business contact number, GST number, city, state), Owner (name, mobile, email; gets the first Admin login), Billing and check-out (tax rate %, GRC number format standard/custom with prefix, starting number, digits and a preview, check-out type fixed time with check-in/out times or 24 hours from arrival), Locations (any number of branches: name, address, rooms, floors, room types with rooms and price; guests per room is no longer asked ("remove this field") and defaults to 2), Business users (name, email, role), Features, plan, message, consent. The page header has the logo only, no Log in link ("remove login from this page"). Both phone fields use the country code picker ("add with code like other phone number fileds"). Referral links (?ref=) and a bot trap are kept.
+- Super Admin → Onboarding (Business Management): list with status filters and search; detail with all registration details (each location and its room types, the users, GRC format, check-out type), Mark in review / On hold / Approve / Reject / Reopen, internal remarks, the setup (suggested from the first location, its room types and the tax rate; times default to 14:00/11:00 when not given), and Activate (creates the business, first location, its room types and the owner's Admin login with a one-time password; next steps link to floors/rooms and subscription). Other locations, the GRC format, check-out type and extra users are shown for the Super Admin to set up after activation.
+- Migrations (all additive, local dev and test; Neon on 2026-12-18, see 505): `20261218170000_business_applications` (table and status enum), `20261218180000_business_applications_basic_form` (address, PIN, times, GST rate nullable), `20261218190000_business_applications_full_form` (businessPhone, branches, businessUsers, stayTimingPolicy, grc* columns).
+- Tests: API business-onboarding 6 passed (full flow, basic details, full form with locations/users/GRC/check-out and its checks, partial activation resume, reject/reopen, bad input/bot/auth). Playwright business-onboarding 3 passed (one-page form with checks, two locations, user, GRC preview, 24-hour check-out; phone fit and referral code; Super Admin review, setup, approve, activate), landing 2, super-admin-theme 4, super-admin-ui 11 passed (menu counts updated for the Onboarding link).
+
+## 504. Subscriptions list loads businesses in flat queries; test fixes (2026-12-18)
+
+- `SubscriptionsService.loadBusinesses` reads businesses, subscriptions, payments and invoices as four flat queries joined in memory, sorted with an `Intl.Collator`. Before, one nested query failed with "query parameter limit exceeded" on the test database (about 80,000 leftover test businesses). API subscriptions and invoice tests: 31 passed.
+- Still open: on that test database the Subscriptions page and the Super Admin dashboard stay slow (more than 5 s; a dashboard transaction timed out), so Playwright subscriptions (3 of 9) and business-features-invoices (1) fail there. Production has few businesses; the test database keeps growing because test runs do not clean up.
+- Test fixes: ID number fields located by `/^ID number/` (10 specs); form-keyboard follows the Address textarea; check-in GST field hidden and the new red colour; Super Admin menu counts.
+- Unit tests 274 passed; API tsc/oxlint and web tsc/eslint clean.
+- Nothing committed, pushed or deployed; live site not touched (Neon migrations: see 505).
+
+## 505. Neon: four migrations applied (owner approval 2026-12-18, "yes")
+
+- Before: `prisma migrate status` on Neon (neondb) listed four pending migrations: `20261218160000_business_logo`, `20261218170000_business_applications`, `20261218180000_business_applications_basic_form`, `20261218190000_business_applications_full_form` (all additive: new columns, a new table and enum, columns made nullable on the new table).
+- Applied with `prisma migrate deploy`. After: 87 migrations, "Database schema is up to date!". Drift check from Neon to `schema.prisma`: empty migration.
+- `.env` was not changed and nothing secret was printed. Nothing was deployed; the live site still runs the old code until the owner deploys.
+
+## 506. Payouts renamed Expenses and moved to Front Desk; registration page tweaks (owner requests 2026-12-18)
+
+- "change payout to expenses": every visible "Payout(s)" in the business app says "Expense(s)": menu item Expenses, Expense Report (report title, menu, Malayalam label), page title and headings (Expense Details, Expenses list), buttons and messages (Save expense, Expense recorded/saved, Delete expense, Archive expense, "The expense paid to … was moved to the Archived list.", "Expense not found."), filters and totals, the permission and feature labels, and the Archived kind. The report's sections, columns, summary and note say Expenses. Routes (/payouts, /reports/payouts), permission key `payouts.manage`, API paths and code names are unchanged. The Super Admin's own Expenses and reseller payouts are separate and unchanged.
+- "move to frond desk": Expenses is in the Front Desk section of the sidebar (after Enquiries; Admins only, as before), no longer under Reports. The Expense Report stays under Reports.
+- Registration page: "Guests / room" removed from the room types ("remove this field"; the API now treats capacity as optional and uses 2), and no Log in link in the header ("remove login from this page").
+- Tests: API payouts and detailed-reports 12 passed, business-onboarding 6 passed. Playwright payouts 2 (with the Front Desk placement), business-ui 16, reports 7, required-fields 1, website 2, business-onboarding 3 passed. Tutorial module h-billing updated to the new names (not re-recorded).
+- Nothing committed, pushed or deployed; live site and Neon not touched (no migration).
+
+## 507. Spin wheel "Chance %" box no longer takes huge numbers (2026-12-18)
+
+**Owner request:** "fix this" (screenshot of the spin wheel segments with a Chance % of 1000000).
+
+**What changed (web only):** `apps/web/features/guest-engagement/spin-wheel-view.tsx` has a new `typedAmount` helper for the number boxes. While you type, a box keeps only digits with one decimal point and at most two decimals. Chance % (and Discount (%) for percent offers) won't take a value above 100: if you type one, the box keeps its last value. Money discounts take digits with up to two decimals. The boxes also have a maxLength (6 for percentages, 13 for money). The check when saving is unchanged.
+
+**Tests:** `apps/web/e2e/spin-wheel.spec.ts` now checks that typing 1000000 or 12.345 into Chance % leaves the box at 100. Web tsc and eslint are clean. Playwright spin-wheel: 6 passed. The spin wheel discount box on the checkout page is a different component and was not changed.
+
+No migration. Nothing committed, pushed or deployed, and the live site is unchanged until the owner deploys.
+
+## 508. Registration page background matches the sidebar green (2026-12-18)
+
+**Owner request:** "left side bar green form outer bg" (for http://localhost:3000/register-business).
+
+**What changed:** the page background behind the form sections in `apps/web/features/onboarding/business-registration-form.tsx` changed from slate-50 to the business sidebar's light green, #f2faf6. The header and the form cards stay white. Web tsc and eslint are clean, and the page loads with status 200.
+
+No migration. Nothing committed, pushed or deployed, and the live site is unchanged until the owner deploys.
+
+## 509. Registration form in one card, with lines between parts (2026-12-18)
+
+**Owner requests:** "no need seperation" (screenshot of the separate section cards), then "add line seperation".
+
+**What changed:** in `apps/web/features/onboarding/business-registration-form.tsx`, the whole form is now one white card. Before, each part (Business details, Owner, Billing and check-out, Locations, Business users, Features, and the consent/send part) had its own card. A thin slate-200 line separates each part from the next. Web tsc and eslint are clean. Playwright business-onboarding: 3 passed, both before and after the lines were added.
+
+No migration. Nothing committed, pushed or deployed, and the live site is unchanged until the owner deploys.
+
+## 510. Registration page: country, field order, dropdown style, fewer parts (2026-12-18)
+
+**Owner requests:** "add country here", "remove home link from logo", "tax rate and gstnumber together tax rate move to top", "change dropdown style like this", "move after phone number" (city and state), "remove this option" (Business users), "only plus button align besides price field", "remove this also" (Features you want to use), "fix scroll style inside box and change scroll color", "remove field below text" (the tax rate hint), and "remove below field text" (the email hint).
+
+**What changed** (all in `apps/web/features/onboarding/business-registration-form.tsx` unless noted):
+- **Business details order:** Business name, Type of property, Business contact number, City or town, State, Country, GST number, Tax rate (%). The tax rate moved here from "Billing and check-out" and no longer has the hint text under it. The Email address field also has no hint text under it now ("remove below field text").
+- **Country:** a new required dropdown. It starts on India and lists the countries from `lib/country-codes.ts`. If you pick another country, State becomes a typed "State or region" box and the state you had chosen is cleared. The form now sends the country to the API, which already accepted it.
+- **Header:** the logo is no longer a link.
+- **Business users** part removed. The form no longer sends any users, and the Super Admin page simply shows none.
+- **Feature checkboxes** removed. The part is now called "Plan and message" (the plan and message fields). The form sends no features, so the Super Admin picks them at setup.
+- **Room types:** the "Add room type" text button is now a + icon button beside the last row's price. Its accessible name is still "Add room type to location N".
+- **Dropdowns** (`apps/web/app/globals.css`, scoped to `.registration-page`): a rounded light panel with a soft shadow, rounded rows, and the chosen row in pale green, using the browser's styleable select (Chrome/Edge 135+). The list's scrollbar is thin and soft green (#a7d3c5), with no arrows, and stays inside the rounded box. Then ("color matches current theme") the panel became white with a brand-100 border, and the hover row, chosen row (brand-100 with brand-800 text) and scrollbar (brand-300) now use the theme's brand colour variables, so they follow the active theme. Finally ("use thse colors for dropdown", pointing at the "Business registration" label) they were set to that label's fixed greens: the chosen row is #e2f2e9 with #2d7d62 text, the hover row is #f2faf6, the border is #e2f2e9, and the scrollbar is #2d7d62 at 45%. Then ("remove arrows from scrollbar") the scrollbar became a 6px rounded bar with no arrow buttons, using ::-webkit-scrollbar rules. Tailwind's CSS build rejects `::picker(select)::-webkit-scrollbar` (the page returned 500 until globals.css was restored), so those rules sit in a small <style> in the form component (PICKER_SCROLLBAR_CSS). The standard scrollbar-width/scrollbar-color lines were removed from globals.css because they keep the arrows. Checked in Edge with scrollbars visible. Then ("scroll shouldbe inside box fit") the bar was inset 16px from the top and bottom (clear of the rounded corners) and 3px from the edge (a 12px gutter with a transparent border around the thumb). Note: Tailwind's CSS build removed these rules while they were wrapped in `@supports (appearance: base-select)`, so they are plain rules now. Browsers without support ignore them.
+
+**Later the same day:**
+- **Dropdown scrollbar:** hidden until the pointer is over the list ("scroll hide default when hover only disply").
+- **Check-out type:** the first option reads "Fixed check-in and check-out" ("change text to fixed check-in and check-out"). The visible "Check-out type" heading is gone ("remove this"), but stays as a screen-reader-only legend.
+- **Plan removed:** the "Plan you are interested in" field is gone ("remove plan from here"), so the form sends no plan and the part is now just "Message".
+- **+ button alignment:** the room-type + button now sits level with the boxes ("fix alignment"). The button cell's top padding is 22px, the label height plus its gap. Measured: same top and the same 42px height as the price box.
+- **Send button:** it reads "Send Registration" ("make capitalize").
+- **Dropdown height:** the list can be up to min(480px, 70vh) tall (it was min(360px, 60vh)). Short lists such as property type now show whole with padding at the bottom, and long lists still scroll ("fix botton padding").
+- **Last test runs:** Playwright business-onboarding passed 3/3 after the plan, heading and + changes. The last two runs, after the button text and dropdown height changes, each had 2 passed and 1 failed in the Super Admin test, at different steps. Run 1: navigation timed out because the dashboard hit its 5 s transaction timeout. Run 2: activation was still "Working…" after 5 s, with no error. Both come from the large test database (about 80k businesses), not from the form. The registration-form tests passed in both runs, and the API business-onboarding tests passed 6/6.
+
+**Tests:** `apps/web/e2e/business-onboarding.spec.ts` now checks the Country default and switching to a typed state, that the Business users and feature parts are gone, and that the header has no link. Web tsc and eslint are clean. Playwright business-onboarding: 3 passed. One earlier run had 1 failure from the known slow Super Admin dashboard on the large test database (a 5 s transaction timeout). The final run passed, and it did not include the last change (removing the tax-rate hint), which only removed text, or the email hint removal.
+
+No migration. Nothing committed, pushed or deployed, and the live site is unchanged until the owner deploys.
+
+## 511. Channel Manager: one central room inventory for online and direct bookings (owner request 2026-12-18)
+
+- **Source of truth:** every booking (front desk, hotel website, OTA webhook) holds its physical room in `reservation_rooms`; the existing exclusion constraints forbid two active bookings of one room on overlapping nights. Channel bookings lock all candidate rooms with per-room advisory locks inside one transaction and pick only rooms free on every night.
+- **Allocation:** `Room.salesPool` ONLINE / DIRECT (default DIRECT). Channels sell only free ONLINE rooms; the front desk can book any free room (which takes an online room off sale for those nights). Moving rooms between pools never changes or cancels a booking. Maintenance (out of service), inactive rooms, and in-house overstays are never sellable.
+- **Channels:** `BookingChannel` with encrypted HMAC secret (shown once), room type code mappings, optional availability URL. Signed webhook `POST /api/v1/public/channels/:id/webhook` (`x-cloudmyhotel-signature: sha256=<hex>`) for `booking.created / modified / cancelled`; duplicates by event id or booking id change nothing; every event logged (guest contact redacted). Cancellation releases rooms only for CONFIRMED bookings; checked-in/out are refused. Website booking API `GET/POST /api/v1/public/booking/:channelId/...` with Idempotency-Key.
+- **Sync:** DB triggers on `reservation_rooms` and `rooms` write `inventory_changes` (only when the location has a channel with an availability URL); a worker every 5 s pushes signed availability per channel, retries 30 s·2^n up to 1 h, 6 tries then FAILED (Retry button), every attempt in `channel_sync_logs`.
+- **Dashboard** `/channel-manager` (Rooms menu; permission `channels.view` Admin+Manager, `channels.manage` Admin; feature `channelManager`, hidden by default): counters, tabs Online rooms (state chips Available / Booked / Occupied / Cleaning / Maintenance / Inactive, night picker, move to direct), Direct rooms, Channels, Bookings (+ webhook events), Sync log.
+- Migration `20261218200000_channel_manager` (additive) applied to local dev and test DBs, and to Neon on 2026-12-18 with the owner's approval ("apply channel managet migration to neon"); Neon status afterwards: up to date (88 migrations).
+- Tests: API e2e `test/channel-manager.e2e-spec.ts` 13/13 passed (15 rooms 5/10, front desk blocked by online booking and vice versa, 8 simultaneous webhooks + front desk never double-book, modify/cancel rules, allocation keeps bookings, maintenance, signed pushes with retry/fail/retry, website idempotency, tenant isolation, permissions/feature); reservations e2e still passes; unit `channel-rules.spec.ts`; Playwright `e2e/channel-manager.spec.ts` 2/2 passed.
+- Limits: webhook uses a generic JSON format; real Booking.com/Expedia/Agoda connections need partner certification and an adapter per OTA. Nothing committed, pushed, or deployed until the owner deploys.
+
+## 512. "Online" tag on the room dashboard cards (owner request 2026-12-18)
+
+- Rooms allocated online in the Channel Manager show a blue **Online** tag (globe icon) beside the status on the room dashboard cards, Modern and Classic themes. They stay bookable by the front desk while free (booking one takes it off online sale for those nights); direct rooms have no tag.
+- `RoomBoardRow.salesPool` added (shared + room status board API). Arabic and Malayalam texts added.
+- Tests: Playwright `channel-manager.spec.ts` 2/2 (5 tags after moving 101–105 online, none on 106), `room-dashboard.spec.ts` 5/5, `classic-theme.spec.ts` 4/4 (its Front Desk link count updated to 6: Expenses moved there earlier the same day, owner request "move to frond desk"). Web/API tsc and lint clean. Nothing committed, pushed, or deployed until the owner deploys.
+
+## 513. "Online rooms" counter on the room dashboard (owner request 2026-12-18 "add new tab with online rooms")
+
+- A new counter **Online rooms** after the status counters (Classic: sky-blue circle #0284c7; Modern: slate tile with globe icon) shows how many rooms are allocated online in the Channel Manager (counted from the unfiltered board). Clicking it shows only the online room cards; clicking Total rooms or a status leaves that view. It appears only while at least one room is online. The Online tag on the cards now uses the same sky blue (it was the Reserved blue).
+- Arabic and Malayalam texts added.
+- Tests: Playwright `channel-manager.spec.ts` 2/2 (Modern and Classic: 5 Online rooms → 5 cards, Total rooms → 15), `room-dashboard.spec.ts` 5/5, `classic-theme.spec.ts` 4/4. Web tsc and eslint clean. Nothing committed, pushed, or deployed until the owner deploys.
+
+## 514. Strict online allocation: online rooms are not bookable at the front desk (owner request 2026-12-18)
+
+Owner: "on dashboard online tagged room not available for direct checkin until online rooms moves to direct in channel manager". Replaces the rule of notes 511–512 that the front desk could also book free online rooms.
+
+- **Backend (one rule for every front-desk path):** `RoomAvailabilityService.assertBookable` refuses a room in the ONLINE pool with 409 "Room N is kept for online bookings. Move it to Direct rooms in the Channel Manager to book it at the front desk." This covers new reservations, reservation edits, room changes, walk-in check-in, and room shift. Exception: a reservation that already holds the room (a channel booking, or a booking made before the room moved online) can still be edited and checked in. The availability search (all room pickers) lists online rooms as unavailable with reason "Online room". Channel bookings are unaffected.
+- The rule applies only while the business has the Channel Manager feature (`channel-manager/online-rooms.ts`); with the feature off every room counts as direct again (board returns `salesPool: DIRECT`), so rooms can never get stuck.
+- **Dashboard:** free online rooms show "Kept for online bookings." with no Check in button (Modern and Classic cards, and the room details popup explains how to release it). Booked online rooms (e.g. an OTA arrival) keep their normal Check in / Check out actions. The Available counter still counts every free room; the Online rooms counter shows how many are kept for channels. Channel Manager tab texts updated. Arabic and Malayalam added.
+- `channel-manager` added to the reserved website addresses (the new page; found by `website-rules.spec.ts`).
+- Tests: API e2e `channel-manager.e2e-spec.ts` 14/14 (rewritten for strict allocation: front desk refused on online rooms, pickers show "Online room", a booking on a room moved online stays usable, feature off → all direct, race with 8 webhooks + front desk); booking suites (check-in, check-in options, group discount, hourly/24-hour, reservation conflicts/kinds, reservations, room availability, room dashboard, room shift) 73/73; API unit 280/280; Playwright channel-manager 2/2, room-dashboard 5/5, classic-theme 4/4, check-in 6/6. tsc and lint clean. Nothing committed, pushed, or deployed until the owner deploys.
+
+## 515. Channel Manager: icons on Edit and Remove (owner request 2026-12-18)
+
+- Channels table: Edit has a pencil icon and Remove a trash icon (icons hidden from screen readers, names unchanged); the action buttons stay on one line. Playwright `channel-manager.spec.ts` 2/2. Web tsc and eslint clean. Nothing committed, pushed, or deployed until the owner deploys.
+
+## 516. Classic room boxes all the same height (owner request 2026-12-18 "keep all boxes height same")
+
+- Rows already grew to their tallest box, but a filtered view without occupied rooms (e.g. Available or Online rooms) showed shorter boxes. From 640px up every Classic room box now has at least the height of a full occupied box (GRC, five details, "Checkout overdue", and the action): `min-height: 248px` on `.classic-room-card` (measured 246px with the real styles). Phones keep compact boxes, one per row.
+- Tests: Playwright `channel-manager.spec.ts` 2/2 (Classic, Online rooms filter: every box ≥ 247px and all equal), `classic-theme.spec.ts` 4/4, `room-dashboard.spec.ts` 5/5. Nothing committed, pushed, or deployed until the owner deploys.
 
 ---
 

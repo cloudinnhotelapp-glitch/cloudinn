@@ -1,6 +1,6 @@
 // A local stand-in for Google's OAuth endpoints and Business Profile APIs, for automated tests only (owner request
 // 2026-12-11): no request ever leaves the machine and no real Google credentials are used. It implements just enough of
-// the documented behaviour for CloudInn: OAuth consent (redirect with a code), the token endpoint (authorization code
+// the documented behaviour for CloudMyHotel: OAuth consent (redirect with a code), the token endpoint (authorization code
 // and refresh), revocation, Google's signing keys (JWKS) for Pub/Sub OIDC tokens, Account Management, Business
 // Information, v4 reviews / media / local posts, the media upload endpoint, Lodging, Performance, and Notifications.
 //

@@ -47,7 +47,7 @@ export * from './business-invoices.js';
 export * from './stay-timing.js';
 export * from './time-format.js';
 export * from './grc-numbering.js';
-// CloudInn Reseller Management System (owner request 2026-12-11).
+// CloudMyHotel Reseller Management System (owner request 2026-12-11).
 export * from './reseller-management.js';
 // Google Business Profile integration (owner request 2026-12-11).
 export * from './google-business.js';
@@ -55,3 +55,5 @@ export * from './google-business.js';
 export * from './demo.js';
 // Business Referral & Cashback Program (owner request 2026-12-12).
 export * from './referrals.js';
+export * from './business-onboarding.js';
+export * from './channel-manager.js';

@@ -50,7 +50,7 @@ export function SubscriptionNotice() {
       href="/my-subscription"
       data-testid="subscription-notice"
       data-tone={notice.tone}
-      title={due ? `${notice.text} (${formatDay(info.subscription.endDate!)}). Contact your CloudInn administrator to renew.` : notice.text}
+      title={due ? `${notice.text} (${formatDay(info.subscription.endDate!)}). Contact your CloudMyHotel administrator to renew.` : notice.text}
       aria-label={due ? `${notice.text}. Renewal due. Open subscription details.` : `${notice.text}. Open subscription details.`}
       className={`shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-sm font-semibold no-underline transition-opacity hover:opacity-85 ${due ? 'inline-flex' : 'hidden lg:inline-flex'} ${TONES[notice.tone]}`}
     >

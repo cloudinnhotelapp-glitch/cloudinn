@@ -1,6 +1,6 @@
 // Public offer page (/offer/<token>, owner request 2026-12-07). The link in an offer's WhatsApp message opens this page,
 // which shows the offer's image, title, and description. Its og:image (the small preview copy, owner request 2026-12-07
-// "link preview") lets WhatsApp show the picture as the link's preview card (only when CloudInn runs on a public address;
+// "link preview") lets WhatsApp show the picture as the link's preview card (only when CloudMyHotel runs on a public address;
 // WhatsApp cannot reach localhost). The unguessable token is the key; no session or cookie is
 // sent, nothing is cached, and search engines are asked not to index it.
 import type { Metadata } from 'next';

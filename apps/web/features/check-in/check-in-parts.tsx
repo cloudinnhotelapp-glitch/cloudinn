@@ -5,7 +5,7 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import { GUEST_DOCUMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type GuestDetail, type PaymentMethod } from '@hms/shared';
+import { GUEST_DOCUMENT_TYPE_LABELS, GUEST_TYPE_LABELS, GUEST_TYPE_NAME_LABELS, GUEST_TYPES, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type GuestDetail, type GuestType, type PaymentMethod, type StayTimingPolicy } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Field, inputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
@@ -216,7 +216,7 @@ export function PaymentsEditor({ value, onChange, currency, outstanding }: { val
               Entered {formatMoney(total.toFixed(2), currency)} · balance after {formatMoney(Math.max(outstanding - total, 0).toFixed(2), currency)}
             </span>
           </div>
-          <p className="m-0 text-xs text-slate-500">Card, UPI, and bank transfer entries are recorded as you enter them; CloudInn does not charge or verify payments.</p>
+          <p className="m-0 text-xs text-slate-500">Card, UPI, and bank transfer entries are recorded as you enter them; CloudMyHotel does not charge or verify payments.</p>
         </div>
       )}
       {value.mode === 'none' && <p className="m-0 text-sm text-slate-600 dark:text-slate-300">No payment will be recorded. The full balance stays outstanding until checkout.</p>}
@@ -230,6 +230,9 @@ export interface Travel {
   goingTo: string;
   purposeOfVisit: string;
 }
+
+// Empty travel details.
+export const NO_TRAVEL: Travel = { arrivingFrom: '', goingTo: '', purposeOfVisit: '' };
 
 // The travel fields.
 export function TravelFields({ value, onChange }: { value: Travel; onChange: (next: Travel) => void }) {
@@ -366,5 +369,105 @@ export function KeptWithoutGstNote({ reason }: { reason: string | null }) {
     <p className="m-0 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100" data-testid="kept-without-gst">
       This room was checked in without GST{reason ? ` (${reason})` : ''}, before that option was removed, so its bill has no GST.
     </p>
+  );
+}
+
+// Check-in options (owner request 2026-12-18, "add these option while checkin"): common check-out or 24 hours,
+// chargeable or complimentary, and who the guest came through. The server checks the permission for complimentary rooms.
+export interface CheckInOptions {
+  stayTiming: StayTimingPolicy;
+  complimentary: boolean;
+  complimentaryReason: string;
+  guestType: GuestType;
+  guestTypeName: string;
+}
+
+// The options a check-in starts with: the location's check-out rule, chargeable, and the given guest type (Direct by default).
+export function initialCheckInOptions(stayTiming: StayTimingPolicy, guestType?: GuestType | null, guestTypeName?: string | null): CheckInOptions {
+  return { stayTiming, complimentary: false, complimentaryReason: '', guestType: guestType ?? 'DIRECT', guestTypeName: guestTypeName ?? '' };
+}
+
+// Problems to fix before the review.
+export function checkInOptionProblems(options: CheckInOptions): string[] {
+  return options.complimentary && options.complimentaryReason.trim().length < 3 ? ['Enter a reason for the complimentary stay (at least 3 characters).'] : [];
+}
+
+// The request fields for the options (the check-out rule is left out for an hourly stay).
+export function checkInOptionsBody(options: CheckInOptions, hourly = false) {
+  return {
+    ...(hourly ? {} : { stayTiming: options.stayTiming }),
+    ...(options.complimentary ? { complimentary: true, complimentaryReason: options.complimentaryReason.trim() } : {}),
+    guestType: options.guestType,
+    guestTypeName: options.guestType === 'DIRECT' ? null : options.guestTypeName.trim() || null,
+  };
+}
+
+// A row of choices, one of which is picked.
+export function ChoicePills<T extends string>({ label, value, choices, onChange }: { label: string; value: T; choices: readonly { value: T; label: string; disabled?: boolean }[]; onChange: (next: T) => void }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="ui-field-label text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</span>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+        {choices.map((choice) => (
+          <button key={choice.value} type="button" role="radio" aria-checked={value === choice.value} disabled={choice.disabled} onClick={() => onChange(choice.value)} className="ui-filter-pill disabled:cursor-not-allowed disabled:opacity-50">
+            {choice.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// The stay type (owner request 2026-12-18 "make simple logic"): Nights (the guest leaves at the check-out time) or 24
+// hours from the guest's arrival.
+export function StayTimingChoice({ value, onChange }: { value: StayTimingPolicy; onChange: (next: StayTimingPolicy) => void }) {
+  return (
+    <ChoicePills
+      label="Stay type"
+      value={value}
+      onChange={onChange}
+      choices={[
+        { value: 'FIXED_TIMES', label: 'Nights' },
+        { value: 'TWENTY_FOUR_HOURS', label: '24 hours' },
+      ]}
+    />
+  );
+}
+
+// The three option rows (the check-out row only when `timing`), with the complimentary reason and the agency, agent, or company name when they apply.
+export function CheckInOptionsFields({ value, onChange, hourly = false, timing = true, canComplimentary }: { value: CheckInOptions; onChange: (next: CheckInOptions) => void; hourly?: boolean; timing?: boolean; canComplimentary: boolean }) {
+  const set = (patch: Partial<CheckInOptions>) => onChange({ ...value, ...patch });
+  return (
+    <div data-testid="check-in-options" className="flex flex-col gap-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {timing && !hourly && <StayTimingChoice value={value.stayTiming} onChange={(stayTiming) => set({ stayTiming })} />}
+        <ChoicePills
+          label="Charges"
+          value={value.complimentary ? 'COMPLIMENTARY' : 'CHARGEABLE'}
+          onChange={(choice) => set({ complimentary: choice === 'COMPLIMENTARY' })}
+          choices={[
+            { value: 'CHARGEABLE', label: 'Chargeable' },
+            { value: 'COMPLIMENTARY', label: 'Complimentary', disabled: !canComplimentary },
+          ]}
+        />
+      </div>
+      <p className="m-0 -mt-2 text-xs text-slate-500" data-testid="check-in-options-hint">
+        {timing && !hourly && (value.stayTiming === 'TWENTY_FOUR_HOURS' ? '24 hours: each day lasts 24 hours from arrival. ' : 'Nights: the guest leaves at the check-out time. ')}
+        {value.complimentary ? 'Complimentary: the room and extra beds are free; food and services are still charged.' : canComplimentary ? '' : 'Only users who can change room rates can give a complimentary room.'}
+      </p>
+      {value.complimentary && (
+        <Field id="checkin-complimentary-reason" label="Reason for the complimentary stay" required>
+          <input id="checkin-complimentary-reason" maxLength={200} className={inputClass} value={value.complimentaryReason} onChange={(e) => set({ complimentaryReason: e.target.value })} />
+        </Field>
+      )}
+      <ChoicePills label="Guest type" value={value.guestType} onChange={(guestType) => set({ guestType })} choices={GUEST_TYPES.map((type) => ({ value: type, label: GUEST_TYPE_LABELS[type] }))} />
+      {value.guestType !== 'DIRECT' && (
+        <div className="max-w-md">
+          <Field id="checkin-guest-type-name" label={`${GUEST_TYPE_NAME_LABELS[value.guestType]} (optional)`}>
+            <input id="checkin-guest-type-name" maxLength={120} className={inputClass} value={value.guestTypeName} onChange={(e) => set({ guestTypeName: e.target.value })} />
+          </Field>
+        </div>
+      )}
+    </div>
   );
 }

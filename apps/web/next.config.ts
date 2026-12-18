@@ -19,7 +19,7 @@ const securityHeaders = [
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  // Camera and location are allowed for CloudInn's own pages only, for attendance.
+  // Camera and location are allowed for CloudMyHotel's own pages only, for attendance.
   // Microphone for the AI Assistant's voice input (owner request 2026-12-12); own pages only, like the camera.
   { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=(self)' },
 ];
@@ -56,7 +56,7 @@ const nextConfig: NextConfig = {
       beforeFiles: [],
       afterFiles: [{ source: '/api/v1/:path*', destination: `${apiInternalUrl}/api/v1/:path*` }],
       // Hotel websites at /<website address> (owner request 2026-11-29: "frontend.vercel.app/grand-palace-hotel"). A fallback
-      // runs only when no CloudInn page, file, or route matches, so app pages always win; their names are reserved so no
+      // runs only when no CloudMyHotel page, file, or route matches, so app pages always win; their names are reserved so no
       // hotel can take one (RESERVED_WEBSITE_SLUGS, checked by a test).
       // The website's All-in-One page is /<website address>/go (owner request 2026-12-10).
       fallback: [

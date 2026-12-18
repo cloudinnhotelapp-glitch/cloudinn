@@ -5,7 +5,7 @@ import { InteractiveAfterHydration } from '@/components/layout/interactive-after
 import { LoadingState } from '@/components/ui/states';
 import { GooglePostsView } from '@/features/google-business/content-views';
 
-export const metadata: Metadata = { title: 'Google Posts · Google Business Profile · CloudInn' };
+export const metadata: Metadata = { title: 'Google Posts · Google Business Profile · CloudMyHotel' };
 
 // Renders the page body inside Suspense, because it reads session data that is only known in the browser.
 export default function Page() {

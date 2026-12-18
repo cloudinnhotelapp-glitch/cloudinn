@@ -166,7 +166,7 @@ export class LocationSubscriptionsService {
         paymentIds.push(paid.id);
         await this.audit.record({ ...actor, businessId, locationId: row.locationId, action: 'subscription_payment.recorded', entityType: 'SubscriptionPayment', entityId: paid.id, metadata: { subscriptionId: row.id, location: row.location?.name ?? null, amount: money(row.totalAmount), currency: row.currency, method: dto.method, paymentDate: dto.paymentDate, receivedBy: dto.receivedBy } }, tx);
         await this.audit.record({ ...actor, businessId, locationId: row.locationId, action: 'subscription.activated', entityType: 'BusinessSubscription', entityId: row.id, metadata: { startDate: dateOnly(active.startDate), endDate: dateOnly(active.endDate), paymentId: paid.id } }, tx);
-        // Commission on the amount before GST (GST is not CloudInn's revenue); the payment keeps the full total.
+        // Commission on the amount before GST (GST is not CloudMyHotel's revenue); the payment keeps the full total.
         await this.money.onPaymentRecorded(tx, { id: paid.id, businessId, amount: row.amount!, currency: row.currency!, locationId: row.locationId }, actor);
       }
       return { paymentIds, currency: rows[0]!.currency!, total: sumMoney(rows.map((row) => money(row.totalAmount))) };

@@ -1,4 +1,4 @@
-<!-- Architecture of CloudInn (the hotel management SaaS): structure, request flow, security model, and key design decisions. -->
+<!-- Architecture of CloudMyHotel (the hotel management SaaS): structure, request flow, security model, and key design decisions. -->
 
 # Architecture
 
@@ -263,9 +263,9 @@ Every access is audit-logged. File contents never go in PostgreSQL.
   - Only guests with an international phone number are reached, with one message per number. The others are counted as left out.
 - **How it is sent:** through the business's own WhatsApp Business Platform account (Meta Cloud API).
   - The Super Admin enters only its phone number ID and an access token on the business page; there is no template to choose.
-  - Every ad goes out as CloudInn's one fixed template, `cloudinn_ad` (English, `en`), which each business creates once in WhatsApp Manager: Marketing, an Image header, and the body `Hello {{1}}, {{2}}: {{3}}`.
-  - CloudInn fills it with the ad's own uploaded picture, the guest's name, the title, and the description and link.
-  - A plain picture message is not used: Meta accepts it but only delivers it to guests who wrote in the last 24 hours, without telling CloudInn.
+  - Every ad goes out as CloudMyHotel's one fixed template, `cloudinn_ad` (English, `en`), which each business creates once in WhatsApp Manager: Marketing, an Image header, and the body `Hello {{1}}, {{2}}: {{3}}`.
+  - CloudMyHotel fills it with the ad's own uploaded picture, the guest's name, the title, and the description and link.
+  - A plain picture message is not used: Meta accepts it but only delivers it to guests who wrote in the last 24 hours, without telling CloudMyHotel.
 - **Token:** stored encrypted (AES-256-GCM, key derived from `SESSION_SECRET` with HKDF), never returned, and never logged or audited.
 - **Sending:** the server records the send and every recipient, uploads the image once, then sends one message at a time in the background.
   - Each outcome (sent, with Meta's message ID, or failed, with Meta's reason) is stored.

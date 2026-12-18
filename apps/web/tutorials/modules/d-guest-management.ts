@@ -1,6 +1,6 @@
 // Module D. Guest Management (owner request 2026-12-08: "create balance steps videos"), scripted from the real screens
 // (tutorials/explore.spec.ts, busy demo hotel): the Guests list (search, filters, the row menu), the guest page (contact,
-// identification, history, bills, ID documents), and the "New guest" popup on the walk-in check-in page (CloudInn has no
+// identification, history, bills, ID documents), and the "New guest" popup on the walk-in check-in page (CloudMyHotel has no
 // Add button on the Guests page: guests are added where they arrive). Guests cannot be removed, so there is no archive video.
 // English narration only (no Malayalam voice yet).
 import type { Locator, Page } from '@playwright/test';
@@ -43,10 +43,10 @@ export const guestManagement: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to add a new guest.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. പുതിയ ഒരു അതിഥിയെ എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to add a new guest.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. പുതിയ ഒരു അതിഥിയെ എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'In CloudInn, a new guest is added where they arrive: at check-in, or while making a reservation. Open Check-in, and click New check-in.',
-        ml: 'CloudInn-ൽ പുതിയ അതിഥിയെ ചേർക്കുന്നത് അവർ എത്തുന്നിടത്താണ്: ചെക്ക്-ഇൻ ചെയ്യുമ്പോഴോ റിസർവേഷൻ എടുക്കുമ്പോഴോ. Check-in തുറന്ന് New check-in ക്ലിക്ക് ചെയ്യുക.',
+        en: 'In CloudMyHotel, a new guest is added where they arrive: at check-in, or while making a reservation. Open Check-in, and click New check-in.',
+        ml: 'CloudMyHotel-ൽ പുതിയ അതിഥിയെ ചേർക്കുന്നത് അവർ എത്തുന്നിടത്താണ്: ചെക്ക്-ഇൻ ചെയ്യുമ്പോഴോ റിസർവേഷൻ എടുക്കുമ്പോഴോ. Check-in തുറന്ന് New check-in ക്ലിക്ക് ചെയ്യുക.',
         run: async (d) => {
           await d.click(nav(d.page).getByRole('link', { name: 'Check-in', exact: true }));
           await d.page.getByRole('heading', { name: 'Check-in', level: 1 }).waitFor();
@@ -118,7 +118,7 @@ export const guestManagement: TutorialScript[] = [
           await d.point(guestRow(d.page, 'Priya Raman'), undefined, 2600);
         },
       },
-      { en: 'You can now add new guests in CloudInn. Thank you for watching.', ml: 'ഇനി നിങ്ങൾക്ക് CloudInn-ൽ പുതിയ അതിഥികളെ ചേർക്കാം. കണ്ടതിന് നന്ദി.' },
+      { en: 'You can now add new guests in CloudMyHotel. Thank you for watching.', ml: 'ഇനി നിങ്ങൾക്ക് CloudMyHotel-ൽ പുതിയ അതിഥികളെ ചേർക്കാം. കണ്ടതിന് നന്ദി.' },
     ],
   },
   {
@@ -134,7 +134,7 @@ export const guestManagement: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to change a guest’s details.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു അതിഥിയുടെ വിവരങ്ങൾ എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to change a guest’s details.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു അതിഥിയുടെ വിവരങ്ങൾ എങ്ങനെ മാറ്റാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Guests from the side menu.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Guests തുറക്കുക.', run: (d) => openGuests(d) },
       {
         en: 'Find the guest, and open the actions button at the end of the row. Choose Edit guest.',
@@ -195,7 +195,7 @@ export const guestManagement: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to find a guest who has stayed with you before.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. മുമ്പ് നിങ്ങളുടെ ഹോട്ടലിൽ താമസിച്ച ഒരു അതിഥിയെ എങ്ങനെ കണ്ടെത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to find a guest who has stayed with you before.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. മുമ്പ് നിങ്ങളുടെ ഹോട്ടലിൽ താമസിച്ച ഒരു അതിഥിയെ എങ്ങനെ കണ്ടെത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Guests from the side menu. Every guest of your hotel is listed here, the newest first.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Guests തുറക്കുക. നിങ്ങളുടെ ഹോട്ടലിലെ എല്ലാ അതിഥികളും ഇവിടെയുണ്ട്, ഏറ്റവും പുതിയവർ ആദ്യം.',
@@ -253,7 +253,7 @@ export const guestManagement: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to see a guest’s stays with your hotel.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഒരു അതിഥി നിങ്ങളുടെ ഹോട്ടലിൽ താമസിച്ചതിന്റെ വിവരങ്ങൾ എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to see a guest’s stays with your hotel.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു അതിഥി നിങ്ങളുടെ ഹോട്ടലിൽ താമസിച്ചതിന്റെ വിവരങ്ങൾ എങ്ങനെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Guests from the side menu, and click the guest’s name.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Guests തുറന്ന് അതിഥിയുടെ പേരിൽ ക്ലിക്ക് ചെയ്യുക.', run: async (d) => {
           await openGuests(d);
           await openGuest(d, 'Sneha Varghese');
@@ -301,7 +301,7 @@ export const guestManagement: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to save a copy of a guest’s ID.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അതിഥിയുടെ ID-യുടെ ഒരു കോപ്പി എങ്ങനെ സൂക്ഷിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to save a copy of a guest’s ID.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അതിഥിയുടെ ID-യുടെ ഒരു കോപ്പി എങ്ങനെ സൂക്ഷിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Guests from the side menu, and click the guest’s name.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Guests തുറന്ന് അതിഥിയുടെ പേരിൽ ക്ലിക്ക് ചെയ്യുക.',
@@ -370,7 +370,7 @@ export const guestManagement: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn the ways to scan a guest’s ID instead of uploading a file.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഫയൽ അപ്‌ലോഡ് ചെയ്യുന്നതിനു പകരം അതിഥിയുടെ ID സ്കാൻ ചെയ്യാനുള്ള വഴികൾ ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn the ways to scan a guest’s ID instead of uploading a file.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഫയൽ അപ്‌ലോഡ് ചെയ്യുന്നതിനു പകരം അതിഥിയുടെ ID സ്കാൻ ചെയ്യാനുള്ള വഴികൾ ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open the guest’s page from Guests, and click Upload ID document.',
         ml: 'Guests-ൽ നിന്ന് അതിഥിയുടെ പേജ് തുറന്ന് Upload ID document ക്ലിക്ക് ചെയ്യുക.',
@@ -413,7 +413,7 @@ export const guestManagement: TutorialScript[] = [
           await d.page.keyboard.press('Escape');
         },
       },
-      { en: 'You can now scan guest IDs straight into CloudInn. Thank you for watching.', ml: 'ഇനി അതിഥികളുടെ ID നേരിട്ട് CloudInn-ലേക്ക് സ്കാൻ ചെയ്യാം. കണ്ടതിന് നന്ദി.' },
+      { en: 'You can now scan guest IDs straight into CloudMyHotel. Thank you for watching.', ml: 'ഇനി അതിഥികളുടെ ID നേരിട്ട് CloudMyHotel-ലേക്ക് സ്കാൻ ചെയ്യാം. കണ്ടതിന് നന്ദി.' },
     ],
   },
 ];

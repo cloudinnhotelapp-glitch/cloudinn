@@ -94,6 +94,12 @@ test.describe.serial('Guest review and spin wheel', () => {
     await segments.nth(0).getByLabel('Segment 1 label').fill('10% OFF');
     await expect(segments.nth(0).getByLabel('Type')).toHaveValue('PERCENT_DISCOUNT');
     await segments.nth(0).getByLabel('Chance %').fill('100');
+    // Owner request 2026-12-18 "fix this": a chance above 100 (e.g. 1000000) or with more than two decimals is not taken.
+    await segments.nth(0).getByLabel('Chance %').fill('1000000');
+    await expect(segments.nth(0).getByLabel('Chance %')).toHaveValue('100');
+    await segments.nth(0).getByLabel('Chance %').fill('12.345');
+    await expect(segments.nth(0).getByLabel('Chance %')).toHaveValue('100');
+    await segments.nth(0).getByLabel('Chance %').fill('100');
     await segments.nth(1).getByLabel('Segment 2 label').fill('Try again');
     await segments.nth(1).getByLabel('Type').selectOption('NO_PRIZE');
     await expect(segments.nth(1).getByLabel('Discount (%)')).toHaveCount(0);
@@ -165,7 +171,7 @@ test.describe.serial('Guest review and spin wheel', () => {
     // Checkout: no tick in the confirmation, and none in the bill's popup (owner request 2026-12-06 "after checkout no need
     // review link and spinner link checkbox on this popup").
     await payCash(page, '3360');
-    await page.getByRole('button', { name: 'Review checkout' }).click();
+    await page.getByRole('button', { name: 'Check-out', exact: true }).click();
     const review = page.getByRole('dialog', { name: `Confirm checkout of room ${room}` });
     // Only the tick for receiving offers on WhatsApp (owner request 2026-12-07); no review or spin wheel tick.
     await expect(review.getByRole('checkbox')).toHaveCount(1);
@@ -189,7 +195,7 @@ test.describe.serial('Guest review and spin wheel', () => {
 
   // Owner decision 2026-12-06 ("no feedback just spinner only"): no feedback form, no staff confirmation.
   test('the guest spins straight from the link on a phone, without feedback', async ({ browser }, testInfo) => {
-    // The guest: a phone, no CloudInn session.
+    // The guest: a phone, no CloudMyHotel session.
     const guestContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'] });
     const guest = await guestContext.newPage();
     await guest.goto(feedbackLink);
@@ -282,7 +288,7 @@ test.describe.serial('Guest review and spin wheel', () => {
     await rewardBox.getByRole('button', { name: 'Apply won discount' }).click();
     await expect(totals).toContainText('₹3,024.00');
     await payCash(page, '3024');
-    await page.getByRole('button', { name: 'Review checkout' }).click();
+    await page.getByRole('button', { name: 'Check-out', exact: true }).click();
     const review = page.getByRole('dialog', { name: `Confirm checkout of room ${room}` });
     await expect(review).toContainText('Spin wheel discount');
     await expect(review).toContainText('-₹300.00');
@@ -307,7 +313,7 @@ test.describe.serial('Guest review and spin wheel', () => {
     // Owner request 2026-12-14 "just enter what win offer on checkout page": staff type what the guest won.
     await enterBox.getByLabel('Discount type').selectOption('PERCENT_DISCOUNT');
     await enterBox.getByLabel('Discount (%)').fill('150');
-    await page.getByRole('button', { name: 'Review checkout' }).click();
+    await page.getByRole('button', { name: 'Check-out', exact: true }).click();
     await expect(page.getByText('Enter the spin wheel discount as a percentage from 0.01 to 100.')).toBeVisible();
     // 20% of 3,000.00 = 600.00; 2,400.00 + 12% tax 288.00 = 2,688.00.
     await enterBox.getByLabel('Discount (%)').fill('20');
@@ -320,7 +326,7 @@ test.describe.serial('Guest review and spin wheel', () => {
     await enterBox.getByLabel('Discount (INR)').fill('500');
     await expect(thirdTotals).toContainText('₹2,800.00');
     await payCash(page, '2800');
-    await page.getByRole('button', { name: 'Review checkout' }).click();
+    await page.getByRole('button', { name: 'Check-out', exact: true }).click();
     const thirdReview = page.getByRole('dialog', { name: `Confirm checkout of room ${thirdRoom}` });
     await expect(thirdReview).toContainText('off room charges · -₹500.00');
     await thirdReview.getByRole('button', { name: 'Confirm checkout' }).click();

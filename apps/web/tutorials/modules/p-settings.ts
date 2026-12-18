@@ -1,6 +1,6 @@
 // Module P. Business Settings (owner request 2026-12-08: "create balance steps videos"), scripted from the real Settings
 // page (busy demo hotel), opened from the account menu: Location Details (name, phone, address, tax rate, GSTIN, Google
-// review link, standard check-in and check-out times). CloudInn has no hotel policies screen (see planned.ts).
+// review link, standard check-in and check-out times). CloudMyHotel has no hotel policies screen (see planned.ts).
 // English narration only (no Malayalam voice yet).
 import type { Locator, Page } from '@playwright/test';
 import type { Director } from '../kit/director';
@@ -40,7 +40,7 @@ export const settings: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to update your hotel’s details.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടലിന്റെ വിവരങ്ങൾ എങ്ങനെ പുതുക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to update your hotel’s details.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ഹോട്ടലിന്റെ വിവരങ്ങൾ എങ്ങനെ പുതുക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open your account menu at the top right, and choose Settings. Scroll to Location Details.',
         ml: 'മുകളിൽ വലതുവശത്തുള്ള അക്കൗണ്ട് മെനു തുറന്ന് Settings തിരഞ്ഞെടുക്കുക. Location Details വരെ സ്ക്രോൾ ചെയ്യുക.',
@@ -51,8 +51,8 @@ export const settings: TutorialScript[] = [
         },
       },
       {
-        en: 'The location code, time zone, and currency are set by CloudInn support. Ask them if these need to change.',
-        ml: 'ലൊക്കേഷൻ കോഡ്, ടൈം സോൺ, കറൻസി എന്നിവ CloudInn സപ്പോർട്ടാണ് നൽകുന്നത്. ഇവ മാറ്റണമെങ്കിൽ അവരോട് ചോദിക്കുക.',
+        en: 'The location code, time zone, and currency are set by CloudMyHotel support. Ask them if these need to change.',
+        ml: 'ലൊക്കേഷൻ കോഡ്, ടൈം സോൺ, കറൻസി എന്നിവ CloudMyHotel സപ്പോർട്ടാണ് നൽകുന്നത്. ഇവ മാറ്റണമെങ്കിൽ അവരോട് ചോദിക്കുക.',
         run: (d) => d.point(details(d.page).getByText('Location code').first(), undefined, 2400),
       },
       {
@@ -79,7 +79,7 @@ export const settings: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to set your tax rate and GST number.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ടാക്സ് നിരക്കും GST നമ്പറും എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to set your tax rate and GST number.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ ടാക്സ് നിരക്കും GST നമ്പറും എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Settings from your account menu, and find Location Details.',
         ml: 'അക്കൗണ്ട് മെനുവിൽ നിന്ന് Settings തുറന്ന് Location Details കണ്ടെത്തുക.',
@@ -122,7 +122,7 @@ export const settings: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to set your standard check-in and check-out times.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ സാധാരണ ചെക്ക്-ഇൻ, ചെക്ക്-ഔട്ട് സമയങ്ങൾ എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to set your standard check-in and check-out times.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. നിങ്ങളുടെ സാധാരണ ചെക്ക്-ഇൻ, ചെക്ക്-ഔട്ട് സമയങ്ങൾ എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Settings from your account menu, and find Location Details.',
         ml: 'അക്കൗണ്ട് മെനുവിൽ നിന്ന് Settings തുറന്ന് Location Details കണ്ടെത്തുക.',
@@ -170,7 +170,7 @@ export const settings: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to ask guests for Google reviews.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അതിഥികളോട് Google റിവ്യൂ എങ്ങനെ ചോദിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to ask guests for Google reviews.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അതിഥികളോട് Google റിവ്യൂ എങ്ങനെ ചോദിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Settings from your account menu, and find Location Details.',
         ml: 'അക്കൗണ്ട് മെനുവിൽ നിന്ന് Settings തുറന്ന് Location Details കണ്ടെത്തുക.',

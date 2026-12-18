@@ -37,7 +37,7 @@ tbody tr:nth-child(even) td { background: #f8fafc; }
 footer { margin-top: 6px; color: #64748b; }
 </style></head><body>
 <header><div><h1>${html(table.title)}</h1><div>${html(table.business)} · ${html(table.location)}</div></div>
-<div class="meta">CloudInn<br>Generated ${html(formatDateTime(table.generatedAt))}</div></header>
+<div class="meta">CloudMyHotel<br>Generated ${html(formatDateTime(table.generatedAt))}</div></header>
 <table><thead><tr>${cells(table.header, 'th')}</tr></thead><tbody>${body}</tbody></table>
 <footer>${table.rows.length} ${table.rows.length === 1 ? 'record' : 'records'}</footer>
 </body></html>`;

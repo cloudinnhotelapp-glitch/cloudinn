@@ -64,7 +64,7 @@ export function PayoutsView() {
   const { info, can } = useBusinessSession();
   const allowed = can('payouts.manage');
   if (!info) return <LoadingState />;
-  if (!allowed) return <EmptyState message="Only Admins can see payouts." />;
+  if (!allowed) return <EmptyState message="Only Admins can see expenses." />;
   return <PayoutsPage />;
 }
 
@@ -125,8 +125,8 @@ function PayoutsPage() {
   async function save(event: FormEvent) {
     event.preventDefault();
     const problems: string[] = [];
-    if (!date) problems.push('Choose the payout date.');
-    else if (today && date > today) problems.push('The payout date cannot be in the future.');
+    if (!date) problems.push('Choose the expense date.');
+    else if (today && date > today) problems.push('The expense date cannot be in the future.');
     if (form.name.trim().length < 2) problems.push('Enter the name of the person paid (2 to 120 characters).');
     if (form.mobile.trim() && !/^\+?[0-9][0-9 -]{5,19}$/.test(form.mobile.trim())) problems.push('Enter a valid mobile number (digits, spaces, dashes, optional +).');
     if (!form.expenseTypeId) problems.push('Choose the expense.');
@@ -152,7 +152,7 @@ function PayoutsPage() {
     try {
       if (editing) await apiRequest('PATCH', `/payouts/${editing.id}`, { body });
       else await apiRequest('POST', '/payouts', { body });
-      notify(editing ? 'Payout saved.' : 'Payout recorded.');
+      notify(editing ? 'Expense saved.' : 'Expense recorded.');
       reset();
       list.reload();
     } catch (failure) {
@@ -182,14 +182,14 @@ function PayoutsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="ui-page-title">Payouts</h1>
+      <h1 className="ui-page-title">Expenses</h1>
 
       <section aria-labelledby="payout-form-heading" className="ui-card rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <h2 id="payout-form-heading" className="ui-section-title m-0 mb-4">
-          {editing ? `Edit payout to ${editing.name}` : 'Payout Details'}
+          {editing ? `Edit expense paid to ${editing.name}` : 'Expense Details'}
         </h2>
         {options.error ? <ErrorState error={options.error} onRetry={options.reload} /> : null}
-        <form onSubmit={save} noValidate className="flex flex-col gap-4" aria-label="Payout details">
+        <form onSubmit={save} noValidate className="flex flex-col gap-4" aria-label="Expense details">
           {/* Every required field first, in one box (owner request 2026-12-13 "required fields at top of the form and make it
               one box"); the optional mobile and description follow. */}
           <RequiredFields className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -246,7 +246,7 @@ function PayoutsPage() {
           <div className="flex flex-wrap gap-2">
             <Button type="submit" busy={busy}>
               <Icon name="check" className="h-[18px] w-[18px]" />
-              {editing ? 'Save payout' : 'Save'}
+              {editing ? 'Save expense' : 'Save'}
             </Button>
             {editing && (
               <Button type="button" variant="secondary" onClick={reset}>
@@ -260,7 +260,7 @@ function PayoutsPage() {
       <section aria-labelledby="payout-list-heading" className="ui-list-panel">
         <div className="ui-list-header">
           <h2 id="payout-list-heading" className="ui-section-title">
-            Payouts
+            Expenses
           </h2>
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -273,12 +273,12 @@ function PayoutsPage() {
               setPage(1);
             }}
           >
-            <SearchField id="payout-search" label="Search payouts" className="flex-1" placeholder="Search name, mobile, description…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
+            <SearchField id="payout-search" label="Search expenses" className="flex-1" placeholder="Search name, mobile, description…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
             <Button type="submit" variant="secondary">
               Search
             </Button>
           </form>
-          <FilterSelect id="payout-show" label="Show" value={show} onChange={(value) => { setShow(value as '' | 'ARCHIVED'); setPage(1); }} options={[['', 'Current payouts'], ['ARCHIVED', 'Archived']]} />
+          <FilterSelect id="payout-show" label="Show" value={show} onChange={(value) => { setShow(value as '' | 'ARCHIVED'); setPage(1); }} options={[['', 'Current expenses'], ['ARCHIVED', 'Archived']]} />
           <FilterSelect id="payout-method-filter" label="Payment mode" value={methodFilter} onChange={filter(setMethodFilter)} options={[['', 'All payment modes'], ...PAYMENT_METHODS.map((method) => [method, PAYMENT_METHOD_LABELS[method]] as [string, string])]} />
           <FilterSelect id="payout-expense-filter" label="Expense" value={expenseFilter} onChange={filter(setExpenseFilter)} options={[['', 'All expenses'], ...(o?.expenseTypes ?? []).map((item) => [item.id, item.name] as [string, string])]} />
           <FilterSelect id="payout-payee-filter" label="Paid To" value={payeeFilter} onChange={filter(setPayeeFilter)} options={[['', 'Everyone paid'], ...(o?.payees ?? []).map((item) => [item.id, item.name] as [string, string])]} />
@@ -301,7 +301,7 @@ function PayoutsPage() {
             {list.data && (
               <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-300" data-testid="payout-totals">
                 <span>
-                  <span className="font-semibold text-slate-900 dark:text-white">{list.data.totals.count}</span> payout{list.data.totals.count === 1 ? '' : 's'}
+                  <span className="font-semibold text-slate-900 dark:text-white">{list.data.totals.count}</span> expense{list.data.totals.count === 1 ? '' : 's'}
                 </span>
                 <span>Amount {money(list.data.totals.amount)}</span>
                 <span>GST {money(list.data.totals.gstAmount)}</span>
@@ -310,11 +310,11 @@ function PayoutsPage() {
                 </span>
               </p>
             )}
-            {list.data?.truncated && <p className="m-0 text-xs text-slate-500">Showing the newest 500 payouts; the totals cover all of them.</p>}
-            {list.data && items.length === 0 && <EmptyState message="No payouts match these filters." />}
+            {list.data?.truncated && <p className="m-0 text-xs text-slate-500">Showing the newest 500 expenses; the totals cover all of them.</p>}
+            {list.data && items.length === 0 && <EmptyState message="No expenses match these filters." />}
             {paged.length > 0 && (
               <div className="ui-table-wrap">
-                <table className="ui-table" aria-label="Payouts">
+                <table className="ui-table" aria-label="Expenses">
                   <thead>
                     <tr>
                       <th>Date</th>
@@ -346,17 +346,17 @@ function PayoutsPage() {
                         <td className="whitespace-nowrap">{PAYMENT_METHOD_LABELS[payout.method]}</td>
                         <td className="text-right">
                           <div className="inline-flex items-center gap-1.5">
-                            <RowEditButton label={`Edit payout to ${payout.name}`} onClick={() => edit(payout)} />
+                            <RowEditButton label={`Edit expense paid to ${payout.name}`} onClick={() => edit(payout)} />
                             <RowActions
-                              label={`Actions for payout to ${payout.name}`}
+                              label={`Actions for expense paid to ${payout.name}`}
                               actions={[
                                 {
-                                  label: 'Delete payout',
+                                  label: 'Delete expense',
                                   icon: 'trash',
                                   tone: 'red',
                                   onSelect: () =>
                                     setDeleting({
-                                      kind: 'payout',
+                                      kind: 'expense',
                                       name: `${payout.name} · ${money(payout.total)}`,
                                       details: [formatDay(payout.payoutDate), payout.expenseType.name, `Paid to ${payout.payee.name}`],
                                       checkPath: `/payouts/${payout.id}/deletion-check`,

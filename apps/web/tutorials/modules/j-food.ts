@@ -1,7 +1,7 @@
 // Module J. Food and Restaurant Billing (owner request 2026-12-08: "create balance steps videos"), scripted from the real
 // screens (busy demo hotel): the Food & Services section of a room (a restaurant bill from outside, a food order, a
 // service), how the charges show on the running bill and the final bill, and how they are paid with the room at
-// check-out. CloudInn has no separate restaurant bill (see planned.ts). English narration only (no Malayalam voice yet).
+// check-out. CloudMyHotel has no separate restaurant bill (see planned.ts). English narration only (no Malayalam voice yet).
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { callApi } from '../kit/api';
 import type { Director } from '../kit/director';
@@ -46,7 +46,7 @@ export const food: TutorialScript[] = [
     scene: 'busy',
     start: '/dashboard',
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how to put food and restaurant charges on a guest’s room.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഭക്ഷണ, റെസ്റ്റോറന്റ് ചാർജുകൾ അതിഥിയുടെ റൂമിലേക്ക് എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how to put food and restaurant charges on a guest’s room.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഭക്ഷണ, റെസ്റ്റോറന്റ് ചാർജുകൾ അതിഥിയുടെ റൂമിലേക്ക് എങ്ങനെ ചേർക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
         en: 'Open Check-in, and click Check out on the guest’s row. This does not check the guest out; the page also holds the room’s Food and Services.',
         ml: 'Check-in തുറന്ന് അതിഥിയുടെ വരിയിലെ Check out ക്ലിക്ക് ചെയ്യുക. ഇത് അതിഥിയെ ചെക്ക്-ഔട്ട് ചെയ്യുന്നില്ല; റൂമിന്റെ Food and Services-ഉം ഈ പേജിലാണ്.',
@@ -111,7 +111,7 @@ export const food: TutorialScript[] = [
     start: '/dashboard',
     prepare: roomCharges,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn where a guest’s food charges show on their bill.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. അതിഥിയുടെ ഭക്ഷണ ചാർജുകൾ ബില്ലിൽ എവിടെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn where a guest’s food charges show on their bill.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. അതിഥിയുടെ ഭക്ഷണ ചാർജുകൾ ബില്ലിൽ എവിടെ കാണാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       { en: 'Open Check-in, and click Check out on the guest’s row.', ml: 'Check-in തുറന്ന് അതിഥിയുടെ വരിയിലെ Check out ക്ലിക്ക് ചെയ്യുക.', run: (d) => openRoom(d) },
       {
         en: 'Under Food and Services, each charge has its date, type, description, amount, who added it, and its status. Unpaid means it will go on the final bill.',
@@ -148,10 +148,10 @@ export const food: TutorialScript[] = [
     start: '/dashboard',
     prepare: roomCharges,
     steps: [
-      { en: 'Welcome to CloudInn. In this video, you will learn how food charges are paid.', ml: 'CloudInn-ലേക്ക് സ്വാഗതം. ഭക്ഷണ ചാർജുകൾ എങ്ങനെ അടയ്ക്കുന്നു എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
+      { en: 'Welcome to CloudMyHotel. In this video, you will learn how food charges are paid.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഭക്ഷണ ചാർജുകൾ എങ്ങനെ അടയ്ക്കുന്നു എന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'In CloudInn, food and service charges are put on the guest’s room, and paid with the room at check-out. Open Check-in, and click Check out.',
-        ml: 'CloudInn-ൽ ഭക്ഷണ, സർവീസ് ചാർജുകൾ അതിഥിയുടെ റൂമിലേക്ക് ചേർത്ത്, ചെക്ക്-ഔട്ട് സമയത്ത് റൂമിനൊപ്പം അടയ്ക്കുന്നു. Check-in തുറന്ന് Check out ക്ലിക്ക് ചെയ്യുക.',
+        en: 'In CloudMyHotel, food and service charges are put on the guest’s room, and paid with the room at check-out. Open Check-in, and click Check out.',
+        ml: 'CloudMyHotel-ൽ ഭക്ഷണ, സർവീസ് ചാർജുകൾ അതിഥിയുടെ റൂമിലേക്ക് ചേർത്ത്, ചെക്ക്-ഔട്ട് സമയത്ത് റൂമിനൊപ്പം അടയ്ക്കുന്നു. Check-in തുറന്ന് Check out ക്ലിക്ക് ചെയ്യുക.',
         run: (d) => openRoom(d),
       },
       { en: 'The dinner and the laundry are on the room, unpaid.', ml: 'അത്താഴവും ലോൺഡ്രിയും റൂമിൽ അടയ്ക്കാതെ കിടക്കുന്നു.', run: (d) => d.point(main(d.page).getByRole('table', { name: 'Food and service charges' }), undefined, 2400) },
@@ -168,10 +168,10 @@ export const food: TutorialScript[] = [
         },
       },
       {
-        en: 'Click Review checkout, and Confirm checkout.',
-        ml: 'Review checkout, തുടർന്ന് Confirm checkout ക്ലിക്ക് ചെയ്യുക.',
+        en: 'Click Check-out, and Confirm checkout.',
+        ml: 'Check-out, തുടർന്ന് Confirm checkout ക്ലിക്ക് ചെയ്യുക.',
         run: async (d) => {
-          await d.click(totals(d.page).getByRole('button', { name: 'Review checkout' }));
+          await d.click(totals(d.page).getByRole('button', { name: 'Check-out', exact: true }));
           const review = dialog(d.page, 'Confirm checkout of room 102');
           await review.waitFor();
           await d.wait(1000);

@@ -44,7 +44,7 @@ const SPEECH_STYLE = {
 
 const QUOTA_ADMIN =
   'The key is valid, but its Gemini quota is used up or the rate limit was reached. Wait a minute and test again; if it keeps happening, turn on billing for the key\'s project in Google AI Studio.';
-const QUOTA_USER = 'The AI Assistant has reached its usage limit for now. Please try again in a minute; if this keeps happening, ask your CloudInn administrator.';
+const QUOTA_USER = 'The AI Assistant has reached its usage limit for now. Please try again in a minute; if this keeps happening, ask your CloudMyHotel administrator.';
 
 // The JSON schema keywords Gemini's function declarations accept; anything else (additionalProperties, format...) is left out.
 const SCHEMA_KEYS = new Set(['type', 'description', 'properties', 'required', 'items', 'enum']);
@@ -263,7 +263,7 @@ export class GeminiClient {
       }
       if (badKey(response, error)) {
         this.logger.warn(`Gemini request failed (${describe(response, error)}): the key was not accepted.`);
-        throw new ServiceUnavailableException('The AI Assistant cannot answer right now: its Gemini API key was not accepted. Ask your CloudInn administrator.');
+        throw new ServiceUnavailableException('The AI Assistant cannot answer right now: its Gemini API key was not accepted. Ask your CloudMyHotel administrator.');
       }
       throw this.unavailable(describe(response, error));
     }

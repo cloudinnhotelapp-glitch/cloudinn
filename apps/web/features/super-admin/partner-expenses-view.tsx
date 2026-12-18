@@ -1,6 +1,6 @@
 'use client';
 // The Super Admin's Partner Expenses page (/super-admin/partner-expenses, owner request 2026-12-09 "Partner-wise expense
-// management in Super Admin"): CloudInn's own business costs, each with the partner who paid it. For a chosen period it
+// management in Super Admin"): CloudMyHotel's own business costs, each with the partner who paid it. For a chosen period it
 // shows per partner what they paid, what subscription payments they received, and the balance (received − paid); below,
 // the expenses themselves, which can be filtered, added, edited, and deleted.
 import { useState } from 'react';
@@ -163,7 +163,7 @@ export function PartnerExpensesView() {
           </Button>
         }
       />
-      <p className="m-0 text-sm text-slate-500">CloudInn&apos;s own expenses and who paid them. The partner summary also counts the subscription payments each partner received.</p>
+      <p className="m-0 text-sm text-slate-500">CloudMyHotel&apos;s own expenses and who paid them. The partner summary also counts the subscription payments each partner received.</p>
 
       {/* The period for the summary and the list. */}
       <div role="group" aria-label="Period" className="flex flex-wrap items-end gap-3">
@@ -239,7 +239,7 @@ export function PartnerExpensesView() {
               </div>
             )}
             <p className="m-0 text-xs text-slate-500">
-              A positive balance is money the partner holds for CloudInn; a negative balance is what CloudInn owes the partner.
+              A positive balance is money the partner holds for CloudMyHotel; a negative balance is what CloudMyHotel owes the partner.
               {summary.data.receivedUnassigned.length > 0 && ` Payments with no "received by" (${formatAmounts(summary.data.receivedUnassigned)}) are in the total but not under a partner.`}
             </p>
           </div>

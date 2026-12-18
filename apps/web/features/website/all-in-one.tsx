@@ -5,7 +5,7 @@
 // page, the ways to reach the hotel as white tiles in a ring around it (they burst out of the logo when the page opens;
 // Google Review is the wide card on the right), a white Pay button under the ring that opens the UPI QR code, and at the
 // bottom a Share button and the orange "Add to Contact". The hotel's own extra links sit under the ring as white buttons.
-// Public at <CloudInn address>/<address>/go while published; the same component is the builder's live preview.
+// Public at <CloudMyHotel address>/<address>/go while published; the same component is the builder's live preview.
 /* eslint-disable @next/next/no-img-element -- the hotel's own uploaded logo, served by the API with its own checks */
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { AllInOneActionKey, AllInOneSocialKey, PublicAllInOne } from '@hms/shared';

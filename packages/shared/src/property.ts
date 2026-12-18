@@ -1,5 +1,6 @@
 // Response shapes for floors, room types, rooms, the room status board, and the business dashboard.
 // Money values are decimal strings and dates are ISO strings, exactly as they arrive in JSON.
+import type { RoomSalesPool } from './channel-manager.js';
 import type { BookingSource } from './reservations.js';
 
 // Room states, mirrored from the database enums (kept separate from each other on purpose).
@@ -67,6 +68,8 @@ export interface RoomBoardRow {
   floor: { id: string; name: string; sortOrder: number } | null;
   roomType: { id: string; name: string };
   boardStatus: RoomBoardStatus;
+  /** Channel Manager allocation (owner request 2026-12-18): ONLINE rooms are also sold by the website and OTAs while free. */
+  salesPool: RoomSalesPool;
   operationalStatus: RoomOperationalStatus;
   occupancyStatus: RoomOccupancyStatus;
   housekeepingStatus: RoomHousekeepingStatus;

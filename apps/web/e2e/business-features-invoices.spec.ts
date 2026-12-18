@@ -91,7 +91,7 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
   // The GST is inside the amount received: 1000 × 18 ÷ 118 = 152.54, so ₹847.46 before GST; the total stays ₹1,000.00.
   await expect(page.getByTestId('invoice-form-subtotal')).toHaveText('₹847.46');
   await expect(page.getByTestId('invoice-form-total')).toHaveText('₹1,000.00');
-  await page.getByLabel('Description').fill('CloudInn subscription – Custom plan');
+  await page.getByLabel('Description').fill('CloudMyHotel subscription – Custom plan');
   await page.screenshot({ path: testInfo.outputPath('invoice-form.png'), fullPage: true });
   await page.getByRole('button', { name: 'Generate invoice' }).click();
 
@@ -103,7 +103,7 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
   await expect(page.getByText(`Invoice ${invoiceNumber} generated.`)).toBeVisible();
   const invoice = page.getByRole('article', { name: `Invoice ${invoiceNumber}` });
   await expect(invoice.getByRole('heading', { name: 'TAX INVOICE' })).toBeVisible();
-  await expect(invoice.getByRole('table', { name: 'Invoice lines' })).toContainText('CloudInn subscription – Custom plan');
+  await expect(invoice.getByRole('table', { name: 'Invoice lines' })).toContainText('CloudMyHotel subscription – Custom plan');
   await expect(invoice.getByLabel('Totals')).toContainText('₹76.27');
   await expect(page.getByTestId('invoice-total')).toHaveText('₹1,000.00');
   await expect(page.getByTestId('invoice-words')).toHaveText('Rupees One Thousand Only');

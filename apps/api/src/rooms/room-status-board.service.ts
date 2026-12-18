@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { billableRooms, estimate, formatTime, nightsBetween } from '../reservations/reservation-rules.js';
 import type { RoomBoardQueryDto } from './dto/room.dto.js';
 import { deriveBoardStatus } from './room-board-status.js';
+import { effectivePool, onlineRoomsReserved } from '../channel-manager/online-rooms.js';
 
 // Service that reads rooms, today's bookings, and open housekeeping tasks and combines them.
 @Injectable()
@@ -28,6 +29,8 @@ export class RoomStatusBoardService {
     if (!location) throw new NotFoundException('Location not found.');
     const today = todayInTimeZone(location.timezone);
     const todayDate = dateOnly(today);
+    // Online rooms count as online only while the business has the Channel Manager (owner request 2026-12-18).
+    const onlineReserved = await onlineRoomsReserved(this.prisma, scope.businessId);
 
     const roomWhere: Prisma.RoomWhereInput = {
       ...scope,
@@ -108,6 +111,7 @@ export class RoomStatusBoardService {
         floor: room.floor,
         roomType: room.roomType,
         boardStatus,
+        salesPool: effectivePool(room.salesPool, onlineReserved),
         operationalStatus: room.operationalStatus,
         occupancyStatus: room.occupancyStatus,
         housekeepingStatus: room.housekeepingStatus,

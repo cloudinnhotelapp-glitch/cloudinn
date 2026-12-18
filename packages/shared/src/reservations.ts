@@ -44,6 +44,26 @@ export const BOOKING_SOURCE_LABELS: Readonly<Record<BookingSource, string>> = {
   OTHER: 'Other',
 };
 
+// Who the guest came through (owner request 2026-12-18, chosen at check-in): direct, a travel agency or booking channel,
+// an agent or guide, or a company. Separate from the booking source (walk-ins keep the source "Walk-in").
+export const GUEST_TYPES = ['DIRECT', 'TRAVEL_AGENCY', 'AGENT', 'COMPANY'] as const;
+export type GuestType = (typeof GUEST_TYPES)[number];
+
+// Display labels for guest types.
+export const GUEST_TYPE_LABELS: Readonly<Record<GuestType, string>> = {
+  DIRECT: 'Direct',
+  TRAVEL_AGENCY: 'Travel agency (booking channel)',
+  AGENT: 'Agent (guide)',
+  COMPANY: 'Company guest',
+};
+
+// The label of the optional name entered with each guest type other than Direct.
+export const GUEST_TYPE_NAME_LABELS: Readonly<Record<Exclude<GuestType, 'DIRECT'>, string>> = {
+  TRAVEL_AGENCY: 'Agency or channel name',
+  AGENT: 'Agent or guide name',
+  COMPANY: 'Company name',
+};
+
 // How much of the estimated amount advances cover. "COVERED" never means the final bill is paid: the bill is settled at
 // checkout (Phase 6.6), when extra charges may be added.
 export type AdvanceStatus = 'NONE' | 'PARTIAL' | 'COVERED';
@@ -107,6 +127,10 @@ export interface ReservationListItem {
   adults: number;
   children: number;
   source: BookingSource | null;
+  /** Who the guest came through (chosen at check-in, owner request 2026-12-18); null on older bookings. */
+  guestType: GuestType | null;
+  /** The agency, agent, or company name, when given. */
+  guestTypeName: string | null;
   estimate: ReservationEstimate;
   createdAt: string;
   /** An hourly booking (owner request 2026-12-10): its hours and exact start and end; null for a nightly booking. */
@@ -139,6 +163,8 @@ export interface ReservationRoomDetail {
   extraBedRate: string;
   rateOverridden: boolean;
   rateOverrideReason: string | null;
+  /** Given free of charge at check-in (owner request 2026-12-18): room and extra beds at 0. */
+  complimentary: boolean;
   /** nights x nightlyRate + nights x extraBeds x extraBedRate. */
   amount: string;
   status: string;

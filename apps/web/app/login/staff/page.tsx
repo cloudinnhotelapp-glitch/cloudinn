@@ -7,7 +7,7 @@ import { AuthHeading, AuthLayout, AuthTopLink } from '@/components/auth/auth-lay
 import { StaffLoginForm } from '@/features/staff-portal/staff-login-form';
 
 // Browser tab title.
-export const metadata: Metadata = { title: 'Staff attendance login · CloudInn' };
+export const metadata: Metadata = { title: 'Staff attendance login · CloudMyHotel' };
 
 // Renders the Staff sign-in page.
 export default function StaffLoginPage() {

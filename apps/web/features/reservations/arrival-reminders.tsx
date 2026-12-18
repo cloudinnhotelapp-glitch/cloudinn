@@ -3,7 +3,7 @@
 // whatsapp"): a tab with the number of confirmed bookings checking in within 2 days that have not had their reminder,
 // and a panel listing each with a WhatsApp button. On the Dashboard the panel pops open by itself once a day per location
 // while bookings are due (closing it keeps it closed until the next day; other pages show only the tab and its count). Staff check the number and the prepared message; WhatsApp
-// opens with it (staff send it themselves; CloudInn sends nothing) and the booking is marked as reminded. Shown to users
+// opens with it (staff send it themselves; CloudMyHotel sends nothing) and the booking is marked as reminded. Shown to users
 // who handle reservations ("reservations.manage"). Refreshes on every page change, every minute, and on window focus.
 'use client';
 

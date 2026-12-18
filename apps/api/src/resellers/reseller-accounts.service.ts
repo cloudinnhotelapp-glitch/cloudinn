@@ -70,7 +70,7 @@ export class ResellerAccountsService {
         await tx.resellerApplication.update({ where: { id: application.id }, data: { resellerId: created.id } });
         await this.audit.record({ ...actor, action: 'reseller.created', entityType: 'Reseller', entityId: created.id, metadata: { username: created.username, email: created.email, status: created.status, type: created.type, applicationId: application.id } }, tx);
         await this.audit.record({ ...actor, action: 'reseller_application.account_created', entityType: 'ResellerApplication', entityId: application.id, metadata: { username: created.username } }, tx);
-        await notifyReseller(tx, created.id, { title: 'Welcome to CloudInn', body: 'Your reseller account was created. Sign in with the username and password the CloudInn team gave you.', link: '/reseller/dashboard' });
+        await notifyReseller(tx, created.id, { title: 'Welcome to CloudMyHotel', body: 'Your reseller account was created. Sign in with the username and password the CloudMyHotel team gave you.', link: '/reseller/dashboard' });
         return created.id;
       });
     } catch (error) {

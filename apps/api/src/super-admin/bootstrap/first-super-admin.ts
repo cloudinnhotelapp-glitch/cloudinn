@@ -11,7 +11,7 @@ import { normalizeEmail } from '../../auth/auth.constants.js';
 import { hashPassword } from '../../auth/password/argon2id.js';
 import { checkPasswordPolicy } from '../../auth/password/password-policy.js';
 
-// Fixed advisory-lock key for the first-admin bootstrap (the bytes of "CloudInn"); every run waits on this one lock.
+// Fixed advisory-lock key for the first-admin bootstrap (the bytes of "CloudMyHotel"); every run waits on this one lock.
 export const FIRST_SUPER_ADMIN_LOCK_KEY = 0x436c6f7564496e6en;
 
 // Name used when the operator leaves the name empty (same default as the development seed).

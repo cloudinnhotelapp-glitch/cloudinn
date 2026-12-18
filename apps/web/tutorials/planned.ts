@@ -1,7 +1,7 @@
 // The tutorial checklist (owner request 2026-12-05: "a complete list of tutorials covering every implemented business-user
 // feature"), one tutorial per operation, built from the business app's pages (app/(business)) and menu (nav-config.ts).
 // Each module is checked against the real screens (tutorials/explore.spec.ts) when its scripts are written; a "note"
-// says when an operation from the owner's list does not exist in CloudInn as described, or is covered by another video.
+// says when an operation from the owner's list does not exist in CloudMyHotel as described, or is covered by another video.
 // Scripted tutorials (modules/*.ts) are taken off this list automatically (catalog.ts).
 import type { PlannedTutorial } from './kit/types';
 
@@ -24,18 +24,18 @@ const M = 'M. Hotel Website Builder';
 const N = 'N. Enquiry Management';
 const O = 'O. Maintenance Management';
 const P = 'P. Business Settings';
-const Q = 'Q. Other CloudInn features';
+const Q = 'Q. Other CloudMyHotel features';
 
 export const PLANNED: PlannedTutorial[] = [
   // A. Getting Started
-  t(A, 'getting-started', 'sign-in', 'How to Sign In to CloudInn'),
-  t(A, 'getting-started', 'find-your-way-around', 'How to Find Your Way Around CloudInn'),
+  t(A, 'getting-started', 'sign-in', 'How to Sign In to CloudMyHotel'),
+  t(A, 'getting-started', 'find-your-way-around', 'How to Find Your Way Around CloudMyHotel'),
   t(A, 'getting-started', 'favourite-pages', 'How to Keep Your Favourite Pages at the Top of the Menu'),
   t(A, 'getting-started', 'account-menu-and-theme', 'How to Use Your Account Menu, Change the Theme, and Log Out'),
   t(A, 'getting-started', 'change-password', 'How to Change Your Password'),
-  t(A, 'subscription-and-account-access', 'subscription-details', 'How to Check Your CloudInn Subscription'),
+  t(A, 'subscription-and-account-access', 'subscription-details', 'How to Check Your CloudMyHotel Subscription'),
   t(A, 'getting-started', 'switch-location', 'How to Switch Between Hotel Locations', 'Only for users assigned to more than one location.'),
-  t(A, 'getting-started', 'business-profile', 'How to Update Your Hotel’s Details', 'The business profile itself is kept by CloudInn support; Admins edit their location’s details (covered in P).'),
+  t(A, 'getting-started', 'business-profile', 'How to Update Your Hotel’s Details', 'The business profile itself is kept by CloudMyHotel support; Admins edit their location’s details (covered in P).'),
 
   // B. Dashboard
   t(B, 'dashboard-overview', 'dashboard-room-status', 'How to Read the Dashboard Room Status Cards'),
@@ -68,7 +68,7 @@ export const PLANNED: PlannedTutorial[] = [
   t(D, 'guest-management', 'guest-history', 'How to View a Guest’s Stay History'),
   t(D, 'guest-management', 'upload-guest-id', 'How to Upload a Guest’s ID Document'),
   t(D, 'guest-management', 'scan-guest-id', 'How to Scan a Guest’s ID Document'),
-  t(D, 'guest-management', 'archive-guest', 'How to Remove (Archive) a Guest Record', 'Not in CloudInn: guest records are kept (they hold stays and bills) and cannot be removed.'),
+  t(D, 'guest-management', 'archive-guest', 'How to Remove (Archive) a Guest Record', 'Not in CloudMyHotel: guest records are kept (they hold stays and bills) and cannot be removed.'),
 
   // E. Reservations and Room Booking
   t(E, 'reservations-and-bookings', 'new-reservation', 'How to Create a New Room Reservation'),
@@ -101,7 +101,7 @@ export const PLANNED: PlannedTutorial[] = [
   t(G, 'check-out-process', 'checkout-final-bill', 'How to Review the Final Bill at Check-out'),
   t(G, 'discounts-and-additional-charges', 'checkout-extra-charges', 'How to Add Extra Charges at Check-out'),
   t(G, 'food-and-restaurant-billing', 'checkout-food-charges', 'How to Add Food Charges to a Room Bill'),
-  t(G, 'discounts-and-additional-charges', 'checkout-discount', 'How to Give a Discount at Check-out', 'Not in CloudInn as a free discount at check-out: a lower price is the Given rate (booking, check-in), a reward code, or a credit note on the bill (see H).'),
+  t(G, 'discounts-and-additional-charges', 'checkout-discount', 'How to Give a Discount at Check-out', 'Not in CloudMyHotel as a free discount at check-out: a lower price is the Given rate (booking, check-in), a reward code, or a credit note on the bill (see H).'),
   t(G, 'check-out-process', 'checkout-payment', 'How to Take Payment at Check-out'),
   t(G, 'check-out-process', 'checkout-partial-payment', 'How to Take a Part Payment'),
   t(G, 'check-out-process', 'checkout-invoice', 'How to Print or Send the Final Invoice'),
@@ -133,7 +133,7 @@ export const PLANNED: PlannedTutorial[] = [
   t(J, 'food-and-restaurant-billing', 'add-food-charge', 'How to Add a Food or Restaurant Charge to a Room'),
   t(J, 'food-and-restaurant-billing', 'food-on-bill', 'How to See Food Charges on the Guest Bill'),
   t(J, 'food-and-restaurant-billing', 'settle-food', 'How to Settle Food Charges', 'To be checked: food charges are settled with the room bill.'),
-  t(J, 'food-and-restaurant-billing', 'restaurant-bill', 'How to Create a Separate Restaurant Bill', 'Not in CloudInn as a separate restaurant bill; food is charged to a room stay.'),
+  t(J, 'food-and-restaurant-billing', 'restaurant-bill', 'How to Create a Separate Restaurant Bill', 'Not in CloudMyHotel as a separate restaurant bill; food is charged to a room stay.'),
 
   // K. Staff Management
   t(K, 'staff-management', 'add-staff', 'How to Register a Staff Member'),
@@ -177,7 +177,7 @@ export const PLANNED: PlannedTutorial[] = [
   t(N, 'enquiry-management', 'enquiry-follow-up', 'How to Schedule and Do Follow-ups'),
   t(N, 'enquiry-management', 'enquiry-reminders', 'How to Use Enquiry Follow-up Reminders'),
   t(N, 'enquiry-management', 'enquiry-whatsapp', 'How to Message a Customer on WhatsApp'),
-  t(N, 'enquiry-management', 'enquiry-to-booking', 'How to Turn an Enquiry into a Booking', 'To be checked: CloudInn marks the enquiry Booked; the booking itself is made in Reservations.'),
+  t(N, 'enquiry-management', 'enquiry-to-booking', 'How to Turn an Enquiry into a Booking', 'To be checked: CloudMyHotel marks the enquiry Booked; the booking itself is made in Reservations.'),
 
   // O. Maintenance Management
   t(O, 'maintenance-management', 'add-maintenance', 'How to Register a Maintenance Complaint'),
@@ -189,12 +189,12 @@ export const PLANNED: PlannedTutorial[] = [
   t(P, 'business-settings', 'location-details', 'How to Update Hotel (Location) Information'),
   t(P, 'business-settings', 'tax-settings', 'How to Set the Tax Rate and GSTIN'),
   t(P, 'business-settings', 'check-in-out-times', 'How to Set Standard Check-in and Check-out Times'),
-  t(P, 'business-settings', 'hotel-policies', 'How to Manage Hotel Policies', 'Not in CloudInn: there is no hotel policies screen; house rules can go in the website’s About text.'),
+  t(P, 'business-settings', 'hotel-policies', 'How to Manage Hotel Policies', 'Not in CloudMyHotel: there is no hotel policies screen; house rules can go in the website’s About text.'),
   t(P, 'business-settings', 'google-review-link', 'How to Add Your Google Review Link'),
 
-  // Q. Other features found in CloudInn
+  // Q. Other features found in CloudMyHotel
   t(Q, 'getting-started', 'help-center', 'How to Use the Help Center'),
   t(Q, 'billing-and-payments', 'assets', 'How to Keep a Register of Hotel Assets'),
   t(Q, 'reports-and-analytics', 'archived-records', 'How to Find Archived (Removed) Records', 'Not shown to hotels: the Archived page is no longer linked from the app, at the owner’s request.'),
-  t(Q, 'hotel-website-builder', 'whatsapp-ads', 'How to Send WhatsApp Advertisements', 'Not recorded yet: advertisements are sent on WhatsApp, which must first be set up for the business by CloudInn.'),
+  t(Q, 'hotel-website-builder', 'whatsapp-ads', 'How to Send WhatsApp Advertisements', 'Not recorded yet: advertisements are sent on WhatsApp, which must first be set up for the business by CloudMyHotel.'),
 ];

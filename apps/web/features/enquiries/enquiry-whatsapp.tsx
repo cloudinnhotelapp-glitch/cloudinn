@@ -1,5 +1,5 @@
 // "WhatsApp" follow-up for an enquiry (owner request 2026-11-30), used by the reminder bell and the Enquiries page:
-// staff check the number and the prepared message, WhatsApp opens with it (staff send it themselves; CloudInn sends
+// staff check the number and the prepared message, WhatsApp opens with it (staff send it themselves; CloudMyHotel sends
 // nothing), and the follow-up is recorded, which clears the reminder (or sets the next one, if ticked).
 'use client';
 
