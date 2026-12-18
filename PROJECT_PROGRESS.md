@@ -4634,6 +4634,10 @@ Owner: "on dashboard online tagged room not available for direct checkin until o
 - Rows already grew to their tallest box, but a filtered view without occupied rooms (e.g. Available or Online rooms) showed shorter boxes. From 640px up every Classic room box now has at least the height of a full occupied box (GRC, five details, "Checkout overdue", and the action): `min-height: 248px` on `.classic-room-card` (measured 246px with the real styles). Phones keep compact boxes, one per row.
 - Tests: Playwright `channel-manager.spec.ts` 2/2 (Classic, Online rooms filter: every box ≥ 247px and all equal), `classic-theme.spec.ts` 4/4, `room-dashboard.spec.ts` 5/5. Nothing committed, pushed, or deployed until the owner deploys.
 
+## 517. Registration sent screen: "Back to CloudMyHotel" button removed (owner request 2026-12-18 "remove this button")
+
+- The confirmation shown after Send Registration ends with the reference-number hint; the button linking to /home is gone (unused `next/link` import removed). Playwright `business-onboarding.spec.ts` 3/3. Web tsc and eslint clean. Nothing committed, pushed, or deployed until the owner deploys.
+
 ---
 
 ## 15. Exact next task

@@ -7,7 +7,6 @@
 // applicant gets a reference number. The header has the logo only, no Log in link (owner request 2026-12-18). Sent to POST /public/business-applications (the server checks everything again).
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   GRC_LIMITS,
@@ -665,9 +664,7 @@ function Success({ referenceNumber, email }: { referenceNumber: string; email: s
         ))}
       </ol>
       <p className="m-0 mt-6 text-xs text-slate-400">Keep the reference number for any questions about your registration.</p>
-      <Link href="/home" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#2d7d62] px-5 py-3 text-sm font-bold text-white no-underline hover:bg-[#236350]">
-        Back to {PRODUCT_NAME}
-      </Link>
+      {/* No "Back to CloudMyHotel" button here (owner request 2026-12-18 "remove this button"). */}
     </section>
   );
 }
