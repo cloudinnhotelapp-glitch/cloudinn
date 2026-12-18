@@ -4638,6 +4638,16 @@ Owner: "on dashboard online tagged room not available for direct checkin until o
 
 - The confirmation shown after Send Registration ends with the reference-number hint; the button linking to /home is gone (unused `next/link` import removed). Playwright `business-onboarding.spec.ts` 3/3. Web tsc and eslint clean. Nothing committed, pushed, or deployed until the owner deploys.
 
+## 518. Registration form: location card alignment on phones (owner request 2026-12-18 "fix alignment in mobile")
+
+- Number of rooms / Floors: Number of rooms gets the wider column (3fr/2fr), so its label stays on one line and both boxes line up.
+- Room types: on phones the room type has the -/+ buttons beside it and Rooms and Price (stretching to the edge) share the next line, so no label wraps even at 360px; on desktop one line as before. The buttons column is always 92px, so every room-type row lines up (rows with one or two buttons used to shift), and the - button is now 42px like +.
+- Checked on the local dev server at 360, 390, and 1280px (box tops measured equal per line, screenshots). Playwright `business-onboarding.spec.ts` 3/3. Web tsc and eslint clean. Nothing committed, pushed, or deployed until the owner deploys.
+
+## 519. Registration page heading smaller on phones (owner request 2026-12-18 "reduce font size little bit on mobile")
+
+- Below 640px: "Register your property" 26px (was 30px) and the intro 14px (was 16px); tablets and desktop unchanged (36px / 16px). Measured on the local dev server at 390px and 1280px, screenshot checked. Web eslint clean. Nothing committed, pushed, or deployed until the owner deploys.
+
 ---
 
 ## 15. Exact next task
