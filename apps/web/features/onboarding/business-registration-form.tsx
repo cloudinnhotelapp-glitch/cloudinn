@@ -287,7 +287,9 @@ export function BusinessRegistrationForm() {
   const v = values;
   const err = (key: string) => errors[key];
   const invalid = (key: string) => (errors[key] ? { 'aria-invalid': true as const, 'aria-describedby': `${id(key)}-error` } : {});
-  const white = `${inputClass} bg-white!`;
+  // Room type boxes: less side padding on phones, where the three share one line. Location fields use the same grey
+  // fields as the rest of the form now that locations have no box of their own (owner request 2026-12-19).
+  const compact = `${inputClass} px-2.5! sm:px-4!`;
   const totalRooms = v.branches.reduce((sum, branch) => sum + (WHOLE.test(branch.rooms) ? Number(branch.rooms) : 0), 0);
   const grcPreview =
     wholeIn(v.grcStartNumber, GRC_LIMITS.minStart, GRC_LIMITS.maxStart) && wholeIn(v.grcDigits, GRC_LIMITS.minDigits, GRC_LIMITS.maxDigits) ? formatCustomGrc(v.grcPrefix.trim().toUpperCase(), Number(v.grcDigits), Number(v.grcStartNumber)) : '';
@@ -456,14 +458,15 @@ export function BusinessRegistrationForm() {
                   </div>
                 </fieldset>
                 {v.stayTimingPolicy === 'FIXED_TIMES' ? (
-                  <>
+                  // Side by side on every screen (owner request 2026-12-19 "align in single line on mobile").
+                  <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:gap-4 [&>*]:min-w-0">
                     <Field id={id('checkInTime')} label="Check-in time" required error={err('checkInTime')}>
                       <input id={id('checkInTime')} type="time" className={inputClass} value={v.checkInTime} onChange={(e) => set('checkInTime', e.target.value)} {...invalid('checkInTime')} />
                     </Field>
                     <Field id={id('checkOutTime')} label="Check-out time" required error={err('checkOutTime')}>
                       <input id={id('checkOutTime')} type="time" className={inputClass} value={v.checkOutTime} onChange={(e) => set('checkOutTime', e.target.value)} {...invalid('checkOutTime')} />
                     </Field>
-                  </>
+                  </div>
                 ) : (
                   <p className="m-0 text-sm text-slate-500 sm:col-span-2">Each day is counted 24 hours from the guest’s arrival time.</p>
                 )}
@@ -474,7 +477,8 @@ export function BusinessRegistrationForm() {
                   {v.branches.map((branch, b) => {
                     const key = (field: string) => `branches.${b}.${field}`;
                     return (
-                      <section key={b} aria-label={`Location ${b + 1}`} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                      <section key={b} aria-label={`Location ${b + 1}`} className="border-t border-slate-200 pt-4 first:border-t-0 first:pt-0">
+                        {/* No box around each location (owner request 2026-12-19); a thin line separates a second location from the first. */}
                         <div className="mb-3 flex items-center justify-between gap-2">
                           <h3 className="m-0 text-sm font-extrabold uppercase tracking-wide text-slate-600">Location {b + 1}</h3>
                           {v.branches.length > 1 && (
@@ -494,20 +498,20 @@ export function BusinessRegistrationForm() {
                         </div>
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                           <Field id={id(key('name'))} label="Location name" required error={err(key('name'))}>
-                            <input id={id(key('name'))} className={white} maxLength={160} placeholder={b === 0 ? 'Green Valley Munnar' : ''} value={branch.name} onChange={(e) => setBranch(b, 'name', e.target.value)} {...invalid(key('name'))} />
+                            <input id={id(key('name'))} className={inputClass} maxLength={160} placeholder={b === 0 ? 'Green Valley Munnar' : ''} value={branch.name} onChange={(e) => setBranch(b, 'name', e.target.value)} {...invalid(key('name'))} />
                           </Field>
                           {/* Number of rooms gets the wider column, so its label stays on one line on phones and both boxes line up (owner request 2026-12-18 "fix alignment in mobile"). */}
                           <div className="grid grid-cols-[3fr_2fr] gap-3 [&>*]:min-w-0">
                             <Field id={id(key('rooms'))} label="Number of rooms" required error={err(key('rooms'))}>
-                              <input id={id(key('rooms'))} inputMode="numeric" className={white} maxLength={5} value={branch.rooms} onChange={(e) => setBranch(b, 'rooms', e.target.value.replace(/\D/g, ''))} {...invalid(key('rooms'))} />
+                              <input id={id(key('rooms'))} inputMode="numeric" className={inputClass} maxLength={5} value={branch.rooms} onChange={(e) => setBranch(b, 'rooms', e.target.value.replace(/\D/g, ''))} {...invalid(key('rooms'))} />
                             </Field>
                             <Field id={id(key('floors'))} label="Floors" error={err(key('floors'))}>
-                              <input id={id(key('floors'))} inputMode="numeric" className={white} maxLength={3} value={branch.floors} onChange={(e) => setBranch(b, 'floors', e.target.value.replace(/\D/g, ''))} {...invalid(key('floors'))} />
+                              <input id={id(key('floors'))} inputMode="numeric" className={inputClass} maxLength={3} value={branch.floors} onChange={(e) => setBranch(b, 'floors', e.target.value.replace(/\D/g, ''))} {...invalid(key('floors'))} />
                             </Field>
                           </div>
                           <div className="sm:col-span-2">
                             <Field id={id(key('address'))} label="Location address" required error={err(key('address'))}>
-                              <textarea id={id(key('address'))} rows={2} className={`${white} min-h-20 resize-y`} maxLength={300} value={branch.address} onChange={(e) => setBranch(b, 'address', e.target.value)} {...invalid(key('address'))} />
+                              <textarea id={id(key('address'))} rows={2} className={`${inputClass} min-h-20 resize-y`} maxLength={300} value={branch.address} onChange={(e) => setBranch(b, 'address', e.target.value)} {...invalid(key('address'))} />
                             </Field>
                           </div>
                         </div>
@@ -516,29 +520,29 @@ export function BusinessRegistrationForm() {
                           {branch.roomTypes.map((type, t) => {
                             const tk = (field: string) => key(`roomTypes.${t}.${field}`);
                             return (
-                              <li key={t} role="group" aria-label={`Location ${b + 1} room type ${t + 1}`} className="grid grid-cols-[1fr_1fr_92px] items-start gap-2 sm:grid-cols-[2fr_1fr_1fr_92px] [&>*]:min-w-0">
-                                {/* Phones: the room type with the -/+ buttons beside it, then rooms and price (stretching to the edge) on the next line, so no label wraps (owner request 2026-12-18 "fix alignment in mobile"). Desktop: one line. The buttons column is always 92px (room for - and +), so every row lines up. */}
-                                <div className="col-span-2 sm:col-span-1">
+                              <li key={t} role="group" aria-label={`Location ${b + 1} room type ${t + 1}`} className={`grid items-start gap-1.5 sm:gap-2 [&>*]:min-w-0 ${branch.roomTypes.length > 1 ? 'grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_minmax(0,1.3fr)_68px] sm:grid-cols-[2fr_1fr_1fr_92px]' : 'grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.3fr)_32px] sm:grid-cols-[2fr_1fr_1fr_42px]'}`}>
+                                {/* One line on every screen (owner request 2026-12-19 "align all fields in one row reduce plus button size"): on phones the boxes have less side padding, the price label is shortened, the room type box is the widest, and the -/+ buttons are 32px (42px from 640px). The buttons column is only as wide as the buttons the location shows (just + with one room type), and the same for all its rows, so they line up. */}
+                                <div>
                                   <Field id={id(tk('name'))} label="Room type" error={err(tk('name'))}>
-                                    <input id={id(tk('name'))} className={white} maxLength={80} placeholder="Deluxe" value={type.name} onChange={(e) => setRoomType(b, t, 'name', e.target.value)} {...invalid(tk('name'))} />
+                                    <input id={id(tk('name'))} className={compact} maxLength={80} placeholder="Deluxe" value={type.name} onChange={(e) => setRoomType(b, t, 'name', e.target.value)} {...invalid(tk('name'))} />
                                   </Field>
                                 </div>
                                 <Field id={id(tk('rooms'))} label="Rooms" error={err(tk('rooms'))}>
-                                  <input id={id(tk('rooms'))} inputMode="numeric" className={white} maxLength={5} value={type.rooms} onChange={(e) => setRoomType(b, t, 'rooms', e.target.value.replace(/\D/g, ''))} {...invalid(tk('rooms'))} />
+                                  <input id={id(tk('rooms'))} inputMode="numeric" className={compact} maxLength={5} value={type.rooms} onChange={(e) => setRoomType(b, t, 'rooms', e.target.value.replace(/\D/g, ''))} {...invalid(tk('rooms'))} />
                                 </Field>
-                                <div className="col-span-2 sm:col-span-1">
-                                  <Field id={id(tk('rate'))} label="Price / night (₹)" error={err(tk('rate'))}>
-                                    <input id={id(tk('rate'))} inputMode="decimal" className={white} maxLength={11} placeholder="2500" value={type.rate} onChange={(e) => setRoomType(b, t, 'rate', e.target.value.replace(/[^\d.]/g, ''))} {...invalid(tk('rate'))} />
+                                <div>
+                                  <Field id={id(tk('rate'))} label={<><span className="sm:hidden">Price (₹)</span><span className="hidden sm:inline">Price / night (₹)</span></>} error={err(tk('rate'))}>
+                                    <input id={id(tk('rate'))} inputMode="decimal" className={compact} maxLength={11} placeholder="2500" value={type.rate} onChange={(e) => setRoomType(b, t, 'rate', e.target.value.replace(/[^\d.]/g, ''))} {...invalid(tk('rate'))} />
                                   </Field>
                                 </div>
                                 {/* Just a + button beside the last price, level with the boxes (owner requests 2026-12-18 "only plus button align
                                     besides price field", "fix alignment": 22px is the label height plus its gap; on phones too). */}
-                                <div className="col-start-3 row-start-1 flex justify-end gap-2 pt-[22px] sm:col-start-auto sm:row-start-auto">
+                                <div className="flex justify-end gap-1 pt-[26px] sm:gap-2 sm:pt-[22px]">
                                   {branch.roomTypes.length > 1 && (
                                     <Button
                                       variant="softDanger"
                                       size="sm"
-                                      className="h-[42px] w-[42px] justify-center p-0!"
+                                      className="h-8 w-8 justify-center p-0! sm:h-[42px] sm:w-[42px]"
                                       aria-label={`Remove location ${b + 1} room type ${t + 1}`}
                                       onClick={() => {
                                         setRoomTypes(b, (types) => types.filter((_, j) => j !== t));
@@ -552,7 +556,7 @@ export function BusinessRegistrationForm() {
                                     <Button
                                       variant="secondary"
                                       size="sm"
-                                      className="h-[42px] w-[42px] justify-center p-0!"
+                                      className="h-8 w-8 justify-center p-0! sm:h-[42px] sm:w-[42px]"
                                       aria-label={`Add room type to location ${b + 1}`}
                                       title="Add room type"
                                       onClick={() => setRoomTypes(b, (types) => [...types, { ...EMPTY_ROOM_TYPE }])}
@@ -622,7 +626,8 @@ function Section({ title, icon, intro, children }: { title: string; icon: IconNa
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="border-t border-slate-200 pt-8 first-of-type:border-t-0 first-of-type:pt-0">
-      <div className="mb-4 flex items-start gap-3">
+      {/* The icon is centred on the title (and intro) beside it (owner request 2026-12-19 "fix icon text alignment"). */}
+      <div className="mb-4 flex items-center gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-[#2d7d62]">
           <Icon name={icon} className="h-5 w-5" />
         </span>

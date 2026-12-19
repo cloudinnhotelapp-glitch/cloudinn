@@ -747,6 +747,8 @@ model BusinessUser {
   redeemedRewards               GuestReward[]            @relation("GuestRewardRedeemedBy")
   assistantConversations        AssistantConversation[]
   assistantActions              AssistantAction[]
+  staffDocuments                StaffDocument[]          @relation("StaffDocumentOf")
+  uploadedStaffDocuments        StaffDocument[]          @relation("StaffDocumentUploadedBy")
 
   @@unique([id, businessId])
   @@unique([businessId, employeeCode])
@@ -970,6 +972,33 @@ model GuestDocument {
 
   @@index([guestId])
   @@map("guest_documents")
+}
+
+/// Stores metadata for one uploaded staff ID proof (owner request 2026-12-19: "staff registration add staff proof upload
+/// mandatory"); the file itself lives in private storage, never in PostgreSQL. Same rules as guest ID documents.
+model StaffDocument {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  businessId       String            @db.Uuid
+  /// The employee (Staff or Receptionist) the proof belongs to.
+  staffUserId      String            @db.Uuid
+  documentType     GuestDocumentType
+  /// Randomized private object key; never derived from the employee's name or the original file name.
+  storageKey       String            @unique @db.VarChar(255)
+  originalFileName String            @db.VarChar(255)
+  contentType      String            @db.VarChar(100)
+  sizeBytes        Int
+  sha256           String            @db.Char(64)
+  uploadedByUserId String            @db.Uuid
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  /// Soft deletion keeps the record for audit purposes.
+  deletedAt        DateTime?         @db.Timestamptz(3)
+
+  staff      BusinessUser @relation("StaffDocumentOf", fields: [staffUserId, businessId], references: [id, businessId])
+  uploadedBy BusinessUser @relation("StaffDocumentUploadedBy", fields: [uploadedByUserId, businessId], references: [id, businessId])
+
+  @@index([staffUserId])
+  @@index([businessId])
+  @@map("staff_documents")
 }
 
 // ───────────────────────────── Reservations and stays ─────────────────────────────

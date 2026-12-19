@@ -4648,6 +4648,47 @@ Owner: "on dashboard online tagged room not available for direct checkin until o
 
 - Below 640px: "Register your property" 26px (was 30px) and the intro 14px (was 16px); tablets and desktop unchanged (36px / 16px). Measured on the local dev server at 390px and 1280px, screenshot checked. Web eslint clean. Nothing committed, pushed, or deployed until the owner deploys.
 
+## 520. Walk-in check-in: colour key above the room boxes (owner request 2026-12-19 "move this section to above room boxes")
+
+- The legend (Available, Needs cleaning (can be chosen), Occupied, Reserved, Maintenance, plus Not sold by the hour for hourly stays) now sits between the room selection line and the room grid, for single and group check-in. Playwright `check-in.spec.ts` 6/6, `hourly-stays.spec.ts` 4/4. Web tsc and eslint clean. Nothing committed, pushed, or deployed until the owner deploys.
+
+## 521. Staff Registration: ID proof required (2026-12-19)
+
+Owner request: "staff registration add staff proof upload mandatory".
+
+- **Form** (`apps/web/features/staff-portal/staff-management-view.tsx`): new required "ID proof" section in the Required details box — proof type (Aadhaar, Passport, National ID, Driving licence, Visa, Other) and a file (JPG, PNG, or PDF, up to 5 MB). Save is refused with "Upload the staff ID proof." until a file is chosen. The proof uploads right after the employee is saved; if that upload fails, the employee stays saved, the form switches to editing them and says to select Update to try again.
+- **Editing**: saved proofs are listed with View (opens in a new tab through the signed-in session) and Delete (hidden for the last proof). An employee with no proof cannot be updated until one is added. "Add another file" adds more (up to 5).
+- **List**: employees without a proof (everyone registered before today) show an amber "ID proof missing" badge next to the name.
+- **API** (`apps/api/src/staff/accounts/staff-documents.ts`): `GET/POST /staff-accounts/:accountId/documents`, `GET …/:documentId/content`, `DELETE …/:documentId`. Needs `staff.manage` (Admin, Manager), and the employee must be a Staff/Receptionist at the active location (other businesses get 404). Files are checked like guest documents, pictures are stored as WebP, kept privately under `staff-documents/<businessId>/<uuid>`, max 5 per employee, the last proof cannot be deleted (409). Audit: `staff_document.uploaded/viewed/deleted`, never file names. `StaffAccount.proofCount` added to the staff list.
+- **Purge**: permanently deleting a user removes their proofs and files; a user who uploaded other employees' proofs is kept (named-records blocker). Deleting a business removes all proofs and files.
+- **Not enforced by the server at registration**: the register request itself stays JSON, so the requirement is enforced in the form (and on edit); the server stores and protects the proofs. Accounts created another way (API, Super Admin) can still lack one and show the badge.
+- **Migration** `20261219100000_staff_documents` (additive: new table `staff_documents`, indexes, FKs; no DROP). Applied to local dev and local test DBs only. **Not on Neon** — needs owner approval before deploying this code, or the staff list will fail in production.
+- **Checks run**: API e2e staff-documents 3/3 (new), staff-accounts + staff-settings + housekeeping + archive + deletion + guest-documents 54/54, archive 7/7 after adding proof checks; API unit 280/280; API tsc + oxlint clean; web tsc + eslint clean; Playwright staff-portal 11/11 (registers with a PNG and a PDF proof), required-fields 1/1.
+- Nothing committed, pushed, or deployed; stays local until the owner deploys.
+
+## 522. iPhone field zoom fix, smaller field text on phones, registration locations without a box (2026-12-19)
+
+Owner requests: "on iphone scroll issue while clicking on text field .reduce fonsize little small on all text fields on mobile" and "remove box sweperation for this section" (registration Locations).
+
+- **iPhone scroll/zoom**: Safari on iPhone/iPad zooms in and scrolls whenever a field with text under 16px is tapped. New early script `apps/web/lib/ios-input-zoom.ts` (loaded in `app/layout.tsx`) adds `maximum-scale=1` to the viewport on iOS only, which stops the automatic zoom; pinch zoom still works on iOS. Android and desktop are unchanged (Android would block pinch zoom with that setting).
+- **Field text on phones**: every shared form field (`.ui-input`, including the number inside the phone box) is 13px instead of 14px below 640px wide, in both themes (`app/globals.css`, end of file).
+- **Registration Locations**: each location no longer has its own grey box (`features/onboarding/business-registration-form.tsx`); a thin line separates a second location from the first.
+- **Not verified on a real iPhone**: the zoom fix is the standard Safari behaviour, but I could not test it on a device here; please check on the iPhone.
+- **Checks run**: web tsc + eslint clean; Playwright business-onboarding 3/3, required-fields 1/1 (screenshot checked).
+- Nothing committed, pushed, or deployed; stays local until the owner deploys.
+
+## 523. Registration form on phones: room types and times on one line, grey location fields, centred section icons (2026-12-19)
+
+Owner requests (screenshots): "align all fields in one row reduce plus button size to adjust", "align in single line on mobile" (check-in/check-out time), "make room type field large adjust reduce plus buttom and field spacing", "fields background color like other fields", "fix icon text alignment".
+
+All in `apps/web/features/onboarding/business-registration-form.tsx` (plus `components/ui/fields.tsx`: a field label may now hold a shorter phone version).
+- **Room types**: room type, rooms, and price share one line on every screen. On phones the room type box is the widest, the boxes have less side padding, the price label reads "Price (₹)" ("Price / night (₹)" from 640px), the gaps are smaller, and the −/+ buttons are 32px (42px from 640px). The buttons column is only as wide as the buttons the location shows (just + with one room type) and the same for all its rows, so they line up.
+- **Check-in / check-out time**: side by side on phones too.
+- **Location fields**: the same grey background as the other fields (they were white for the box removed in note 522).
+- **Section headers**: the icon is centred on the title and intro beside it.
+- **Checks run**: web tsc + eslint clean; screenshots at 360px and 1280px (no sideways scrolling); Playwright business-onboarding 3/3; required-fields failed once on the Conference Hall form (not touched here; it waited for that page's required box) and passed 1/1 on the rerun.
+- Nothing committed, pushed, or deployed; stays local until the owner deploys.
+
 ---
 
 ## 15. Exact next task

@@ -1904,3 +1904,15 @@ select:not([multiple]):not([size]) {
 [data-field][data-invalid] .ui-input {
   border-color: rgb(248 113 113) !important;
 }
+
+/* Smaller text in form fields on phones (owner request 2026-12-19 "reduce fonsize little small on all text fields on
+   mobile"): 13px instead of 14px, in both themes, including the number inside the phone box. iPhone Safari would zoom in
+   on such fields; lib/ios-input-zoom.ts stops that. */
+@media (max-width: 639.98px) {
+  .ui-input,
+  .ui-input input,
+  :root[data-ui="classic"] :is(.business-app, .console-app) .ui-input,
+  :root[data-ui="classic"] :is(.business-app, .console-app) .ui-input input {
+    font-size: 13px;
+  }
+}

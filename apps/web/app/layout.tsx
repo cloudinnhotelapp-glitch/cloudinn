@@ -6,6 +6,7 @@ import { FormKeyboard } from '@/components/form-keyboard';
 import { TableCardLabels } from '@/components/layout/table-card-labels';
 import { EXTENSION_ATTRIBUTE_SCRIPT } from '@/lib/extension-attributes';
 import { LANGUAGE_BOOT_SCRIPT } from '@/lib/i18n/language';
+import { IOS_INPUT_ZOOM_SCRIPT } from '@/lib/ios-input-zoom';
 import { PICKER_INPUT_SCRIPT } from '@/lib/picker-inputs';
 import { ZOOM_BOOT_SCRIPT } from '@/lib/zoom';
 import './globals.css';
@@ -44,6 +45,8 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <script dangerouslySetInnerHTML={{ __html: EXTENSION_ATTRIBUTE_SCRIPT }} />
         {/* Opens a date or time box's picker from a click anywhere in the box, not only its icon (see lib/picker-inputs.ts). */}
         <script dangerouslySetInnerHTML={{ __html: PICKER_INPUT_SCRIPT }} />
+        {/* Stops iPhone Safari zooming and scrolling the page when a text field is tapped (see lib/ios-input-zoom.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: IOS_INPUT_ZOOM_SCRIPT }} />
       </head>
       <body className="flex min-h-full flex-col">
         {children}

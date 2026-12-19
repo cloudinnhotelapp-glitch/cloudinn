@@ -189,6 +189,8 @@ describe('Archived list and permanent delete (e2e)', () => {
       await login(plain);
       await prisma.attendanceRecord.create({ data: { businessId: tenant.businessId, locationId: location.id, userId: plain.id, attendanceDate: day('2020-04-01'), source: 'CORRECTION' } });
       await prisma.staffLeaveDay.create({ data: { businessId: tenant.businessId, userId: plain.id, leaveDate: day('2020-04-02'), approvedByUserId: named.id } });
+      // Their ID proof (owner request 2026-12-19) goes with them; the uploader keeps their name on it and stays.
+      await prisma.staffDocument.create({ data: { businessId: tenant.businessId, staffUserId: plain.id, documentType: 'AADHAAR', storageKey: `staff-documents/test-${randomUUID()}`, originalFileName: 'id.pdf', contentType: 'application/pdf', sizeBytes: 1, sha256: '0'.repeat(64), uploadedByUserId: named.id } });
       const auditAboutPlain = await prisma.auditLog.count({ where: { businessUserId: plain.id } });
       expect(auditAboutPlain).toBeGreaterThan(0);
 
@@ -199,16 +201,18 @@ describe('Archived list and permanent delete (e2e)', () => {
       expect(blocked.action).toBe('BLOCKED');
       expect(blocked.blockers[0]).toContain('reservations created');
       expect(blocked.blockers[0]).toContain('payments recorded');
+      expect(blocked.blockers[0]).toContain("1 other employees' ID proofs uploaded");
       await del(`/archived/business-users/${named.id}`).expect(409);
       expect(await prisma.businessUser.count({ where: { id: named.id } })).toBe(1);
 
       const allowed = await purgeCheck(`business-users/${plain.id}`);
       expect(allowed.action).toBe('DELETE');
-      expect(allowed.linked).toEqual(expect.arrayContaining([{ label: 'Attendance records', count: 1 }, { label: 'Leave days', count: 1 }]));
+      expect(allowed.linked).toEqual(expect.arrayContaining([{ label: 'Attendance records', count: 1 }, { label: 'Leave days', count: 1 }, { label: 'ID proofs', count: 1 }]));
       await del(`/archived/business-users/${plain.id}`).expect(200);
       expect(await prisma.businessUser.count({ where: { id: plain.id } })).toBe(0);
       expect(await prisma.attendanceRecord.count({ where: { userId: plain.id } })).toBe(0);
       expect(await prisma.staffLeaveDay.count({ where: { userId: plain.id } })).toBe(0);
+      expect(await prisma.staffDocument.count({ where: { staffUserId: plain.id } })).toBe(0);
       expect(await prisma.auditLog.count({ where: { businessUserId: plain.id } })).toBe(0);
       expect(await prisma.auditLog.count({ where: { entityId: plain.id, action: 'business_user.purged' } })).toBe(1);
 
@@ -259,6 +263,7 @@ describe('Archived list and permanent delete (e2e)', () => {
       await prisma.advertisement.create({
         data: { businessId: tenant.businessId, title: 'Offer', imageStorageKey: `ads/test-${randomUUID()}`, imageContentType: 'image/png', imageSizeBytes: 1, imageSha256: '0'.repeat(64), originalFileName: 'a.png', createdByUserId: tenant.users.ADMIN.id, deletedAt: new Date() },
       });
+      await prisma.staffDocument.create({ data: { businessId: tenant.businessId, staffUserId: tenant.users.RECEPTIONIST.id, documentType: 'PASSPORT', storageKey: `staff-documents/test-${randomUUID()}`, originalFileName: 'id.pdf', contentType: 'application/pdf', sizeBytes: 1, sha256: '0'.repeat(64), uploadedByUserId: tenant.users.ADMIN.id } });
       await login(tenant.users.MANAGER);
 
       // Only archived businesses can be purged.

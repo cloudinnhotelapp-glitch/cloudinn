@@ -314,6 +314,7 @@ export class PurgeService {
       { label: 'payouts recorded', count: await db.payout.count({ where: { createdByUserId: u } }) },
       { label: 'enquiries recorded', count: await db.enquiry.count({ where: { createdByUserId: u } }) },
       { label: 'hotel assets recorded', count: await db.hotelAsset.count({ where: { createdByUserId: u } }) },
+      { label: "other employees' ID proofs uploaded", count: await db.staffDocument.count({ where: { uploadedByUserId: u, staffUserId: { not: u } } }) },
       { label: 'asset documents uploaded', count: await db.hotelAssetDocument.count({ where: { uploadedByUserId: u } }) },
       { label: 'maintenance issues reported or resolved', count: await db.maintenanceIssue.count({ where: { OR: [{ reportedByUserId: u }, { resolvedByUserId: u }] } }) },
       { label: 'maintenance scheduled or marked done', count: await db.maintenanceSchedule.count({ where: { OR: [{ createdByUserId: u }, { lastDoneByUserId: u }] } }) },
@@ -341,6 +342,7 @@ export class PurgeService {
         { label: 'Leave days', count: await db.staffLeaveDay.count({ where: own }) },
         { label: 'Salary statements', count: await db.salaryStatement.count({ where: own }) },
         { label: 'Shift days', count: await db.staffShiftAssignment.count({ where: own }) },
+        { label: 'ID proofs', count: await db.staffDocument.count({ where: { staffUserId: u } }) },
       ]),
       'This user cannot be deleted permanently.',
     );
@@ -485,6 +487,9 @@ export class PurgeService {
   private async removeUser(tx: Tx, userId: string): Promise<string[]> {
     const own = { userId };
     const files = (await tx.attendanceRecord.findMany({ where: own, select: { selfieStorageKey: true, checkOutSelfieStorageKey: true } })).flatMap((row) => [row.selfieStorageKey, row.checkOutSelfieStorageKey]);
+    // Their own ID proofs (owner request 2026-12-19), deleted ones included.
+    files.push(...(await tx.staffDocument.findMany({ where: { staffUserId: userId }, select: { storageKey: true } })).map((row) => row.storageKey));
+    await tx.staffDocument.deleteMany({ where: { staffUserId: userId } });
     await tx.attendanceRecord.updateMany({ where: { closedByUserId: userId }, data: { closedByUserId: null } });
     await tx.attendanceCorrection.updateMany({ where: { reviewedByUserId: userId }, data: { reviewedByUserId: null } });
     await tx.bill.updateMany({ where: { finalizedByUserId: userId }, data: { finalizedByUserId: null } });
@@ -557,6 +562,9 @@ export class PurgeService {
     await tx.userFavourite.deleteMany({ where: b });
     await tx.businessUserSession.deleteMany({ where: b });
     await tx.userLocationAssignment.deleteMany({ where: b });
+    // Staff ID proofs (owner request 2026-12-19).
+    files.push(...(await tx.staffDocument.findMany({ where: b, select: { storageKey: true } })).map((row) => row.storageKey));
+    await tx.staffDocument.deleteMany({ where: b });
     await tx.businessUser.deleteMany({ where: b });
     await tx.staffDesignation.deleteMany({ where: b });
     await tx.staffDepartment.deleteMany({ where: b });

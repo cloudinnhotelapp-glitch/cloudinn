@@ -26,7 +26,8 @@ export const searchInputClass =
 // Props for a labelled field.
 export interface FieldProps {
   id: string;
-  label: string;
+  /** Usually plain text; may hold a shorter phone version of the text (see the registration room types). */
+  label: ReactNode;
   error?: string;
   hint?: string;
   required?: boolean;

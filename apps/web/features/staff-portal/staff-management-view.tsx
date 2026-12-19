@@ -6,9 +6,13 @@
 // the business login with their email; a password creates the login, and without one the employee is registered
 // with no login. When editing, a password replaces the current one, and the login can be removed. Passwords are sent once
 // and stored only as a hash. The server checks everything again.
+// An ID proof (JPG, PNG, or PDF up to 5 MB) is required for every employee (owner request 2026-12-19): it is uploaded
+// right after the employee is saved; when editing, the saved proofs are listed (view, delete; the last one stays) and
+// more can be added. Employees registered before then show "ID proof missing" until one is uploaded.
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { GUEST_DOCUMENT_ACCEPT, GUEST_DOCUMENT_CONTENT_TYPES, GUEST_DOCUMENT_MAX_BYTES, GUEST_DOCUMENT_TYPE_LABELS, GUEST_DOCUMENT_TYPES, STAFF_DOCUMENT_MAX_PER_STAFF, type GuestDocumentType, type StaffDocumentSummary } from '@hms/shared';
 import { PagedRows } from '@/components/ui/paged-rows';
 import type { ManagedAccountRole, StaffAccount, StaffDepartmentSummary } from '@hms/shared';
 import { Button } from '@/components/ui/button';
@@ -21,7 +25,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
 import { formatDay } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
-import { apiRequest, errorMessages, FormValidationError } from '@/lib/api-client';
+import { apiBlob, apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
 import { PhoneInput } from '@/components/ui/phone-input';
 
 // Values of the registration form.
@@ -79,6 +83,12 @@ function StaffRegistration() {
   const [addingDepartment, setAddingDepartment] = useState(false);
   const [newDepartment, setNewDepartment] = useState('');
   const [newDesignation, setNewDesignation] = useState('');
+  // The ID proof to upload with the save, and the saved proofs of the employee being edited.
+  const [proofType, setProofType] = useState<GuestDocumentType>('AADHAAR');
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofInputKey, setProofInputKey] = useState(0);
+  const [deletingProof, setDeletingProof] = useState<StaffDocumentSummary | null>(null);
+  const proofs = useApiQuery<StaffDocumentSummary[]>(editing ? `/staff-accounts/${editing.id}/documents` : null);
   const set = <K extends keyof RegistrationForm>(key: K, value: RegistrationForm[K]) => setForm((current) => ({ ...current, [key]: value }));
   const departments = (settings.data ?? []).filter((department) => department.isActive || department.id === form.departmentId);
   const designations = (settings.data?.find((department) => department.id === form.departmentId)?.designations ?? []).filter((designation) => designation.isActive || designation.id === form.designationId);
@@ -88,6 +98,7 @@ function StaffRegistration() {
     setEditing(account);
     setChangingPassword(false);
     setErrors([]);
+    clearProof();
     setForm({ role: account.role, departmentId: account.departmentId ?? '', designationId: account.designationId ?? '', name: account.name, phone: account.phone ?? '', email: account.email ?? '', joiningDate: account.joiningDate ?? '', employeeCode: account.employeeCode ?? '', locationIds: account.locations.map((l) => l.id), username: account.username ?? '', password: '' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -97,7 +108,37 @@ function StaffRegistration() {
     setEditing(null);
     setChangingPassword(false);
     setErrors([]);
+    clearProof();
     setForm(emptyForm(info?.activeLocationId ?? null));
+  }
+
+  // Forgets the chosen ID proof file.
+  function clearProof() {
+    setProofFile(null);
+    setProofType('AADHAAR');
+    setProofInputKey((key) => key + 1);
+  }
+
+  // Uploads the chosen ID proof for an employee.
+  async function uploadProof(accountId: string) {
+    const data = new FormData();
+    data.append('documentType', proofType);
+    data.append('file', proofFile!);
+    await apiUpload<StaffDocumentSummary>(`/staff-accounts/${accountId}/documents`, data);
+  }
+
+  // Opens a saved ID proof in a new tab (the file is fetched with the session, never through a public link).
+  async function viewProof(accountId: string, document: StaffDocumentSummary) {
+    const tab = window.open('', '_blank');
+    try {
+      const url = URL.createObjectURL(await apiBlob(`/staff-accounts/${accountId}/documents/${document.id}/content`));
+      if (tab) tab.location.assign(url);
+      else window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      tab?.close();
+      setErrors(errorMessages(error));
+    }
   }
 
   // Checks and saves the registration.
@@ -112,6 +153,11 @@ function StaffRegistration() {
     else if (form.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) problems.push('Enter a valid email address, or leave it empty.');
     if (editing && editing.loginEnabled && form.role !== editing.role) problems.push('Remove the login first, then change the role.');
     if (form.locationIds.length === 0) problems.push('Choose at least one location.');
+    const savedProofs = editing ? (proofs.data?.length ?? editing.proofCount) : 0;
+    if (!proofFile && savedProofs === 0) problems.push('Upload the staff ID proof.');
+    if (proofFile && !(GUEST_DOCUMENT_CONTENT_TYPES as readonly string[]).includes(proofFile.type)) problems.push('The ID proof must be a JPG, PNG, or PDF file.');
+    else if (proofFile && proofFile.size > GUEST_DOCUMENT_MAX_BYTES) problems.push('The ID proof must be 5 MB or smaller.');
+    if (proofFile && savedProofs >= STAFF_DOCUMENT_MAX_PER_STAFF) problems.push(`This employee already has ${STAFF_DOCUMENT_MAX_PER_STAFF} ID proofs. Delete one before adding another.`);
     // The login: a password creates it (or replaces the current one); Staff need a username or an email.
     const username = form.role === 'STAFF' ? form.username.trim().toLowerCase() : '';
     const hasLogin = Boolean(editing?.loginEnabled);
@@ -137,12 +183,23 @@ function StaffRegistration() {
     try {
       if (!editing) {
         // A new employee and (with a password) their login, in one step.
-        await apiRequest('POST', '/staff-accounts', { body: { ...body, ...(form.password ? { temporaryPassword: form.password, ...(username ? { username } : {}) } : {}) } });
+        const created = await apiRequest<StaffAccount>('POST', '/staff-accounts', { body: { ...body, ...(form.password ? { temporaryPassword: form.password, ...(username ? { username } : {}) } : {}) } });
+        try {
+          await uploadProof(created.id);
+        } catch (error) {
+          // The employee is saved; keep the form open on them so the proof can be uploaded again.
+          accounts.reload();
+          setEditing(created);
+          setForm((current) => ({ ...current, password: '' }));
+          setErrors([`${created.name} was registered, but the ID proof was not uploaded. Select Update to try again.`, ...errorMessages(error)]);
+          return;
+        }
         notify(form.password ? `${body.name} was registered with a login. Give them the password in person.` : `${body.name} was registered without a login.`);
       } else {
         const usernameChanged = hasLogin && form.role === 'STAFF' && username !== (editing.username ?? '');
         await apiRequest('PATCH', `/staff-accounts/${editing.id}`, { body: { ...body, ...(usernameChanged ? { username: username || null } : {}) } });
         if (form.password && hasLogin) await apiRequest('POST', `/staff-accounts/${editing.id}/reset-password`, { body: { temporaryPassword: form.password } });
+        if (proofFile) await uploadProof(editing.id);
         if (form.password && !hasLogin) await apiRequest('POST', `/staff-accounts/${editing.id}/login`, { body: { identifier: form.role === 'STAFF' ? username || form.email.trim() : form.email.trim(), temporaryPassword: form.password } });
         notify(form.password ? `${body.name} was updated. Give them the password in person.` : `${body.name} was updated.`);
       }
@@ -260,6 +317,47 @@ function StaffRegistration() {
             <PhoneInput id="reg-mobile" required maxLength={40} value={form.phone} onChange={(value) => set('phone', value)} />
           </Field>
           {form.role === 'RECEPTIONIST' && emailField}
+          {/* The ID proof (owner request 2026-12-19): required for every employee. */}
+          <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0 md:col-span-2" aria-label="ID proof">
+            <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              ID proof <span className="text-red-600" aria-hidden="true">*</span>
+            </legend>
+            {editing && (proofs.data ?? []).length > 0 && (
+              <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Saved ID proofs">
+                {proofs.data!.map((document) => (
+                  <li key={document.id} className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-sm dark:border-slate-700">
+                    <Icon name="file" className="h-5 w-5 shrink-0 text-slate-500" />
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="font-semibold">{GUEST_DOCUMENT_TYPE_LABELS[document.documentType]}</span> · {document.fileName}
+                    </span>
+                    <button type="button" aria-label={`View ${document.fileName}`} title="View" onClick={() => void viewProof(editing.id, document)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-0 bg-transparent text-sky-600 hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-sky-300 dark:hover:bg-slate-800">
+                      <Icon name="eye" className="h-5 w-5" />
+                    </button>
+                    {proofs.data!.length > 1 && (
+                      <button type="button" aria-label={`Delete ${document.fileName}`} title="Delete" onClick={() => setDeletingProof(document)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-0 bg-transparent text-red-600 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-red-300 dark:hover:bg-slate-800">
+                        <Icon name="trash" className="h-5 w-5" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {editing && proofs.data && proofs.data.length === 0 && <p className="m-0 text-xs font-semibold text-amber-700 dark:text-amber-300">No ID proof saved yet. Upload one to update this employee.</p>}
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+              <Field id="reg-proof-type" label="Proof type">
+                <select id="reg-proof-type" className={inputClass} value={proofType} onChange={(e) => setProofType(e.target.value as GuestDocumentType)}>
+                  {GUEST_DOCUMENT_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {GUEST_DOCUMENT_TYPE_LABELS[type]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field id="reg-proof-file" label={editing && (proofs.data ?? []).length > 0 ? 'Add another file' : 'File'} hint="JPG, PNG, or PDF, up to 5 MB.">
+                <input key={proofInputKey} id="reg-proof-file" type="file" accept={GUEST_DOCUMENT_ACCEPT} className={`${inputClass} py-2 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1 file:text-sm file:font-semibold dark:file:bg-slate-800 dark:file:text-slate-200`} onChange={(e) => setProofFile(e.target.files?.[0] ?? null)} />
+              </Field>
+            </div>
+          </fieldset>
         </RequiredFields>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           {form.role !== 'RECEPTIONIST' && emailField}
@@ -377,6 +475,7 @@ function StaffRegistration() {
                       <td className="font-semibold text-slate-900 dark:text-white">
                         {account.name}
                         {account.status === 'INACTIVE' ? ' (inactive)' : ''}
+                        {account.proofCount === 0 && <span className="ml-2 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">ID proof missing</span>}
                       </td>
                       <td>{ROLES[account.role].label}</td>
                       <td>{account.email ?? '—'}</td>
@@ -418,6 +517,20 @@ function StaffRegistration() {
           <input id="new-designation" className={inputClass} maxLength={80} value={newDesignation} onChange={(e) => setNewDesignation(e.target.value)} />
         </Field>
       </ConfirmDialog>
+      <ConfirmDialog
+        open={deletingProof !== null}
+        tone="danger"
+        title="Delete ID proof"
+        description={deletingProof ? `Delete ${deletingProof.fileName}? The file is removed; the audit history keeps a record that it was deleted.` : ''}
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          await apiRequest('DELETE', `/staff-accounts/${editing!.id}/documents/${deletingProof!.id}`);
+          notify('ID proof deleted.');
+          proofs.reload();
+          accounts.reload();
+        }}
+        onClose={() => setDeletingProof(null)}
+      />
       <ConfirmDialog
         open={removing !== null}
         tone="danger"

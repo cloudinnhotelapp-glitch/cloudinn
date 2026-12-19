@@ -1,4 +1,5 @@
 // Shapes and limits shared by the API and the web app for attendance, favourites, advertisements, and salary.
+import type { GuestDocumentStoredType, GuestDocumentType } from './guests.js';
 import type { AccountRole, ManagedAccountRole } from './roles.js';
 
 // One Staff or Receptionist account as shown in Staff Management (never a password or hash).
@@ -29,6 +30,23 @@ export interface StaffAccount {
   locations: { id: string; name: string }[];
   /** Locations of this account outside the viewer's own; listed by count only. */
   otherLocationCount: number;
+  /** Uploaded ID proofs (owner request 2026-12-19: required at Staff Registration). */
+  proofCount: number;
+}
+
+// Staff ID proofs (owner request 2026-12-19 "staff registration add staff proof upload mandatory"): the same file rules as
+// guest ID documents (JPG, PNG, or PDF up to 5 MB; pictures are stored as compressed WebP).
+export const STAFF_DOCUMENT_MAX_PER_STAFF = 5;
+
+// One uploaded ID proof of an employee (metadata only; the file is fetched through the authorized content endpoint).
+export interface StaffDocumentSummary {
+  id: string;
+  documentType: GuestDocumentType;
+  fileName: string;
+  contentType: GuestDocumentStoredType;
+  sizeBytes: number;
+  uploadedBy: { id: string; name: string };
+  uploadedAt: string;
 }
 import type { Permission } from './permissions.js';
 

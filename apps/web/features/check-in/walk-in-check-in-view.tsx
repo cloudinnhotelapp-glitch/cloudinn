@@ -623,6 +623,15 @@ function WalkInForm({ locationId }: { locationId: string }) {
                             : `Room ${listed.roomNumber} · ${formatMoney(listed.applicableRate, currency)} / night`
                           : 'Choose a free room.'}
                     </p>
+                    {/* The colour key sits above the rooms (owner request 2026-12-19 "move this section to above room boxes"). */}
+                    <p className="m-0 mb-3 flex flex-wrap gap-4 text-xs text-slate-500" data-testid="room-legend">
+                      {(hourly ? [...WALK_IN_LEGEND, HOURLY_LEGEND] : WALK_IN_LEGEND).map(([key, label]) => (
+                        <span key={key} className="inline-flex items-center gap-1.5">
+                          <span aria-hidden="true" className="h-3 w-3 rounded-sm" style={{ backgroundColor: ROOM_STATUS_COLOURS[key] }} />
+                          {label}
+                        </span>
+                      ))}
+                    </p>
 {/* Single room and group check-in use the same grid (owner request 2026-11-24); each room shows its status in the
                         dashboard's colours (owner request 2026-12-01). A single room is chosen with a radio button,
                         group rooms are ticked; only free rooms (clean or needing cleaning) can be chosen. */}
@@ -669,14 +678,6 @@ function WalkInForm({ locationId }: { locationId: string }) {
                         );
                       })}
                     </ul>
-                    <p className="m-0 mt-3 flex flex-wrap gap-4 text-xs text-slate-500" data-testid="room-legend">
-                      {(hourly ? [...WALK_IN_LEGEND, HOURLY_LEGEND] : WALK_IN_LEGEND).map(([key, label]) => (
-                        <span key={key} className="inline-flex items-center gap-1.5">
-                          <span aria-hidden="true" className="h-3 w-3 rounded-sm" style={{ backgroundColor: ROOM_STATUS_COLOURS[key] }} />
-                          {label}
-                        </span>
-                      ))}
-                    </p>
                     {group && ticked.length > 0 && (
                       <div className="mt-4">
                         <div className="ui-table-wrap">

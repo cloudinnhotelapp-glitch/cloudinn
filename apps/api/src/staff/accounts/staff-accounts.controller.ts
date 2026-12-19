@@ -191,11 +191,12 @@ export class ResetStaffPasswordDto {
   temporaryPassword!: string;
 }
 
-// Locations, department, and designation loaded with every account.
+// Locations, department, designation, and the number of ID proofs loaded with every account.
 const WITH_DETAILS = {
   locationAssignments: { include: { location: { select: { id: true, name: true } } } },
   staffDepartment: { select: { name: true } },
   staffDesignation: { select: { name: true } },
+  _count: { select: { staffDocuments: { where: { deletedAt: null } } } },
 } as const;
 
 // An account row with its details.
@@ -503,6 +504,7 @@ function toAccount(row: AccountRow, myLocations: string[]): StaffAccount {
     lastLoginAt: row.lastLoginAt?.toISOString() ?? null,
     locations: locations.filter((location) => myLocations.includes(location.id)),
     otherLocationCount: locations.filter((location) => !myLocations.includes(location.id)).length,
+    proofCount: row._count.staffDocuments,
   };
 }
 

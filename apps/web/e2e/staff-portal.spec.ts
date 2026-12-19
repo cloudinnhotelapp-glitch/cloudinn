@@ -16,6 +16,8 @@ const positions = { department: `Housekeeping ${runId}`, designation: `Room atte
 
 // A position inside the fixture's attendance area.
 const AT_OFFICE = { latitude: 10, longitude: 76 };
+// A one-pixel PNG used as the employee's ID proof (owner request 2026-12-19).
+const PROOF_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 // Signs a business user in through their role login page.
 async function signIn(page: Page, user: FixtureUser) {
@@ -137,6 +139,8 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Choose a department.')).toBeVisible();
     await expect(page.getByText('Enter the name.')).toBeVisible();
+    // An ID proof is required (owner request 2026-12-19).
+    await expect(page.getByText('Upload the staff ID proof.')).toBeVisible();
 
     // The "+" next to Department adds a department and selects it (owner request 2026-11-27).
     const newDepartment = `Front Office ${runId}`;
@@ -164,6 +168,8 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await page.locator('#reg-mobile').fill('+91 98450 22222');
     await page.locator('#reg-join').fill('2026-01-15');
     await page.locator('#reg-code').fill(staff.employeeCode);
+    await page.locator('#reg-proof-type').selectOption('AADHAAR');
+    await page.locator('#reg-proof-file').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PROOF_PNG });
     await page.screenshot({ path: testInfo.outputPath('staff-registration.png'), fullPage: true });
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText(`${staff.name} was registered without a login.`)).toBeVisible();
@@ -174,6 +180,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(row).toContainText('+91 98450 22222');
     for (const column of ['Date of birth', 'Gender', 'Address']) await expect(page.getByRole('table', { name: 'Registered staff' }).getByRole('columnheader', { name: column, exact: true })).toHaveCount(0);
     await expect(row).toContainText('No login');
+    await expect(row).not.toContainText('ID proof missing');
     // The list and its page controls share one box, with no gap between them (owner request 2026-11-27).
     const staffTable = page.getByRole('table', { name: 'Registered staff' });
     await expect(page.locator('.ui-list-panel').filter({ has: staffTable })).toContainText(/Showing \d+ to \d+ of \d+ entries/);
@@ -183,6 +190,11 @@ test.describe.serial('Staff accounts and Staff login', () => {
     // Editing fills the form and saves the change.
     await page.getByRole('button', { name: `Edit ${staff.name}` }).click();
     await expect(page.locator('#reg-name')).toHaveValue(staff.name);
+    // The saved proof is listed with a View button; the only proof cannot be deleted.
+    const saved = page.getByRole('list', { name: 'Saved ID proofs' });
+    await expect(saved).toContainText('Aadhaar');
+    await expect(saved.getByRole('button', { name: /^View / })).toBeVisible();
+    await expect(saved.getByRole('button', { name: /^Delete / })).toHaveCount(0);
     await page.locator('#reg-mobile').fill('+91 98450 22223');
     await page.getByRole('button', { name: 'Update' }).click();
     await expect(row).toContainText('+91 98450 22223');
@@ -199,6 +211,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Enter the email address. Receptionists sign in with it.')).toBeVisible();
     await page.locator('#reg-email').fill(`desk.${runId}@hotel.test`);
+    await page.locator('#reg-proof-file').setInputFiles({ name: 'id.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n1 0 obj << >> endobj\n%%EOF\n') });
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText(`${desk} was registered without a login.`)).toBeVisible();
     await expect(page.getByRole('table', { name: 'Registered staff' }).getByRole('row').filter({ hasText: desk }).getByRole('cell').nth(3)).toHaveText('Receptionist');
