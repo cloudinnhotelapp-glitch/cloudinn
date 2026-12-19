@@ -1916,3 +1916,33 @@ select:not([multiple]):not([size]) {
     font-size: 13px;
   }
 }
+
+/* iPhone/iPad Safari gives date and time boxes a built-in minimum width and ignores "width: 100%", so two side by side
+   ran past the edge of the card (owner screenshot 2026-12-19 "fix overlapping issue", registration check-in/check-out
+   time). On iOS only (-webkit-touch-callout is Safari on iOS), these boxes may shrink to their column, keep their height
+   when empty, and show the value on the left like other fields. Tapping still opens the iOS picker. */
+@supports (-webkit-touch-callout: none) {
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 2.5rem;
+  }
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])::-webkit-date-and-time-value {
+    text-align: left;
+    margin: 0;
+  }
+}
+
+/* No sideways scrolling on phones (owner report 2026-12-19 "while click text field zoomin and scroll shows"): anything a
+   little wider than the screen is clipped instead of letting the whole page pan left and right. "clip" (not "hidden")
+   keeps sticky headers working. */
+@media (max-width: 767.98px) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+}

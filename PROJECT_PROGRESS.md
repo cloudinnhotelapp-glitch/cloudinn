@@ -4689,6 +4689,25 @@ All in `apps/web/features/onboarding/business-registration-form.tsx` (plus `comp
 - **Checks run**: web tsc + eslint clean; screenshots at 360px and 1280px (no sideways scrolling); Playwright business-onboarding 3/3; required-fields failed once on the Conference Hall form (not touched here; it waited for that page's required box) and passed 1/1 on the rerun.
 - Nothing committed, pushed, or deployed; stays local until the owner deploys.
 
+## 524. iPhone: date and time boxes no longer run past the card (2026-12-19)
+
+Owner screenshot from an iPhone: "fix overlapping issue" (registration check-out time box ran past the right edge).
+
+- iOS Safari gives date and time inputs a built-in minimum width and ignores `width: 100%`, so the two time boxes placed side by side (note 523) overflowed. New iOS-only rule at the end of `apps/web/app/globals.css` (`@supports (-webkit-touch-callout: none)`): date/time/datetime-local/month/week inputs drop the native styling, fill their column (`min-width: 0`), keep a 2.5rem height when empty, and show the value on the left. Site-wide, so every date and time box on iPhone/iPad benefits. Tapping still opens the iOS picker.
+- Desktop and Android browsers do not match the rule, so they are unchanged.
+- **Not tested on an iPhone or in Safari** (none available on this machine); please check on the iPhone after deploying.
+- Nothing committed, pushed, or deployed; stays local until the owner deploys.
+
+## 525. iPhone focus zoom: fix kept across page changes; no sideways scrolling on phones (2026-12-19)
+
+Owner report (screen recording of the live site): "fix on mobile screen issue while click text field zoomin and scroll shows remove issue".
+
+- The live site did not have note 522 yet (nothing deployed since). The note-522 script also only set `maximum-scale=1` once at load; Next.js can rewrite the viewport tag when moving between pages, which would bring the zoom back. `apps/web/lib/ios-input-zoom.ts` now watches `<head>` and adds the setting back whenever the tag is replaced or changed (iOS only; no loop, it only writes when the setting is missing).
+- New rule at the end of `apps/web/app/globals.css`: below 768px, `html, body { overflow-x: clip }`, so anything slightly wider than the screen is clipped instead of the whole page panning sideways (`clip` keeps sticky headers working).
+- **Checked** in Edge identifying as an iPhone: both viewport tags carry `maximum-scale=1` on load and after a client-side page change; identifying as Android: unchanged. No sideways scrolling at 390px. Playwright business-onboarding 3/3, business-ui 16/16, classic-theme 4/4. web tsc + eslint clean.
+- **Not tested in real iPhone Safari** (not available here); please check after deploying.
+- Nothing committed, pushed, or deployed; stays local until the owner deploys.
+
 ---
 
 ## 15. Exact next task
