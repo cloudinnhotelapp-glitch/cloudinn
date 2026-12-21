@@ -27,7 +27,7 @@ import {
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass, RequiredFields } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
-import { formatBytes } from '@/features/guests/guest-documents-panel';
+import { formatBytes } from '@/lib/format';
 import { apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
 import { DocumentPicker } from './asset-documents-dialog';
 import { PhoneInput } from '@/components/ui/phone-input';

@@ -193,6 +193,20 @@ class GuestFieldsDto {
   @Matches(GSTIN_PATTERN, { message: 'Enter a valid GST No: 15 characters, for example 29ABCDE1234F1Z5.' })
   gstin?: string | null;
 
+  @ApiPropertyOptional({ maxLength: 160, description: "The guest's company, printed on the GRC and the bill" })
+  @Transform(cleanText)
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  companyName?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 300 })
+  @Transform(cleanText)
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  companyAddress?: string | null;
+
   @ApiPropertyOptional({ type: [GuestOtherIdDto], description: `More IDs besides the main one (at most ${GUEST_OTHER_IDS_MAX}); send an empty list to remove them` })
   @IsOptional()
   @IsArray()

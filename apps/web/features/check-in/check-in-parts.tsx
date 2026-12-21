@@ -87,8 +87,6 @@ export function GuestCheckPanel({ guestId, onChanged }: { guestId: string; onCha
           guestId={g.id}
           defaultType={g.idDocumentType}
           canDelete={can('guestDocuments.delete')}
-          // Two ways at check-in: upload from the computer or a printer scan (owner request 2026-11-30).
-          camera={false}
           onChanged={() => {
             guest.reload();
             onChanged?.(g);

@@ -688,6 +688,13 @@ describe('Staff features (e2e)', () => {
       expect(body.absences.map((a) => a.date)).toEqual([d(-1)]);
       expect(body.leaveDays.map((l) => l.date)).toEqual([d(-2)]);
       expect(JSON.stringify(body)).not.toMatch(/salary|storageKey/i);
+      // Only the fields the page needs about each person.
+      expect(Object.keys(body.staff[0]!).sort()).toEqual(['department', 'employeeCode', 'id', 'name', 'role']);
+      // Nobody is "not in yet" on past days; today, everybody without a punch or leave is.
+      expect(body.notInToday).toEqual([]);
+      const now = (await as(manager).get(`/attendance/management?from=${d(0)}&to=${d(0)}`).expect(200)).body as AttendanceManagement;
+      expect(now.notInToday.map((user) => user.id)).toContain(staff.id);
+      expect(now.absences).toEqual([]);
 
       await as(await login(staff)).get('/attendance/management').expect(403);
       await as(manager).get(`/attendance/management?locationId=${tenant.locations[1]!.id}`).expect(403);
@@ -826,7 +833,7 @@ describe('Staff features (e2e)', () => {
 
   describe('salary', () => {
     // Records attended days directly, as finished attendance.
-    async function attended(tenant: TestTenant, user: TestUser, locationIndex: number, days: number[], period = '2031-03') {
+    async function attended(tenant: TestTenant, user: TestUser, locationIndex: number, days: number[], period = '2025-03') {
       for (const day of days) {
         await prisma.attendanceRecord.create({
           data: { businessId: tenant.businessId, locationId: tenant.locations[locationIndex]!.id, userId: user.id, attendanceDate: new Date(`${period}-${String(day).padStart(2, '0')}`), checkOutAt: new Date(), checkInDistanceMeters: 0, checkInAccuracyMeters: 1, selfieStorageKey: `test/${randomUUID()}`, selfieContentType: 'image/jpeg', selfieSizeBytes: 1, selfieSha256: 'a'.repeat(64) },
@@ -835,7 +842,7 @@ describe('Staff features (e2e)', () => {
     }
 
     // Reads a staff member's row from the report.
-    async function rowFor(session: SessionCookies, userId: string, period = '2031-03') {
+    async function rowFor(session: SessionCookies, userId: string, period = '2025-03') {
       const report = (await as(session).get(`/salary?period=${period}`).expect(200)).body as SalaryReport;
       return report.rows.find((row) => row.user.id === userId);
     }
@@ -848,7 +855,7 @@ describe('Staff features (e2e)', () => {
       const staff = tenant.users.RECEPTIONIST;
       await attended(tenant, staff, 0, [...Array(19).keys()].map((i) => i + 1));
       await attended(tenant, staff, 1, [1, 20]);
-      await attended(tenant, staff, 0, [1], '2031-04');
+      await attended(tenant, staff, 0, [1], '2025-04');
 
       expect(await rowFor(session, staff.id)).toMatchObject({ configured: false, calculation: null, attendedDays: 20 });
       await as(session).put(`/salary/staff/${staff.id}`, { baseSalary: '30000.50', expectedWorkingDays: 26, paidLeaveDays: 2, deductionMode: 'PRO_RATA' }).expect(200);
@@ -862,12 +869,39 @@ describe('Staff features (e2e)', () => {
       const tenant = await createTenant(prisma);
       const session = await login(tenant.users.ADMIN);
       const staff = tenant.users.RECEPTIONIST;
-      await attended(tenant, staff, 0, [1, 2, 3, 4, 5, 6, 7, 8]);
-      await prisma.attendanceRecord.updateMany({ where: { userId: staff.id, attendanceDate: { in: [new Date('2031-03-01'), new Date('2031-03-02')] } }, data: { lateMinutes: 15 } });
-      await prisma.attendanceRecord.create({ data: { businessId: tenant.businessId, locationId: tenant.locations[0]!.id, userId: staff.id, attendanceDate: new Date('2031-03-09'), checkInDistanceMeters: 0, checkInAccuracyMeters: 1, selfieStorageKey: `test/${randomUUID()}`, selfieContentType: 'image/jpeg', selfieSizeBytes: 1, selfieSha256: 'a'.repeat(64) } });
-      await as(session).post('/attendance/leave-days', { userId: staff.id, date: '2031-03-10' }).expect(201);
+      await attended(tenant, staff, 0, [1, 2, 3, 4, 5, 6, 7]);
+      await prisma.attendanceRecord.updateMany({ where: { userId: staff.id, attendanceDate: { in: [new Date('2025-03-01'), new Date('2025-03-02')] } }, data: { lateMinutes: 15 } });
+      await prisma.attendanceRecord.create({ data: { businessId: tenant.businessId, locationId: tenant.locations[0]!.id, userId: staff.id, attendanceDate: new Date('2025-03-09'), checkInDistanceMeters: 0, checkInAccuracyMeters: 1, selfieStorageKey: `test/${randomUUID()}`, selfieContentType: 'image/jpeg', selfieSizeBytes: 1, selfieSha256: 'a'.repeat(64) } });
+      await as(session).post('/attendance/leave-days', { userId: staff.id, date: '2025-03-10' }).expect(201);
       await as(session).put(`/salary/staff/${staff.id}`, { baseSalary: '10000', expectedWorkingDays: 10, paidLeaveDays: 0, deductionMode: 'PRO_RATA', lateDeductionPerDay: '100.25', lateAllowedDays: 1 }).expect(200);
-      expect(await rowFor(session, staff.id)).toMatchObject({ attendedDays: 8, approvedLeaveDays: 1, lateDays: 2, calculation: { absentDays: 1, unpaidAbsentDays: 1, deduction: '1000.00', attendanceAmount: '9000.00', lateDeduction: '100.25', totalDeduction: '1100.25', finalSalary: '8899.75' } });
+      expect(await rowFor(session, staff.id)).toMatchObject({ attendedDays: 7, incompleteDays: 1, approvedLeaveDays: 1, lateDays: 2, calculation: { absentDays: 1, unpaidAbsentDays: 1, deduction: '1000.00', attendanceAmount: '9000.00', lateDeduction: '100.25', totalDeduction: '1100.25', finalSalary: '8899.75' } });
+    });
+
+    // Proves the attendance deduction follows the calendar (owner request 2026-12-21): days still to come and today are not
+    // absences, leave still to come is not counted, a joining date during the month is paid from that day, and that is finalized.
+    it('deducts only for days that are over and from the joining date', async () => {
+      const tenant = await tenantWithAreas();
+      const staff = tenant.users.RECEPTIONIST;
+      const admin = await loginAt(tenant.users.ADMIN, tenant.locations[0]!.id);
+      const today = d(0);
+      const running = today.slice(0, 7);
+      const [year, month] = running.split('-').map(Number) as [number, number];
+      const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      // Every day of the month is expected, so each day over without attendance is one absence.
+      await as(admin).put(`/salary/staff/${staff.id}`, { baseSalary: '31000', expectedWorkingDays: 31, paidLeaveDays: 0, deductionMode: 'PRO_RATA' }).expect(200);
+      const over = Number(today.slice(8)) - 1;
+      expect(await rowFor(admin, staff.id, running)).toMatchObject({ joiningDate: null, calculation: { expectedDays: days, expectedDaysSoFar: over, notEmployedDays: 0, absentDays: over } });
+      const next = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7);
+      await prisma.staffLeaveDay.create({ data: { businessId: tenant.businessId, userId: staff.id, leaveDate: new Date(`${next}-05`), approvedByUserId: tenant.users.ADMIN.id } });
+      expect(await rowFor(admin, staff.id, next)).toMatchObject({ approvedLeaveDays: 0, calculation: { expectedDaysSoFar: 0, absentDays: 0, finalSalary: '31000.00' } });
+
+      // Joined on 16 March 2025: 16 of the 31 days, one of them absent. Percentages follow the pay earned.
+      await prisma.businessUser.update({ where: { id: staff.id }, data: { joiningDate: new Date('2025-03-16') } });
+      await as(admin).put(`/salary/staff/${staff.id}`, { baseSalary: '31000', expectedWorkingDays: 31, paidLeaveDays: 0, deductionMode: 'PRO_RATA', pfPercent: '10' }).expect(200);
+      await attended(tenant, staff, 0, [...Array(15).keys()].map((i) => i + 16));
+      expect(await rowFor(admin, staff.id)).toMatchObject({ joiningDate: '2025-03-16', calculation: { expectedDays: 16, expectedDaysSoFar: null, notEmployedDays: 15, absentDays: 1, deduction: '16000.00', attendanceAmount: '15000.00', components: { pf: '1500.00' }, finalSalary: '13500.00' } });
+      await as(admin).post(`/salary/staff/${staff.id}/finalize`, { period: '2025-03' }).expect(201);
+      expect((await rowFor(admin, staff.id))!.statement).toMatchObject({ absentDays: 1, deduction: '16000.00', pf: '1500.00', finalSalary: '13500.00', differsFromAttendance: false });
     });
 
     // Proves the per-hour late rule (owner request 2026-12-14 "late hours connect to salary cut"): the time late is cut by
@@ -977,21 +1011,21 @@ describe('Staff features (e2e)', () => {
       await as(manager).put(`/salary/staff/${tenant.users.RECEPTIONIST.id}`, { ...body, locationId: tenant.locations[1]!.id }).expect(400);
       await as(manager).put(`/salary/staff/${tenant.users.RECEPTIONIST.id}`, { ...body, businessId: tenant.businessId }).expect(400);
       await as(manager).put(`/salary/staff/${tenant.users.RECEPTIONIST.id}`, body).expect(404);
-      expect((await as(manager).get('/salary?period=2031-03').set('x-role', 'ADMIN').set('x-location-id', tenant.locations[1]!.id).expect(200)).body.location.id).toBe(tenant.locations[0]!.id);
+      expect((await as(manager).get('/salary?period=2025-03').set('x-role', 'ADMIN').set('x-location-id', tenant.locations[1]!.id).expect(200)).body.location.id).toBe(tenant.locations[0]!.id);
       await as(manager).post('/auth/active-location', { locationId: tenant.locations[1]!.id }).expect(403);
 
       await prisma.businessUser.update({ where: { id: tenant.users.MANAGER.id }, data: { status: 'INACTIVE' } });
-      await as(manager).get('/salary?period=2031-03').expect(401);
+      await as(manager).get('/salary?period=2025-03').expect(401);
       const admin = await login(tenant.users.ADMIN);
       await as(admin).post('/auth/active-location', { locationId: tenant.locations[0]!.id }).expect(200);
       await prisma.business.update({ where: { id: tenant.businessId }, data: { status: 'SUSPENDED', suspendedAt: new Date() } });
-      await as(admin).get('/salary?period=2031-03').expect(401);
+      await as(admin).get('/salary?period=2025-03').expect(401);
       await as(admin).put(`/salary/staff/${tenant.users.MANAGER.id}`, body).expect(401);
 
       const superAdmin = await createSuperAdmin(prisma, false);
       const saLogin = await request(app.getHttpServer()).post('/api/v1/super-admin/auth/login').send({ email: superAdmin.email, password: superAdmin.password }).expect(200);
       const sa = captureSession(saLogin, SESSION_COOKIES.superAdmin);
-      await request(app.getHttpServer()).get('/api/v1/salary?period=2031-03').set(sessionHeaders(sa)).expect(401);
+      await request(app.getHttpServer()).get('/api/v1/salary?period=2025-03').set(sessionHeaders(sa)).expect(401);
     });
 
     // Proves a finalized month holds still when attendance changes, and changes only through an authorized recalculation with a reason.
@@ -1064,9 +1098,9 @@ describe('Staff features (e2e)', () => {
       await as(admin).put(`/salary/staff/${staff.id}`, body).expect(200);
 
       const receptionist = await login(staff);
-      await as(receptionist).get('/salary?period=2031-03').expect(403);
+      await as(receptionist).get('/salary?period=2025-03').expect(403);
       await as(receptionist).put(`/salary/staff/${staff.id}`, body).expect(403);
-      await request(app.getHttpServer()).get('/api/v1/salary?period=2031-03').expect(401);
+      await request(app.getHttpServer()).get('/api/v1/salary?period=2025-03').expect(401);
 
       const foreign = await login(other.users.ADMIN);
       expect(await rowFor(foreign, staff.id)).toBeUndefined();
@@ -1083,7 +1117,7 @@ describe('Staff features (e2e)', () => {
       expect(JSON.stringify(audit)).not.toContain('12345');
       expect(JSON.stringify((await as(admin).get('/auth/me').expect(200)).body)).not.toContain('12345');
       expect(JSON.stringify((await as(admin).get('/dashboard').expect(200)).body)).not.toContain('12345');
-      expect((await as(admin).get('/salary?period=2031-03').expect(200)).headers['cache-control']).toContain('no-store');
+      expect((await as(admin).get('/salary?period=2025-03').expect(200)).headers['cache-control']).toContain('no-store');
     });
   });
 });

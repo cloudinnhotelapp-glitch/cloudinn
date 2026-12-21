@@ -132,7 +132,7 @@ describe('Staff accounts and Staff login (e2e)', () => {
     expect((await as(admin).post('/staff-accounts', staffBody(tenant, { employeeCode: body.employeeCode })).expect(409)).body.message).toMatch(/already in use/);
     await as(admin).post('/staff-accounts', staffBody(tenant, { username: body.username })).expect(409);
     await as(admin).post('/staff-accounts', staffBody(tenant, { email: tenant.users.MANAGER.email })).expect(409);
-    for (const change of [{ username: undefined }, { gender: 'X' }, { dateOfBirth: '2000-13-01' }, { departmentId: randomUUID() }, { designationId: randomUUID() }, { department: 'Free text' }, { temporaryPassword: 'short' }, { username: 'A B' }, { joiningDate: '2026-02-31' }, { locationIds: [] }, { role: 'ADMIN' }, { role: 'MANAGER' }, { businessId: randomUUID() }, { monthlySalary: '-5' }]) {
+    for (const change of [{ username: undefined }, { gender: 'X' }, { dateOfBirth: '2000-13-01' }, { departmentId: randomUUID() }, { designationId: randomUUID() }, { department: 'Free text' }, { temporaryPassword: 'short' }, { username: 'A B' }, { joiningDate: '2026-02-31' }, { locationIds: [] }, { role: 'ADMIN' }, { role: 'MANAGER', email: null }, { businessId: randomUUID() }, { monthlySalary: '-5' }]) {
       await as(admin).post('/staff-accounts', { ...staffBody(tenant), ...change }).expect(400);
     }
   });
@@ -407,7 +407,7 @@ describe('Staff accounts and Staff login (e2e)', () => {
     const email = `desk.${randomUUID().slice(0, 6)}@hotel.test`;
     const desk = (await as(admin).post('/staff-accounts', { role: 'RECEPTIONIST', name: 'Desk Person', email, locationIds: where }).expect(201)).body as StaffAccount;
     expect(desk).toMatchObject({ role: 'RECEPTIONIST', loginEnabled: false, email });
-    await as(admin).patch(`/staff-accounts/${desk.id}`, { role: 'MANAGER' }).expect(400);
+    await as(admin).patch(`/staff-accounts/${desk.id}`, { role: 'ADMIN' }).expect(400);
 
     // A Staff member becomes a Receptionist only with an email; the change is audited.
     const worker = (await as(admin).post('/staff-accounts', { name: 'Room Worker', locationIds: where }).expect(201)).body as StaffAccount;
@@ -429,6 +429,55 @@ describe('Staff accounts and Staff login (e2e)', () => {
     expect((await as(admin).patch(`/staff-accounts/${desk.id}`, { role: 'STAFF' }).expect(200)).body).toMatchObject({ role: 'STAFF', loginEnabled: false });
   });
 
+  // Proves only an Admin registers, sees, and changes Managers (owner request 2026-12-21), who then use the business login.
+  it('lets only an Admin create and manage Managers', async () => {
+    const tenant = await tenantWithArea();
+    const admin = await login(tenant.users.ADMIN, tenant.locations[0]!.id);
+    const manager = await login(tenant.users.MANAGER, tenant.locations[0]!.id);
+    const where = [tenant.locations[0]!.id];
+    const password = randomPassword();
+    const email = `boss.${randomUUID().slice(0, 6)}@hotel.test`;
+    const body = { role: 'MANAGER', name: 'Second Manager', email, locationIds: where, temporaryPassword: password };
+
+    // What the Super Admin took away from the Admin is not handed to a new Manager; the rest of the role is.
+    await prisma.businessUser.update({ where: { id: tenant.users.ADMIN.id }, data: { removedPermissions: ['reports.view'] } });
+    expect((await as(manager).post('/staff-accounts', body).expect(403)).body.message).toBe('Only an Admin can add a Manager.');
+    const created = (await as(admin).post('/staff-accounts', body).expect(201)).body as StaffAccount;
+    expect(created).toMatchObject({ role: 'MANAGER', email, loginEnabled: true, mustChangePassword: false });
+    expect(await prisma.businessUser.findUniqueOrThrow({ where: { id: created.id } })).toMatchObject({ extraPermissions: [], removedPermissions: ['reports.view'] });
+    const second = await login({ id: created.id, email, password, role: 'MANAGER' });
+    await as(second).get('/staff-accounts').expect(200);
+    await as(second).get('/reports/summary').expect(403);
+    await staffLogin(email, password).expect(401);
+
+    // The Admin's list has the Managers, the Manager's list has none, and a Manager cannot reach one by its address.
+    const ids = async (session: SessionCookies) => ((await as(session).get('/staff-accounts').expect(200)).body as StaffAccount[]).map((a) => a.id);
+    expect(await ids(admin)).toEqual(expect.arrayContaining([created.id, tenant.users.MANAGER.id]));
+    expect(await ids(admin)).not.toContain(tenant.users.ADMIN.id);
+    expect(await ids(manager)).not.toContain(created.id);
+    await as(manager).patch(`/staff-accounts/${created.id}`, { name: 'Changed' }).expect(404);
+    await as(manager).post(`/staff-accounts/${created.id}/reset-password`, { temporaryPassword: randomPassword() }).expect(404);
+    await as(manager).post(`/staff-accounts/${created.id}/deactivate`).expect(404);
+    await as(manager).post(`/staff-accounts/${created.id}/login/disable`).expect(404);
+    await as(manager).get(`/staff-accounts/${created.id}/documents`).expect(404);
+    await as(admin).get(`/staff-accounts/${created.id}/documents`).expect(200);
+    await as(manager).del(`/staff-accounts/${created.id}`).expect(404);
+
+    // A Manager cannot raise anyone to Manager, not even while adding their login.
+    const desk = (await as(manager).post('/staff-accounts', { role: 'RECEPTIONIST', name: 'Desk Person', email: `desk.${randomUUID().slice(0, 6)}@hotel.test`, locationIds: where }).expect(201)).body as StaffAccount;
+    await as(manager).patch(`/staff-accounts/${desk.id}`, { role: 'MANAGER' }).expect(403);
+    await as(manager).post(`/staff-accounts/${desk.id}/login`, { role: 'MANAGER', identifier: desk.email!, temporaryPassword: randomPassword() }).expect(403);
+    // An Admin can; permissions added for the old role do not come along.
+    await prisma.businessUser.update({ where: { id: desk.id }, data: { extraPermissions: ['payouts.manage'] } });
+    expect((await as(admin).patch(`/staff-accounts/${desk.id}`, { role: 'MANAGER' }).expect(200)).body).toMatchObject({ role: 'MANAGER' });
+    expect(await prisma.businessUser.findUniqueOrThrow({ where: { id: desk.id } })).toMatchObject({ extraPermissions: [] });
+
+    // Removing the Manager ends the login at once and keeps the record.
+    await as(admin).del(`/staff-accounts/${created.id}`).expect(204);
+    await as(second).get('/staff-accounts').expect(401);
+    expect(((await as(admin).get('/archived').expect(200)).body as { items: { id: string }[] }).items.map((item) => item.id)).toContain(created.id);
+  });
+
   // Proves removing an employee archives them (history kept), hides them, ends sessions, and blocks sign-in.
   it('removes an employee without losing history', async () => {
     const tenant = await tenantWithArea();
@@ -440,7 +489,8 @@ describe('Staff accounts and Staff login (e2e)', () => {
     expect(((await as(admin).get('/staff-accounts').expect(200)).body as StaffAccount[]).map((a) => a.id)).not.toContain(account.id);
     expect(await prisma.businessUser.findUniqueOrThrow({ where: { id: account.id } })).toMatchObject({ status: 'INACTIVE', loginEnabled: false });
     await as(admin).del(`/staff-accounts/${account.id}`).expect(404);
-    await as(admin).del(`/staff-accounts/${tenant.users.MANAGER.id}`).expect(404);
+    // An Admin account is never managed here.
+    await as(admin).del(`/staff-accounts/${tenant.users.ADMIN.id}`).expect(404);
   });
 
   // Proves Staff Settings belong to one business, refuse duplicates, switch entries off, and are closed to Receptionists and Staff.
@@ -480,11 +530,18 @@ describe('Staff accounts and Staff login (e2e)', () => {
     await row(5, { lateMinutes: 45 });
     const admin = await login(tenant.users.ADMIN, tenant.locations[0]!.id);
     await as(admin).post('/attendance/leave-days', { userId: staff.id, date: `${period}-04` }).expect(201);
-    const report = (await as(admin).get(`/attendance/report?month=${period}`).expect(200)).body as { rows: { user: { id: string }; presentDays: number; lateDays: number; lateMinutes: number; incompleteDays: number; leaveDays: number; absentDays: number; workingMinutes: number }[] };
+    const report = (await as(admin).get(`/attendance/report?month=${period}`).expect(200)).body as { rows: { user: { id: string }; presentDays: number; lateDays: number; lateMinutes: number; incompleteDays: number; leaveDays: number; absentDays: number; workingMinutes: number; weekdays: { present: number; incomplete: number; absent: number }[] }[] };
     const mine = report.rows.find((r) => r.user.id === staff.id)!;
     const daysInMonth = new Date(Date.UTC(year, month - 1, 0)).getUTCDate();
     // Late: day 2 (20 min) and day 5 (45 min); the incomplete day 3 is not counted, as for the late days.
     expect(mine).toMatchObject({ presentDays: 3, lateDays: 2, lateMinutes: 65, incompleteDays: 1, leaveDays: 1, absentDays: daysInMonth - 5, workingMinutes: 1440 });
+    // The same days by weekday, Monday first, for the overview chart: they add up to the month's figures.
+    const sum = (key: 'present' | 'incomplete' | 'absent') => mine.weekdays.reduce((total, day) => total + day[key], 0);
+    expect(mine.weekdays).toHaveLength(7);
+    expect([sum('present'), sum('incomplete'), sum('absent')]).toEqual([3, 1, daysInMonth - 5]);
+    const weekday = (day: number) => (new Date(`${period}-0${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+    for (const day of [1, 2, 5]) expect(mine.weekdays[weekday(day)]!.present).toBeGreaterThan(0);
+    expect(mine.weekdays[weekday(3)]!.incomplete).toBe(1);
     await as(await login(staff)).get(`/attendance/report?month=${period}`).expect(403);
     await as(admin).get('/attendance/report?month=2026-13').expect(400);
   });

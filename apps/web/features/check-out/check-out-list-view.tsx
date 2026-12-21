@@ -1,6 +1,6 @@
 // Check-out page of the business app (/check-out): the guests who have checked out at the active location, newest first
 // (owner request 2026-11-29: "checkin only checked in list, checkout checked out list"), searchable by guest name,
-// reservation, room, GRC, or bill number, with each stay's bill (total, balance, and a link to it). Guests still in house
+// reservation, room, GRC, or bill number, and filtered by check-out date (From / To, owner request 2026-12-21), with each stay's bill (total, balance, and a link to it). Guests still in house
 // are checked out from the Check-in list or the room board. Past stays are imported and exported here.
 'use client';
 
@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import type { CheckedOutStay, Paginated } from '@hms/shared';
 import { Button } from '@/components/ui/button';
-import { searchInputClass } from '@/components/ui/fields';
+import { compactInputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { RowActions, type RowAction } from '@/components/ui/row-actions';
 import { DEFAULT_PAGE_SIZE, Pagination } from '@/components/ui/pagination';
@@ -19,15 +19,20 @@ import { DataTransferButtons } from '@/features/data-transfer/data-transfer-butt
 import { formatDateTimeIn, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 
-// Renders the search and the checked-out list.
+// A date box's value once its year is complete (typing a year gives 0002, 0020, … on the way); otherwise no filter.
+const wholeDate = (value: string) => (value >= '2000' ? value : '');
+
+// Renders the search, the date filter, and the checked-out list.
 export function CheckOutListView() {
   const { info, can } = useBusinessSession();
   const allowed = can('stays.checkInOut');
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
-  const stays = useApiQuery<Paginated<CheckedOutStay>>(info && allowed ? '/check-out/checked-out' : null, { search, page, pageSize });
+  const stays = useApiQuery<Paginated<CheckedOutStay>>(info && allowed ? '/check-out/checked-out' : null, { search, from: wholeDate(from), to: wholeDate(to), page, pageSize });
   const timezone = info?.locations.find((l) => l.id === info.activeLocationId)?.timezone ?? 'UTC';
 
   if (!info) return <LoadingState />;
@@ -40,10 +45,17 @@ export function CheckOutListView() {
     setPage(1);
   }
 
+  // Applies a From or To date at once and returns to the first page.
+  function changeDates(nextFrom: string, nextTo: string) {
+    setFrom(nextFrom);
+    setTo(nextTo);
+    setPage(1);
+  }
+
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1 basis-72">
           <h1 className="ui-page-title">Check-out</h1>
           <p className="m-0 mt-1 text-sm text-slate-500">Guests who have checked out. Guests still in house are checked out from the Check-in list.</p>
         </div>
@@ -67,11 +79,26 @@ export function CheckOutListView() {
           <Button type="submit" variant="secondary" className="rounded-full! py-2!">
             Search
           </Button>
+          <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto" role="group" aria-label="Check-out date">
+            <label htmlFor="checked-out-from" className="text-xs font-semibold text-slate-500">
+              From
+            </label>
+            <input id="checked-out-from" type="date" className={`${compactInputClass} min-w-0 flex-1 pr-4!`} max={wholeDate(to) || undefined} value={from} onChange={(e) => changeDates(e.target.value, to)} />
+            <label htmlFor="checked-out-to" className="text-xs font-semibold text-slate-500">
+              To
+            </label>
+            <input id="checked-out-to" type="date" className={`${compactInputClass} min-w-0 flex-1 pr-4!`} min={wholeDate(from) || undefined} value={to} onChange={(e) => changeDates(from, e.target.value)} />
+            {(from || to) && (
+              <Button variant="ghost" size="sm" onClick={() => changeDates('', '')}>
+                Clear dates
+              </Button>
+            )}
+          </div>
         </form>
 
         {stays.error ? <ErrorState error={stays.error} onRetry={stays.reload} /> : null}
         {stays.loading && !stays.data ? <LoadingState /> : null}
-        {stays.data && stays.data.items.length === 0 && <EmptyState message={search ? 'No checked-out guests match this search.' : 'No guests have checked out yet.'} />}
+        {stays.data && stays.data.items.length === 0 && <EmptyState message={search || wholeDate(from) || wholeDate(to) ? 'No checked-out guests match this search.' : 'No guests have checked out yet.'} />}
         {stays.data && stays.data.items.length > 0 && (
           <div className="ui-table-wrap">
             <table className="ui-table" aria-label="Checked-out guests">

@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import type { FloorDetail, Paginated, RoomDetail, RoomTypeDetail } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { Icon } from '@/components/ui/icons';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -227,7 +228,18 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
       {!showArchived && rooms.data && rooms.data.items.length === 0 && <EmptyState message="No rooms match these filters." />}
       {!showArchived && rooms.data && rooms.data.items.length > 0 && (
         <div className="ui-table-wrap">
-          <table className="ui-table">
+          <DataTable
+            bulkDelete={
+              canDelete
+                ? {
+                    kind: ['room', 'rooms'],
+                    rows: rooms.data.items.map((room) => ({ id: room.id, name: `Room ${room.roomNumber}`, path: `${apiBase}/rooms/${room.id}` })),
+                    check: 'deletion-check',
+                    onDeleted: rooms.reload,
+                  }
+                : undefined
+            }
+          >
             <thead>
               <tr>
                 <th>Room</th>
@@ -315,7 +327,7 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
       {!showArchived && rooms.data && <Pagination page={rooms.data.page} pageSize={rooms.data.pageSize} total={rooms.data.total} onPageChange={setPage} onPageSizeChange={(size) => {

@@ -7,7 +7,9 @@
 
 import { useState, type FormEvent } from 'react';
 import { ENQUIRY_SOURCE_LABELS, ENQUIRY_STATUS_LABELS, enquiryCalculatedAmount, enquiryNights, enquiryRoomsSummary, type EnquiryList, type EnquiryRoomTypeOption, type EnquiryStatus, type EnquiryView } from '@hms/shared';
+import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
 import { searchInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
@@ -58,6 +60,14 @@ export function EnquiriesView() {
   const location = info?.locations.find((l) => l.id === info.activeLocationId);
   const today = hotelToday(location?.timezone ?? 'UTC');
 
+  const bulkDelete: BulkDelete = {
+    kind: ['enquiry', 'enquiries'],
+    rows: (list.data?.items ?? []).map((enquiry) => ({ id: enquiry.id, name: `${enquiry.customerName} · ${enquiry.phone}`, path: `/enquiries/${enquiry.id}` })),
+    description: 'The enquiry and its follow-up reminder are deleted. This cannot be undone.',
+    onDeleted: list.reload,
+  };
+  const rowDelete = useRowDelete(bulkDelete);
+
   if (!allowed) return <EmptyState message="You do not have access to enquiries." />;
 
   function apply(event: FormEvent) {
@@ -94,11 +104,11 @@ export function EnquiriesView() {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1 basis-72">
           <h1 className="ui-page-title">Enquiries</h1>
           <p className="m-0 mt-1 text-sm text-slate-500">Customer enquiries. A reminder to follow up on WhatsApp comes 3 days after the enquiry (bell at the top).</p>
         </div>
-        <Button onClick={() => setEditing('new')}>
+        <Button className="ml-auto" onClick={() => setEditing('new')}>
           <Icon name="plus" className="h-[18px] w-[18px]" />
           New enquiry
         </Button>
@@ -143,7 +153,7 @@ export function EnquiriesView() {
         {data && data.items.length === 0 && <EmptyState message={search ? 'No enquiries match this search.' : view === 'due' ? 'No enquiries are due for a follow-up.' : 'No enquiries here yet.'} />}
         {data && data.items.length > 0 && (
           <div className="ui-table-wrap">
-            <table className="ui-table" aria-label="Enquiries">
+            <DataTable bulkDelete={bulkDelete} aria-label="Enquiries">
               <thead>
                 <tr>
                   <th>Customer</th>
@@ -164,6 +174,7 @@ export function EnquiriesView() {
                   } else {
                     actions.push({ label: 'Open again', icon: 'enquiry', tone: 'amber', onSelect: () => void setStatus(enquiry, 'OPEN') });
                   }
+                  actions.push(...rowDelete.actions(enquiry.id));
                   return (
                     <tr key={enquiry.id} data-testid={`enquiry-${enquiry.id}`}>
                       <td>
@@ -225,7 +236,7 @@ export function EnquiriesView() {
                   );
                 })}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
         {data && (
@@ -242,6 +253,7 @@ export function EnquiriesView() {
         )}
       </div>
 
+      {rowDelete.dialog}
       <EnquiryFormDialog
         open={editing !== null}
         enquiry={editing === 'new' ? null : editing}

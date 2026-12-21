@@ -62,6 +62,30 @@ interface Abilities {
   billing: boolean;
 }
 
+// An available room has no details, so it has no popup: its card starts a check-in (owner request 2026-12-21 "no need this
+// popup"). A room kept for online bookings still opens one, which says why nobody can be checked in there.
+const withoutPopup = (row: RoomBoardRow) => row.boardStatus === 'AVAILABLE' && row.salesPool !== 'ONLINE';
+
+// The part of a room card that is pressed (it covers the whole card): it opens the room's details; on an available room it
+// starts a check-in like the card's own button, or is plain text for someone who may not check guests in.
+function CardMain({ row, canCheckIn, onOpen, className, children }: { row: RoomBoardRow; canCheckIn: boolean; onOpen: () => void; className: string; children: ReactNode }) {
+  const checkInClick = useContext(CheckInClick);
+  const name = `Room ${row.roomNumber}, ${BOARD_STATUS_STYLES[row.boardStatus].label}`;
+  if (!withoutPopup(row)) {
+    return (
+      <button type="button" onClick={onOpen} aria-label={`${name}: details`} className={className}>
+        {children}
+      </button>
+    );
+  }
+  if (!canCheckIn) return <div className={className} style={{ cursor: 'default' }}>{children}</div>;
+  return (
+    <Link onClick={(e) => checkInClick(e)} href={`/check-in/walk-in?roomId=${row.id}`} aria-label={`${name}: new guest`} className={className}>
+      {children}
+    </Link>
+  );
+}
+
 // The Room Dashboard.
 export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board' }: { title?: string; idPrefix?: string } = {}) {
   const searchParams = useSearchParams();
@@ -300,7 +324,7 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board' }:
       </div>
 
       <RoomDetailsDialog
-        row={current}
+        row={current && !withoutPopup(current) ? current : null}
         timezone={board.data?.timezone ?? 'UTC'}
         abilities={abilities}
         onClose={() => setSelected(null)}
@@ -372,7 +396,7 @@ function ClassicRoomCards({
 
 // One Classic room card: a border in the status colour; the GRC or booking number, guest, check-in, days, given rent, and
 // source (or what the status needs); the room type; and the main action in the status colour. Pressing anywhere
-// else on the card opens the room's details (check-out, Food & Services, GRC, cleaning), for every status; it replaced the
+// else on the card opens the room's details (check-out, Food & Services, GRC, cleaning), for every status but Available, which starts a check-in; it replaced the
 // Details button (owner request 2026-12-18).
 function ClassicRoomCard({
   row,
@@ -436,9 +460,9 @@ function ClassicRoomCard({
   );
   return (
     <li className="classic-room-card" style={{ borderColor: colour, ['--room-colour' as string]: colour }} data-testid={`room-card-${row.roomNumber}`}>
-      <button type="button" onClick={onOpen} aria-label={`Room ${row.roomNumber}, ${style.label}: details`} className="classic-room-header">
+      <CardMain row={row} canCheckIn={checkIn} onOpen={onOpen} className="classic-room-header">
         {header}
-      </button>
+      </CardMain>
       <div className="classic-room-body">
         <span className="sr-only">
           {t('Room')} {row.roomNumber}, {t(style.label)}
@@ -582,7 +606,7 @@ const ACTION_CLASS = 'inline-flex min-w-0 flex-1 items-center justify-center gap
 
 // One compact room card (six in a row on wide screens): a colour strip, the room number with its status icon, the room
 // type and status, a few short lines for that status, and the main action. Pressing
-// anywhere else on the card opens the room's details, for every status (it replaced the info button, owner request
+// anywhere else on the card opens the room's details, for every status but Available, which starts a check-in (it replaced the info button, owner request
 // 2026-12-18).
 function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoardRow; timezone: string; abilities: Abilities; onOpen: () => void; onClean: (row: RoomBoardRow) => Promise<void> }) {
   const checkInClick = useContext(CheckInClick);
@@ -659,9 +683,9 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
       data-testid={`room-tile-${row.roomNumber}`}
     >
       <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${look.bar}`} />
-      <button type="button" onClick={onOpen} aria-label={`Room ${row.roomNumber}, ${style.label}: details`} className={mainClass}>
+      <CardMain row={row} canCheckIn={checkInHere} onOpen={onOpen} className={mainClass}>
         {body}
-      </button>
+      </CardMain>
       {hasAction && (
       <div className="pointer-events-none relative z-[1] flex items-center gap-1.5 px-3 pb-3 *:pointer-events-auto max-sm:flex-col max-sm:items-stretch">
         {checkInHere && (
@@ -740,10 +764,10 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
         event.preventDefault();
         onClose();
       }}
-      className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-2xl border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
+      className="ui-drawer w-full max-w-xl overflow-hidden border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
     >
       {row && style && (
-        <div className="flex max-h-[90vh] flex-col">
+        <div className="flex h-full flex-col">
           <div className="flex items-start justify-between gap-4 border-b border-slate-100 p-6 dark:border-slate-800">
             <div>
               <h2 className="m-0 text-xl font-bold">{t('Room')} {row.roomNumber}</h2>
@@ -851,11 +875,6 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
               </Link>
             )}
             {row.boardStatus === 'AVAILABLE' && row.salesPool === 'ONLINE' && <span className="self-center text-sm text-slate-500">{t('Kept for online bookings. Move it to Direct rooms in the Channel Manager to check a guest in.')}</span>}
-            {row.boardStatus === 'AVAILABLE' && abilities.walkIn && row.salesPool !== 'ONLINE' && (
-              <Link onClick={(e) => checkInClick(e, onClose)} href={`/check-in/walk-in?roomId=${row.id}`} className={primaryClass}>
-                {t('Check in a guest')}
-              </Link>
-            )}
             {row.boardStatus === 'RESERVED' && r && abilities.checkInOut && (
               <Link onClick={(e) => checkInClick(e, onClose)} href={`/check-in/reservations/${r.reservationId}`} className={primaryClass}>
                 {t('Check in')}

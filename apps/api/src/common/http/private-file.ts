@@ -33,8 +33,8 @@ export function sendPrivateFile(res: Response, file: PrivateFile, kind: 'inline'
 }
 
 // Builds an interceptor that parses one file kept in memory, at most the given size, with a few small text fields.
-export function singleFileUpload(field: string, maxBytes: number): Type<NestInterceptor> {
-  const Base = FileInterceptor(field, { limits: { fileSize: maxBytes, files: 1, fields: 8, fieldSize: 2048, parts: 10 } });
+export function singleFileUpload(field: string, maxBytes: number, maxFields = 8): Type<NestInterceptor> {
+  const Base = FileInterceptor(field, { limits: { fileSize: maxBytes, files: 1, fields: maxFields, fieldSize: 2048, parts: maxFields + 2 } });
 
   // Same as the multipart interceptor, with a readable message for files over the size limit.
   @Injectable()

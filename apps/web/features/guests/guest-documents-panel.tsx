@@ -6,7 +6,6 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import {
-  GUEST_DOCUMENT_ACCEPT,
   GUEST_DOCUMENT_MAX_BYTES,
   GUEST_DOCUMENT_MAX_PER_GUEST,
   GUEST_DOCUMENT_TYPE_LABELS,
@@ -21,11 +20,10 @@ import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import type { RowAction } from '@/components/ui/row-actions';
 import { ErrorState, LoadingState } from '@/components/ui/states';
+import { chosenFiles, DocumentUpload, type DocumentFiles } from '@/features/documents/document-upload';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiBlob, apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
-import { formatDateTime } from '@/lib/format';
-import { IdScanCapture } from './id-scan-capture';
-import { PrinterScanPick } from './printer-scan-pick';
+import { formatBytes, formatDateTime } from '@/lib/format';
 
 
 // Soft round backgrounds for the row's action icons, in the menu's colours.
@@ -34,12 +32,6 @@ const INLINE_TONES: Record<string, string> = {
   emerald: 'bg-brand-50 text-brand-600 hover:bg-brand-100 dark:bg-emerald-950 dark:text-emerald-300',
   red: 'bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-950 dark:text-red-300',
 };
-// Readable file size ("812 KB", "1.4 MB").
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 // Short label for a content type.
 function kindLabel(contentType: string): string {
@@ -74,13 +66,10 @@ export interface GuestDocumentsPanelProps {
   defaultType: GuestDocumentType | null;
   canDelete: boolean;
   onChanged: () => void;
-  /** Offer "Scan with camera" too (default). At check-in the ID is added from the computer or a printer scan only
-   *  (owner request 2026-11-30: "use two options for guest id upload on checkin"). */
-  camera?: boolean;
 }
 
 // Renders the list of ID files and the upload, preview, and delete popups.
-export function GuestDocumentsPanel({ guestId, defaultType, canDelete, onChanged, camera = true }: GuestDocumentsPanelProps) {
+export function GuestDocumentsPanel({ guestId, defaultType, canDelete, onChanged }: GuestDocumentsPanelProps) {
   const notify = useNotify();
   const base = `/guests/${guestId}/documents`;
   const documents = useApiQuery<GuestDocumentSummary[]>(base);
@@ -169,7 +158,6 @@ export function GuestDocumentsPanel({ guestId, defaultType, canDelete, onChanged
         open={uploading}
         base={base}
         defaultType={defaultType}
-        camera={camera}
         onClose={() => setUploading(false)}
         onUploaded={(document) => {
           notify(`${GUEST_DOCUMENT_TYPE_LABELS[document.documentType]} uploaded.`);
@@ -199,55 +187,55 @@ export function GuestDocumentsPanel({ guestId, defaultType, canDelete, onChanged
   );
 }
 
-// "Upload ID document" popup: document type, file chooser, browser checks, and an upload progress bar.
+// "Upload ID document" popup: document type, the front and back boxes, browser checks, and an upload progress bar.
 function UploadDialog({
   open,
   base,
   defaultType,
-  camera,
   onClose,
   onUploaded,
 }: {
   open: boolean;
   base: string;
   defaultType: GuestDocumentType | null;
-  camera: boolean;
   onClose: () => void;
   onUploaded: (document: GuestDocumentSummary) => void;
 }) {
   const uid = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
   const [type, setType] = useState<GuestDocumentType>(defaultType ?? 'PASSPORT');
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<DocumentFiles>([]);
   const [progress, setProgress] = useState<number | null>(null);
-  // Upload a file from the computer, pick up the latest printer scan, or scan the ID with a camera (owner requests
-  // 2026-11-29).
-  const [mode, setMode] = useState<'file' | 'printer' | 'scan'>('file');
 
   // Resets the popup each time it opens.
   useEffect(() => {
     if (!open) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the form when the popup is reopened
     setType(defaultType ?? 'PASSPORT');
-    setFile(null);
+    setFiles([]);
     setProgress(null);
-    setMode('file');
-    if (inputRef.current) inputRef.current.value = '';
   }, [open, defaultType]);
 
-  // Checks the file, then uploads it with progress.
+  // Checks the files, then uploads the front and the back one after the other with progress. A file that was saved leaves
+  // its box, so trying again after a problem never saves it twice.
   async function upload() {
-    const problems = checkFile(file);
+    const chosen = chosenFiles(files);
+    const problems = chosen.length === 0 ? checkFile(null) : [...new Set(chosen.flatMap(checkFile))];
     if (problems.length > 0) throw new FormValidationError(problems);
-    const form = new FormData();
-    form.append('documentType', type);
-    form.append('file', file!);
+    let saved: GuestDocumentSummary | null = null;
     setProgress(0);
     try {
-      onUploaded(await apiUpload<GuestDocumentSummary>(base, form, setProgress));
+      for (const [index, file] of chosen.entries()) {
+        const form = new FormData();
+        form.append('documentType', type);
+        form.append('file', file);
+        saved = await apiUpload<GuestDocumentSummary>(base, form, (percent) => setProgress(Math.round((index * 100 + percent) / chosen.length)));
+        setFiles((current) => current.map((item) => (item === file ? null : item)));
+      }
     } catch (error) {
       setProgress(null);
       throw error;
+    } finally {
+      if (saved) onUploaded(saved);
     }
   }
 
@@ -268,69 +256,21 @@ function UploadDialog({
           ))}
         </select>
       </Field>
-      <div role="group" aria-label="How to add the ID" className={`grid grid-cols-1 gap-2 ${camera ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-        {(
-          [
-            ['file', 'upload', 'Upload from computer'],
-            ['printer', 'file', 'Scan using printer'],
-            ...(camera ? ([['scan', 'camera', 'Scan with camera']] as const) : []),
-          ] as const
-        ).map(([value, icon, label]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={mode === value}
-            onClick={() => {
-              setMode(value);
-              setFile(null);
-              setProgress(null);
-            }}
-            className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors ${
-              mode === value ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Icon name={icon} className="h-[18px] w-[18px]" />
-            {label}
-          </button>
-        ))}
-      </div>
-      {mode === 'file' ? (
-        <Field id={`${uid}-file`} label="File" hint="JPG, PNG, or PDF, up to 5 MB." required>
-          <input
-            ref={inputRef}
-            id={`${uid}-file`}
-            type="file"
-            accept={GUEST_DOCUMENT_ACCEPT}
-            className={`${inputClass} file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-emerald-700`}
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-              setProgress(null);
-            }}
-          />
-        </Field>
-      ) : mode === 'printer' ? (
-        open ? (
-          <PrinterScanPick
-            onPicked={(picked) => {
-              setFile(picked);
-              setProgress(null);
-            }}
-          />
-        ) : null
-      ) : open ? (
-        // Only while the popup is open, so the camera turns off when it closes.
-        <IdScanCapture
-          onCaptured={(captured) => {
-            setFile(captured);
-            setProgress(null);
-          }}
-        />
-      ) : null}
-      {file && (
-        <p className="m-0 text-xs text-slate-500">
-          Selected: <span className="font-semibold text-slate-700 dark:text-slate-200">{file.name}</span> ({formatBytes(file.size)})
-        </p>
-      )}
+      <DocumentUpload
+        id={`${uid}-file`}
+        label="File"
+        required
+        name={GUEST_DOCUMENT_TYPE_LABELS[type]}
+        sides
+        printer={{}}
+        active={open}
+        hint="JPG, PNG, or PDF, up to 5 MB each."
+        files={files}
+        onChange={(next) => {
+          setFiles(next);
+          setProgress(null);
+        }}
+      />
       {progress !== null && (
         <div>
           <div className="mb-1 flex justify-between text-xs font-semibold text-slate-600">
@@ -417,9 +357,9 @@ function PreviewDialog({
         event.preventDefault();
         onClose();
       }}
-      className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-4xl overflow-hidden rounded-2xl border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
+      className="ui-drawer w-full max-w-4xl overflow-hidden border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
     >
-      <div className="flex max-h-[90vh] flex-col">
+      <div className="flex h-full flex-col">
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 p-5 dark:border-slate-800">
           <div className="min-w-0">
             <h2 id={titleId} className="m-0 text-lg font-bold">

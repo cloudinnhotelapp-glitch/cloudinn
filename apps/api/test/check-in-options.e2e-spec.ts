@@ -72,10 +72,13 @@ describe('Check-in options (e2e)', () => {
     // The guest's GST number is entered on the guest (owner request 2026-12-18) and copied onto the GRC at check-in.
     const cards = (await as('RECEPTIONIST').get(`/registration-cards?reservationId=${agency.reservationId}`).expect(200)).body;
     expect(cards[0].travel.guestGstin).toBeNull();
-    const taxedGuest = (await as('RECEPTIONIST').post('/guests', { fullName: `GST Guest ${uniqueSuffix()}`, phone: '+91 98450 70011', idDocumentType: 'PASSPORT', gstin: ' 29abcde1234f1z5 ' }).expect(201)).body;
+    const taxedGuest = (await as('RECEPTIONIST').post('/guests', { fullName: `GST Guest ${uniqueSuffix()}`, phone: '+91 98450 70011', idDocumentType: 'PASSPORT', gstin: ' 29abcde1234f1z5 ', companyName: 'Rao Traders', companyAddress: '12 MG Road, Kochi' }).expect(201)).body;
     const taxed = (await as('RECEPTIONIST').post('/check-in/walk-in', { ...(await walkIn(r[8]!)), guestId: taxedGuest.id }).expect(201)).body;
     const taxedCards = (await as('RECEPTIONIST').get(`/registration-cards?reservationId=${taxed.reservationId}`).expect(200)).body;
-    expect(taxedCards[0].travel).toMatchObject({ guestGstin: '29ABCDE1234F1Z5' });
+    expect(taxedCards[0].travel).toMatchObject({ guestGstin: '29ABCDE1234F1Z5', companyName: 'Rao Traders', companyAddress: '12 MG Road, Kochi' });
+    // The card keeps the company as it was at check-in (owner request 2026-12-21).
+    await prisma.guest.update({ where: { id: taxedGuest.id }, data: { companyName: 'New Traders' } });
+    expect((await as('RECEPTIONIST').get(`/registration-cards?reservationId=${taxed.reservationId}`).expect(200)).body[0].travel.companyName).toBe('Rao Traders');
     // The list carries it too.
     const list = (await as('RECEPTIONIST').get('/reservations?pageSize=50').expect(200)).body;
     expect(list.items.find((item: { id: string }) => item.id === agency.reservationId)).toMatchObject({ guestType: 'TRAVEL_AGENCY', guestTypeName: 'Kerala Trips' });

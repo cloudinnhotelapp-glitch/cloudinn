@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { BusinessSummary, Paginated } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { Icon } from '@/components/ui/icons';
 import { DeleteRecordDialog, type DeleteTarget } from '@/components/ui/delete-record';
 import { RowActions } from '@/components/ui/row-actions';
@@ -104,7 +105,14 @@ export function BusinessListView() {
         {!showArchived && data && data.items.length === 0 && <EmptyState message="No businesses match these filters." />}
         {!showArchived && data && data.items.length > 0 && (
           <div className="ui-table-wrap">
-            <table className="ui-table">
+            <DataTable
+              bulkDelete={{
+                kind: ['business', 'businesses'],
+                rows: data.items.map((business) => ({ id: business.id, name: business.name, path: `/super-admin/businesses/${business.id}` })),
+                check: 'deletion-check',
+                onDeleted: reload,
+              }}
+            >
               <thead>
                 <tr>
                   <th>Name</th>
@@ -149,7 +157,7 @@ export function BusinessListView() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
         {!showArchived && data && <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={(size) => {

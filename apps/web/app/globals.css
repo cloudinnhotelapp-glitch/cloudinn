@@ -22,6 +22,19 @@
   color-scheme: light;
 }
 
+/* Colours of the open dropdown lists (see "select" below); dark mode has its own further down. */
+:root,
+.light-surface {
+  --select-line: #e2f2e9;
+  --select-bg: #ffffff;
+  --select-text: #334155;
+  --select-hover: #f2faf6;
+  --select-on-bg: #e2f2e9;
+  --select-on-text: #2d7d62;
+  --select-off: #94a3b8;
+  --select-ring: #a8d5c0;
+}
+
 /* Base page colours for light mode (pale slate page background, near-black slate text). */
 :root {
   --background: #f8fafc;
@@ -80,6 +93,14 @@
   --color-shell: #0f172a;
   --color-shell-line: #1e293b;
   --color-canvas: #0b1120;
+  --select-line: #334155;
+  --select-bg: #0f172a;
+  --select-text: #e2e8f0;
+  --select-hover: #1e293b;
+  --select-on-bg: #14432f;
+  --select-on-text: #a7f3d0;
+  --select-off: #64748b;
+  --select-ring: #34d399;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
@@ -92,6 +113,14 @@
     --color-shell: #0f172a;
     --color-shell-line: #1e293b;
     --color-canvas: #0b1120;
+    --select-line: #334155;
+    --select-bg: #0f172a;
+    --select-text: #e2e8f0;
+    --select-hover: #1e293b;
+    --select-on-bg: #14432f;
+    --select-on-text: #a7f3d0;
+    --select-off: #64748b;
+    --select-ring: #34d399;
     color-scheme: dark;
   }
 }
@@ -250,6 +279,11 @@ body {
   }
   .ui-table tbody tr:last-child td {
     @apply border-b-0;
+  }
+  /* A row ticked with its checkbox (components/ui/data-table.tsx), in both themes. */
+  .ui-table tbody tr[data-selected],
+  .ui-table tbody tr[data-selected]:nth-child(even) {
+    background-color: color-mix(in srgb, var(--color-brand-500) 10%, transparent) !important;
   }
 
   /* Table footer (pagination) joined to the bottom of the table card directly above it, as in the reference. */
@@ -675,51 +709,89 @@ select:not([multiple]):not([size]) {
   padding-right: 2.25em;
   text-overflow: ellipsis;
 }
-/* Dropdown lists on the business registration page (owner request 2026-12-18 "change dropdown style like this"): a
-   rounded white panel with a soft shadow, roomy rounded rows, and the chosen row in pale green. Colours are the page's own
-   greens: #2d7d62 (the "Business registration" label) on the #f2faf6 / #e2f2e9 mint (owner request 2026-12-18 "use
-   thse colors for dropdown"). Uses the browser's
-   styleable select (Chrome/Edge 135+); other browsers ignore these rules and keep their own list. The closed box and its chevron are unchanged. */
-.registration-page select:not([multiple]):not([size]),
-.registration-page select:not([multiple]):not([size])::picker(select) {
+/* The open list of every single-choice select, site wide (owner request 2026-12-21 "select box dropdown like this site
+   wide"; first made for the registration page on 2026-12-18): a rounded white panel with a soft shadow, roomy rounded rows,
+   and the chosen row in pale green (#2d7d62 on #e2f2e9, hover #f2faf6). The --select-* colours are set at the top of this
+   file (not light-dark(): the CSS build left it empty in light mode, so the list was see-through); dark mode gets dark
+   greens and .light-surface areas stay light; the Classic theme uses its own colours below. Uses the browser's
+   styleable select (Chrome/Edge 135+); other browsers ignore these rules and keep their own list. The scrollbar (a thin
+   green bar with no arrows) is in lib/select-scrollbar.ts: the CSS build rejects ::picker(select)::-webkit-scrollbar. */
+select:not([multiple]):not([size]) {
   appearance: base-select;
 }
-.registration-page select:not([multiple]):not([size])::picker-icon {
+/* The closed box stays one line high; a long choice is cut at the arrow, as before. */
+select:not([multiple]):not([size]) {
+  overflow: clip;
+  overflow-clip-margin: content-box;
+  white-space: nowrap;
+}
+select:not([multiple]):not([size])::picker-icon {
   display: none;
 }
-.registration-page select::picker(select) {
-  margin-top: 6px;
-  /* Tall enough for the short lists (property type, GRC format) to show whole with room at the bottom; long lists
-     (state, country) scroll (owner request 2026-12-18 "fix botton padding"). */
+select::picker(select) {
+  /* In this rule on its own: the CSS build drops it from a rule shared with the select itself, and the open list is then
+     the browser's plain one (unreadable in dark mode). */
+  appearance: base-select;
+  margin-block: 6px;
+  max-width: min(32rem, 94vw);
+  /* Tall enough for short lists to show whole with room at the bottom; long lists scroll. */
   max-height: min(480px, 70vh);
-  padding: 6px;
-  border: 1px solid #e2f2e9;
+  padding: 10px 6px;
+  border: 1px solid var(--select-line);
   border-radius: 20px;
-  background: #ffffff;
+  background: var(--select-bg);
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
-  /* The scrollbar (a thin green bar with no arrows) is styled in business-registration-form.tsx: the CSS build here
-     rejects ::picker(select)::-webkit-scrollbar (owner requests 2026-12-18 "fix scroll style inside box and change scroll
-     color", "remove arrows from scrollbar"). */
   scrollbar-gutter: stable;
-  padding-block: 10px;
+  overscroll-behavior: contain;
 }
-.registration-page select option {
+select option {
   padding: 8px 16px;
   border-radius: 12px;
   font-size: 14px;
-  color: #334155;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: normal;
+  color: var(--select-text);
 }
-.registration-page select option::checkmark {
+select option::checkmark {
   display: none;
 }
-.registration-page select option:is(:hover, :focus-visible) {
-  background: #f2faf6;
+select option:is(:hover, :focus-visible) {
+  background: var(--select-hover);
   outline: none;
 }
-.registration-page select option:checked {
-  background: #e2f2e9;
-  color: #2d7d62;
+select option:checked {
+  background: var(--select-on-bg);
+  color: var(--select-on-text);
   font-weight: 600;
+}
+select option:disabled {
+  color: var(--select-off);
+}
+/* The keyboard's place stays visible on the chosen row too. */
+select option:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--select-ring);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) select::picker(select) {
+  border-color: var(--classic-border);
+  background: var(--classic-surface);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) select option {
+  color: var(--classic-text);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) select option:is(:hover, :focus-visible) {
+  background: var(--classic-hover);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) select option:checked {
+  background: var(--classic-active-bg);
+  color: var(--classic-active-text);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) select option:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--classic-accent);
+}
+:root[data-ui="classic"] :is(.business-app, .console-app) select option:disabled {
+  color: var(--classic-border-strong);
 }
 /* No page margin when printing (owner request 2026-12-18, "dont include any cloudmyhotel name and url in this bill"): the
    browser then prints no header or footer (page title, address, date, page number); the cards keep their own spacing. */
@@ -1854,6 +1926,15 @@ select:not([multiple]):not([size]) {
   .ui-table td:not([data-label]) > * {
     grid-column: 1;
   }
+  /* The checkbox of a list row starts the card's title line, with the title against the right edge. */
+  .ui-table td > .ui-select-cell {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ui-table .ui-row-check {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
   /* The first cell is the card's title. */
   .ui-table td:first-child {
     font-size: 14px !important;
@@ -1901,7 +1982,7 @@ select:not([multiple]):not([size]) {
 
 /* A field named by a form error gets a red border (owner request 2026-12-18 "Highlight invalid fields with a red border",
    site wide); components/ui/form-errors.tsx marks it with data-invalid. */
-[data-field][data-invalid] .ui-input {
+[data-field][data-invalid] :is(.ui-input, .ui-document-box) {
   border-color: rgb(248 113 113) !important;
 }
 
@@ -1945,4 +2026,57 @@ select:not([multiple]):not([size]) {
   body {
     overflow-x: clip;
   }
+}
+
+/* Popups slide in from the right as a full-height side panel instead of a centred card (owner request 2026-12-19
+   "site wide all popup display rightside slide instead of center display"). Each dialog keeps its own max-w-* width;
+   phones get the full screen width. The native <dialog> centres itself (inset 0, margin auto), so that is overridden. */
+dialog.ui-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+}
+/* Square corners in both styles (owner request 2026-12-21 "right side slide popup remove border radius"). */
+:root[data-ui="classic"] :is(.business-app, .console-app) dialog.ui-drawer {
+  border-radius: 0;
+}
+@media (min-width: 640px) {
+  :root[data-ui="classic"] :is(.business-app, .console-app) dialog.ui-drawer {
+    border-right: 0;
+  }
+}
+dialog.ui-drawer[open] {
+  animation: ui-drawer-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+dialog.ui-drawer[open]::backdrop {
+  animation: ui-drawer-fade 200ms ease-out;
+}
+@keyframes ui-drawer-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes ui-drawer-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.ui-drawer[open],
+  dialog.ui-drawer[open]::backdrop {
+    animation: none;
+  }
+}
+
+/* The page behind an open popup stays still (owner report 2026-12-21 "when i scroll outer scroll blured section scrolled
+   fix this issue site wide"): every popup is a modal <dialog>, and other full-screen covers carry data-scroll-lock. The
+   page keeps the scrollbar's space, so nothing jumps sideways (components/layout/page-scrollbar.tsx). */
+html:has(dialog:modal),
+html:has([data-scroll-lock]) {
+  overflow: hidden;
+}
+html:has(dialog:modal) body,
+html:has([data-scroll-lock]) body {
+  padding-right: var(--page-scrollbar, 0%);
 }

@@ -259,7 +259,16 @@ export class AttendanceService {
         if (!covered && date >= (user.joiningDate ? formatDateOnly(user.joiningDate) : todayInTimeZone(location.timezone, user.createdAt))) absences.push({ date, user: { id: user.id, name: user.name, role: user.role } });
       }
     }
-    return { location: { id: location.id, name: location.name }, from, to, staff, records: records.map(toSummary), absences, leaveDays: leaveDays.map((leave) => ({ id: leave.id, date: formatDateOnly(leave.leaveDate), note: leave.note, user: leave.user })), pendingCorrections };
+    // Staff who have not punched in today: shown as "Not in yet", never as absent, until the day is over.
+    const notInToday =
+      from <= today && to >= today
+        ? chosen
+            .filter((user) => !user.joiningDate || formatDateOnly(user.joiningDate) <= today)
+            .filter((user) => !records.some((record) => record.userId === user.id && formatDateOnly(record.attendanceDate) === today) && !leaveDays.some((leave) => leave.userId === user.id && formatDateOnly(leave.leaveDate) === today))
+            .map((user) => ({ id: user.id, name: user.name, role: user.role }))
+        : [];
+    const people = staff.map((user) => ({ id: user.id, name: user.name, role: user.role, employeeCode: user.employeeCode, department: user.staffDepartment?.name ?? user.department }));
+    return { location: { id: location.id, name: location.name }, from, to, staff: people, notInToday, records: records.map(toSummary), absences, leaveDays: leaveDays.map((leave) => ({ id: leave.id, date: formatDateOnly(leave.leaveDate), note: leave.note, user: leave.user })), pendingCorrections };
   }
 
   // One month's figures per staff member of the active location, from the records at this location: present (punched out
@@ -275,7 +284,7 @@ export class AttendanceService {
     const window = { gte: dateOnly(first), lte: dateOnly(last) };
     const staff = await this.prisma.businessUser.findMany({
       where: { businessId: scope.businessId, status: 'ACTIVE', archivedAt: null, role: { in: attendanceRoles() }, locationAssignments: { some: { locationId: scope.locationId } } },
-      select: { id: true, name: true, role: true, employeeCode: true, createdAt: true, joiningDate: true },
+      select: { id: true, name: true, role: true, employeeCode: true, department: true, staffDepartment: { select: { name: true } }, createdAt: true, joiningDate: true },
       orderBy: { name: 'asc' },
     });
     const ids = staff.map((user) => user.id);
@@ -291,11 +300,18 @@ export class AttendanceService {
       const leaveDates = new Set(leave.filter((row) => row.userId === user.id).map((row) => formatDateOnly(row.leaveDate)).filter((date) => !present.has(date)));
       const joined = user.joiningDate ? formatDateOnly(user.joiningDate) : todayInTimeZone(location.timezone, user.createdAt);
       let absent = 0;
+      // Counted per weekday (Monday first) for the overview chart.
+      const weekdays = Array.from({ length: 7 }, () => ({ present: 0, incomplete: 0, absent: 0 }));
+      for (const date of present) weekdays[weekdayIndex(date)]!.present += 1;
+      for (const date of incomplete) weekdays[weekdayIndex(date)]!.incomplete += 1;
       for (let date = first; date <= last && date < today; date = addDays(date, 1)) {
-        if (date >= joined && !present.has(date) && !incomplete.has(date) && !leaveDates.has(date) && !own.some((record) => formatDateOnly(record.attendanceDate) === date)) absent += 1;
+        if (date >= joined && !present.has(date) && !incomplete.has(date) && !leaveDates.has(date) && !own.some((record) => formatDateOnly(record.attendanceDate) === date)) {
+          absent += 1;
+          weekdays[weekdayIndex(date)]!.absent += 1;
+        }
       }
       return {
-        user: { id: user.id, name: user.name, role: user.role, employeeCode: user.employeeCode },
+        user: { id: user.id, name: user.name, role: user.role, employeeCode: user.employeeCode, department: user.staffDepartment?.name ?? user.department },
         presentDays: present.size,
         lateDays: new Set(complete.filter((record) => record.lateMinutes > 0).map((record) => formatDateOnly(record.attendanceDate))).size,
         // The total time late (owner request 2026-12-13 "late attendance make it like how many hours"), over the same days as
@@ -305,6 +321,7 @@ export class AttendanceService {
         leaveDays: leaveDates.size,
         absentDays: absent,
         workingMinutes: complete.reduce((sum, record) => sum + workingMinutes(record.checkInAt, record.checkOutAt!), 0),
+        weekdays,
       };
     });
     return { month, location: { id: location.id, name: location.name }, rows };
@@ -552,13 +569,18 @@ export class AttendanceService {
 
   // The active staff assigned to a location.
   private staffOfLocation(scope: { businessId: string; locationId: string }) {
-    return this.prisma.businessUser.findMany({ where: { businessId: scope.businessId, status: 'ACTIVE', archivedAt: null, role: { in: attendanceRoles() }, locationAssignments: { some: { locationId: scope.locationId } } }, select: { id: true, name: true, role: true, createdAt: true, joiningDate: true }, orderBy: { name: 'asc' } });
+    return this.prisma.businessUser.findMany({ where: { businessId: scope.businessId, status: 'ACTIVE', archivedAt: null, role: { in: attendanceRoles() }, locationAssignments: { some: { locationId: scope.locationId } } }, select: { id: true, name: true, role: true, employeeCode: true, department: true, staffDepartment: { select: { name: true } }, createdAt: true, joiningDate: true }, orderBy: { name: 'asc' } });
   }
 }
 
 // What a capture token is issued for: one location and one kind of punch.
 function tokenSubject(locationId: string, action: AttendanceAction): string {
   return `${locationId}:${action}`;
+}
+
+// The weekday of a "YYYY-MM-DD" date, 0 for Monday to 6 for Sunday.
+function weekdayIndex(date: string): number {
+  return (dateOnly(date).getUTCDay() + 6) % 7;
 }
 
 // Whole minutes between two moments.

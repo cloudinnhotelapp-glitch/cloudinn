@@ -52,7 +52,7 @@ export function ClassicDashboard() {
 
 // Today's counts as one row of plain figures; the room figures link to the Room Status list filtered by that status.
 function TodaysOperations() {
-  const { can } = useBusinessSession();
+  const { can, hasFeature } = useBusinessSession();
   const t = useT();
   const { data, error, loading, reload } = useApiQuery<BusinessDashboard>('/dashboard');
   const figures: { label: string; value: number | undefined; href?: string }[] = [
@@ -62,7 +62,7 @@ function TodaysOperations() {
     { label: t('Available'), value: data?.rooms.available, href: can('roomStatus.view') ? '/room-status?status=AVAILABLE' : undefined },
     { label: t('Needs cleaning'), value: data?.rooms.needsCleaning, href: can('roomStatus.view') ? '/room-status?status=NEEDS_CLEANING' : undefined },
     { label: t('Maintenance'), value: data?.rooms.outOfService, href: can('roomStatus.view') ? '/room-status?status=OUT_OF_SERVICE' : undefined },
-    { label: t('Housekeeping tasks'), value: data?.pendingHousekeepingTasks, href: can('housekeeping.manage') ? '/housekeeping' : undefined },
+    ...(hasFeature('housekeeping') ? [{ label: t('Housekeeping tasks'), value: data?.pendingHousekeepingTasks, href: can('housekeeping.manage') ? '/housekeeping' : undefined }] : []),
     { label: t('Current reservations'), value: data?.currentReservations, href: can('reservations.manage') ? '/reservations' : undefined },
   ];
   return (
@@ -73,7 +73,7 @@ function TodaysOperations() {
       {error ? <ErrorState error={error} onRetry={reload} /> : null}
       {loading && !data ? <LoadingState /> : null}
       {data && (
-        <dl className="m-0 grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8" aria-label="Today's operations">
+        <dl className={`m-0 grid grid-cols-2 sm:grid-cols-4 ${figures.length === 8 ? 'xl:grid-cols-8' : 'xl:grid-cols-7'}`} aria-label="Today's operations">
           {figures.map((figure) => (
             <div key={figure.label} className="border-b border-r border-slate-200 px-4 py-3 last:border-r-0">
               <dt className="text-xs font-semibold text-slate-600">{figure.label}</dt>

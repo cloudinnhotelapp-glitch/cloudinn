@@ -211,9 +211,7 @@ test.describe.serial('Reservation management', () => {
     await admin.getByRole('menuitem', { name: 'Delete reservation' }).click();
     const popup = admin.getByRole('dialog', { name: `Delete reservation ${number}?` });
     await expect(popup).toContainText(`Typed Number ${runId}`);
-    await popup.getByRole('button', { name: 'Delete reservation' }).click();
-    await expect(popup.getByText('Enter a reason for deleting of at least 5 characters.')).toBeVisible();
-    await popup.getByLabel('Reason for deleting').fill('Booked by mistake');
+    await expect(popup.getByRole('textbox')).toHaveCount(0);
     await admin.screenshot({ path: testInfo.outputPath('reservation-delete.png'), fullPage: true });
     await popup.getByRole('button', { name: 'Delete reservation' }).click();
     await expect(popup).toBeHidden();

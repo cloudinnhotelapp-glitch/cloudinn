@@ -69,7 +69,7 @@ export function SubscriptionBlocked({ businessName, subscription, onLogout, logg
     'inline-flex items-center justify-center gap-2 rounded-2xl border-0 bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-200 disabled:opacity-60 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700';
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/55 backdrop-blur-[2px]">
+    <div data-scroll-lock="" className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/55 backdrop-blur-[2px]">
       <div className="flex min-h-full flex-col items-center justify-center gap-4 p-4">
         <Link href={homeHref} aria-label={`${PRODUCT_NAME} home`} className="flex items-center gap-2 rounded-2xl bg-white/95 px-3 py-1.5 no-underline shadow-lg dark:bg-slate-900/95">
           <CloudInnLogo inverted className="h-7 w-7 rounded-lg! p-0.5" />

@@ -13,7 +13,8 @@ import { TASK_STATUS_LABELS } from '@/features/housekeeping/housekeeping-view';
 import { formatDateTimeIn } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
-import { StaffSessionGate, useReadyStaffSession } from './staff-session';
+import { EmployeeCard } from './staff-pages';
+import { StaffSessionGate, staffHasFeature, useReadyStaffSession } from './staff-session';
 
 // How often the list refreshes while open.
 const REFRESH_MS = 60_000;
@@ -84,7 +85,7 @@ function TasksPage() {
   const { info } = useReadyStaffSession();
   const notify = useNotify();
   const hasOffice = Boolean(info.activeLocationId);
-  const tasks = useApiQuery<MyHousekeepingTasks>(hasOffice ? '/housekeeping/my-tasks' : null);
+  const tasks = useApiQuery<MyHousekeepingTasks>(hasOffice && staffHasFeature(info, 'housekeeping') ? '/housekeeping/my-tasks' : null);
   const { reload } = tasks;
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -99,6 +100,10 @@ function TasksPage() {
     };
   }, [hasOffice, reload]);
 
+  // Without the Housekeeping feature there are no tasks; without Attendance the office is chosen here.
+  if (!staffHasFeature(info, 'housekeeping')) return <EmptyState message="Your hotel does not use My Tasks at the moment." />;
+  const ownCard = !staffHasFeature(info, 'attendance');
+  if (!hasOffice && ownCard && info.locations.length > 0) return <EmployeeCard />;
   if (!hasOffice) return <EmptyState message="You are not assigned to an active office. Ask your manager to assign you." />;
 
   // Starts or completes a task.
@@ -118,6 +123,7 @@ function TasksPage() {
   const timezone = tasks.data?.timezone ?? 'UTC';
   return (
     <div className="flex flex-col gap-6">
+      {ownCard && <EmployeeCard />}
       <div>
         <h1 className="ui-page-title">My Tasks</h1>
       </div>

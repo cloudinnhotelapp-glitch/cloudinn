@@ -4,6 +4,7 @@
 'use client';
 
 import Link from 'next/link';
+import { DataTable } from '@/components/ui/data-table';
 import { PagedRows } from '@/components/ui/paged-rows';
 import { useState, type FormEvent } from 'react';
 import { useNotify } from '@/components/ui/notifications';
@@ -15,7 +16,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
 import { advanceBadge, formatGuests, formatMoney, formatStay } from '@/features/reservations/reservation-format';
-import { DeleteBookingDialog, type DeleteTarget } from '@/features/reservations/reservation-dialogs';
+import { DELETE_BOOKINGS_NOTE, DeleteBookingDialog, type DeleteTarget } from '@/features/reservations/reservation-dialogs';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { formatClock } from '@hms/shared';
 
@@ -101,7 +102,18 @@ export function CheckInHomeView() {
           <PagedRows items={arrivals.data}>
             {(pageRows) => (
               <div className="ui-table-wrap">
-                <table className="ui-table">
+                <DataTable
+                  bulkDelete={
+                    can('reservations.delete')
+                      ? {
+                          kind: ['reservation', 'reservations'],
+                          rows: pageRows.map((a) => ({ id: a.id, name: `${a.reservationNumber} · ${a.guest.fullName}`, path: `/reservations/${a.id}` })),
+                          description: DELETE_BOOKINGS_NOTE,
+                          onDeleted: arrivals.reload,
+                        }
+                      : undefined
+                  }
+                >
                   <thead>
                     <tr>
                       <th>Reservation</th>
@@ -163,7 +175,7 @@ export function CheckInHomeView() {
                       );
                     })}
                   </tbody>
-                </table>
+                </DataTable>
               </div>
             )}
           </PagedRows>

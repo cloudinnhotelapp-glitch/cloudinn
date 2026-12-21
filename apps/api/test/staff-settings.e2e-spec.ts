@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { ACCOUNT_KIND_HEADER, SESSION_COOKIES, type AttendanceLocationCheck, type AttendanceToday, type SalaryReport, type StaffAccount, type StaffDepartmentSummary, type StaffShiftAssignmentSummary, type StaffShiftSummary } from '@hms/shared';
+import { ACCOUNT_KIND_HEADER, SESSION_COOKIES, type AttendanceLocationCheck, type AttendanceToday, type SalaryReport, type StaffAccount, type StaffDepartmentSummary, type StaffShiftAssignmentSummary, type DeletionCheck, type StaffShiftSummary } from '@hms/shared';
 import { todayInTimeZone } from '../src/common/time/location-date.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
 import { createTenant, randomPassword, type TestTenant, type TestUser } from './support/fixtures.js';
@@ -125,6 +125,61 @@ describe('Staff Settings: shifts, leave, and basic salary (e2e)', () => {
     await asStaff(session).get('/staff-settings/shifts').expect(401);
     const audit = await prisma.auditLog.findMany({ where: { businessId: tenant.businessId, action: { startsWith: 'staff_settings.shift' } } });
     expect(audit.map((entry) => entry.action)).toEqual(expect.arrayContaining(['staff_settings.shift_created', 'staff_settings.shift_updated']));
+  });
+
+  // Proves unused departments, designations, shifts, and leave settings can be deleted, and used ones, foreign ones, and people without access are refused.
+  it('deletes entries that nothing uses', async () => {
+    const tenant = await tenantWithArea();
+    const admin = await login(tenant.users.ADMIN, tenant.locations[0]!.id);
+    const foreign = await login((await createTenant(prisma)).users.ADMIN);
+    const receptionist = await login(tenant.users.RECEPTIONIST);
+    const used = await positions(admin, 'Front office', 'Clerk');
+    const spare = await positions(admin, 'Garden', 'Gardener');
+    const { account } = await readyStaff(tenant, used);
+    const check = async (path: string) => (await as(admin).get(`/staff-settings/${path}/deletion-check`).expect(200)).body as DeletionCheck;
+
+    // In use: explained by the check, refused by the delete, and the staff member keeps both.
+    for (const path of [`departments/${used.departmentId}`, `designations/${used.designationId}`]) {
+      expect(await check(path)).toMatchObject({ action: 'BLOCKED', blockers: ['1 staff member uses it.'] });
+      await as(admin).del(`/staff-settings/${path}`).expect(409);
+    }
+    // A removed staff member still keeps them in use.
+    await as(admin).del(`/staff-accounts/${account.id}`).expect((response) => expect(response.status).toBeLessThan(300));
+    expect(await check(`departments/${used.departmentId}`)).toMatchObject({ action: 'BLOCKED', blockers: ['1 removed staff member in the Archived list uses it.'] });
+    await as(admin).del(`/staff-settings/designations/${used.designationId}`).expect(409);
+    expect(await prisma.businessUser.findUniqueOrThrow({ where: { id: account.id }, select: { departmentId: true, designationId: true } })).toEqual(used);
+
+    // Another business and a Receptionist cannot delete.
+    for (const path of [`departments/${spare.departmentId}`, `designations/${spare.designationId}`, `designations/${spare.designationId}/leave-setting`]) {
+      await as(foreign).del(`/staff-settings/${path}`).expect(404);
+      await as(receptionist).del(`/staff-settings/${path}`).expect(403);
+    }
+
+    // A leave setting is removed without its designation; an unused department goes with its designations.
+    await as(admin).patch(`/staff-settings/designations/${spare.designationId}`, { leavesPerMonth: 2 }).expect(200);
+    await as(admin).del(`/staff-settings/designations/${spare.designationId}/leave-setting`).expect(204);
+    expect(await prisma.staffDesignation.findUniqueOrThrow({ where: { id: spare.designationId } })).toMatchObject({ leavesPerMonth: null });
+    const extra = await as(admin).post('/staff-settings/designations', { departmentId: spare.departmentId, name: 'Helper' }).expect(201);
+    const helper = (extra.body as StaffDepartmentSummary[]).find((d) => d.id === spare.departmentId)!.designations.find((d) => d.name === 'Helper')!;
+    expect((await as(admin).del(`/staff-settings/designations/${helper.id}`).expect(200)).body).toEqual({ outcome: 'DELETED', message: 'Designation "Helper" was deleted.' });
+    const allowed = await check(`departments/${spare.departmentId}`);
+    expect(allowed.action).toBe('DELETE');
+    expect(allowed.summary).toContain('Its 1 designation is deleted too.');
+    await as(admin).del(`/staff-settings/departments/${spare.departmentId}`).expect(200);
+    await as(admin).del(`/staff-settings/departments/${spare.departmentId}`).expect(404);
+    expect(((await as(admin).get('/staff-settings/departments').expect(200)).body as StaffDepartmentSummary[]).map((d) => d.name)).toEqual(['Front office']);
+
+    // A shift can be deleted until it is assigned.
+    const shifts = async (name: string, startTime: string) => ((await as(admin).post('/staff-settings/shifts', { name, startTime, endTime: '23:00' }).expect(201)).body as StaffShiftSummary[]).find((s) => s.name === name)!;
+    const [early, late] = [await shifts('Early', '06:00'), await shifts('Late', '14:00')];
+    await as(admin).put('/staff-settings/shift-assignments', { shiftId: early.id, userIds: [tenant.users.MANAGER.id], dates: [addDays(todayInTimeZone('Asia/Kolkata'), 1)] }).expect(200);
+    expect(await check(`shifts/${early.id}`)).toMatchObject({ action: 'BLOCKED', blockers: ['Assigned on 1 staff day.'] });
+    await as(admin).del(`/staff-settings/shifts/${early.id}`).expect(409);
+    await as(foreign).del(`/staff-settings/shifts/${late.id}`).expect(404);
+    expect(await check(`shifts/${late.id}`)).toMatchObject({ action: 'DELETE' });
+    await as(admin).del(`/staff-settings/shifts/${late.id}`).expect(200);
+    const actions = (await prisma.auditLog.findMany({ where: { businessId: tenant.businessId, action: { endsWith: '_deleted' } } })).map((entry) => entry.action);
+    expect(actions).toEqual(expect.arrayContaining(['staff_settings.department_deleted', 'staff_settings.designation_deleted', 'staff_settings.shift_deleted']));
   });
 
   // Proves shift days are assigned to the location's people from today onward, replace earlier choices, can be removed, and stay within the business and location.

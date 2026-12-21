@@ -7,7 +7,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, type FormEvent } from 'react';
 import { HALL_BOOKING_STATUS_LABELS, HALL_BOOKING_STATUSES, HALL_RATE_TYPE_LABELS, type ConferenceHallView, type HallBookingList, type HallBookingView, formatClock } from '@hms/shared';
+import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
 import { compactInputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { DEFAULT_PAGE_SIZE, Pagination } from '@/components/ui/pagination';
@@ -119,6 +121,17 @@ function BookingsList({ halls, today, actions }: ViewProps) {
     setter(value);
     setPage(1);
   };
+  // Only cancelled bookings without a payment can be deleted; the others are bills or still ahead.
+  const { can } = useBusinessSession();
+  const bulkDelete: BulkDelete | undefined = can('reservations.cancel')
+    ? {
+        kind: ['cancelled booking', 'cancelled bookings'],
+        rows: paged.filter((b) => b.status === 'CANCELLED' && Number(b.paidAmount) === 0).map((b) => ({ id: b.id, name: `${b.bookingNumber} · ${b.guestName}`, path: `/conference-hall-bookings/${b.id}` })),
+        description: 'The cancelled booking is deleted. This cannot be undone.',
+        onDeleted: bookings.reload,
+      }
+    : undefined;
+  const rowDelete = useRowDelete(bulkDelete);
   function applySearch(event: FormEvent) {
     event.preventDefault();
     setSearch(searchInput.trim());
@@ -184,7 +197,7 @@ function BookingsList({ halls, today, actions }: ViewProps) {
       {bookings.data?.truncated && <p className="m-0 text-xs text-amber-700">Only the first 500 bookings are shown. Narrow the dates to see the rest.</p>}
       {paged.length > 0 && (
         <div className="ui-table-wrap">
-          <table className="ui-table">
+          <DataTable bulkDelete={bulkDelete}>
             <thead>
               <tr>
                 <th>Booking</th>
@@ -227,14 +240,15 @@ function BookingsList({ halls, today, actions }: ViewProps) {
                     <StatusBadge status={b.status} label={HALL_BOOKING_STATUS_LABELS[b.status]} />
                   </td>
                   <td className="text-right">
-                    <RowActions label={`Actions for booking ${b.bookingNumber}`} actions={actions(b)} />
+                    <RowActions label={`Actions for booking ${b.bookingNumber}`} actions={[...actions(b), ...rowDelete.actions(b.id)]} />
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
+      {rowDelete.dialog}
       <Pagination page={current} pageSize={pageSize} total={items.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
     </div>
   );

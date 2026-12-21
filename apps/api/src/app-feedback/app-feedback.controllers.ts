@@ -1,15 +1,18 @@
 // CloudMyHotel app rating endpoints (owner request 2026-12-11): the business user's monthly popup and account-menu rating,
 // and the Super Admin's overview.
-import { Body, Controller, Get, Header, HttpCode, Module, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Module, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import type { Request } from 'express';
 import { APP_FEEDBACK_RATINGS, APP_FEEDBACK_SOURCES, SESSION_COOKIES, type AppFeedbackOverview, type AppFeedbackPrompt, type AppFeedbackUnseen, type AppFeedbackRating, type AppFeedbackSource } from '@hms/shared';
 import type { BusinessAuthContext, SuperAdminAuthContext } from '../auth/auth-context.js';
 import { BusinessSessionGuard } from '../auth/business-session.guard.js';
 import { CurrentBusinessUser, CurrentSuperAdmin } from '../auth/decorators/auth.decorators.js';
 import { trimOrNull } from '../businesses/dto/business.dto.js';
+import { getClientMeta } from '../common/http/client-meta.js';
 import { SuperAdminSessionGuard } from '../super-admin/auth/super-admin-session.guard.js';
+import { superAdminActor } from '../super-admin/super-admin-audit.js';
 import { AppFeedbackService } from './app-feedback.service.js';
 
 // A rating.
@@ -107,6 +110,13 @@ export class SuperAdminAppFeedbackController {
   @ApiOperation({ summary: 'Mark every rating as seen by this Super Admin' })
   seen(@CurrentSuperAdmin() admin: SuperAdminAuthContext): Promise<AppFeedbackUnseen> {
     return this.feedback.markSeen(admin.superAdminId);
+  }
+
+  @Delete(':feedbackId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Delete a rating (it leaves the totals)' })
+  remove(@Param('feedbackId', ParseUUIDPipe) feedbackId: string, @CurrentSuperAdmin() admin: SuperAdminAuthContext, @Req() req: Request): Promise<void> {
+    return this.feedback.remove(feedbackId, superAdminActor(admin, getClientMeta(req)));
   }
 }
 

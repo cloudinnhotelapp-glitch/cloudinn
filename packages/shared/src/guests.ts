@@ -36,6 +36,13 @@ export interface GuestSummary {
   createdAt: string;
 }
 
+/** A row of the Guests list: the summary, the uploaded ID files, and what the guest paid. */
+export interface GuestListItem extends GuestSummary {
+  documentCount: number;
+  /** Money received for the guest's bookings, after reversals and refunds, per currency; empty when nothing was paid. */
+  totalPaid: { currencyCode: string; amount: string }[];
+}
+
 /** Most extra IDs a guest can have besides the main ID (owner request 2026-12-18). */
 export const GUEST_OTHER_IDS_MAX = 4;
 
@@ -55,6 +62,9 @@ export interface GuestDetail extends Omit<GuestSummary, 'idDocumentNumberMasked'
   idDocumentNumber: string | null;
   /** The guest's GST number (GSTIN), if any. */
   gstin: string | null;
+  /** The guest's company, if any (owner request 2026-12-21). */
+  companyName: string | null;
+  companyAddress: string | null;
   /** More IDs besides the main one (empty when none). */
   otherIds: GuestOtherId[];
   notesVisible: boolean;

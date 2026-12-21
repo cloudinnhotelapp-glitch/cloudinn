@@ -93,6 +93,16 @@ export class SalesLeadsService {
     });
     return rowView(updated);
   }
+
+  // Deletes a lead (owner request 2026-12-21). A demo or referral that came from it stays, without the link.
+  async remove(id: string, actor: SuperAdminActor): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const lead = await tx.salesLead.findUnique({ where: { id }, select: { businessName: true, status: true, source: true } });
+      const { count } = await tx.salesLead.deleteMany({ where: { id } });
+      if (!lead || count === 0) throw new NotFoundException('Lead not found.');
+      await this.audit.record({ ...actor, action: 'sales_lead.deleted', entityType: 'SalesLead', entityId: id, metadata: lead }, tx);
+    });
+  }
 }
 
 // The end time of the lead's 1-Day Demo, when it asked for one (owner request 2026-12-11).

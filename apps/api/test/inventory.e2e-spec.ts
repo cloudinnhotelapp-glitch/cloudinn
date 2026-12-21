@@ -47,9 +47,9 @@ describe('Inventory (e2e)', () => {
     };
   }
 
-  // Adds an item as the Manager.
+  // Adds an item as the Manager; consumables are recorded by hand only (0 per adult), so checkout does not take them too.
   async function item(name: string, stockCount: number, itemType: 'CONSUMABLE' | 'REUSABLE', minimumStock?: number): Promise<InventoryItemView> {
-    return (await as('MANAGER').post('/inventory/items', { name: `${name} ${uniqueSuffix()}`, stockCount, itemType, minimumStock }).expect(201)).body;
+    return (await as('MANAGER').post('/inventory/items', { name: `${name} ${uniqueSuffix()}`, stockCount, itemType, minimumStock, ...(itemType === 'CONSUMABLE' ? { quantityPerAdult: 0 } : {}) }).expect(201)).body;
   }
 
   // The current stock count of an item, read from the database.
@@ -58,12 +58,12 @@ describe('Inventory (e2e)', () => {
   }
 
   // Checks a walk-in guest into a room of the first location for one night (nothing paid yet); returns the stay id.
-  async function walkIn(roomIndex: number): Promise<string> {
+  async function walkIn(roomIndex: number, adults = 1): Promise<string> {
     const done = await as('RECEPTIONIST')
       .post('/check-in/walk-in', {
         guest: { fullName: `Inventory Guest ${uniqueSuffix()}`, phone: '+91 98450 44444', idDocumentType: 'PASSPORT', idDocumentNumber: `I${uniqueSuffix().toUpperCase()}`.slice(0, 20) },
         checkOutDate: d(1),
-        adults: 1,
+        adults,
         room: { roomId: tenant.locations[0]!.roomIds[roomIndex] },
         noPaymentReceived: true,
       })
@@ -238,6 +238,63 @@ describe('Inventory (e2e)', () => {
     expect([await stock(shampoo.id), await stock(towel.id)]).toEqual([50, 50]);
   });
 
+  // Owner request 2026-12-21: consumables are taken out of stock at checkout, 1 per adult unless changed, less what was
+  // recorded by hand, never below 0 and without stopping the checkout; nothing while the Inventory feature is off.
+  it('takes consumables out of stock at checkout by the number of adults', async () => {
+    // The owner's example: 10 toothbrushes, nothing else entered, 2 adults check out, 8 left.
+    const brush = (await as('MANAGER').post('/inventory/items', { name: `Toothbrush ${uniqueSuffix()}`, stockCount: 10, itemType: 'CONSUMABLE' }).expect(201)).body as InventoryItemView;
+    expect(brush.quantityPerAdult).toBe(1);
+    const perAdult = async (name: string, stockCount: number, quantityPerAdult: number) =>
+      (await as('MANAGER').post('/inventory/items', { name: `${name} ${uniqueSuffix()}`, stockCount, itemType: 'CONSUMABLE', quantityPerAdult }).expect(201)).body as InventoryItemView;
+    const water = await perAdult('Water', 50, 2);
+    const soap = await perAdult('Soap', 50, 1);
+    const comb = await perAdult('Comb', 1, 1);
+    const byHand = await item('Juice', 50, 'CONSUMABLE');
+    expect(water.quantityPerAdult).toBe(2);
+    expect(byHand.quantityPerAdult).toBe(0);
+    // Whole numbers only, and never on a reusable item.
+    await as('MANAGER').patch(`/inventory/items/${water.id}`, { quantityPerAdult: -1 }).expect(400);
+    await as('MANAGER').patch(`/inventory/items/${water.id}`, { quantityPerAdult: 1.5 }).expect(400);
+    const towel = (await as('MANAGER').post('/inventory/items', { name: `Towel ${uniqueSuffix()}`, stockCount: 10, itemType: 'REUSABLE', quantityPerAdult: 1 }).expect(201)).body as InventoryItemView;
+    expect(towel.quantityPerAdult).toBeNull();
+
+    // Two adults; one soap was already recorded, so checkout takes only the other one.
+    const stayId = await walkIn(3, 2);
+    const panel = (await as('RECEPTIONIST').post(`/check-out/stays/${stayId}/consumption`, { itemId: soap.id, quantity: 1 }).expect(201)).body as StayConsumptionPanel;
+    // Only items recorded by hand are offered for recording.
+    expect(panel.consumables.map((row) => row.id)).toContain(byHand.id);
+    expect(panel.consumables.map((row) => row.id)).not.toContain(water.id);
+    expect(await stock(water.id)).toBe(50);
+    await checkOut(stayId);
+    expect(await stock(brush.id)).toBe(8);
+    expect([await stock(water.id), await stock(soap.id), await stock(comb.id), await stock(byHand.id), await stock(towel.id)]).toEqual([46, 48, 0, 50, 10]);
+    const after = (await as('RECEPTIONIST').get(`/check-out/stays/${stayId}/consumption`).expect(200)).body as StayConsumptionPanel;
+    expect(after.records.every((row) => row.finalized)).toBe(true);
+    expect(after.records).toHaveLength(5);
+    const history = async (id: string) => ((await as('MANAGER').get(`/inventory/items/${id}/history`).expect(200)).body as { movements: { kind: string; change: number; reason: string; roomNumber: string }[] }).movements[0];
+    expect(await history(water.id)).toMatchObject({ kind: 'CONSUMPTION', change: -4, reason: 'Checkout: 2 adults × 2', roomNumber: '104' });
+    expect(await history(comb.id)).toMatchObject({ change: -1, reason: 'Checkout: 2 adults × 1 (2 needed, only 1 in stock)' });
+
+    // A second checkout request is refused and takes nothing more.
+    await as('RECEPTIONIST').post(`/check-out/stays/${stayId}`, { payments: [] }).expect(409);
+    expect(await stock(water.id)).toBe(46);
+
+    // With the Inventory feature off, stock is left alone.
+    const { disabledFeatures } = await prisma.business.update({ where: { id: tenant.businessId }, data: { disabledFeatures: ['inventory'] } });
+    expect(disabledFeatures).toEqual(['inventory']);
+    try {
+      await prisma.room.update({ where: { id: tenant.locations[0]!.roomIds[3]! }, data: { housekeepingStatus: 'CLEAN' } });
+      const quiet = await walkIn(3);
+      await checkOut(quiet);
+      expect(await stock(water.id)).toBe(46);
+    } finally {
+      await prisma.business.update({ where: { id: tenant.businessId }, data: { disabledFeatures: [] } });
+    }
+    // Emptied, it is the usual 1 again; a reusable item has none.
+    expect((await as('MANAGER').patch(`/inventory/items/${water.id}`, { quantityPerAdult: null }).expect(200)).body.quantityPerAdult).toBe(1);
+    expect((await as('MANAGER').patch(`/inventory/items/${soap.id}`, { itemType: 'REUSABLE' }).expect(200)).body.quantityPerAdult).toBeNull();
+  });
+
   // 11: Receptionists see the inventory and record consumption, but cannot add, edit, or adjust items.
   it('lets only Admins and Managers change items', async () => {
     const soap = await item('Soap', 10, 'CONSUMABLE');
@@ -248,6 +305,21 @@ describe('Inventory (e2e)', () => {
     expect(await stock(soap.id)).toBe(10);
     // Without a session nothing is shown.
     await request(app.getHttpServer()).get('/api/v1/inventory/items').expect(401);
+  });
+
+  // The red count on the Inventory menu (owner request 2026-12-21).
+  it('counts the items out of stock for the menu alert', async () => {
+    const count = async (who: BusinessRole | SessionCookies) => (await as(who).get('/inventory/out-of-stock').expect(200)).body.count as number;
+    const [before, there, foreign] = [await count('RECEPTIONIST'), await count(secondLocation), await count(otherAdmin)];
+    const brush = await item('Toothbrush', 2, 'CONSUMABLE', 5);
+    expect(await count('RECEPTIONIST')).toBe(before);
+    await as('MANAGER').post(`/inventory/items/${brush.id}/adjustments`, { change: -2, reason: 'All used' }).expect(201);
+    expect(await count('RECEPTIONIST')).toBe(before + 1);
+    // Only this location's menu shows it.
+    expect([await count(secondLocation), await count(otherAdmin)]).toEqual([there, foreign]);
+    await as('MANAGER').post(`/inventory/items/${brush.id}/adjustments`, { change: 10, reason: 'New stock' }).expect(201);
+    expect(await count('RECEPTIONIST')).toBe(before);
+    await request(app.getHttpServer()).get('/api/v1/inventory/out-of-stock').expect(401);
   });
 
   // 10: one location's items are invisible to another location of the same business and to other businesses.

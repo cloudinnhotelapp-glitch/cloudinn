@@ -368,7 +368,7 @@ test.describe('Attendance', () => {
     const manager = await managerContext.newPage();
     await signIn(manager, attendance.users.MANAGER, location.name);
     await manager.goto('/attendance/manage');
-    await expect(manager.getByRole('heading', { name: 'Attendance Management', level: 1 })).toBeVisible();
+    await expect(manager.getByRole('heading', { name: 'Staff Attendance', level: 1 })).toBeVisible();
     await expect(manager.locator('main').getByText(/salary/i)).toHaveCount(0);
     await manager.screenshot({ path: testInfo.outputPath('attendance-manage.png'), fullPage: true });
     await manager.getByRole('button', { name: 'Approve correction for RECEPTIONIST User' }).click();
@@ -392,24 +392,40 @@ test.describe('Attendance', () => {
     // The fixture's staff all joined today, so they have no past absences: two are added to the real answer to show the table.
     await manager.route('**/api/v1/attendance/management?**', async (route) => {
       const response = await route.fetch();
-      const body = (await response.json()) as { absences: unknown[] };
+      const body = (await response.json()) as { absences: unknown[]; notInToday: unknown[] };
+      body.notInToday = [{ id: 'late-riser', name: 'Late Riser', role: 'STAFF' }];
       const user = { id: attendance.users.RECEPTIONIST.id, name: 'RECEPTIONIST User', role: 'RECEPTIONIST' };
       body.absences = [{ date: '2026-12-01', user }, { date: '2026-12-02', user }, ...body.absences];
       await route.fulfill({ response, json: body });
     });
     await manager.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Staff Management' }).getByRole('link', { name: 'Staff Attendance', exact: true }).click();
-    const staff = manager.getByRole('list', { name: 'Staff attendance records' });
-    const row = staff.getByRole('listitem').filter({ hasText: 'RECEPTIONIST User' }).first();
-    await expect(row).toBeVisible();
-    // Absences are a table, one per row (owner request 2026-12-13 "change to table list").
-    const absences = manager.getByRole('table', { name: 'Absences' });
-    await expect(absences.getByRole('columnheader')).toHaveText(['Employee', 'Role', 'Date']);
-    await expect(absences.getByRole('row').nth(1).getByRole('cell')).toHaveText(['RECEPTIONIST User', 'Receptionist', '1 Dec 2026']);
-    await expect(absences.getByRole('row')).toHaveCount(3);
+    // One table of everybody's day: records, absences, leave, and who is not in yet (owner reference 2026-12-21).
+    const table = manager.getByRole('table', { name: 'Staff attendance' });
+    await expect(table.getByRole('columnheader')).toHaveText(['Staff ID', 'Name', 'Department', 'Date', 'Check-in', 'Check-out', 'Hours', 'Status', 'Actions']);
+    const row = table.getByRole('row').filter({ hasText: 'RECEPTIONIST User' }).filter({ hasNotText: 'Absent' }).first();
+    await expect(row).toContainText(/Present|On duty/);
+    // Somebody who has not punched in today is not in yet, and never "Absent" before the day is over.
+    await expect(table.getByRole('row').filter({ hasText: 'Late Riser' })).toContainText('Not in yet');
+    const figures = manager.getByRole('group', { name: 'Attendance figures' });
+    await expect(figures.getByTestId('staff-stat')).toHaveCount(4);
+    await expect(figures).toContainText('Not in yet');
+    // The row's menu opens the full record with its photo.
+    await row.getByRole('button', { name: /^Actions for RECEPTIONIST User/ }).click();
+    await manager.getByRole('menuitem', { name: 'View details' }).click();
+    const details = manager.getByRole('dialog', { name: 'Attendance of RECEPTIONIST User' });
+    await expect(details).toContainText(/Location verified|approved correction/);
+    await details.getByRole('button', { name: 'Close dialog' }).click();
+    await expect(details).toHaveCount(0);
+    // The status filter leaves only the absences.
+    await manager.locator('#manage-status').selectOption({ label: 'Absent' });
+    await expect(table.getByRole('row')).toHaveCount(3);
+    await expect(table.getByRole('row').nth(1)).toContainText('2 Dec 2026');
+    await expect(table.getByRole('row').nth(2)).toContainText('1 Dec 2026');
+    await manager.getByRole('button', { name: 'Reset', exact: true }).click();
     // Admins keep no attendance, so they are not in the list of people.
     await expect(manager.locator('#manage-user option', { hasText: 'ADMIN User' })).toHaveCount(0);
     await manager.locator('#manage-user').selectOption({ label: 'MANAGER User' });
-    await expect(staff.getByRole('listitem').filter({ hasText: 'RECEPTIONIST User' })).toHaveCount(0);
+    await expect(table.getByRole('row').filter({ hasText: 'RECEPTIONIST User' }).filter({ hasNotText: 'Absent' })).toHaveCount(0);
     await context.close();
 
     const other = await deviceAt(browser, AT_FIRST);
@@ -712,6 +728,7 @@ test.describe('Salary', () => {
     await page.getByRole('link', { name: `Salary settings for ${name}` }).click();
     await expect(page).toHaveURL(/\/staff-management\/settings\?tab=basic-salary$/);
     const panel = page.getByRole('region', { name: 'Basic Salary' });
+    await page.getByRole('button', { name: 'Set salary', exact: true }).click();
     await panel.locator('#salary-staff').selectOption({ label: name });
     await panel.locator('#salary-base').fill(base);
     await panel.locator('#salary-expected').fill('26');
@@ -726,23 +743,34 @@ test.describe('Salary', () => {
     const { office } = fixture();
     await signIn(page, office.users.ADMIN, office.locations[0]!.name);
     await saveSalary(page, office, '26000');
+    // The running month counts only the days so far (owner request 2026-12-21).
     const name = `${office.users.RECEPTIONIST.role} User`;
-    // The reference's table: staff name, department, designation, working days, leave, paid leave, and net salary.
+    await page.getByRole('button', { name: `Details for ${name}` }).click();
+    const running = page.getByRole('region', { name: `Salary details: ${name}` });
+    await expect(running.getByText('Expected days so far', { exact: true })).toBeVisible();
+    await expect(running).toContainText('This month is still running');
+    await expect(running).toContainText('No joining date is saved');
+    await running.getByRole('button', { name: 'Close' }).click();
+    // Last month is over, so every day of it was missed.
+    const [year, month] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number) as [number, number];
+    await page.getByLabel('Month').fill(new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7));
+    // The reference's table (owner reference 2026-12-21): working days and leave are in Details.
     const table = page.getByRole('table', { name: 'Staff salaries' });
-    for (const column of ['Staff name', 'Department', 'Designation', 'No. of working days', 'No. of leave', 'No. of paid leave', 'Net salary']) await expect(table.getByRole('columnheader', { name: column, exact: true })).toBeVisible();
+    for (const column of ['Staff ID', 'Name', 'Department', 'Basic salary', 'Allowances', 'Deductions', 'Net salary']) await expect(table.getByRole('columnheader', { name: column, exact: true })).toBeVisible();
     const row = table.getByRole('row', { name });
-    await expect(row.getByRole('cell').nth(3)).toHaveText('0');
-    await expect(row.getByRole('cell').nth(4)).toHaveText('26');
-    await expect(row.getByRole('cell').nth(5)).toHaveText('0');
+    await expect(row.getByRole('cell').nth(3)).toHaveText('₹26,000.00');
+    await expect(row.getByRole('cell').nth(4)).toHaveText('₹0.00');
+    await expect(row.getByRole('cell').nth(5)).toHaveText('₹26,000.00');
     await expect(row.getByRole('cell').nth(6)).toHaveText('₹0.00');
-    // Searching for one staff member shows only them.
+    // Choosing one staff member shows only them, and the figures follow.
     await page.getByRole('search', { name: 'Find salaries' }).getByLabel('Staff', { exact: true }).selectOption({ label: name });
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(table.getByRole('row')).toHaveCount(2);
+    await expect(page.getByRole('group', { name: 'Salary figures' })).toContainText('₹0.00');
     await row.getByRole('button', { name: `Details for ${name}` }).click();
     const card = page.getByRole('region', { name: `Salary details: ${name}` });
     await expect(card).toContainText('₹26,000.00');
     await expect(card.getByText('Absent days', { exact: true }).locator('..')).toContainText('26');
+    await expect(card.getByText('Present days', { exact: true }).locator('..')).toContainText('0');
     await expect(card.getByText('Final payable salary').locator('..')).toContainText('₹0.00');
     await expect(card.getByText('Total deduction').locator('..')).toContainText('₹26,000.00');
     for (const label of ['Pay period', 'Expected working days', 'Present days', 'Late days', 'Incomplete days', 'Valid working hours']) await expect(card.getByText(label, { exact: true })).toBeVisible();
@@ -760,7 +788,6 @@ test.describe('Salary', () => {
     const [year, month] = now.split('-').map(Number) as [number, number];
     const previous = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
     await page.getByLabel('Month').fill(previous);
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page.getByTestId('salary-month')).toHaveText(new Date(`${previous}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }));
     const name = `${office.users.RECEPTIONIST.role} User`;
     await page.getByRole('button', { name: `Details for ${name}` }).click();
@@ -788,6 +815,7 @@ test.describe('Salary', () => {
     await signIn(page, office.users.ADMIN, office.locations[0]!.name);
     await page.goto('/staff-management/settings?tab=basic-salary');
     const panel = page.getByRole('region', { name: 'Basic Salary' });
+    await page.getByRole('button', { name: 'Set salary', exact: true }).click();
     await panel.locator('#salary-staff').selectOption({ label: name });
     await panel.locator('#salary-base').fill('26000');
     await expect(panel.getByLabel('Late deduction', { exact: true })).toHaveValue('PER_DAY');
@@ -802,6 +830,7 @@ test.describe('Salary', () => {
 
     // Opening the person again (after a reload, so the saved values are read back from the server) shows the rule and amount.
     await page.reload();
+    await page.getByRole('button', { name: 'Set salary', exact: true }).click();
     await panel.locator('#salary-staff').selectOption({ label: name });
     await expect(panel.getByLabel('Late deduction', { exact: true })).toHaveValue('PER_HOUR');
     await expect(panel.getByLabel('Late deduction per hour (INR, optional)')).toHaveValue('60.00');
@@ -821,13 +850,13 @@ test.describe('Salary', () => {
     const location = office.locations[0]!.name;
     const manager = await browser.newPage();
     await signIn(manager, office.users.MANAGER, location);
-    await manager.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Staff Management' }).getByRole('link', { name: 'Salary Details', exact: true }).click();
+    await manager.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Staff Management' }).getByRole('link', { name: 'Salary', exact: true }).click();
     await expect(manager.getByRole('table', { name: 'Staff salaries' })).toBeVisible();
     await manager.close();
 
     const receptionist = await browser.newPage();
     await signIn(receptionist, office.users.RECEPTIONIST, location);
-    await expect(receptionist.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Salary Details', exact: true })).toHaveCount(0);
+    await expect(receptionist.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Salary', exact: true })).toHaveCount(0);
     await receptionist.goto('/salary');
     await expect(receptionist.getByText('You do not have access to salary information.')).toBeVisible();
     expect((await receptionist.request.get('/api/v1/salary?period=2026-11')).status()).toBe(403);

@@ -543,18 +543,20 @@ export const billing: TutorialScript[] = [
     steps: [
       { en: 'Welcome to CloudMyHotel. In this video, you will learn how to record money paid out of the hotel.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഹോട്ടലിൽ നിന്ന് ചെലവായ പണം എങ്ങനെ രേഖപ്പെടുത്താമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'Open Payouts from the side menu. The form is at the top, and the list of payouts below.',
-        ml: 'സൈഡ് മെനുവിൽ നിന്ന് Payouts തുറക്കുക. ഫോം മുകളിലും പേഔട്ടുകളുടെ ലിസ്റ്റ് താഴെയുമാണ്.',
+        en: 'Open Expenses from the side menu. The list of expenses comes first; click New expense to open the form.',
+        ml: 'സൈഡ് മെനുവിൽ നിന്ന് Expenses തുറക്കുക. ചെലവുകളുടെ ലിസ്റ്റ് ആദ്യം കാണാം; ഫോം തുറക്കാൻ New expense ക്ലിക്ക് ചെയ്യുക.',
         run: async (d) => {
           await d.click(nav(d.page).getByRole('link', { name: 'Expenses', exact: true }));
           await d.page.getByRole('heading', { name: 'Expenses', level: 1 }).waitFor();
+          await d.click(main(d.page).getByRole('button', { name: 'New expense' }));
+          await main(d.page).getByRole('form', { name: 'Expense details' }).waitFor();
           await d.keepThumbnail();
         },
       },
       {
         en: 'Check the date, and type the name of the person who received the money.',
         ml: 'തീയതി പരിശോധിച്ച് പണം വാങ്ങിയ ആളുടെ പേര് ടൈപ്പ് ചെയ്യുക.',
-        run: (d) => d.type(field(main(d.page).getByRole('form', { name: 'Expense details' }), 'Name'), 'Ramesh'),
+        run: (d) => d.type(field(main(d.page).getByRole('form', { name: 'Expense details' }), 'Recipient Name'), 'Ramesh'),
       },
       {
         en: 'Choose the expense type. To add a new one, click Add expense, type its name, and click Add.',

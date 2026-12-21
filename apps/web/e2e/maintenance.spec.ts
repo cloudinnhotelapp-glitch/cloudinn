@@ -22,6 +22,19 @@ test('registers a room issue and makes the room available after it is fixed', as
   await expect(page.getByRole('heading', { name: 'Maintenance', level: 1 })).toBeVisible();
   await expect(page.getByText('No open issues. All rooms are in order.')).toBeVisible();
 
+  // The list comes first; "Register issue" opens the form in a side panel (owner request 2026-12-19).
+  await expect(page.getByRole('form', { name: 'Register issue' })).toHaveCount(0);
+  // The button is at the right edge, beside the title on a computer and below the text on a phone (owner request 2026-12-21).
+  const register = page.getByRole('button', { name: 'Register issue' });
+  const size = page.viewportSize()!;
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const edges = () => register.evaluate((el) => Math.abs(el.getBoundingClientRect().right - el.parentElement!.getBoundingClientRect().right));
+    await expect.poll(edges).toBeLessThan(2);
+    await page.screenshot({ path: testInfo.outputPath(`header-${width}.png`) });
+  }
+  await page.setViewportSize(size);
+  await register.click();
   // The form explains what is missing.
   const form = page.getByRole('form', { name: 'Register issue' });
   await form.getByRole('button', { name: 'Register issue' }).click();
@@ -36,6 +49,7 @@ test('registers a room issue and makes the room available after it is fixed', as
   await expect(form.getByRole('checkbox', { name: /Put the room under maintenance/ })).toBeChecked();
   await form.getByRole('button', { name: 'Register issue' }).click();
   await expect(page.getByText('Issue registered. Room 101 is under maintenance until it is fixed.')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Register issue' })).toHaveCount(0);
   const row = page.getByTestId('issue-101');
   await expect(row).toContainText('Plumbing');
   await expect(row).toContainText('Bathroom tap leaking');

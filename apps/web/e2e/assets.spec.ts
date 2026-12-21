@@ -80,7 +80,7 @@ test('records an asset with purchase, vendor, warranty, and a warranty card scan
   // The documents come right after the item details, above Where (owner request 2026-12-01 "move to top").
   expect((await picker.boundingBox())!.y).toBeLessThan((await form.getByLabel('Room').first().boundingBox())!.y);
   await expect(picker.getByRole('button', { name: 'Scan using printer' })).toBeVisible();
-  await expect(picker.getByRole('button', { name: 'Scan with camera' })).toBeVisible();
+  await expect(picker.getByRole('switch', { name: 'Camera upload' })).toBeVisible();
   await picker.locator('input[type="file"]').setInputFiles({ name: 'warranty card.pdf', mimeType: 'application/pdf', buffer: PDF });
   await picker.getByRole('button', { name: 'Add document' }).click();
   await picker.getByRole('combobox', { name: 'Document', exact: true }).selectOption('INVOICE');

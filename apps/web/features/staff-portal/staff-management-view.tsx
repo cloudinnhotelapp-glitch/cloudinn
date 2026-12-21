@@ -2,31 +2,39 @@
 // mobile, email, joining date, employee ID; date of birth, gender, and address were removed on 2026-11-27, owner request,
 // and any stored values are kept) together with their login, and list the location's
 // employees with edit, remove, and activate/deactivate. The login is part of this form (owner request 2026-11-27: there is
-// no separate Add Staff Login page): Staff sign in at the Staff login with a username (or their email), a Receptionist at
-// the business login with their email; a password creates the login, and without one the employee is registered
+// no separate Add Staff Login page): Staff sign in at the Staff login with a username (or their email), a Receptionist or
+// Manager at the business login with their email; a password creates the login, and without one the employee is registered
 // with no login. When editing, a password replaces the current one, and the login can be removed. Passwords are sent once
 // and stored only as a hash. The server checks everything again.
 // An ID proof (JPG, PNG, or PDF up to 5 MB) is required for every employee (owner request 2026-12-19): it is uploaded
 // right after the employee is saved; when editing, the saved proofs are listed (view, delete; the last one stays) and
 // more can be added. Employees registered before then show "ID proof missing" until one is uploaded.
+// The list follows the owner's reference (2026-12-21): search, department and status filters, then staff ID, name,
+// department, role, email, status, and one actions menu per row; designation, mobile, join date, and login are small lines.
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { GUEST_DOCUMENT_ACCEPT, GUEST_DOCUMENT_CONTENT_TYPES, GUEST_DOCUMENT_MAX_BYTES, GUEST_DOCUMENT_TYPE_LABELS, GUEST_DOCUMENT_TYPES, STAFF_DOCUMENT_MAX_PER_STAFF, type GuestDocumentType, type StaffDocumentSummary } from '@hms/shared';
+import { GUEST_DOCUMENT_CONTENT_TYPES, GUEST_DOCUMENT_MAX_BYTES, GUEST_DOCUMENT_TYPE_LABELS, GUEST_DOCUMENT_TYPES, STAFF_DOCUMENT_MAX_PER_STAFF, type GuestDocumentType, type StaffDocumentSummary } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { PagedRows } from '@/components/ui/paged-rows';
-import type { ManagedAccountRole, StaffAccount, StaffDepartmentSummary } from '@hms/shared';
+import { managedAccountRoles, type ManagedAccountRole, type StaffAccount, type StaffDepartmentSummary } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Field, FormErrors, inputClass, RequiredFields } from '@/components/ui/fields';
-import { Icon } from '@/components/ui/icons';
+import { FormDrawer } from '@/components/ui/form-drawer';
+import { Field, FormErrors, inputClass, RequiredFields, SearchField } from '@/components/ui/fields';
+import { Icon, type IconName } from '@/components/ui/icons';
+import { RowActions } from '@/components/ui/row-actions';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { PasswordInput } from '@/components/ui/password-input';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
+import { chosenFiles, DocumentUpload, type DocumentFiles } from '@/features/documents/document-upload';
 import { useBusinessSession } from '@/features/business/business-session';
 import { formatDay } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiBlob, apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
 import { PhoneInput } from '@/components/ui/phone-input';
+import { FilterSelect, PersonCell, ResetFilters, StaffPageHeader } from './staff-page';
 
 // Values of the registration form.
 interface RegistrationForm {
@@ -45,10 +53,14 @@ interface RegistrationForm {
   password: string;
 }
 
-// The roles an Admin or Manager can give: Staff use the Staff login for attendance; Receptionists use the business login.
-const ROLES: Record<ManagedAccountRole, { label: string; hint: string }> = {
-  STAFF: { label: 'Staff', hint: 'Attendance only, at the Staff login.' },
-  RECEPTIONIST: { label: 'Receptionist', hint: 'Front office work at the business login. Needs an email address.' },
+// The roles that can be given, in the owner's order (2026-12-21 "here add options manager receptionist staff"); only an Admin
+// is offered Manager. Staff use the Staff login; Receptionists and Managers use the business login.
+// The words under each say what the person can do and how they sign in (owner request 2026-12-21 "this radio button little
+// bit confusing").
+const ROLES: Record<ManagedAccountRole, { label: string; icon: IconName; does: string; signsIn: string }> = {
+  MANAGER: { label: 'Manager', icon: 'briefcase', does: 'Runs the hotel: front desk work, plus staff, salary and reports.', signsIn: 'Signs in on the Manager login page with an email.' },
+  RECEPTIONIST: { label: 'Receptionist', icon: 'concierge', does: 'Works at the front desk: bookings, check-in and check-out.', signsIn: 'Signs in on the Receptionist login page with an email.' },
+  STAFF: { label: 'Staff', icon: 'badge', does: 'Marks attendance and sees their own tasks. Cannot open bookings or bills.', signsIn: 'Signs in on the Staff login page with a username or email.' },
 };
 
 // An empty form for the active location.
@@ -70,8 +82,23 @@ function StaffRegistration() {
   const notify = useNotify();
   const accounts = useApiQuery<StaffAccount[]>('/staff-accounts');
   const settings = useApiQuery<StaffDepartmentSummary[]>('/staff-settings/departments');
+  // The list's filters; the choices come from the listed employees, so an older free-text department can be chosen too.
+  const [search, setSearch] = useState('');
+  const [department, setDepartment] = useState('');
+  const [status, setStatus] = useState('');
+  const everyone = accounts.data ?? [];
+  const departmentNames = [...new Set(everyone.flatMap((account) => (account.department ? [account.department] : [])))].sort((a, b) => a.localeCompare(b));
+  const needle = search.trim().toLowerCase();
+  const listed = everyone.filter(
+    (account) =>
+      (!needle || [account.name, account.email, account.employeeCode, account.phone, account.username].some((value) => value?.toLowerCase().includes(needle))) &&
+      (!department || account.department === department) &&
+      (!status || account.status === status),
+  );
   const [form, setForm] = useState<RegistrationForm>(() => emptyForm(info?.activeLocationId ?? null));
   const [editing, setEditing] = useState<StaffAccount | null>(null);
+  // The list comes first; "Add staff" or a row's Edit opens the form in a side panel (owner request 2026-12-19).
+  const [formOpen, setFormOpen] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<StaffAccount | null>(null);
@@ -85,8 +112,7 @@ function StaffRegistration() {
   const [newDesignation, setNewDesignation] = useState('');
   // The ID proof to upload with the save, and the saved proofs of the employee being edited.
   const [proofType, setProofType] = useState<GuestDocumentType>('AADHAAR');
-  const [proofFile, setProofFile] = useState<File | null>(null);
-  const [proofInputKey, setProofInputKey] = useState(0);
+  const [proofFiles, setProofFiles] = useState<DocumentFiles>([]);
   const [deletingProof, setDeletingProof] = useState<StaffDocumentSummary | null>(null);
   const proofs = useApiQuery<StaffDocumentSummary[]>(editing ? `/staff-accounts/${editing.id}/documents` : null);
   const set = <K extends keyof RegistrationForm>(key: K, value: RegistrationForm[K]) => setForm((current) => ({ ...current, [key]: value }));
@@ -100,31 +126,41 @@ function StaffRegistration() {
     setErrors([]);
     clearProof();
     setForm({ role: account.role, departmentId: account.departmentId ?? '', designationId: account.designationId ?? '', name: account.name, phone: account.phone ?? '', email: account.email ?? '', joiningDate: account.joiningDate ?? '', employeeCode: account.employeeCode ?? '', locationIds: account.locations.map((l) => l.id), username: account.username ?? '', password: '' });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setFormOpen(true);
   }
 
-  // Clears the form.
+  // Clears the form and closes the panel.
   function reset() {
     setEditing(null);
     setChangingPassword(false);
     setErrors([]);
     clearProof();
     setForm(emptyForm(info?.activeLocationId ?? null));
+    setFormOpen(false);
   }
 
-  // Forgets the chosen ID proof file.
+  // Opens an empty form for a new employee.
+  function add() {
+    reset();
+    setFormOpen(true);
+  }
+
+  // Forgets the chosen ID proof files.
   function clearProof() {
-    setProofFile(null);
+    setProofFiles([]);
     setProofType('AADHAAR');
-    setProofInputKey((key) => key + 1);
   }
 
-  // Uploads the chosen ID proof for an employee.
+  // Uploads the chosen ID proof (front, then back) for an employee. A saved file leaves its box, so trying again after a
+  // problem never saves it twice.
   async function uploadProof(accountId: string) {
-    const data = new FormData();
-    data.append('documentType', proofType);
-    data.append('file', proofFile!);
-    await apiUpload<StaffDocumentSummary>(`/staff-accounts/${accountId}/documents`, data);
+    for (const file of chosenFiles(proofFiles)) {
+      const data = new FormData();
+      data.append('documentType', proofType);
+      data.append('file', file);
+      await apiUpload<StaffDocumentSummary>(`/staff-accounts/${accountId}/documents`, data);
+      setProofFiles((current) => current.map((item) => (item === file ? null : item)));
+    }
   }
 
   // Opens a saved ID proof in a new tab (the file is fetched with the session, never through a public link).
@@ -149,15 +185,16 @@ function StaffRegistration() {
     if (!form.designationId) problems.push('Choose a designation.');
     if (form.name.trim().length < 2) problems.push('Enter the name.');
     if (!form.phone.trim()) problems.push('Enter the mobile number.');
-    if (form.role === 'RECEPTIONIST' && !form.email.trim()) problems.push('Enter the email address. Receptionists sign in with it.');
+    if (form.role !== 'STAFF' && !form.email.trim()) problems.push(`Enter the email address. ${ROLES[form.role].label}s sign in with it.`);
     else if (form.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) problems.push('Enter a valid email address, or leave it empty.');
     if (editing && editing.loginEnabled && form.role !== editing.role) problems.push('Remove the login first, then change the role.');
     if (form.locationIds.length === 0) problems.push('Choose at least one location.');
     const savedProofs = editing ? (proofs.data?.length ?? editing.proofCount) : 0;
-    if (!proofFile && savedProofs === 0) problems.push('Upload the staff ID proof.');
-    if (proofFile && !(GUEST_DOCUMENT_CONTENT_TYPES as readonly string[]).includes(proofFile.type)) problems.push('The ID proof must be a JPG, PNG, or PDF file.');
-    else if (proofFile && proofFile.size > GUEST_DOCUMENT_MAX_BYTES) problems.push('The ID proof must be 5 MB or smaller.');
-    if (proofFile && savedProofs >= STAFF_DOCUMENT_MAX_PER_STAFF) problems.push(`This employee already has ${STAFF_DOCUMENT_MAX_PER_STAFF} ID proofs. Delete one before adding another.`);
+    const chosenProofs = chosenFiles(proofFiles);
+    if (chosenProofs.length === 0 && savedProofs === 0) problems.push('Upload the staff ID proof.');
+    if (chosenProofs.some((file) => !(GUEST_DOCUMENT_CONTENT_TYPES as readonly string[]).includes(file.type))) problems.push('The ID proof must be a JPG, PNG, or PDF file.');
+    else if (chosenProofs.some((file) => file.size > GUEST_DOCUMENT_MAX_BYTES)) problems.push('The ID proof must be 5 MB or smaller.');
+    if (chosenProofs.length > 0 && savedProofs + chosenProofs.length > STAFF_DOCUMENT_MAX_PER_STAFF) problems.push(`An employee can have at most ${STAFF_DOCUMENT_MAX_PER_STAFF} ID proofs. Delete one before adding another.`);
     // The login: a password creates it (or replaces the current one); Staff need a username or an email.
     const username = form.role === 'STAFF' ? form.username.trim().toLowerCase() : '';
     const hasLogin = Boolean(editing?.loginEnabled);
@@ -199,7 +236,7 @@ function StaffRegistration() {
         const usernameChanged = hasLogin && form.role === 'STAFF' && username !== (editing.username ?? '');
         await apiRequest('PATCH', `/staff-accounts/${editing.id}`, { body: { ...body, ...(usernameChanged ? { username: username || null } : {}) } });
         if (form.password && hasLogin) await apiRequest('POST', `/staff-accounts/${editing.id}/reset-password`, { body: { temporaryPassword: form.password } });
-        if (proofFile) await uploadProof(editing.id);
+        await uploadProof(editing.id);
         if (form.password && !hasLogin) await apiRequest('POST', `/staff-accounts/${editing.id}/login`, { body: { identifier: form.role === 'STAFF' ? username || form.email.trim() : form.email.trim(), temporaryPassword: form.password } });
         notify(form.password ? `${body.name} was updated. Give them the password in person.` : `${body.name} was updated.`);
       }
@@ -233,33 +270,49 @@ function StaffRegistration() {
     notify('Designation added.');
   }
 
-  // The email field; required (and shown in the required box) only for Receptionists, who sign in with it.
+  // The roles this person can give, one card each.
+  const roles = info ? managedAccountRoles(info.user.role) : [];
+
+  // The email field; required (and shown in the required box) for Receptionists and Managers, who sign in with it.
   const emailField = (
-    <Field id="reg-email" label="Email id" required={form.role === 'RECEPTIONIST'}>
+    <Field id="reg-email" label="Email id" required={form.role !== 'STAFF'}>
       <input id="reg-email" type="email" inputMode="email" autoCapitalize="none" className={inputClass} maxLength={254} value={form.email} onChange={(e) => set('email', e.target.value)} />
     </Field>
   );
 
   return (
     <section className="flex flex-col gap-5">
-      <div>
-        <h1 className="ui-page-title">Staff Registration</h1>
-      </div>
+      <StaffPageHeader title="Staff Registration" subtitle="Add and manage hotel staff members">
+        <Button onClick={add}>
+          <Icon name="plus" className="h-[18px] w-[18px]" />
+          Add staff
+        </Button>
+      </StaffPageHeader>
 
-      <form onSubmit={(event) => void save(event)} className="ui-card flex flex-col gap-4 p-5" noValidate aria-label="Staff registration form">
+      <FormDrawer open={formOpen} size="xl" title={editing ? `Edit ${editing.name}` : 'Register staff'} onClose={reset}>
+      <form onSubmit={(event) => void save(event)} className="flex flex-col gap-4" noValidate aria-label="Staff registration form">
         {settings.data && settings.data.filter((d) => d.isActive).length === 0 && <p className="m-0 text-sm text-amber-700 dark:text-amber-300">Add a department first with the + next to Department (or in Staff Settings).</p>}
         {/* Required fields first, in one box (owner request 2026-12-13): role, department, designation, name, mobile, and the
-            email when it is needed (Receptionists sign in with it); the optional details follow. */}
+            email when it is needed (Receptionists and Managers sign in with it); the optional details follow. */}
         <RequiredFields className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0 md:col-span-2">
-            <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Role</legend>
-            <div className="flex flex-wrap gap-x-6 gap-y-1">
-              {(Object.keys(ROLES) as ManagedAccountRole[]).map((role) => (
-                <label key={role} className="flex min-h-11 items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
-                  <input type="radio" name="reg-role" className="h-4 w-4 accent-emerald-600" checked={form.role === role} disabled={Boolean(editing?.loginEnabled) && editing?.role !== role} onChange={() => set('role', role)} />
-                  <span>
-                    <span className="font-semibold">{ROLES[role].label}</span> <span className="text-xs text-slate-500">{ROLES[role].hint}</span>
+            <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">What will this person do in the app?</legend>
+            <div className={`grid gap-3 ${roles.length > 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+              {roles.map((role) => (
+                <label
+                  key={role}
+                  className={`relative flex cursor-pointer flex-col gap-2 rounded-xl border-2 p-3 text-sm transition-colors has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500/40 ${form.role === role ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/40' : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-600'}`}
+                >
+                  <input type="radio" name="reg-role" className="absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed" checked={form.role === role} disabled={Boolean(editing?.loginEnabled) && editing?.role !== role} onChange={() => set('role', role)} />
+                  <span className="flex items-center gap-2.5">
+                  <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${form.role === role ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300'}`}>
+                    <Icon name={ROLES[role].icon} className="h-5 w-5" />
                   </span>
+                  <span className="min-w-0 flex-1 font-bold text-slate-900 dark:text-white">{ROLES[role].label}</span>
+                  <Icon name={form.role === role ? 'checkCircle' : 'radioOff'} className={`h-5 w-5 shrink-0 ${form.role === role ? 'text-brand-600 dark:text-brand-400' : 'text-slate-300 dark:text-slate-600'}`} />
+                  </span>{' '}
+                  <span className="text-xs text-slate-600 dark:text-slate-300">{ROLES[role].does}</span>{' '}
+                  <span className="text-xs text-slate-500 dark:text-slate-400">{ROLES[role].signsIn}</span>
                 </label>
               ))}
             </div>
@@ -316,12 +369,9 @@ function StaffRegistration() {
           <Field id="reg-mobile" label="Mobile no." required>
             <PhoneInput id="reg-mobile" required maxLength={40} value={form.phone} onChange={(value) => set('phone', value)} />
           </Field>
-          {form.role === 'RECEPTIONIST' && emailField}
+          {form.role !== 'STAFF' && emailField}
           {/* The ID proof (owner request 2026-12-19): required for every employee. */}
           <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0 md:col-span-2" aria-label="ID proof">
-            <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              ID proof <span className="text-red-600" aria-hidden="true">*</span>
-            </legend>
             {editing && (proofs.data ?? []).length > 0 && (
               <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Saved ID proofs">
                 {proofs.data!.map((document) => (
@@ -343,24 +393,33 @@ function StaffRegistration() {
               </ul>
             )}
             {editing && proofs.data && proofs.data.length === 0 && <p className="m-0 text-xs font-semibold text-amber-700 dark:text-amber-300">No ID proof saved yet. Upload one to update this employee.</p>}
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-              <Field id="reg-proof-type" label="Proof type">
-                <select id="reg-proof-type" className={inputClass} value={proofType} onChange={(e) => setProofType(e.target.value as GuestDocumentType)}>
-                  {GUEST_DOCUMENT_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {GUEST_DOCUMENT_TYPE_LABELS[type]}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field id="reg-proof-file" label={editing && (proofs.data ?? []).length > 0 ? 'Add another file' : 'File'} hint="JPG, PNG, or PDF, up to 5 MB.">
-                <input key={proofInputKey} id="reg-proof-file" type="file" accept={GUEST_DOCUMENT_ACCEPT} className={`${inputClass} py-2 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1 file:text-sm file:font-semibold dark:file:bg-slate-800 dark:file:text-slate-200`} onChange={(e) => setProofFile(e.target.files?.[0] ?? null)} />
-              </Field>
-            </div>
+            <Field id="reg-proof-type" label="Proof type">
+              <select id="reg-proof-type" className={inputClass} value={proofType} onChange={(e) => setProofType(e.target.value as GuestDocumentType)}>
+                {GUEST_DOCUMENT_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {GUEST_DOCUMENT_TYPE_LABELS[type]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <DocumentUpload
+              id="reg-proof-file"
+              label={editing && (proofs.data ?? []).length > 0 ? 'ID proof (add another)' : 'ID proof'}
+              required={!editing || (proofs.data ?? []).length === 0}
+              name={GUEST_DOCUMENT_TYPE_LABELS[proofType]}
+              sides
+              active={formOpen}
+              hint="JPG, PNG, or PDF, up to 5 MB each."
+              files={proofFiles}
+              onChange={(next) => {
+                setProofFiles(next);
+                setErrors((current) => current.filter((message) => !/ID proof/.test(message)));
+              }}
+            />
           </fieldset>
         </RequiredFields>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          {form.role !== 'RECEPTIONIST' && emailField}
+          {form.role === 'STAFF' && emailField}
           <Field id="reg-join" label="Join date">
             <input id="reg-join" type="date" className={inputClass} value={form.joiningDate} onChange={(e) => set('joiningDate', e.target.value)} />
           </Field>
@@ -382,7 +441,7 @@ function StaffRegistration() {
         <fieldset className="m-0 flex flex-col gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700" aria-label="Login">
           <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Login</legend>
           <p className="m-0 text-xs text-slate-500" data-testid="login-help">
-            {form.role === 'RECEPTIONIST' ? 'Signs in at the business login with the email id above.' : 'Signs in at the Staff login for attendance, with the username (or the email id above).'}{' '}
+            {form.role !== 'STAFF' ? 'Signs in at the business login with the email id above.' : 'Signs in at the Staff login for attendance, with the username (or the email id above).'}{' '}
             {editing?.loginEnabled
               ? changingPassword
                 ? 'Has a login. Enter a new password to replace it.'
@@ -434,13 +493,12 @@ function StaffRegistration() {
           <Button type="submit" busy={busy} className="min-h-11">
             {editing ? 'Update' : 'Save'}
           </Button>
-          {editing && (
-            <Button variant="secondary" className="min-h-11" onClick={reset}>
-              Cancel edit
-            </Button>
-          )}
+          <Button variant="secondary" className="min-h-11" onClick={reset}>
+            Cancel
+          </Button>
         </div>
       </form>
+      </FormDrawer>
 
       {accounts.error ? <ErrorState error={accounts.error} onRetry={accounts.reload} /> : null}
       {accounts.loading && !accounts.data ? <LoadingState /> : null}
@@ -448,62 +506,104 @@ function StaffRegistration() {
       {accounts.data && accounts.data.length > 0 && (
         // One box for the list and its page controls, with no gap between them (owner request 2026-11-27), as on other lists.
         <div className="ui-list-panel">
-        <PagedRows items={accounts.data}>
+        <div role="search" aria-label="Find staff" className="flex flex-wrap items-center gap-2">
+          <SearchField id="staff-search" label="Search staff" className="min-w-[14rem] flex-1" placeholder="Search by name, email or staff ID…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <FilterSelect id="staff-department" label="Department filter" value={department} onChange={setDepartment}>
+            <option value="">All departments</option>
+            {departmentNames.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </FilterSelect>
+          <FilterSelect id="staff-status" label="Status filter" value={status} onChange={setStatus}>
+            <option value="">All status</option>
+            <option value="ACTIVE">Active</option>
+            <option value="INACTIVE">Inactive</option>
+          </FilterSelect>
+          <ResetFilters
+            disabled={!search && !department && !status}
+            onReset={() => {
+              setSearch('');
+              setDepartment('');
+              setStatus('');
+            }}
+          />
+        </div>
+        {listed.length === 0 && <EmptyState message="No staff match these filters." />}
+        {listed.length > 0 && (
+        <PagedRows items={listed}>
           {(pageRows) => (
             <div className="ui-table-wrap relative">
-              <table className="ui-table" aria-label="Registered staff">
+              <DataTable
+                aria-label="Registered staff"
+                bulkDelete={{
+                  kind: ['staff member', 'staff members'],
+                  rows: pageRows.map((account) => ({ id: account.id, name: account.name, path: `/staff-accounts/${account.id}` })),
+                  description: 'Their logins stop working, and they move to the Archived list (Settings → Archived) with their attendance, salary, and audit history. An Admin can delete them permanently there.',
+                  onDeleted: (ids) => {
+                    if (editing && ids.includes(editing.id)) reset();
+                    accounts.reload();
+                  },
+                }}
+              >
                 <thead>
                   <tr>
-                    <th>Department</th>
-                    <th>Designation</th>
+                    <th>Staff ID</th>
                     <th>Name</th>
+                    <th>Department</th>
                     <th>Role</th>
                     <th>Email</th>
-                    <th>Mobile</th>
-                    <th>Join date</th>
-                    <th>Login</th>
-                    <th>
-                      <span className="sr-only">Actions</span>
-                    </th>
+                    <th>Status</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pageRows.map((account) => (
                     <tr key={account.id}>
-                      <td>{account.department ?? '—'}</td>
-                      <td>{account.designation ?? '—'}</td>
-                      <td className="font-semibold text-slate-900 dark:text-white">
-                        {account.name}
-                        {account.status === 'INACTIVE' ? ' (inactive)' : ''}
-                        {account.proofCount === 0 && <span className="ml-2 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">ID proof missing</span>}
-                      </td>
-                      <td>{ROLES[account.role].label}</td>
-                      <td>{account.email ?? '—'}</td>
-                      <td className="whitespace-nowrap">{account.phone ?? '—'}</td>
-                      <td className="whitespace-nowrap">{account.joiningDate ? formatDay(account.joiningDate) : '—'}</td>
-                      <td className="whitespace-nowrap" data-testid="login-username">
-                        {account.loginEnabled ? (account.username ?? account.email) : 'No login'}
+                      <td className="whitespace-nowrap">
+                        {account.employeeCode ?? '—'}
+                        {account.joiningDate && <span className="block text-[11px] font-normal text-slate-500">Joined {formatDay(account.joiningDate)}</span>}
                       </td>
                       <td>
-                        <div className="flex gap-1">
-                          <button type="button" aria-label={`Edit ${account.name}`} title="Edit details and login" onClick={() => edit(account)} className="flex h-9 w-9 items-center justify-center rounded-lg border-0 bg-transparent text-amber-600 hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-amber-300 dark:hover:bg-slate-800">
-                            <Icon name="edit" className="h-5 w-5" />
-                          </button>
-                          <Button variant="secondary" size="sm" aria-label={`${account.status === 'ACTIVE' ? 'Deactivate' : 'Activate'} ${account.name}`} onClick={() => setConfirmation({ kind: 'status', account })}>
-                            {account.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                          </Button>
-                          <button type="button" aria-label={`Remove ${account.name}`} onClick={() => setRemoving(account)} className="flex h-9 w-9 items-center justify-center rounded-lg border-0 bg-transparent text-red-600 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-red-300 dark:hover:bg-slate-800">
-                            <Icon name="trash" className="h-5 w-5" />
-                          </button>
-                        </div>
+                        <PersonCell name={account.name}>
+                          {account.phone && <span className="block whitespace-nowrap text-[11px] text-slate-500">{account.phone}</span>}
+                          {account.proofCount === 0 && <span className="mt-0.5 inline-block whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">ID proof missing</span>}
+                        </PersonCell>
+                      </td>
+                      <td>
+                        {account.department ?? '—'}
+                        {account.designation && <span className="block text-[11px] text-slate-500">{account.designation}</span>}
+                      </td>
+                      <td>{ROLES[account.role].label}</td>
+                      <td>
+                        {account.email ?? '—'}
+                        <span className="block whitespace-nowrap text-[11px] text-slate-500">
+                          {account.loginEnabled && 'Login: '}
+                          <span data-testid="login-username">{account.loginEnabled ? (account.username ?? account.email) : 'No login'}</span>
+                        </span>
+                      </td>
+                      <td>
+                        <StatusBadge status={account.status} />
+                      </td>
+                      <td>
+                        <RowActions
+                          label={`Actions for ${account.name}`}
+                          actions={[
+                            { label: 'Edit', icon: 'edit', tone: 'amber', onSelect: () => edit(account) },
+                            account.status === 'ACTIVE'
+                              ? { label: 'Deactivate', icon: 'toggleOff', onSelect: () => setConfirmation({ kind: 'status', account }) }
+                              : { label: 'Activate', icon: 'toggleOn', tone: 'emerald', onSelect: () => setConfirmation({ kind: 'status', account }) },
+                            { label: 'Remove', icon: 'trash', tone: 'red', onSelect: () => setRemoving(account) },
+                          ]}
+                        />
                       </td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           )}
         </PagedRows>
+        )}
         </div>
       )}
 

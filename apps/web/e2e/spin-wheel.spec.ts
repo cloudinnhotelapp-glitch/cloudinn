@@ -173,9 +173,7 @@ test.describe.serial('Guest review and spin wheel', () => {
     await payCash(page, '3360');
     await page.getByRole('button', { name: 'Check-out', exact: true }).click();
     const review = page.getByRole('dialog', { name: `Confirm checkout of room ${room}` });
-    // Only the tick for receiving offers on WhatsApp (owner request 2026-12-07); no review or spin wheel tick.
-    await expect(review.getByRole('checkbox')).toHaveCount(1);
-    await expect(review.getByRole('checkbox', { name: 'Agrees to receive offers on WhatsApp' })).toBeVisible();
+    await expect(review.getByRole('checkbox')).toHaveCount(0);
     await review.getByRole('button', { name: 'Confirm checkout' }).click();
     await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1$/);
     const billPopup = page.getByRole('dialog', { name: `Send to ${guestName} on WhatsApp` });

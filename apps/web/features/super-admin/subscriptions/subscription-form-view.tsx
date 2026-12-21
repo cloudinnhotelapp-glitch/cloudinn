@@ -36,6 +36,7 @@ import { useNotify } from '@/components/ui/notifications';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import { Panel } from '@/components/ui/summary-card';
 import { SubscriptionReferralNotice } from '@/features/super-admin/referrals/subscription-referral-notice';
+import { DocumentUpload } from '@/features/documents/document-upload';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, apiUpload, errorMessages } from '@/lib/api-client';
 import { formatDay } from '@/features/reservations/reservation-format';
@@ -253,9 +254,9 @@ function SubscriptionForm({ detail }: { detail: BusinessSubscriptionDetail }) {
           <Field id="referenceNumber" label="Transaction Reference Number">
             <input id="referenceNumber" className={inputClass} maxLength={120} value={form.referenceNumber} onChange={(e) => update('referenceNumber', e.target.value)} />
           </Field>
-          <Field id="receipt" label="Upload Payment Receipt" required hint="JPG, PNG, or PDF, up to 5 MB." error={fieldErrors.receipt}>
-            <input id="receipt" type="file" required aria-invalid={fieldErrors.receipt ? true : undefined} accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" className={`${inputClass} py-1.5`} onChange={(e) => setReceipt(e.target.files?.[0] ?? null)} />
-          </Field>
+          <div className="sm:col-span-2 xl:col-span-3">
+            <DocumentUpload id="receipt" label="Upload Payment Receipt" required name="receipt" hint="JPG, PNG, or PDF, up to 5 MB." error={fieldErrors.receipt} files={[receipt]} onChange={([file]) => setReceipt(file ?? null)} />
+          </div>
           <div className="sm:col-span-2 xl:col-span-3">
             <Field id="notes" label="Payment Notes">
               <textarea id="notes" rows={3} maxLength={1000} className={inputClass} value={form.notes} onChange={(e) => update('notes', e.target.value)} />

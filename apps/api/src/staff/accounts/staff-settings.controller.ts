@@ -1,12 +1,13 @@
 // Staff Settings (/api/v1/staff-settings) for Admins and Managers: the business's departments and designations (with Leave Settings), its shifts, and which shift each
-// staff member of the active location works on which date. Departments, designations, and shifts are switched off rather than deleted, so history keeps its names.
+// staff member of the active location works on which date. Departments, designations, and shifts in use are switched off rather than deleted, so history
+// keeps its names; one that nothing uses can be deleted (owner request 2026-12-21).
 // Shift days can be assigned or removed only from today onward, because a punch-in's late minutes are fixed when it is recorded.
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import type { Request } from 'express';
-import { SESSION_COOKIES, attendanceRoles, type StaffDepartmentSummary, type StaffPerson, type StaffShiftAssignmentSummary, type StaffShiftSummary } from '@hms/shared';
+import { SESSION_COOKIES, attendanceRoles, type DeletionCheck, type DeletionResult, type StaffDepartmentSummary, type StaffPerson, type StaffShiftAssignmentSummary, type StaffShiftSummary } from '@hms/shared';
 import { AuditLogService } from '../../audit-logs/audit-log.service.js';
 import type { BusinessAuthContext } from '../../auth/auth-context.js';
 import { BusinessSessionGuard } from '../../auth/business-session.guard.js';
@@ -17,6 +18,7 @@ import { getClientMeta, type ClientMeta } from '../../common/http/client-meta.js
 import { businessUserActor } from '../../common/tenancy/property-scope.js';
 import { locationScope } from '../../common/tenancy/tenant-scope.js';
 import { dateOnly, formatDateOnly, todayInTimeZone } from '../../common/time/location-date.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
 // "HH:MM", 24-hour clock.
@@ -199,6 +201,78 @@ export class StaffSettingsService {
     return this.list(auth);
   }
 
+  // Whether a department can be deleted: not while staff belong to it or to one of its designations.
+  async deleteDepartmentCheck(auth: BusinessAuthContext, id: string): Promise<DeletionCheck> {
+    const row = await this.prisma.staffDepartment.findFirst({ where: { id, businessId: auth.businessId }, select: { _count: { select: { designations: true } } } });
+    if (!row) throw new NotFoundException('Department not found.');
+    const designations = row._count.designations;
+    return this.staffCheck('department', { businessId: auth.businessId, OR: [{ departmentId: id }, { staffDesignation: { departmentId: id } }] }, designations > 0 ? `Its ${designations} ${designations === 1 ? 'designation is' : 'designations are'} deleted too.` : '');
+  }
+
+  // Deletes a department that no staff use, with its designations.
+  async deleteDepartment(auth: BusinessAuthContext, id: string, meta: ClientMeta): Promise<DeletionResult> {
+    this.refuseBlocked(await this.deleteDepartmentCheck(auth, id));
+    const unused = { users: { none: {} } };
+    return this.prisma.$transaction(async (tx) => {
+      const { name } = await tx.staffDepartment.findFirstOrThrow({ where: { id, businessId: auth.businessId }, select: { name: true } });
+      // "unused" is checked again by the deletes, for a staff member who was added meanwhile.
+      const designations = await tx.staffDesignation.deleteMany({ where: { departmentId: id, businessId: auth.businessId, ...unused } });
+      if ((await tx.staffDesignation.count({ where: { departmentId: id } })) > 0 || (await tx.staffDepartment.deleteMany({ where: { id, businessId: auth.businessId, ...unused } })).count === 0) throw new ConflictException('This department is in use. Switch it off instead.');
+      await this.audit.record({ ...businessUserActor(auth, meta), businessId: auth.businessId, action: 'staff_settings.department_deleted', entityType: 'StaffDepartment', entityId: id, metadata: { name, designations: designations.count } }, tx);
+      return { outcome: 'DELETED', message: `Department "${name}" was deleted.` };
+    });
+  }
+
+  // Whether a designation can be deleted: not while staff have it.
+  async deleteDesignationCheck(auth: BusinessAuthContext, id: string): Promise<DeletionCheck> {
+    const row = await this.prisma.staffDesignation.findFirst({ where: { id, businessId: auth.businessId }, select: { leavesPerMonth: true } });
+    if (!row) throw new NotFoundException('Designation not found.');
+    return this.staffCheck('designation', { businessId: auth.businessId, designationId: id }, row.leavesPerMonth !== null ? 'Its leave setting is deleted too.' : '');
+  }
+
+  // Deletes a designation that no staff have, with its leave setting.
+  async deleteDesignation(auth: BusinessAuthContext, id: string, meta: ClientMeta): Promise<DeletionResult> {
+    this.refuseBlocked(await this.deleteDesignationCheck(auth, id));
+    return this.prisma.$transaction(async (tx) => {
+      const { name } = await tx.staffDesignation.findFirstOrThrow({ where: { id, businessId: auth.businessId }, select: { name: true } });
+      if ((await tx.staffDesignation.deleteMany({ where: { id, businessId: auth.businessId, users: { none: {} } } })).count === 0) throw new ConflictException('This designation is in use. Switch it off instead.');
+      await this.audit.record({ ...businessUserActor(auth, meta), businessId: auth.businessId, action: 'staff_settings.designation_deleted', entityType: 'StaffDesignation', entityId: id, metadata: { name } }, tx);
+      return { outcome: 'DELETED', message: `Designation "${name}" was deleted.` };
+    });
+  }
+
+  // Whether a shift can be deleted: not once it was assigned to someone, because the shift days keep its name and times.
+  async deleteShiftCheck(auth: BusinessAuthContext, id: string): Promise<DeletionCheck> {
+    if (!(await this.prisma.staffShift.count({ where: { id, businessId: auth.businessId } }))) throw new NotFoundException('Shift not found.');
+    const days = await this.prisma.staffShiftAssignment.count({ where: { shiftId: id, businessId: auth.businessId } });
+    if (days > 0) return { action: 'BLOCKED', summary: 'This shift is in use. Switch it off instead.', blockers: [`Assigned on ${days} staff ${days === 1 ? 'day' : 'days'}.`], linked: [] };
+    return { action: 'DELETE', summary: 'This shift was never assigned, so it can be deleted. This cannot be undone.', blockers: [], linked: [] };
+  }
+
+  // Deletes a shift that was never assigned.
+  async deleteShift(auth: BusinessAuthContext, id: string, meta: ClientMeta): Promise<DeletionResult> {
+    this.refuseBlocked(await this.deleteShiftCheck(auth, id));
+    return this.prisma.$transaction(async (tx) => {
+      const { name } = await tx.staffShift.findFirstOrThrow({ where: { id, businessId: auth.businessId }, select: { name: true } });
+      if ((await tx.staffShift.deleteMany({ where: { id, businessId: auth.businessId, assignments: { none: {} } } })).count === 0) throw new ConflictException('This shift is in use. Switch it off instead.');
+      await this.audit.record({ ...businessUserActor(auth, meta), businessId: auth.businessId, action: 'staff_settings.shift_deleted', entityType: 'StaffShift', entityId: id, metadata: { name } }, tx);
+      return { outcome: 'DELETED', message: `Shift "${name}" was deleted.` };
+    });
+  }
+
+  // The check of an entry that staff can belong to. Removed staff count too: their records keep the entry.
+  private async staffCheck(kind: 'department' | 'designation', where: Prisma.BusinessUserWhereInput, also: string): Promise<DeletionCheck> {
+    const [active, removed] = await Promise.all([this.prisma.businessUser.count({ where: { ...where, archivedAt: null } }), this.prisma.businessUser.count({ where: { ...where, archivedAt: { not: null } } })]);
+    const blockers = [...(active > 0 ? [`${active} staff ${active === 1 ? 'member uses' : 'members use'} it.`] : []), ...(removed > 0 ? [`${removed} removed staff ${removed === 1 ? 'member' : 'members'} in the Archived list ${removed === 1 ? 'uses' : 'use'} it.`] : [])];
+    if (blockers.length > 0) return { action: 'BLOCKED', summary: `This ${kind} is in use. Switch it off instead.`, blockers, linked: [] };
+    return { action: 'DELETE', summary: [`No staff use this ${kind}, so it can be deleted.`, also, 'This cannot be undone.'].filter(Boolean).join(' '), blockers: [], linked: [] };
+  }
+
+  // Stops a delete that its check blocks.
+  private refuseBlocked(check: DeletionCheck): void {
+    if (check.action === 'BLOCKED') throw new ConflictException([check.summary, ...check.blockers].join(' '));
+  }
+
   // Every shift of the business, by start time.
   async shifts(auth: BusinessAuthContext): Promise<StaffShiftSummary[]> {
     const rows = await this.prisma.staffShift.findMany({ where: { businessId: auth.businessId }, orderBy: [{ startTime: 'asc' }, { name: 'asc' }] });
@@ -351,6 +425,42 @@ export class StaffSettingsController {
     return this.settings.updateDesignation(auth, id, body, getClientMeta(req));
   }
 
+  // What deleting the department would do now.
+  @Get('departments/:id/deletion-check')
+  @ApiOperation({ summary: 'Whether a department can be deleted' })
+  deleteDepartmentCheck(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('id', ParseUUIDPipe) id: string): Promise<DeletionCheck> {
+    return this.settings.deleteDepartmentCheck(auth, id);
+  }
+
+  // Deletes the department when nothing uses it.
+  @Delete('departments/:id')
+  @ApiOperation({ summary: 'Delete a department that nothing uses' })
+  deleteDepartment(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request): Promise<DeletionResult> {
+    return this.settings.deleteDepartment(auth, id, getClientMeta(req));
+  }
+
+  // What deleting the designation would do now.
+  @Get('designations/:id/deletion-check')
+  @ApiOperation({ summary: 'Whether a designation can be deleted' })
+  deleteDesignationCheck(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('id', ParseUUIDPipe) id: string): Promise<DeletionCheck> {
+    return this.settings.deleteDesignationCheck(auth, id);
+  }
+
+  // Deletes the designation when nothing uses it.
+  @Delete('designations/:id')
+  @ApiOperation({ summary: 'Delete a designation that nothing uses' })
+  deleteDesignation(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request): Promise<DeletionResult> {
+    return this.settings.deleteDesignation(auth, id, getClientMeta(req));
+  }
+
+  // Removes the leave setting of a designation.
+  @Delete('designations/:id/leave-setting')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Remove the leaves per month of a designation' })
+  async deleteLeaveSetting(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request): Promise<void> {
+    await this.settings.updateDesignation(auth, id, { leavesPerMonth: null }, getClientMeta(req));
+  }
+
   // The business's shifts.
   @Get('shifts')
   @ApiOperation({ summary: 'Shifts' })
@@ -370,6 +480,20 @@ export class StaffSettingsController {
   @ApiOperation({ summary: 'Edit a shift' })
   updateShift(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: UpdateShiftDto, @Req() req: Request): Promise<StaffShiftSummary[]> {
     return this.settings.updateShift(auth, id, body, getClientMeta(req));
+  }
+
+  // What deleting the shift would do now.
+  @Get('shifts/:id/deletion-check')
+  @ApiOperation({ summary: 'Whether a shift can be deleted' })
+  deleteShiftCheck(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('id', ParseUUIDPipe) id: string): Promise<DeletionCheck> {
+    return this.settings.deleteShiftCheck(auth, id);
+  }
+
+  // Deletes the shift when nothing uses it.
+  @Delete('shifts/:id')
+  @ApiOperation({ summary: 'Delete a shift that nothing uses' })
+  deleteShift(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request): Promise<DeletionResult> {
+    return this.settings.deleteShift(auth, id, getClientMeta(req));
   }
 
   // The active location's people.

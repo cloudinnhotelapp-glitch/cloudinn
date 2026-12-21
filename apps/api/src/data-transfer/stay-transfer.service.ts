@@ -217,7 +217,7 @@ export class StayTransferService {
         },
       }),
       this.prisma.reservation.findMany({ where, select: { reservationNumber: true } }),
-      this.prisma.guest.findMany({ where: { businessId: scope.businessId }, select: { id: true, fullName: true, phone: true, email: true, idDocumentType: true, idDocumentNumber: true } }),
+      this.prisma.guest.findMany({ where: { businessId: scope.businessId, archivedAt: null }, select: { id: true, fullName: true, phone: true, email: true, idDocumentType: true, idDocumentNumber: true } }),
     ]);
     const roomByNumber = new Map(rooms.map((room) => [room.roomNumber, room]));
     const bookingNumbers = new Set(numbers.map((n) => n.reservationNumber.toUpperCase()));

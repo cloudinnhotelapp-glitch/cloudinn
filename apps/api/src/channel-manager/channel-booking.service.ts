@@ -450,8 +450,8 @@ async function findOrCreateGuest(tx: Prisma.TransactionClient, businessId: strin
   const email = guest.email?.trim().toLowerCase() || null;
   const phone = guest.phone?.trim() || null;
   const found =
-    (email ? await tx.guest.findFirst({ where: { businessId, email: { equals: email, mode: 'insensitive' } }, select: { id: true } }) : null) ??
-    (phone ? await tx.guest.findFirst({ where: { businessId, phone }, select: { id: true } }) : null);
+    (email ? await tx.guest.findFirst({ where: { businessId, archivedAt: null, email: { equals: email, mode: 'insensitive' } }, select: { id: true } }) : null) ??
+    (phone ? await tx.guest.findFirst({ where: { businessId, archivedAt: null, phone }, select: { id: true } }) : null);
   if (found) return found.id;
   const created = await tx.guest.create({ data: { businessId, fullName: guest.fullName.trim(), email, phone }, select: { id: true } });
   return created.id;

@@ -2,13 +2,15 @@
 // business from the server-side session, so a guest ID of another business is simply "not found".
 // Rules: the email address and the ID document (type + number) are unique within a business; the ID type and number are
 // given together or not at all; restricted notes are read and written only by roles with "guests.notes.view".
-// Guests are never deleted (history is kept; see docs/architecture.md §8a). Audit entries record which fields changed,
+// Delete (owner request 2026-12-21) archives a guest: it leaves the guest list, the pickers, and the offers, while bookings
+// and bills keep it; a guest with an open booking is refused, and a deleted guest's email and ID can be used again. Audit entries record which fields changed,
 // never the personal values themselves. Consent to WhatsApp offers is off unless staff record the guest's agreement; its
 // time is kept, and withdrawing it clears the time (owner decision 2026-11-11).
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { GuestDetail, GuestOtherId, GuestSummary, Paginated } from '@hms/shared';
+import type { DeletionCheck, DeletionResult, GuestDetail, GuestListItem, GuestOtherId, GuestSummary, Paginated } from '@hms/shared';
 import type { Guest, Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
+import { ARCHIVED_NOTE, OPEN_RESERVATION_STATUSES, assertNotBlocked, countOf, decide, nonZero } from '../common/database/archive.js';
 import { pageArgs, toPage } from '../common/http/pagination.js';
 import type { AuditActor } from '../common/tenancy/property-scope.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -43,6 +45,8 @@ const FIELDS = [
   'idDocumentNumber',
   'otherIds',
   'gstin',
+  'companyName',
+  'companyAddress',
   'notes',
   'whatsappOffersConsent',
 ] as const;
@@ -56,10 +60,11 @@ export class GuestsService {
   ) {}
 
   // Returns one page of the business's guests, newest first (or by name), optionally searched and filtered.
-  async list(access: GuestAccess, query: ListGuestsQueryDto): Promise<Paginated<GuestSummary>> {
+  async list(access: GuestAccess, query: ListGuestsQueryDto): Promise<Paginated<GuestListItem>> {
     const search = query.search?.trim();
     const where: Prisma.GuestWhereInput = {
       businessId: access.businessId,
+      archivedAt: null,
       ...(query.idDocumentType ? { idDocumentType: query.idDocumentType } : {}),
       ...(search
         ? {
@@ -78,7 +83,22 @@ export class GuestsService {
       this.prisma.guest.findMany({ where, include: WITH_COUNTS, orderBy, ...pageArgs(query) }),
       this.prisma.guest.count({ where }),
     ]);
-    return toPage(rows.map(toSummary), total, query);
+    const paid = await this.paidByGuest(access.businessId, rows.map((row) => row.id));
+    return toPage(rows.map((row) => ({ ...toSummary(row), documentCount: row._count.documents, totalPaid: paid.get(row.id) ?? [] })), total, query);
+  }
+
+  // What each guest paid for their bookings, at every location of the business: payments less reversals and refunds
+  // (owner request 2026-12-21 "add guest table total paid column"). Deleted bookings are left out, like in the count.
+  private async paidByGuest(businessId: string, guestIds: string[]): Promise<Map<string, GuestListItem['totalPaid']>> {
+    if (guestIds.length === 0) return new Map();
+    const rows = await this.prisma.$queryRaw<{ guestId: string; currencyCode: string; amount: string }[]>`
+      SELECT r."guestId", p."currencyCode", SUM(CASE WHEN p."entryType" = 'PAYMENT' THEN p."amount" ELSE -p."amount" END)::text AS amount
+      FROM "payments" p JOIN "reservations" r ON r."id" = p."reservationId"
+      WHERE r."businessId" = ${businessId}::uuid AND r."deletedAt" IS NULL AND r."guestId" = ANY(${guestIds}::uuid[])
+      GROUP BY r."guestId", p."currencyCode" ORDER BY p."currencyCode"`;
+    const paid = new Map<string, GuestListItem['totalPaid']>();
+    for (const row of rows) paid.set(row.guestId, [...(paid.get(row.guestId) ?? []), { currencyCode: row.currencyCode, amount: row.amount }]);
+    return paid;
   }
 
   // Returns one guest of the business, or 404.
@@ -121,6 +141,7 @@ export class GuestsService {
     if (dto.fullName === null) throw new BadRequestException(['fullName must not be empty']);
     assertNotesAllowed(access, dto);
     const existing = await this.findOrThrow(access, id);
+    if (existing.archivedAt) throw new ConflictException('This guest was deleted and can no longer be changed.');
     const values = toData(dto);
     const next = { ...existing, ...values };
     assertIdPair(next.idDocumentType, next.idDocumentNumber);
@@ -165,6 +186,35 @@ export class GuestsService {
     return toDetail(guest, access.canSeeNotes);
   }
 
+  // Says what deleting the guest does, or why it is not possible.
+  async deletionCheck(access: GuestAccess, id: string, tx: Prisma.TransactionClient = this.prisma): Promise<DeletionCheck> {
+    const guest = await tx.guest.findFirst({ where: { id, businessId: access.businessId, archivedAt: null }, include: WITH_COUNTS });
+    if (!guest) throw new NotFoundException('Guest not found.');
+    const open = await tx.reservation.count({ where: { guestId: id, businessId: access.businessId, deletedAt: null, status: { in: [...OPEN_RESERVATION_STATUSES] } } });
+    const linked = nonZero([
+      { label: 'Bookings', count: guest._count.reservations },
+      { label: 'ID documents', count: guest._count.documents },
+    ]);
+    return decide(
+      open > 0 ? [`${guest.fullName} has ${countOf(open, 'open booking')}. Check out or cancel ${open === 1 ? 'it' : 'them'} first.`] : [],
+      { action: 'ARCHIVE', summary: `The guest leaves the guest list; past bookings and bills keep the name. ${ARCHIVED_NOTE}`, blockers: [], linked },
+      linked,
+      'This guest cannot be deleted now.',
+    );
+  }
+
+  // Deletes a guest from the lists (archives it).
+  async remove(access: GuestAccess, id: string, actor: AuditActor): Promise<DeletionResult> {
+    await this.prisma.$transaction(async (tx) => {
+      // A booking being made for this guest is finished first, so it is counted.
+      await tx.$queryRaw`SELECT 1 FROM "guests" WHERE "id" = ${id}::uuid AND "businessId" = ${access.businessId}::uuid FOR UPDATE`;
+      assertNotBlocked(await this.deletionCheck(access, id, tx));
+      await tx.guest.update({ where: { id }, data: { archivedAt: new Date() } });
+      await this.audit.record({ ...actor, businessId: access.businessId, locationId: access.locationId, action: 'guest.deleted', entityType: 'Guest', entityId: id }, tx);
+    });
+    return { outcome: 'ARCHIVED', message: 'Guest deleted. Past bookings and bills keep the name.' };
+  }
+
   // Loads a guest of the caller's business with its counts, or answers 404 (also for other businesses' guests).
   private async findOrThrow(access: GuestAccess, id: string): Promise<GuestWithCounts> {
     const guest = await this.prisma.guest.findFirst({ where: { id, businessId: access.businessId }, include: WITH_COUNTS });
@@ -200,11 +250,11 @@ async function assertNoDuplicate(
 ): Promise<void> {
   const notSelf = excludeId ? { NOT: { id: excludeId } } : {};
   if (email) {
-    const match = await tx.guest.findFirst({ where: { businessId, email: { equals: email, mode: 'insensitive' }, ...notSelf }, select: { fullName: true } });
+    const match = await tx.guest.findFirst({ where: { businessId, archivedAt: null, email: { equals: email, mode: 'insensitive' }, ...notSelf }, select: { fullName: true } });
     if (match) throw new ConflictException(`A guest with this email address already exists: ${match.fullName}.`);
   }
   if (idType && idNumber) {
-    const match = await tx.guest.findFirst({ where: { businessId, idDocumentType: idType, idDocumentNumber: idNumber, ...notSelf }, select: { fullName: true } });
+    const match = await tx.guest.findFirst({ where: { businessId, archivedAt: null, idDocumentType: idType, idDocumentNumber: idNumber, ...notSelf }, select: { fullName: true } });
     if (match) throw new ConflictException(`A guest with this ID document already exists: ${match.fullName}.`);
   }
 }
@@ -286,6 +336,8 @@ function toDetail(guest: GuestWithCounts, canSeeNotes: boolean): GuestDetail {
     dateOfBirth: guest.dateOfBirth ? guest.dateOfBirth.toISOString().slice(0, 10) : null,
     idDocumentNumber: guest.idDocumentNumber,
     gstin: guest.gstin,
+    companyName: guest.companyName,
+    companyAddress: guest.companyAddress,
     otherIds: storedOtherIds(guest.otherIds),
     notesVisible: canSeeNotes,
     notes: canSeeNotes ? guest.notes : null,

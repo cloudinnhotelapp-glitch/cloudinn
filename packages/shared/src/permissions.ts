@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   'calendar.view', // (Phase 6)
   'guests.manage', // Phase 6.1
   'guests.notes.view', // Phase 6.1
+  'guests.delete', // Delete guests from the guest list; bookings and bills keep them (owner request 2026-12-21)
   'guestDocuments.manage', // Phase 6.2 (upload, list, preview, download)
   'guestDocuments.delete', // Phase 6.2
   'reservations.manage', // Phase 6.3 (list, view, create, edit, availability)
@@ -49,7 +50,7 @@ export const PERMISSIONS = [
   'offers.manage', // Add and delete guest offers (owner request 2026-12-07)
   'offers.send', // Send a guest offer on WhatsApp one by one (click to chat) and record it (owner request 2026-12-07)
   'salary.manage', // Salary settings and calculations; private
-  'staff.manage', // Create and manage Staff and Receptionist accounts of one's own locations
+  'staff.manage', // Create and manage Staff and Receptionist accounts (an Admin: Managers too) of one's own locations
   'reports.view', // Reports of the active location: occupancy, revenue, payments, bills (owner request 2026-11-16)
   'data.transfer', // Import and export guests and rooms as CSV files, including old data (owner request 2026-11-19)
   'inventory.view', // See the inventory of the active location and its stock history (owner request 2026-11-20)
@@ -94,6 +95,8 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   'calendar.view': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'guests.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'guests.notes.view': ['ADMIN', 'MANAGER'],
+  // Owner request (2026-12-21): deleting a guest is for Admins and Managers, like their ID documents; audited.
+  'guests.delete': ['ADMIN', 'MANAGER'],
   'guestDocuments.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   // Phase 6.2 decision (pending owner confirmation): deleting an ID file is limited to Admin and Manager, like other
   // destructive actions (cancellations, payment reversals); it is soft-deleted in the database and audited.

@@ -1,7 +1,7 @@
 // Business-user login (with role verification), session validation, logout, and password change.
 // Protects tenant data: business, role, and active location always come from the database, never from the client.
 import { BadRequestException, ForbiddenException, Injectable, OnModuleInit, UnauthorizedException } from '@nestjs/common';
-import { effectivePermissions, withBusinessFeatures, type AccountRole, type AssignedLocation, type BusinessRole, type BusinessSessionInfo, type StaffSessionInfo, type SubscriptionAccess, type ThemePreference, type UiStyle, type AppLanguage } from '@hms/shared';
+import { effectivePermissions, businessFeaturesOn, withBusinessFeatures, type AccountRole, type AssignedLocation, type BusinessRole, type BusinessSessionInfo, type StaffSessionInfo, type SubscriptionAccess, type ThemePreference, type UiStyle, type AppLanguage } from '@hms/shared';
 import type { Business, BusinessUser } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import type { ClientMeta } from '../common/http/client-meta.js';
@@ -469,6 +469,7 @@ function toSessionInfo(
     locations,
     activeLocationId,
     subscription,
+    features: businessFeaturesOn(business.disabledFeatures, business.enabledFeatures),
   };
 }
 
@@ -480,5 +481,6 @@ function toStaffSessionInfo(user: BusinessUser, business: Business, locations: A
     locations,
     activeLocationId,
     subscription,
+    features: businessFeaturesOn(business.disabledFeatures, business.enabledFeatures),
   };
 }

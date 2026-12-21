@@ -31,10 +31,17 @@ async function sureshPlaced(api: APIRequestContext): Promise<void> {
   await callApi(api, 'PATCH', `/staff-accounts/${suresh.id}`, { departmentId: department.id, designationId: designation.id, phone: '9447150921' });
 }
 
-// Waits until Update has saved: the form clears back to a new registration, with Save.
+// Waits until Update has saved: the side panel with the form closes.
 async function updated(d: Director): Promise<void> {
   await d.click(form(d.page).getByRole('button', { name: 'Update' }));
-  await form(d.page).getByRole('button', { name: 'Save', exact: true }).waitFor({ timeout: 20_000 });
+  await form(d.page).waitFor({ state: 'detached', timeout: 20_000 });
+}
+
+// Opens an empty registration form: the list comes first, and Add staff opens the form in a side panel (owner request
+// 2026-12-19).
+async function openAddStaff(d: Director): Promise<void> {
+  await d.click(main(d.page).getByRole('button', { name: 'Add staff' }));
+  await form(d.page).waitFor();
 }
 
 // Opens a Staff Management page from the side menu.
@@ -81,10 +88,11 @@ export const staff: TutorialScript[] = [
     steps: [
       { en: 'Welcome to CloudMyHotel. In this video, you will learn how to register a new staff member.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. പുതിയ ഒരു ജീവനക്കാരനെ എങ്ങനെ രജിസ്റ്റർ ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'Open Staff Registration from the side menu, under Staff Management. The form is at the top, and the registered staff below.',
-        ml: 'സൈഡ് മെനുവിലെ Staff Management-ൽ നിന്ന് Staff Registration തുറക്കുക. ഫോം മുകളിലും രജിസ്റ്റർ ചെയ്ത ജീവനക്കാർ താഴെയുമാണ്.',
+        en: 'Open Staff Registration from the side menu, under Staff Management. The registered staff are listed; click Add staff to open the form.',
+        ml: 'സൈഡ് മെനുവിലെ Staff Management-ൽ നിന്ന് Staff Registration തുറക്കുക. രജിസ്റ്റർ ചെയ്ത ജീവനക്കാരുടെ ലിസ്റ്റ് കാണാം; ഫോം തുറക്കാൻ Add staff ക്ലിക്ക് ചെയ്യുക.',
         run: async (d) => {
           await openMenu(d, 'Staff Registration', 'Staff Registration');
+          await openAddStaff(d);
           await d.keepThumbnail();
         },
       },
@@ -110,8 +118,8 @@ export const staff: TutorialScript[] = [
         },
       },
       {
-        en: 'Click Save. The new staff member is in the list below, with their department, designation, and role.',
-        ml: 'Save ക്ലിക്ക് ചെയ്യുക. പുതിയ ജീവനക്കാരൻ ഡിപ്പാർട്ട്മെന്റ്, തസ്തിക, റോൾ എന്നിവ സഹിതം താഴെയുള്ള ലിസ്റ്റിൽ കാണാം.',
+        en: 'Click Save. The new staff member is in the list, with their department, designation, and role.',
+        ml: 'Save ക്ലിക്ക് ചെയ്യുക. പുതിയ ജീവനക്കാരൻ ഡിപ്പാർട്ട്മെന്റ്, തസ്തിക, റോൾ എന്നിവ സഹിതം ലിസ്റ്റിൽ കാണാം.',
         run: async (d) => {
           await d.click(form(d.page).getByRole('button', { name: 'Save', exact: true }));
           await staffRow(d.page, 'Joseph Mathew').waitFor();
@@ -221,7 +229,14 @@ export const staff: TutorialScript[] = [
     start: '/dashboard',
     steps: [
       { en: 'Welcome to CloudMyHotel. In this video, you will learn about roles, and how to register a Receptionist.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. റോളുകളെക്കുറിച്ചും ഒരു Receptionist-നെ എങ്ങനെ രജിസ്റ്റർ ചെയ്യാമെന്നും ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
-      { en: 'Open Staff Registration from the side menu.', ml: 'സൈഡ് മെനുവിൽ നിന്ന് Staff Registration തുറക്കുക.', run: (d) => openMenu(d, 'Staff Registration', 'Staff Registration') },
+      {
+        en: 'Open Staff Registration from the side menu, and click Add staff.',
+        ml: 'സൈഡ് മെനുവിൽ നിന്ന് Staff Registration തുറന്ന് Add staff ക്ലിക്ക് ചെയ്യുക.',
+        run: async (d) => {
+          await openMenu(d, 'Staff Registration', 'Staff Registration');
+          await openAddStaff(d);
+        },
+      },
       {
         en: 'There are two roles here. Staff only mark attendance, on the Staff app. A Receptionist signs in at the business login, for front office work.',
         ml: 'ഇവിടെ രണ്ട് റോളുകളുണ്ട്. Staff ആപ്പിൽ ഹാജർ രേഖപ്പെടുത്തുക മാത്രമാണ് Staff ചെയ്യുന്നത്. Receptionist ഫ്രണ്ട് ഓഫീസ് ജോലിക്കായി ബിസിനസ് ലോഗിനിൽ സൈൻ-ഇൻ ചെയ്യുന്നു.',
@@ -328,20 +343,22 @@ export const staff: TutorialScript[] = [
         },
       },
       {
-        en: 'Type a department name, for example Housekeeping, and click Save.',
-        ml: 'ഒരു ഡിപ്പാർട്ട്മെന്റിന്റെ പേര് ടൈപ്പ് ചെയ്യുക, ഉദാഹരണത്തിന് Housekeeping, Save ക്ലിക്ക് ചെയ്യുക.',
+        en: 'Click Add department, type a department name, for example Housekeeping, and click Save.',
+        ml: 'Add department ക്ലിക്ക് ചെയ്ത്, ഒരു ഡിപ്പാർട്ട്മെന്റിന്റെ പേര് ടൈപ്പ് ചെയ്യുക, ഉദാഹരണത്തിന് Housekeeping, Save ക്ലിക്ക് ചെയ്യുക.',
         run: async (d) => {
           const department = main(d.page).getByRole('region', { name: 'Department', exact: true });
+          await d.click(department.getByRole('button', { name: 'Add department' }));
           await d.type(field(department, 'Department name'), 'Housekeeping');
           await d.click(department.getByRole('button', { name: 'Save', exact: true }));
           await d.wait(1000);
         },
       },
       {
-        en: 'Choose Designation. Pick the department, type the designation, for example Room Attendant, and click Save.',
-        ml: 'Designation തിരഞ്ഞെടുക്കുക. ഡിപ്പാർട്ട്മെന്റ് എടുത്ത്, തസ്തിക ടൈപ്പ് ചെയ്ത്, ഉദാഹരണത്തിന് Room Attendant, Save ക്ലിക്ക് ചെയ്യുക.',
+        en: 'Choose Designation and click Add designation. Pick the department, type the designation, for example Room Attendant, and click Save.',
+        ml: 'Designation തിരഞ്ഞെടുത്ത് Add designation ക്ലിക്ക് ചെയ്യുക. ഡിപ്പാർട്ട്മെന്റ് എടുത്ത്, തസ്തിക ടൈപ്പ് ചെയ്ത്, ഉദാഹരണത്തിന് Room Attendant, Save ക്ലിക്ക് ചെയ്യുക.',
         run: async (d) => {
           const designation = await settingsItem(d, 'Designation');
+          await d.click(designation.getByRole('button', { name: 'Add designation' }));
           const select = designation.getByRole('combobox').first();
           await d.choose(select, 'Housekeeping');
           await d.type(designation.getByRole('textbox').first(), 'Room Attendant');
@@ -350,10 +367,11 @@ export const staff: TutorialScript[] = [
         },
       },
       {
-        en: 'Choose Shift. Type the shift name and its start and end times, for example Morning, six to two, and click Save.',
-        ml: 'Shift തിരഞ്ഞെടുക്കുക. ഷിഫ്റ്റിന്റെ പേരും തുടങ്ങുന്നതും അവസാനിക്കുന്നതുമായ സമയവും ടൈപ്പ് ചെയ്യുക, ഉദാഹരണത്തിന് Morning, ആറു മുതൽ രണ്ടു വരെ, Save ക്ലിക്ക് ചെയ്യുക.',
+        en: 'Choose Shift and click Add shift. Type the shift name and its start and end times, for example Morning, six to two, and click Save.',
+        ml: 'Shift തിരഞ്ഞെടുത്ത് Add shift ക്ലിക്ക് ചെയ്യുക. ഷിഫ്റ്റിന്റെ പേരും തുടങ്ങുന്നതും അവസാനിക്കുന്നതുമായ സമയവും ടൈപ്പ് ചെയ്യുക, ഉദാഹരണത്തിന് Morning, ആറു മുതൽ രണ്ടു വരെ, Save ക്ലിക്ക് ചെയ്യുക.',
         run: async (d) => {
           const shift = await settingsItem(d, 'Shift');
+          await d.click(shift.getByRole('button', { name: 'Add shift' }));
           await d.type(field(shift, 'Shift name'), 'Morning');
           await d.click(field(shift, 'Start time'));
           await field(shift, 'Start time').fill('06:00');
@@ -389,7 +407,7 @@ export const staff: TutorialScript[] = [
         en: 'Open Staff Attendance from the side menu. Staff punch in and out on the Staff app, with a photo, at the hotel.',
         ml: 'സൈഡ് മെനുവിൽ നിന്ന് Staff Attendance തുറക്കുക. ജീവനക്കാർ ഹോട്ടലിൽ വെച്ച് ഫോട്ടോ സഹിതം Staff ആപ്പിൽ പഞ്ച് ഇൻ, പഞ്ച് ഔട്ട് ചെയ്യുന്നു.',
         run: async (d) => {
-          await openMenu(d, 'Staff Attendance', 'Attendance Management');
+          await openMenu(d, 'Staff Attendance', 'Staff Attendance');
           await d.keepThumbnail();
         },
       },
@@ -432,10 +450,11 @@ export const staff: TutorialScript[] = [
     steps: [
       { en: 'Welcome to CloudMyHotel. In this video, you will learn how to read the monthly attendance report.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. മാസ ഹാജർ റിപ്പോർട്ട് എങ്ങനെ വായിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'Open Attendance Report from the side menu. Choose the month.',
-        ml: 'സൈഡ് മെനുവിൽ നിന്ന് Attendance Report തുറക്കുക. മാസം തിരഞ്ഞെടുക്കുക.',
+        en: 'Open Staff Attendance from the side menu, and click the Attendance Report tab. Choose the month.',
+        ml: 'സൈഡ് മെനുവിൽ നിന്ന് Staff Attendance തുറന്ന് Attendance Report ടാബ് ക്ലിക്ക് ചെയ്യുക. മാസം തിരഞ്ഞെടുക്കുക.',
         run: async (d) => {
-          await openMenu(d, 'Attendance Report', 'Staff Attendance Report');
+          await openMenu(d, 'Staff Attendance', 'Staff Attendance');
+          await d.click(main(d.page).getByRole('link', { name: 'Attendance Report' }));
           await d.keepThumbnail();
           await d.point(main(d.page).getByRole('textbox', { name: 'Month' }), 'Month', 1400);
         },
@@ -464,10 +483,10 @@ export const staff: TutorialScript[] = [
     steps: [
       { en: 'Welcome to CloudMyHotel. In this video, you will learn how to set a staff member’s salary.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു ജീവനക്കാരന്റെ ശമ്പളം എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'Open Salary Details from the side menu. Each staff member is listed for the month. Click Set salary.',
-        ml: 'സൈഡ് മെനുവിൽ നിന്ന് Salary Details തുറക്കുക. ആ മാസത്തെ ഓരോ ജീവനക്കാരനെയും കാണാം. Set salary ക്ലിക്ക് ചെയ്യുക.',
+        en: 'Open Salary from the side menu. Each staff member is listed for the month. Click Set salary.',
+        ml: 'സൈഡ് മെനുവിൽ നിന്ന് Salary തുറക്കുക. ആ മാസത്തെ ഓരോ ജീവനക്കാരനെയും കാണാം. Set salary ക്ലിക്ക് ചെയ്യുക.',
         run: async (d) => {
-          await openMenu(d, 'Salary Details', 'Staff Salary Details');
+          await openMenu(d, 'Salary', 'Salary');
           await d.click(main(d.page).getByRole('link', { name: 'Set salary for Suresh Kumar' }));
           await main(d.page).getByRole('region', { name: 'Basic Salary' }).waitFor();
         },
@@ -529,10 +548,11 @@ export const staff: TutorialScript[] = [
     steps: [
       { en: 'Welcome to CloudMyHotel. In this video, you will learn how to read the monthly salary report.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. മാസ ശമ്പള റിപ്പോർട്ട് എങ്ങനെ വായിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'Open Salary Report from the side menu, and choose the month.',
-        ml: 'സൈഡ് മെനുവിൽ നിന്ന് Salary Report തുറന്ന് മാസം തിരഞ്ഞെടുക്കുക.',
+        en: 'Open Salary from the side menu, click the Salary Report tab, and choose the month.',
+        ml: 'സൈഡ് മെനുവിൽ നിന്ന് Salary തുറന്ന് Salary Report ടാബ് ക്ലിക്ക് ചെയ്ത് മാസം തിരഞ്ഞെടുക്കുക.',
         run: async (d) => {
-          await openMenu(d, 'Salary Report', 'Staff Salary Report');
+          await openMenu(d, 'Salary', 'Salary');
+          await d.click(main(d.page).getByRole('link', { name: 'Salary Report' }));
           await d.keepThumbnail();
         },
       },

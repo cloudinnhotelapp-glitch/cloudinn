@@ -155,6 +155,24 @@ export class MaintenanceService {
     });
   }
 
+  // Deletes an issue (owner request 2026-12-21). An open one no longer keeps its room out of service.
+  async remove(scope: PropertyScope, issueId: string, actor: AuditActor): Promise<void> {
+    const found = await this.findOrThrow(scope, issueId);
+    await this.prisma.$transaction(async (tx) => {
+      const room = await this.lockRoom(tx, scope, found.roomId, true);
+      const open = await tx.maintenanceIssue.count({ where: { id: found.id, ...scope, status: { in: ['OPEN', 'IN_PROGRESS'] } } });
+      const { count } = await tx.maintenanceIssue.deleteMany({ where: { id: found.id, ...scope } });
+      if (count === 0) throw new NotFoundException('Maintenance issue not found.');
+      const stillBlocking = await tx.maintenanceIssue.count({ where: { roomId: room.id, ...scope, blocksRoom: true, status: { in: ['OPEN', 'IN_PROGRESS'] } } });
+      const roomAvailableAgain = open > 0 && found.blocksRoom && stillBlocking === 0 && room.operationalStatus === 'OUT_OF_SERVICE';
+      if (roomAvailableAgain) await tx.room.update({ where: { id: room.id }, data: { operationalStatus: 'ACTIVE' } });
+      await this.audit.record(
+        { ...actor, ...scope, action: 'maintenance.issue_deleted', entityType: 'MaintenanceIssue', entityId: found.id, metadata: { roomNumber: room.roomNumber, category: found.category, status: found.status, roomAvailableAgain } },
+        tx,
+      );
+    });
+  }
+
   // Locks a room of the location for the rest of the transaction and reads it; inactive or deleted rooms are refused
   // (unless resolving an issue on them).
   private async lockRoom(tx: Prisma.TransactionClient, scope: PropertyScope, roomId: string, anyState = false) {

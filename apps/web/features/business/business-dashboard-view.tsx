@@ -75,12 +75,14 @@ export function BusinessDashboardView() {
 
 // Today's counts (arrivals, departures, reservations, housekeeping) and the quick links; room counts are on the board above.
 function TodayOverview() {
-  const { can } = useBusinessSession();
+  const { can, hasFeature } = useBusinessSession();
   const t = useT();
   const { data, error, loading, reload } = useApiQuery<BusinessDashboard>('/dashboard');
   if (error) return <ErrorState error={error} onRetry={reload} />;
   if (loading && !data) return <LoadingState />;
   if (!data) return null;
+  // The housekeeping count and panel are left out while the business does not have Housekeeping.
+  const housekeeping = hasFeature('housekeeping');
 
   const quickLinks: { href: string; label: string; icon: IconName; tone: PastelTone; show: boolean }[] = [
     { href: '/property/rooms', label: t('Rooms'), icon: 'bed', tone: 'blue', show: can('property.view') },
@@ -91,14 +93,14 @@ function TodayOverview() {
 
   return (
     <section aria-label="Today" className="flex flex-col gap-6">
-      <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" aria-label="Summary">
+      <dl className={`grid grid-cols-2 gap-3 sm:gap-4 ${housekeeping ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`} aria-label="Summary">
         <SummaryCard label={t("Today's Arrivals")} value={data.arrivalsToday} icon="arrivals" tone="sky" detail={t('Expected check-ins')} />
         <SummaryCard label={t("Today's Departures")} value={data.departuresToday} icon="departures" tone="violet" detail={t('Expected check-outs')} />
         <SummaryCard label={t('Current Reservations')} value={data.currentReservations} icon="calendarCheck" tone="indigo" detail={t('Confirmed or in house')} />
-        <SummaryCard label={t('Pending Housekeeping')} value={data.pendingHousekeepingTasks} icon="clipboard" tone="orange" detail={t('Open cleaning tasks')} />
+        {housekeeping && <SummaryCard label={t('Pending Housekeeping')} value={data.pendingHousekeepingTasks} icon="clipboard" tone="orange" detail={t('Open cleaning tasks')} />}
       </dl>
 
-      <div className="grid items-start gap-6 xl:grid-cols-3">
+      <div className={`grid items-start gap-6 ${housekeeping ? 'xl:grid-cols-3' : 'xl:grid-cols-2'}`}>
         <Panel title={t("Today's Arrivals & Departures")} icon="calendarCheck">
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-xl bg-sky-50 p-3 dark:bg-sky-950">
@@ -127,12 +129,14 @@ function TodayOverview() {
             </div>
           ) : null}
         </Panel>
-        <Panel title={t('Housekeeping')} icon="sparkles">
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            <span className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">{data.pendingHousekeepingTasks}</span> {t('pending tasks')}
-          </p>
-          {can('housekeeping.manage') ? <HousekeepingPreview /> : <FutureList icon="clipboard" message={t('Housekeeping tasks are managed by the front desk.')} />}
-        </Panel>
+        {housekeeping && (
+          <Panel title={t('Housekeeping')} icon="sparkles">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              <span className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">{data.pendingHousekeepingTasks}</span> {t('pending tasks')}
+            </p>
+            {can('housekeeping.manage') ? <HousekeepingPreview /> : <FutureList icon="clipboard" message={t('Housekeeping tasks are managed by the front desk.')} />}
+          </Panel>
+        )}
         <QuickLinks links={quickLinks.filter((link) => link.show)} />
       </div>
     </section>

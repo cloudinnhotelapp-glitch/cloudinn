@@ -3,7 +3,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
-import { PAYMENT_METHODS, type PaymentMethod } from '@hms/shared';
+import { PAYMENT_ACCOUNT_KINDS, PAYMENT_METHODS, type PaymentAccountKind, type PaymentMethod } from '@hms/shared';
 import { MONEY_PATTERN, moneyInput } from '../../common/http/validation.js';
 
 // Trims text values.
@@ -12,11 +12,11 @@ const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? val
 const trimOrNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const NAME_MESSAGE = 'Enter the name of the person paid (2 to 120 characters).';
+const NAME_MESSAGE = 'Enter the recipient’s name (2 to 120 characters).';
 const MOBILE_PATTERN = /^\+?[0-9][0-9 -]{5,19}$/;
 const RATE_PATTERN = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
 
-// A new payout, or all the values of an edited one.
+// A new payout, or all the values of an edited one. Sent as a multipart form with the bill, so values may be text.
 export class PayoutDto {
   @ApiProperty({ example: '2026-11-27' })
   @Matches(DATE_PATTERN, { message: 'Choose the payout date.' })
@@ -53,6 +53,7 @@ export class PayoutDto {
   description?: string | null;
 
   @ApiProperty()
+  @Transform(({ obj }: { obj: { withGst?: unknown } }) => (obj.withGst === 'true' ? true : obj.withGst === 'false' ? false : obj.withGst))
   @IsBoolean({ message: 'Choose with GST or without GST.' })
   withGst!: boolean;
 
@@ -70,6 +71,34 @@ export class PayoutDto {
   @ApiProperty({ enum: PAYMENT_METHODS })
   @IsIn([...PAYMENT_METHODS], { message: 'Choose the payment mode.' })
   method!: PaymentMethod;
+
+  @ApiPropertyOptional({ nullable: true, description: 'The bank account (bank transfer) or GPay number (UPI) it was paid from; needed for those modes' })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @ValidateIf((_, value) => value !== null)
+  @IsUUID('all', { message: 'Choose the account it was paid from.' })
+  accountId?: string | null;
+}
+
+// A new bank account or GPay number of the hotel.
+export class PaymentAccountDto {
+  @ApiProperty({ enum: PAYMENT_ACCOUNT_KINDS })
+  @IsIn([...PAYMENT_ACCOUNT_KINDS], { message: 'Choose a bank account or a GPay number.' })
+  kind!: PaymentAccountKind;
+
+  @ApiProperty({ minLength: 2, maxLength: 80 })
+  @Transform(trim)
+  @IsString({ message: 'Enter a name of 2 to 80 characters.' })
+  @MinLength(2, { message: 'Enter a name of 2 to 80 characters.' })
+  @MaxLength(80, { message: 'Enter a name of 2 to 80 characters.' })
+  name!: string;
+
+  // Its form depends on the kind (paymentAccountNumberProblem, checked by the service).
+  @ApiProperty({ example: '50100123456789' })
+  @Transform(trim)
+  @IsString({ message: 'Enter the number.' })
+  @MaxLength(80, { message: 'The number is too long.' })
+  number!: string;
 }
 
 // A new expense type or payee.

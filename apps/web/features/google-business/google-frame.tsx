@@ -48,7 +48,7 @@ export function GoogleFrame({ title, description, needsMapping = true, actions, 
   return (
     <section className="flex flex-col gap-5" data-testid="google-business-page">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1 basis-72">
           <h1 className="ui-page-title">{title}</h1>
           <p className="m-0 mt-1 text-sm text-slate-500">{description}</p>
         </div>

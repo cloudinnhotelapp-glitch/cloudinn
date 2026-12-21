@@ -25,11 +25,14 @@ import {
   type BusinessApplicationSetup,
   type BusinessApplicationStatus,
 } from '@hms/shared';
+import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DataTable } from '@/components/ui/data-table';
 import { Field, FormErrors, inputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
+import { RowActions } from '@/components/ui/row-actions';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useApiQuery } from '@/hooks/use-api-query';
@@ -49,6 +52,14 @@ export function OnboardingListView() {
   const [status, setStatus] = useState<BusinessApplicationStatus | ''>('');
   const [search, setSearch] = useState('');
   const list = usePaged<BusinessApplicationRow>('/super-admin/business-applications', { status: status || undefined, search: search || undefined });
+  // An activated registration is a business now and stays.
+  const bulkDelete: BulkDelete = {
+    kind: ['registration', 'registrations'],
+    rows: (list.data?.items ?? []).filter((row) => row.status !== 'ACTIVATED').map((row) => ({ id: row.id, name: `${row.referenceNumber} · ${row.businessName}`, path: `/super-admin/business-applications/${row.id}` })),
+    description: 'The registration is deleted with everything the owner sent and its saved setup. This cannot be undone.',
+    onDeleted: list.reload,
+  };
+  const rowDelete = useRowDelete(bulkDelete);
   const counts = (list.data as { counts?: BusinessApplicationCounts } | undefined)?.counts;
   const labels = Object.fromEntries(BUSINESS_APPLICATION_STATUSES.map((s) => [s, counts ? `${BUSINESS_APPLICATION_STATUS_LABELS[s]} (${counts[s]})` : BUSINESS_APPLICATION_STATUS_LABELS[s]])) as Record<BusinessApplicationStatus, string>;
 
@@ -88,7 +99,7 @@ export function OnboardingListView() {
         <ListStates state={list} empty="No registrations match these filters." />
         {list.data && list.data.items.length > 0 && (
           <div className="ui-table-wrap">
-            <table className="ui-table" aria-label="Business registrations">
+            <DataTable bulkDelete={bulkDelete} aria-label="Business registrations">
               <thead>
                 <tr>
                   <th>Reference</th>
@@ -124,17 +135,21 @@ export function OnboardingListView() {
                       <ApplicationBadge status={row.status} />
                     </td>
                     <td className="text-right">
+                      <div className="flex items-center justify-end gap-2">
                       <Link href={`/super-admin/onboarding/${row.id}`} className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 no-underline hover:underline" aria-label={`Open registration ${row.referenceNumber} of ${row.businessName}`}>
                         Open
                         <Icon name="chevronRight" className="h-4 w-4" />
                       </Link>
+                      {rowDelete.can(row.id) && <RowActions label={`Actions for registration ${row.referenceNumber}`} actions={rowDelete.actions(row.id)} />}
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
+        {rowDelete.dialog}
         {list.pagination}
       </div>
     </section>

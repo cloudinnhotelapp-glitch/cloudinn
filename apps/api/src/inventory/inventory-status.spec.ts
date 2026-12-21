@@ -17,12 +17,13 @@ describe('inventoryStockStatus', () => {
   // Proves the item view carries the status and ISO dates.
   it('builds the item view', () => {
     const at = new Date('2026-11-20T10:00:00Z');
-    expect(toItemView({ id: 'i', name: 'Shampoo', stockCount: 3, itemType: 'CONSUMABLE', minimumStock: 5, createdAt: at, updatedAt: at })).toEqual({
+    expect(toItemView({ id: 'i', name: 'Shampoo', stockCount: 3, itemType: 'CONSUMABLE', minimumStock: 5, quantityPerAdult: null, takenAtCheckout: true, createdAt: at, updatedAt: at })).toEqual({
       id: 'i',
       name: 'Shampoo',
       stockCount: 3,
       itemType: 'CONSUMABLE',
       minimumStock: 5,
+      quantityPerAdult: 1,
       status: 'LOW_STOCK',
       createdAt: '2026-11-20T10:00:00.000Z',
       updatedAt: '2026-11-20T10:00:00.000Z',

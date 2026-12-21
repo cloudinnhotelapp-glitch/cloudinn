@@ -3,6 +3,9 @@
 // (5/10/20/25/50); right, first/previous/next/last 32px icon buttons (8px radius, slate-200 border, 40% when disabled) around
 // 32px page numbers (with gaps for long lists), the current one solid emerald with a soft shadow. It attaches to the bottom of the table
 // card above it (see .ui-table-footer in globals.css) and stacks on narrow screens.
+'use client';
+
+import { useEffect } from 'react';
 import { Icon, type IconName } from './icons';
 
 // Rows-per-page choices: the reference table's 5/10/25/50 plus 20, the original page size of several CloudMyHotel lists.
@@ -51,8 +54,12 @@ function StepButton({ label, icon, disabled, onClick }: { label: string; icon: I
 
 // Renders nothing when there is nothing to page through.
 export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChange }: PaginationProps) {
-  if (total <= 0) return null;
   const pages = Math.max(1, Math.ceil(total / pageSize));
+  // The last page can disappear, for example after deleting all of its rows: go to the page that is now the last one.
+  useEffect(() => {
+    if (total > 0 && page > pages) onPageChange(pages);
+  }, [total, page, pages, onPageChange]);
+  if (total <= 0) return null;
   const from = (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   return (

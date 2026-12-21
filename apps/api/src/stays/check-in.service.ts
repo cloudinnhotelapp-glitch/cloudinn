@@ -629,7 +629,7 @@ export class CheckInService {
           extraBeds: r.stay.extraBeds,
           nights,
         },
-        travel: { arrivingFrom: card.arrivingFrom, goingTo: card.goingTo, purposeOfVisit: card.purposeOfVisit, guestGstin: card.guestGstin },
+        travel: { arrivingFrom: card.arrivingFrom, goingTo: card.goingTo, purposeOfVisit: card.purposeOfVisit, guestGstin: card.guestGstin, companyName: card.guestCompanyName, companyAddress: card.guestCompanyAddress },
         roomCharges: { nightlyRate: r.nightlyRate.toFixed(2), extraBedRate: r.extraBedRate.toFixed(2), amount: roomAmount(r, nights).toFixed(2) },
         estimate: money,
         payments: row.payments.map((p) => ({ method: p.method, amount: (p.entryType === 'PAYMENT' ? p.amount : p.amount.neg()).toFixed(2), reference: p.reference, receivedAt: p.receivedAt.toISOString() })),
@@ -683,6 +683,8 @@ export class CheckInService {
         email: guest.email,
         // The guest's GST number as it is now (entered on the guest form; owner request 2026-12-18).
         guestGstin: guest.gstin,
+        guestCompanyName: guest.companyName,
+        guestCompanyAddress: guest.companyAddress,
         ...stay.travel,
         adults: stay.adults,
         children: stay.children,

@@ -80,11 +80,9 @@ describe('Deleting reservations (e2e)', () => {
     expect(await listed('BOOKED')).toContain(reservationNumber);
     const dashboardBefore = (await as('ADMIN').get('/dashboard').expect(200)).body;
 
-    // Managers and Receptionists may not delete; a reason is required; another business cannot see it.
+    // Managers and Receptionists may not delete; another business cannot see it.
     await as('RECEPTIONIST').delete(`/reservations/${id}`, { reason: 'Entered by mistake' }).expect(403);
     await as('MANAGER').delete(`/reservations/${id}`, { reason: 'Entered by mistake' }).expect(403);
-    const short = await as('ADMIN').delete(`/reservations/${id}`, { reason: ' no ' }).expect(400);
-    expect(short.body.message).toEqual(['Enter a reason for deleting of at least 5 characters.']);
     await as(otherAdmin).delete(`/reservations/${id}`, { reason: 'Entered by mistake' }).expect(404);
 
     await as('ADMIN').delete(`/reservations/${id}`, { reason: 'Entered by mistake' }).expect(204);
@@ -108,6 +106,10 @@ describe('Deleting reservations (e2e)', () => {
     expect(await prisma.payment.count({ where: { reservationId: id } })).toBe(1);
 
     // The room is free for the same dates again.
+    const again = await as('RECEPTIONIST').post('/reservations', { guestId: await guest(), checkInDate: d(0), checkOutDate: d(2), adults: 1, rooms: [{ roomId: rooms[0] }] }).expect(201);
+    // The popup sends no reason (owner request 2026-12-21).
+    await request(app.getHttpServer()).delete(`/api/v1/reservations/${again.body.id}`).set(sessionHeaders(sessions.ADMIN, true)).expect(204);
+    expect(await prisma.reservation.findUniqueOrThrow({ where: { id: again.body.id } })).toMatchObject({ deletionReason: null, deletedByUserId: tenant.users.ADMIN.id });
     await as('RECEPTIONIST').post('/reservations', { guestId: await guest(), checkInDate: d(0), checkOutDate: d(2), adults: 1, rooms: [{ roomId: rooms[0] }] }).expect(201);
 
     // Stored as deleted with who and why, and audited without personal details.

@@ -2,7 +2,7 @@
 // Guest Rate Report, and Payout Report. Read live, limited to the user's business and active location; bills of deleted
 // reservations and archived payouts are left out, as in every other report.
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { DETAILED_REPORT_INFO, PAYMENT_METHOD_LABELS, REPORT_MAX_DAYS, type DetailedReport, type DetailedReportKind, type PaymentMethod, type ReportColumn, type ReportSection } from '@hms/shared';
+import { DETAILED_REPORT_INFO, PAYMENT_METHOD_LABELS, paymentAccountLabel, REPORT_MAX_DAYS, type DetailedReport, type DetailedReportKind, type PaymentMethod, type ReportColumn, type ReportSection } from '@hms/shared';
 import { dateOnly, formatDateOnly, todayInTimeZone, zonedDateTime } from '../common/time/location-date.js';
 import type { PropertyScope } from '../common/tenancy/property-scope.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -360,7 +360,7 @@ export class DetailedReportsService {
     const payouts = await this.prisma.payout.findMany({
       where: { ...scope, archivedAt: null, payoutDate: { gte: period.first, lt: period.afterLast } },
       orderBy: [{ payoutDate: 'asc' }, { createdAt: 'asc' }],
-      select: { payoutDate: true, name: true, mobile: true, description: true, method: true, amount: true, gstAmount: true, total: true, expenseType: { select: { name: true } }, payee: { select: { name: true } } },
+      select: { payoutDate: true, name: true, mobile: true, description: true, method: true, amount: true, gstAmount: true, total: true, expenseType: { select: { name: true } }, payee: { select: { name: true } }, account: { select: { name: true, number: true } } },
     });
     const total = { amount: 0, gst: 0, total: 0 };
     const byType = new Map<string, { count: number; amount: number; gst: number; total: number }>();
@@ -383,7 +383,7 @@ export class DetailedReportsService {
       entry.count += 1;
       entry.total += sum;
       byMethod.set(method, entry);
-      return [formatDateOnly(payout.payoutDate), payout.name, payout.mobile ?? '', payout.expenseType.name, payout.payee.name, payout.description ?? '', method, fromCents(amount), fromCents(gst), fromCents(sum)];
+      return [formatDateOnly(payout.payoutDate), payout.name, payout.mobile ?? '', payout.expenseType.name, payout.payee.name, payout.description ?? '', payout.account ? `${method} (${paymentAccountLabel(payout.account)})` : method, fromCents(amount), fromCents(gst), fromCents(sum)];
     });
     const typeRows = [...byType].sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0])).map(([name, e]) => [name, String(e.count), fromCents(e.amount), fromCents(e.gst), fromCents(e.total)]);
     const methodRows = [...byMethod].sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0])).map(([name, e]) => [name, String(e.count), fromCents(e.total)]);

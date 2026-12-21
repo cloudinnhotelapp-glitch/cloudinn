@@ -16,7 +16,7 @@ import { locationScope } from '../../common/tenancy/tenant-scope.js';
 import { dateOnly, formatDateOnly, todayInTimeZone } from '../../common/time/location-date.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { calculateSalary, SALARY_COMPONENTS, type SalaryComponent, type SalarySettings } from './salary-rules.js';
+import { calculateSalary, SALARY_COMPONENTS, salaryCalendar, type SalaryComponent, type SalarySettings } from './salary-rules.js';
 
 // A percentage from 0 to 100 with up to 2 decimals.
 const PERCENT_PATTERN = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
@@ -115,31 +115,31 @@ export class SaveSalaryDto {
   @Matches(MONEY_PATTERN, { message: `lateDeductionPerHour ${MONEY_MESSAGE}` })
   lateDeductionPerHour?: string | null;
 
-  @ApiPropertyOptional({ example: '10', description: 'Dearness allowance, added, a percentage (0 to 100) of the basic salary, or of the wages earned for daily wages' })
+  @ApiPropertyOptional({ example: '10', description: 'Dearness allowance, added, a percentage (0 to 100) of the pay earned after absences' })
   @Transform(moneyInput)
   @IsOptional()
   @Matches(PERCENT_PATTERN, { message: 'daPercent must be a percentage from 0 to 100, with up to 2 decimals' })
   daPercent?: string | null;
 
-  @ApiPropertyOptional({ example: '5', description: 'Other allowance, added, a percentage (0 to 100) of the basic salary, or of the wages earned for daily wages' })
+  @ApiPropertyOptional({ example: '5', description: 'Other allowance, added, a percentage (0 to 100) of the pay earned after absences' })
   @Transform(moneyInput)
   @IsOptional()
   @Matches(PERCENT_PATTERN, { message: 'allowancePercent must be a percentage from 0 to 100, with up to 2 decimals' })
   allowancePercent?: string | null;
 
-  @ApiPropertyOptional({ example: '0.75', description: 'ESI, deducted, a percentage (0 to 100) of the basic salary, or of the wages earned for daily wages' })
+  @ApiPropertyOptional({ example: '0.75', description: 'ESI, deducted, a percentage (0 to 100) of the pay earned after absences' })
   @Transform(moneyInput)
   @IsOptional()
   @Matches(PERCENT_PATTERN, { message: 'esiPercent must be a percentage from 0 to 100, with up to 2 decimals' })
   esiPercent?: string | null;
 
-  @ApiPropertyOptional({ example: '12', description: 'PF, deducted, a percentage (0 to 100) of the basic salary, or of the wages earned for daily wages' })
+  @ApiPropertyOptional({ example: '12', description: 'PF, deducted, a percentage (0 to 100) of the pay earned after absences' })
   @Transform(moneyInput)
   @IsOptional()
   @Matches(PERCENT_PATTERN, { message: 'pfPercent must be a percentage from 0 to 100, with up to 2 decimals' })
   pfPercent?: string | null;
 
-  @ApiPropertyOptional({ example: '0', description: 'Advance recovery, deducted, a percentage (0 to 100) of the basic salary, or of the wages earned for daily wages' })
+  @ApiPropertyOptional({ example: '0', description: 'Advance recovery, deducted, a percentage (0 to 100) of the pay earned after absences' })
   @Transform(moneyInput)
   @IsOptional()
   @Matches(PERCENT_PATTERN, { message: 'advancePercent must be a percentage from 0 to 100, with up to 2 decimals' })
@@ -160,7 +160,7 @@ function effectiveSettings(row: Prisma.StaffSalaryGetPayload<object>, person: Sa
 
 // The public form of a person.
 function personSummary(person: SalaryPerson): SalaryRow['user'] {
-  return { id: person.id, name: person.name, role: person.role, departmentId: person.departmentId, designationId: person.designationId, department: person.staffDepartment?.name ?? person.department, designation: person.staffDesignation?.name ?? person.designation };
+  return { id: person.id, name: person.name, role: person.role, employeeCode: person.employeeCode, departmentId: person.departmentId, designationId: person.designationId, department: person.staffDepartment?.name ?? person.department, designation: person.staffDesignation?.name ?? person.designation };
 }
 
 // Service calculating salaries on the server from confirmed attendance records.
@@ -176,15 +176,17 @@ export class SalaryService {
     const scope = locationScope(auth);
     const location = await this.prisma.location.findFirstOrThrow({ where: { id: scope.locationId, businessId: scope.businessId }, select: { id: true, name: true, currencyCode: true, timezone: true } });
     const staff = await this.staffOfLocation(scope);
-    const inputs = await this.loadInputs(scope.businessId, staff.map((user) => user.id), period, todayInTimeZone(location.timezone));
+    const today = todayInTimeZone(location.timezone);
+    const inputs = await this.loadInputs(scope.businessId, staff.map((user) => user.id), period, today);
     const rows = staff.map((user): SalaryRow => {
-      const figures = attendanceFigures(inputs, user.id);
+      const figures = attendanceFigures(inputs, user, period, today);
       const row = inputs.settings.find((item) => item.userId === user.id);
       const effective = row ? effectiveSettings(row, user) : null;
-      const calculation = effective ? calculateSalary(effective, figures.attendedDays, { approvedLeaveDays: figures.approvedLeaveDays, lateDays: figures.lateDays, lateMinutesByDay: figures.lateMinutesByDay, incompleteDays: figures.incompleteDays }) : null;
+      const calculation = effective ? calculateSalary(effective, figures.attendedDays, { approvedLeaveDays: figures.approvedLeaveDays, lateDays: figures.lateDays, lateMinutesByDay: figures.lateMinutesByDay, incompleteDays: figures.incompleteDays, calendar: figures.calendar }) : null;
       const statement = inputs.statements.find((item) => item.userId === user.id);
       return {
         user: personSummary(user),
+        joiningDate: user.joiningDate ? formatDateOnly(user.joiningDate) : null,
         configured: row !== undefined,
         settings:
           row && effective
@@ -214,6 +216,9 @@ export class SalaryService {
         attendanceByLocation: figures.byLocation,
         calculation: calculation
           ? {
+              expectedDays: calculation.expectedDays,
+              expectedDaysSoFar: calculation.expectedDaysSoFar,
+              notEmployedDays: calculation.notEmployedDays,
               absentDays: calculation.absentDays,
               unpaidAbsentDays: calculation.unpaidAbsentDays,
               paidDays: calculation.paidDays,
@@ -339,9 +344,9 @@ export class SalaryService {
     if (!stored) throw new ConflictException('Set this staff member’s salary first.');
     const settings = effectiveSettings(stored, person);
     if (inputs.pending.length > 0) throw new ConflictException('Decide the pending attendance corrections for this month first.');
-    const days = attendanceFigures(inputs, userId);
+    const days = attendanceFigures(inputs, person, period, today);
     if (days.incompleteDays > 0) throw new ConflictException(`${days.incompleteDays} day(s) this month have a punch-in without a punch-out. Have them corrected first.`);
-    const result = calculateSalary(settings, days.attendedDays, { approvedLeaveDays: days.approvedLeaveDays, lateDays: days.lateDays, lateMinutesByDay: days.lateMinutesByDay });
+    const result = calculateSalary(settings, days.attendedDays, { approvedLeaveDays: days.approvedLeaveDays, lateDays: days.lateDays, lateMinutesByDay: days.lateMinutesByDay, calendar: days.calendar });
     return {
       scope,
       figures: {
@@ -397,7 +402,7 @@ export class SalaryService {
   staffOfLocation(scope: { businessId: string; locationId: string }) {
     return this.prisma.businessUser.findMany({
       where: { businessId: scope.businessId, status: 'ACTIVE', archivedAt: null, role: { in: attendanceRoles() }, locationAssignments: { some: { locationId: scope.locationId } } },
-      select: { id: true, name: true, role: true, departmentId: true, designationId: true, department: true, designation: true, staffDepartment: { select: { name: true } }, staffDesignation: { select: { name: true, leavesPerMonth: true } } },
+      select: { id: true, name: true, role: true, employeeCode: true, joiningDate: true, departmentId: true, designationId: true, department: true, designation: true, staffDepartment: { select: { name: true } }, staffDesignation: { select: { name: true, leavesPerMonth: true } } },
       orderBy: { name: 'asc' },
     });
   }
@@ -408,8 +413,8 @@ function statementOtherDeductions(statement: { attendanceAmount: Prisma.Decimal;
   return statement.attendanceAmount.minus(statement.lateDeduction).plus(statement.da).plus(statement.allowance).minus(statement.finalSalary);
 }
 
-// One staff member's day counts; a day with attendance is not also counted as leave or incomplete, and a day worked at two locations counts once.
-function attendanceFigures(inputs: Awaited<ReturnType<SalaryService['loadInputs']>>, userId: string) {
+// One staff member's day counts and their days in the month; leave still to come is not counted yet, a day with attendance is not also counted as leave or incomplete, and a day worked at two locations counts once.
+function attendanceFigures(inputs: Awaited<ReturnType<SalaryService['loadInputs']>>, { id: userId, joiningDate }: Pick<SalaryPerson, 'id' | 'joiningDate'>, period: string, today: string) {
   const records = inputs.attendance.filter((record) => record.userId === userId);
   const attended = new Set(records.map((record) => formatDateOnly(record.attendanceDate)));
   // Minutes late per late day (a day worked at two locations adds both), in date order.
@@ -421,8 +426,10 @@ function attendanceFigures(inputs: Awaited<ReturnType<SalaryService['loadInputs'
     }
   }
   const lateMinutesByDay = [...lateByDate.values()];
-  const leaveDates = new Set(inputs.leave.filter((row) => row.userId === userId).map((row) => formatDateOnly(row.leaveDate)).filter((date) => !attended.has(date)));
+  const leaveDates = new Set(inputs.leave.filter((row) => row.userId === userId).map((row) => formatDateOnly(row.leaveDate)).filter((date) => date <= today && !attended.has(date)));
   const incompleteDates = new Set(inputs.incomplete.filter((row) => row.userId === userId).map((row) => formatDateOnly(row.attendanceDate)).filter((date) => !attended.has(date) && !leaveDates.has(date)));
+  const firstRecordedDate = [...attended, ...leaveDates, ...incompleteDates].sort()[0] ?? null;
+  const calendar = salaryCalendar(period, today, { joiningDate: joiningDate ? formatDateOnly(joiningDate) : null, firstRecordedDate, todaySettled: attended.has(today) || leaveDates.has(today) });
   const byLocation = new Map<string, { locationId: string; locationName: string; days: number }>();
   for (const record of records) {
     const entry = byLocation.get(record.locationId) ?? { locationId: record.locationId, locationName: record.location.name, days: 0 };
@@ -431,7 +438,7 @@ function attendanceFigures(inputs: Awaited<ReturnType<SalaryService['loadInputs'
   }
   // Actual punched or corrected time only; an incomplete day adds nothing because it has no punch-out.
   const workingMinutes = records.reduce((sum, record) => sum + Math.max(0, Math.floor((record.checkOutAt!.getTime() - record.checkInAt.getTime()) / 60_000)), 0);
-  return { attendedDays: attended.size, lateDays: lateByDate.size, lateMinutes: lateMinutesByDay.reduce((sum, minutes) => sum + minutes, 0), lateMinutesByDay, approvedLeaveDays: leaveDates.size, incompleteDays: incompleteDates.size, workingMinutes, byLocation: [...byLocation.values()] };
+  return { attendedDays: attended.size, lateDays: lateByDate.size, lateMinutes: lateMinutesByDay.reduce((sum, minutes) => sum + minutes, 0), lateMinutesByDay, approvedLeaveDays: leaveDates.size, incompleteDays: incompleteDates.size, workingMinutes, calendar, byLocation: [...byLocation.values()] };
 }
 
 // Salary pages of the active location.

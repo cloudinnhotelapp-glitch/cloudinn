@@ -164,6 +164,9 @@ export function BillView() {
               <Pair label="Address">{b.guest.address ?? '—'}</Pair>
               <Pair label="State">{b.guest.state ?? '—'}</Pair>
               <Pair label="GST No">{b.guest.gstin ?? '—'}</Pair>
+              {/* The guest's company, only when recorded (owner request 2026-12-21). */}
+              {b.guest.companyName && <Pair label="Company">{b.guest.companyName}</Pair>}
+              {b.guest.companyAddress && <Pair label="Company Address">{b.guest.companyAddress}</Pair>}
             </dl>
             <dl className="m-0 flex flex-col gap-2">
               <Pair label="Check In">{formatDateTimeIn(b.stay.checkedInAt, tz)}</Pair>

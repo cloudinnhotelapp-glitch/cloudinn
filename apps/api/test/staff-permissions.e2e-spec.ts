@@ -5,7 +5,7 @@
 // businesses are out of reach; only the Admin role may use it; changes are audited. Runs only against hotel_management_test.
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { SESSION_COOKIES, rolePermissions, type BusinessSessionInfo, type StaffPermissionsList, type StaffPermissionsUser } from '@hms/shared';
+import { SESSION_COOKIES, rolePermissions, withBusinessFeatures, type BusinessSessionInfo, type StaffPermissionsList, type StaffPermissionsUser } from '@hms/shared';
 import { hashPassword } from '../src/auth/password/argon2id.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
 import { createSuperAdmin, createTenant, randomPassword, uniqueSuffix, type TestTenant } from './support/fixtures.js';
@@ -81,7 +81,10 @@ describe('Staff Permissions for the business Admin (e2e)', () => {
     // Back to the role's defaults.
     const reset = (await put(admin, tenant.users.RECEPTIONIST.id, configurableDefaults('RECEPTIONIST')).expect(200)).body as StaffPermissionsUser;
     expect(reset).toMatchObject({ extraPermissions: [], removedPermissions: [] });
-    expect(await me(receptionist)).toEqual(rolePermissions('RECEPTIONIST'));
+    // The defaults, less the new features the Super Admin has not allowed for this business (the AI Assistant).
+    const defaults = withBusinessFeatures(rolePermissions('RECEPTIONIST'), [], []);
+    expect(defaults).not.toContain('assistant.use');
+    expect(await me(receptionist)).toEqual(defaults);
   });
 
   // Proves the Admin cannot hand out a permission the Admin lacks, nor undo one the Super Admin gave beyond the Admin's own.

@@ -2,10 +2,10 @@
 // Permissions (docs/permissions.md): the list and stock history need "inventory.view" (Admin, Manager, Receptionist);
 // adding, editing, and adjusting stock need "inventory.manage" (Admin, Manager); recording what a guest used during a
 // stay needs "stays.checkInOut" (the front desk), like the rest of checkout.
-import { Body, Controller, Delete, Get, Header, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { SESSION_COOKIES, type InventoryItemHistory, type InventoryItemView, type StayConsumptionPanel } from '@hms/shared';
+import { SESSION_COOKIES, type InventoryItemHistory, type InventoryItemView, type InventoryOutOfStock, type StayConsumptionPanel } from '@hms/shared';
 import type { BusinessAuthContext } from '../auth/auth-context.js';
 import { BusinessSessionGuard } from '../auth/business-session.guard.js';
 import { CurrentBusinessUser, RequireActiveLocation, RequirePermissions } from '../auth/decorators/auth.decorators.js';
@@ -32,6 +32,15 @@ export class InventoryController {
     return this.inventory.list(businessPropertyScope(auth), query);
   }
 
+  // The number of items out of stock, shown on the Inventory menu.
+  @Get('out-of-stock')
+  @RequirePermissions('inventory.view')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Number of inventory items out of stock at the active location' })
+  outOfStock(@CurrentBusinessUser() auth: BusinessAuthContext): Promise<InventoryOutOfStock> {
+    return this.inventory.outOfStock(businessPropertyScope(auth));
+  }
+
   // Adds an item.
   @Post('items')
   @RequirePermissions('inventory.view', 'inventory.manage')
@@ -51,6 +60,15 @@ export class InventoryController {
     @Req() req: Request,
   ): Promise<InventoryItemView> {
     return this.inventory.update(businessPropertyScope(auth), itemId, body, businessUserActor(auth, getClientMeta(req)));
+  }
+
+  // Deletes an item (its stock history stays).
+  @Delete('items/:itemId')
+  @HttpCode(204)
+  @RequirePermissions('inventory.view', 'inventory.manage')
+  @ApiOperation({ summary: 'Delete an inventory item' })
+  remove(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('itemId', ParseUUIDPipe) itemId: string, @Req() req: Request): Promise<void> {
+    return this.inventory.remove(businessPropertyScope(auth), itemId, businessUserActor(auth, getClientMeta(req)));
   }
 
   // Adjusts an item's stock by hand, with a reason.

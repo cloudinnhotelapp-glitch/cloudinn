@@ -58,6 +58,7 @@ test('the business forms show their required fields first, in one box', async ({
   await page.getByRole('dialog', { name: 'Add guest' }).getByRole('button', { name: 'Cancel' }).click();
 
   await page.goto('/staff-management');
+  await page.getByRole('button', { name: 'Add staff' }).click();
   await expectRequiredFirst(page.getByRole('form', { name: 'Staff registration form' }), 'Staff registration', 'staff', testInfo);
 
   await page.goto('/reservations/new');
@@ -86,6 +87,7 @@ test('the business forms show their required fields first, in one box', async ({
   await page.context().clearCookies();
   await signIn(page, payouts.users.ADMIN, payouts.locations[0]!.name);
   await page.goto('/payouts');
+  await page.getByRole('button', { name: 'New expense' }).click();
   await expectRequiredFirst(page.getByRole('form', { name: 'Expense details' }), 'Expenses', 'payout', testInfo);
 
   await page.context().clearCookies();

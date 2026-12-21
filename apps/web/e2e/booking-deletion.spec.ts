@@ -75,7 +75,8 @@ test.describe.serial('Deleting from the lists', () => {
     const popup = admin.getByRole('dialog', { name: `Delete walk-in ${number}?` });
     await expect(popup).toContainText('The guest is taken out of the room and the room becomes free.');
     await expect(popup).toContainText(name);
-    await popup.getByLabel('Reason for deleting').fill('Checked in by mistake');
+    // No reason is asked (owner request 2026-12-21).
+    await expect(popup.getByRole('textbox')).toHaveCount(0);
     await admin.screenshot({ path: testInfo.outputPath('check-out-delete.png') });
     await popup.getByRole('button', { name: 'Delete walk-in' }).click();
     await expect(admin.getByText(`Walk-in ${number} deleted.`)).toBeVisible();
@@ -94,7 +95,6 @@ test.describe.serial('Deleting from the lists', () => {
     await admin.getByRole('button', { name: `Actions for walk-in ${number}` }).click();
     await admin.getByRole('menuitem', { name: 'Delete walk-in' }).click();
     const popup = admin.getByRole('dialog', { name: `Delete walk-in ${number}?` });
-    await popup.getByLabel('Reason for deleting').fill('Duplicate entry');
     await popup.getByRole('button', { name: 'Delete walk-in' }).click();
     await expect(admin.getByText(`Walk-in ${number} deleted.`)).toBeVisible();
     await expect(admin.getByRole('button', { name: `Actions for walk-in ${number}` })).toHaveCount(0);
@@ -126,7 +126,6 @@ test.describe.serial('Deleting from the lists', () => {
     await admin.goto('/check-in');
     await admin.getByRole('button', { name: `Delete reservation ${made.reservationNumber}` }).click();
     const popup = admin.getByRole('dialog', { name: `Delete reservation ${made.reservationNumber}?` });
-    await popup.getByLabel('Reason for deleting').fill('Guest booked twice');
     await popup.getByRole('button', { name: 'Delete reservation' }).click();
     await expect(admin.getByText(`Reservation ${made.reservationNumber} deleted.`)).toBeVisible();
     await expect(admin.getByRole('link', { name: `Check in ${made.reservationNumber}` })).toHaveCount(0);

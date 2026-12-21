@@ -1,6 +1,6 @@
 // Enquiry endpoints (owner request 2026-11-30), always for the session's active location; Admins, Managers, and
 // Receptionists ("enquiries.manage").
-import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { SESSION_COOKIES, type EnquiryList, type EnquiryReminders, type EnquiryRoomTypeOption, type EnquiryView } from '@hms/shared';
@@ -52,6 +52,13 @@ export class EnquiriesController {
   @ApiOperation({ summary: 'Save all the values of an enquiry' })
   update(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('enquiryId', ParseUUIDPipe) enquiryId: string, @Body() body: EnquiryDto, @Req() req: Request): Promise<EnquiryView> {
     return this.enquiries.update(businessPropertyScope(auth), enquiryId, body, businessUserActor(auth, getClientMeta(req)));
+  }
+
+  @Delete(':enquiryId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Delete an enquiry' })
+  remove(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('enquiryId', ParseUUIDPipe) enquiryId: string, @Req() req: Request): Promise<void> {
+    return this.enquiries.remove(businessPropertyScope(auth), enquiryId, businessUserActor(auth, getClientMeta(req)));
   }
 
   @Post(':enquiryId/follow-up')

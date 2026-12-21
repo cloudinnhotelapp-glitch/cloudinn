@@ -102,19 +102,12 @@ test.describe.serial('Check-out', () => {
     await page.getByRole('button', { name: 'Check-out', exact: true }).click();
     const review = page.getByRole('dialog', { name: `Confirm checkout of room ${room}` });
     await expect(review).toContainText(guestName);
-    // No review or spin wheel tick in the confirmation (owner request 2026-12-06 "remove from checkout"); only the tick for
-    // receiving offers on WhatsApp (owner request 2026-12-07), unticked until the guest agrees.
-    await expect(review.getByRole('checkbox')).toHaveCount(1);
+    // No review or spin wheel tick in the confirmation (owner request 2026-12-06 "remove from checkout"), and none for
+    // receiving offers on WhatsApp (removed by owner request 2026-12-21).
+    await expect(review.getByRole('checkbox')).toHaveCount(0);
     await expect(review).not.toContainText('spin wheel');
-    const offers = review.getByRole('checkbox', { name: 'Agrees to receive offers on WhatsApp' });
-    await expect(offers).not.toBeChecked();
-    await offers.check();
     await review.getByRole('button', { name: 'Confirm checkout' }).click();
     await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}\?checkedOut=1$/);
-    // The guest's agreement to offers was saved with the checkout.
-    const found = (await (await page.request.get(`/api/v1/guests?search=${encodeURIComponent(guestName)}`)).json()) as { items: { id: string }[] };
-    expect(found.items).toHaveLength(1);
-    expect((await (await page.request.get(`/api/v1/guests/${found.items[0]!.id}`)).json()).whatsappOffersConsent).toBe(true);
 
     // Right after checkout, "Send on WhatsApp" opens by itself with the checkout details and the final bill (owner
     // request 2026-11-24), to the guest's stored number.
@@ -196,6 +189,20 @@ test.describe.serial('Check-out', () => {
     await expect(out).toContainText('₹3,472.00');
     await expect(out).toContainText('Paid');
     await expect(out.getByRole('link', { name: new RegExp(`View bill .* of room ${room}`) })).toBeVisible();
+    // The From / To dates filter by check-out date (owner request 2026-12-21): today shows the guest, before today does not.
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const dates = page.getByRole('group', { name: 'Check-out date' });
+    await dates.getByLabel('From').fill(today);
+    await dates.getByLabel('To').fill(today);
+    await expect(out).toContainText(room);
+    await page.screenshot({ path: testInfo.outputPath('check-out-dates.png') });
+    await dates.getByLabel('From').fill('');
+    await dates.getByLabel('To').fill(yesterday);
+    await expect(page.getByText('No checked-out guests match this search.')).toBeVisible();
+    await dates.getByRole('button', { name: 'Clear dates' }).click();
+    await expect(dates.getByLabel('To')).toHaveValue('');
+    await expect(out).toContainText(room);
     // Each row has an actions menu with View details (owner request 2026-12-14), which opens the stay's page.
     await rowAction(page, `Actions for room ${room}, ${guestName}`, 'View details');
     await expect(page).toHaveURL(/\/reservations\/[0-9a-f-]+$/);

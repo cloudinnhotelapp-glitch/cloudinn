@@ -3,11 +3,13 @@ import type { Metadata } from 'next';
 import { DM_Sans, Google_Sans } from 'next/font/google';
 import { FormCapitalize } from '@/components/form-capitalize';
 import { FormKeyboard } from '@/components/form-keyboard';
+import { PageScrollbar } from '@/components/layout/page-scrollbar';
 import { TableCardLabels } from '@/components/layout/table-card-labels';
 import { EXTENSION_ATTRIBUTE_SCRIPT } from '@/lib/extension-attributes';
 import { LANGUAGE_BOOT_SCRIPT } from '@/lib/i18n/language';
 import { IOS_INPUT_ZOOM_SCRIPT } from '@/lib/ios-input-zoom';
 import { PICKER_INPUT_SCRIPT } from '@/lib/picker-inputs';
+import { SELECT_SCROLLBAR_CSS } from '@/lib/select-scrollbar';
 import { ZOOM_BOOT_SCRIPT } from '@/lib/zoom';
 import './globals.css';
 
@@ -47,11 +49,15 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <script dangerouslySetInnerHTML={{ __html: PICKER_INPUT_SCRIPT }} />
         {/* Stops iPhone Safari zooming and scrolling the page when a text field is tapped (see lib/ios-input-zoom.ts). */}
         <script dangerouslySetInnerHTML={{ __html: IOS_INPUT_ZOOM_SCRIPT }} />
+        {/* The scrollbar of open dropdown lists (see lib/select-scrollbar.ts). */}
+        <style dangerouslySetInnerHTML={{ __html: SELECT_SCROLLBAR_CSS }} />
       </head>
       <body className="flex min-h-full flex-col">
         {children}
         {/* Column names for tables shown as cards on phones (see components/layout/table-card-labels.tsx). */}
         <TableCardLabels />
+        {/* The page does not jump when a popup locks its scrolling (see components/layout/page-scrollbar.tsx). */}
+        <PageScrollbar />
         {/* Form text starts with a capital letter (see components/form-capitalize.tsx). */}
         <FormCapitalize />
         {/* Enter and the arrow keys move to the next field (see components/form-keyboard.tsx). */}

@@ -1,7 +1,7 @@
 // Housekeeping endpoints, always for the active location from the session (Phase 6.6 mark-cleaned; Phase 8 tasks, owner
 // decisions 2026-11-16). Front-desk routes need "housekeeping.manage" (Admin, Manager, Receptionist); the My Tasks routes
 // are for Staff sessions only and need "housekeeping.self": a staff member sees and updates only their own tasks.
-import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsString, IsUUID, MaxLength, ValidateIf } from 'class-validator';
 import type { Request } from 'express';
@@ -103,6 +103,15 @@ export class HousekeepingController {
   @ApiOperation({ summary: 'Assign a task to a staff member (null to unassign)' })
   assign(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('taskId', ParseUUIDPipe) taskId: string, @Body() body: AssignTaskDto, @Req() req: Request): Promise<HousekeepingTaskView> {
     return this.housekeeping.assign(businessPropertyScope(auth), taskId, body.staffId, businessUserActor(auth, getClientMeta(req)));
+  }
+
+  // Deletes a task.
+  @Delete('tasks/:taskId')
+  @HttpCode(204)
+  @RequirePermissions('housekeeping.manage')
+  @ApiOperation({ summary: 'Delete a housekeeping task' })
+  remove(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('taskId', ParseUUIDPipe) taskId: string, @Req() req: Request): Promise<void> {
+    return this.housekeeping.remove(businessPropertyScope(auth), taskId, businessUserActor(auth, getClientMeta(req)));
   }
 
   // Starts a task.

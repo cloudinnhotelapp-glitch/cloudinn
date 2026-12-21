@@ -197,7 +197,7 @@ export class AdWhatsAppService implements OnApplicationBootstrap {
 
   // The consenting guests with a usable international number (one per number), and how many were left out.
   private async audience(businessId: string, db: Pick<PrismaService, 'guest'> = this.prisma): Promise<{ recipients: { guestId: string; phone: string }[]; skipped: number }> {
-    const guests = await db.guest.findMany({ where: { businessId, whatsappOffersConsent: true }, select: { id: true, phone: true }, orderBy: { createdAt: 'desc' } });
+    const guests = await db.guest.findMany({ where: { businessId, archivedAt: null, whatsappOffersConsent: true }, select: { id: true, phone: true }, orderBy: { createdAt: 'desc' } });
     const byPhone = new Map<string, string>();
     let skipped = 0;
     for (const guest of guests) {

@@ -3,7 +3,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, NotEquals, ValidateIf } from 'class-validator';
-import { INVENTORY_ITEM_TYPES, INVENTORY_MAX_QUANTITY, INVENTORY_MAX_STOCK, type InventoryItemType } from '@hms/shared';
+import { INVENTORY_ITEM_TYPES, INVENTORY_MAX_PER_ADULT, INVENTORY_MAX_QUANTITY, INVENTORY_MAX_STOCK, type InventoryItemType } from '@hms/shared';
 
 // Trims text values.
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -12,6 +12,7 @@ const trimOrNull = ({ value }: { value: unknown }) => (typeof value === 'string'
 
 const NAME_MESSAGE = 'Enter the item name.';
 const STOCK_MESSAGE = `Enter a whole number from 0 to ${INVENTORY_MAX_STOCK.toLocaleString('en-IN')}.`;
+const PER_ADULT_MESSAGE = `Used per adult: enter a whole number from 0 to ${INVENTORY_MAX_PER_ADULT}.`;
 const TYPE_MESSAGE = 'Choose Consumable or Reusable.';
 
 // Search and type filter of the inventory list.
@@ -55,6 +56,14 @@ export class CreateInventoryItemDto {
   @Min(0, { message: `Minimum stock: ${STOCK_MESSAGE}` })
   @Max(INVENTORY_MAX_STOCK, { message: `Minimum stock: ${STOCK_MESSAGE}` })
   minimumStock?: number | null;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: INVENTORY_MAX_PER_ADULT, nullable: true, description: 'Consumables: how many checkout takes out of stock per adult; empty = 1, 0 = recorded by hand only' })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsInt({ message: PER_ADULT_MESSAGE })
+  @Min(0, { message: PER_ADULT_MESSAGE })
+  @Max(INVENTORY_MAX_PER_ADULT, { message: PER_ADULT_MESSAGE })
+  quantityPerAdult?: number | null;
 }
 
 // Changes to an item; a changed stock count is recorded in the stock history.
@@ -86,6 +95,14 @@ export class UpdateInventoryItemDto {
   @Min(0, { message: `Minimum stock: ${STOCK_MESSAGE}` })
   @Max(INVENTORY_MAX_STOCK, { message: `Minimum stock: ${STOCK_MESSAGE}` })
   minimumStock?: number | null;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: INVENTORY_MAX_PER_ADULT, nullable: true, description: 'Consumables: how many checkout takes out of stock per adult; empty = 1, 0 = recorded by hand only' })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsInt({ message: PER_ADULT_MESSAGE })
+  @Min(0, { message: PER_ADULT_MESSAGE })
+  @Max(INVENTORY_MAX_PER_ADULT, { message: PER_ADULT_MESSAGE })
+  quantityPerAdult?: number | null;
 
   @ApiPropertyOptional({ maxLength: 500, description: 'Why the stock count changed (kept in the stock history)' })
   @IsOptional()

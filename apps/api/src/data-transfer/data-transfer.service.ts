@@ -180,7 +180,7 @@ export class DataTransferService {
   // Rows of the guest export, oldest first.
   private async guestRows(access: TransferAccess, columns: readonly DataColumn[]): Promise<string[][]> {
     const guests = await this.prisma.guest.findMany({
-      where: { businessId: access.businessId },
+      where: { businessId: access.businessId, archivedAt: null },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     return guests.map((guest) =>
@@ -230,7 +230,7 @@ export class DataTransferService {
   private async importGuests(access: TransferAccess, sheet: Sheet, dryRun: boolean, actor: AuditActor): Promise<DataImportResult> {
     const result = emptyResult('guests', dryRun, sheet);
     const existing = await this.prisma.guest.findMany({
-      where: { businessId: access.businessId },
+      where: { businessId: access.businessId, archivedAt: null },
       select: {
         fullName: true,
         phone: true,

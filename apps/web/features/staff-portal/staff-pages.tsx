@@ -7,22 +7,22 @@
 import { InteractiveAfterHydration } from '@/components/layout/interactive-after-hydration';
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { CloudInnLogo, CloudInnWordmark } from '@/components/brand/cloudinn-brand';
 import { FormErrors } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
-import { EmptyState } from '@/components/ui/states';
+import { EmptyState, LoadingState } from '@/components/ui/states';
 import { ZoomControl } from '@/components/ui/zoom-control';
 import { AttendanceDashboard } from '@/features/attendance/attendance-view';
 import { MyAttendance } from '@/features/attendance/my-attendance-view';
 import { errorMessages } from '@/lib/api-client';
-import { STAFF_PATHS, StaffSessionGate, useReadyStaffSession, useStaffSession } from './staff-session';
+import { STAFF_PATHS, StaffSessionGate, staffHasFeature, staffHome, useReadyStaffSession, useStaffSession } from './staff-session';
 
 
 // The Staff app's pages (My Tasks added with housekeeping, owner decision 2026-11-16).
 const STAFF_TABS = [
-  { href: STAFF_PATHS.attendance, label: 'Attendance', icon: 'badge' },
-  { href: STAFF_PATHS.tasks, label: 'My Tasks', icon: 'sparkles' },
+  { href: STAFF_PATHS.attendance, label: 'Attendance', icon: 'badge', feature: 'attendance' },
+  { href: STAFF_PATHS.tasks, label: 'My Tasks', icon: 'sparkles', feature: 'housekeeping' },
 ] as const;
 
 // The Staff app frame: brand, the employee's name and ID, sign-out, and the page menu. There is no business navigation.
@@ -33,6 +33,8 @@ export function StaffShell({ children }: { children: ReactNode }) {
   const { info, logout } = useStaffSession();
   const pathname = usePathname();
   const [busy, setBusy] = useState(false);
+  // Only the pages of features the business has (owner request 2026-12-21).
+  const tabs = STAFF_TABS.filter((tab) => !info || staffHasFeature(info, tab.feature));
   return (
     <div className="flex min-h-screen flex-1 flex-col bg-background">
       <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-shell-line bg-shell/95 px-4 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-950/95">
@@ -65,8 +67,8 @@ export function StaffShell({ children }: { children: ReactNode }) {
         aria-label="Staff pages"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-shell-line bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur sm:static sm:z-auto sm:border-t-0 sm:border-b sm:bg-white/70 sm:pb-0 sm:shadow-none dark:border-slate-800 dark:bg-slate-950/95"
       >
-        <div className="mx-auto grid w-full max-w-3xl grid-cols-2 sm:flex sm:gap-1 sm:px-6">
-          {STAFF_TABS.map((tab) => {
+        <div className={`mx-auto grid w-full max-w-3xl sm:flex sm:gap-1 sm:px-6 ${tabs.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+          {tabs.map((tab) => {
             const active = pathname === tab.href;
             return (
               <Link
@@ -114,14 +116,42 @@ export function StaffAttendance() {
   );
 }
 
-// Who and where, the punch control, today's figures, the month, history, and corrections.
+// Who and where, the punch control, today's figures, the month, history, and corrections. Without the Attendance feature
+// the page opens My Tasks, or says that nothing is available when Housekeeping is off too.
 function AttendancePage() {
+  const { info } = useReadyStaffSession();
+  const router = useRouter();
+  const location = info.locations.find((candidate) => candidate.id === info.activeLocationId);
+  const attendance = staffHasFeature(info, 'attendance');
+  const home = staffHome(info);
+  useEffect(() => {
+    if (!attendance && home !== STAFF_PATHS.attendance) router.replace(home);
+  }, [attendance, home, router]);
+
+  if (!attendance) return home === STAFF_PATHS.attendance ? <EmptyState message="Your hotel does not use the Staff app at the moment. Ask your manager." /> : <LoadingState />;
+  if (info.locations.length === 0) return <EmptyState message="You are not assigned to an active office. Ask your manager to assign you." />;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <EmployeeCard />
+      {!location ? (
+        <EmptyState message="Choose your office to see your attendance." />
+      ) : (
+        <div key={location.id} className="flex flex-col gap-8">
+          <AttendanceDashboard timezone={location.timezone} embedded />
+          <MyAttendance timezone={location.timezone} embedded />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Who is signed in, the hotel's time, and the choice of office for a Staff member with several. Also on My Tasks when
+// there is no Attendance page.
+export function EmployeeCard() {
   const { info, chooseLocation } = useReadyStaffSession();
   const [errors, setErrors] = useState<string[]>([]);
   const location = info.locations.find((candidate) => candidate.id === info.activeLocationId);
-
-  if (info.locations.length === 0) return <EmptyState message="You are not assigned to an active office. Ask your manager to assign you." />;
-
   return (
     <div className="flex flex-col gap-6">
       <section aria-label="Employee" className="ui-card flex flex-wrap items-center justify-between gap-3 p-4">
@@ -158,14 +188,6 @@ function AttendancePage() {
         </div>
       </section>
       <FormErrors messages={errors} />
-      {!location ? (
-        <EmptyState message="Choose your office to see your attendance." />
-      ) : (
-        <div key={location.id} className="flex flex-col gap-8">
-          <AttendanceDashboard timezone={location.timezone} embedded />
-          <MyAttendance timezone={location.timezone} embedded />
-        </div>
-      )}
     </div>
   );
 }

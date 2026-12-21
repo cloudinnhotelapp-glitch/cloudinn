@@ -13,9 +13,15 @@ export const ACCOUNT_ROLES = [...BUSINESS_ROLES, 'STAFF'] as const;
 // Type of one account role.
 export type AccountRole = (typeof ACCOUNT_ROLES)[number];
 
-// The account roles an Admin or Manager may create and manage from Staff Management.
-export const MANAGED_ACCOUNT_ROLES = ['STAFF', 'RECEPTIONIST'] as const;
+// The account roles created and managed from Staff Management. Managers are for Admins only (owner request 2026-12-21 "here
+// add options manager receptionist staff"); Admin accounts stay with the Super Admin.
+export const MANAGED_ACCOUNT_ROLES = ['MANAGER', 'RECEPTIONIST', 'STAFF'] as const;
 export type ManagedAccountRole = (typeof MANAGED_ACCOUNT_ROLES)[number];
+
+// The account roles this person may create and manage: an Admin all of them, anyone else no Managers.
+export function managedAccountRoles(role: AccountRole): ManagedAccountRole[] {
+  return MANAGED_ACCOUNT_ROLES.filter((managed) => managed !== 'MANAGER' || role === 'ADMIN');
+}
 
 // Checks whether an unknown value is one of the valid business-user role names.
 export function isBusinessRole(value: unknown): value is BusinessRole {

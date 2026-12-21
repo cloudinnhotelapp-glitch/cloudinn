@@ -138,6 +138,10 @@ describe('Checkout and billing (e2e)', () => {
 
     const bill = (await as('RECEPTIONIST').get(`/bills/${done.billId}`).expect(200)).body;
     expect(bill).toMatchObject({ status: 'FINALIZED', subtotal: '6100.00', tax: '732.00', total: '6832.00', paid: '6832.00', balance: '0.00', reservationUnallocated: '0.00', grcNumber: stay!.grcNumber });
+    // The guest's company is on the bill once recorded (owner request 2026-12-21).
+    expect(bill.guest).toMatchObject({ companyName: null, companyAddress: null });
+    await prisma.guest.update({ where: { id: bill.guest.id }, data: { companyName: 'Rao Traders', companyAddress: '12 MG Road, Kochi' } });
+    expect((await as('RECEPTIONIST').get(`/bills/${done.billId}`).expect(200)).body.guest).toMatchObject({ companyName: 'Rao Traders', companyAddress: '12 MG Road, Kochi' });
     // The location's tax number is printed on the bill once it is set (owner request 2026-11-24); none by default.
     expect(bill.property.taxNumber).toBeNull();
     await prisma.location.update({ where: { id: tenant.locations[0]!.id }, data: { taxNumber: '29ABCDE1234F1Z5' } });
@@ -438,41 +442,21 @@ describe('Checkout and billing (e2e)', () => {
     expect(audit.metadata).toMatchObject({ extraHours: { hours: 2, ratePerHour: '300.00', discount: '100.00' } });
   });
 
-  // Proves the guest's agreement to WhatsApp offers is shown in the preview and set or withdrawn at checkout (owner
-  // request 2026-12-07 "while checkout add check box for receiving offers"), audited, and needs guests.manage to change.
-  it('records the guest agreeing to receive offers at checkout', async () => {
+  // Proves checkout no longer asks about offers on WhatsApp (owner request 2026-12-21 "remove this logic"): the preview has
+  // no such field, sending it is refused, and an agreement already recorded on the guest is kept.
+  it('leaves the guest’s agreement to receive offers as it is', async () => {
     const reception = await login(other, 'RECEPTIONIST');
     const manager = await login(other, 'MANAGER');
-    const stayFor = async (roomId: string, consent: boolean) => {
-      const g = await prisma.guest.create({ data: { businessId: other.businessId, fullName: `Offers Guest ${uniqueSuffix()}`, phone: '+91 98470 33001', idDocumentType: 'PASSPORT', idDocumentNumber: `Q${uniqueSuffix().toUpperCase()}`, whatsappOffersConsent: consent, whatsappOffersConsentAt: consent ? new Date() : null } });
-      const made = (await as(manager).post('/reservations', { guestId: g.id, checkInDate: d(0), checkOutDate: d(1), adults: 1, rooms: [{ roomId }] }).expect(201)).body as { id: string };
-      const checked = (await as(manager).post(`/check-in/reservations/${made.id}`, { noPaymentReceived: true }).expect(201)).body as { stays: { stayId: string }[] };
-      return { guestId: g.id, stayId: checked.stays[0]!.stayId };
-    };
-    const [roomA, roomB] = other.locations[0]!.roomIds;
-
-    // Agrees at checkout.
-    const a = await stayFor(roomA!, false);
-    expect((await as(reception).get(`/check-out/stays/${a.stayId}`).expect(200)).body.offersConsent).toBe(false);
-    await as(reception).post(`/check-out/stays/${a.stayId}`, { offersConsent: 'yes', outstandingReason: 'Pays later' }).expect(400);
-    // A Receptionist without guests.manage cannot change it (and nothing is checked out).
-    await prisma.businessUser.update({ where: { id: other.users.RECEPTIONIST.id }, data: { removedPermissions: ['guests.manage'] } });
-    await as(reception).post(`/check-out/stays/${a.stayId}`, { offersConsent: true, payments: [{ amount: '3360', method: 'CASH' }] }).expect(403);
-    await prisma.businessUser.update({ where: { id: other.users.RECEPTIONIST.id }, data: { removedPermissions: [] } });
-    const preview = (await as(reception).get(`/check-out/stays/${a.stayId}`).expect(200)).body;
-    await as(reception).post(`/check-out/stays/${a.stayId}`, { offersConsent: true, payments: [{ amount: preview.total, method: 'CASH' }] }).expect(201);
-    const agreed = await prisma.guest.findUniqueOrThrow({ where: { id: a.guestId } });
-    expect(agreed.whatsappOffersConsent).toBe(true);
-    expect(agreed.whatsappOffersConsentAt).not.toBeNull();
-    const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: a.guestId, action: 'guest.updated' } });
-    expect(audit.metadata).toMatchObject({ changedFields: ['whatsappOffersConsent'], source: 'CHECKOUT', stayId: a.stayId });
-
-    // Unticked at checkout: the agreement is withdrawn. Sending the same value as recorded changes nothing.
-    const b = await stayFor(roomB!, true);
-    const previewB = (await as(manager).get(`/check-out/stays/${b.stayId}`).expect(200)).body;
-    expect(previewB.offersConsent).toBe(true);
-    await as(manager).post(`/check-out/stays/${b.stayId}`, { offersConsent: false, payments: [{ amount: previewB.total, method: 'CASH' }] }).expect(201);
-    expect(await prisma.guest.findUniqueOrThrow({ where: { id: b.guestId } })).toMatchObject({ whatsappOffersConsent: false, whatsappOffersConsentAt: null });
-    expect(await prisma.auditLog.count({ where: { entityId: b.guestId, action: 'guest.updated' } })).toBe(1);
+    const guest = await prisma.guest.create({ data: { businessId: other.businessId, fullName: `Offers Guest ${uniqueSuffix()}`, phone: '+91 98470 33001', idDocumentType: 'PASSPORT', idDocumentNumber: `Q${uniqueSuffix().toUpperCase()}`, whatsappOffersConsent: true, whatsappOffersConsentAt: new Date() } });
+    const made = (await as(manager).post('/reservations', { guestId: guest.id, checkInDate: d(0), checkOutDate: d(1), adults: 1, rooms: [{ roomId: other.locations[0]!.roomIds[0]! }] }).expect(201)).body as { id: string };
+    const checked = (await as(manager).post(`/check-in/reservations/${made.id}`, { noPaymentReceived: true }).expect(201)).body as { stays: { stayId: string }[] };
+    const stayId = checked.stays[0]!.stayId;
+    const preview = (await as(reception).get(`/check-out/stays/${stayId}`).expect(200)).body;
+    expect(preview).not.toHaveProperty('offersConsent');
+    const payments = [{ amount: preview.total, method: 'CASH' }];
+    await as(reception).post(`/check-out/stays/${stayId}`, { offersConsent: false, payments }).expect(400);
+    await as(reception).post(`/check-out/stays/${stayId}`, { payments }).expect(201);
+    expect(await prisma.guest.findUniqueOrThrow({ where: { id: guest.id } })).toMatchObject({ whatsappOffersConsent: true, whatsappOffersConsentAt: guest.whatsappOffersConsentAt });
+    expect(await prisma.auditLog.count({ where: { entityId: guest.id, action: 'guest.updated' } })).toBe(0);
   });
 });

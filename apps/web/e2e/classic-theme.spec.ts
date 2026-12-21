@@ -72,9 +72,9 @@ test.describe.serial('Classic Theme', () => {
     for (const [index, name] of ['Reservations', 'Check-in', 'Check-out', 'Guests', 'Enquiries', 'Expenses'].entries()) {
       await expect(frontDesk.getByRole('link').nth(index)).toHaveAccessibleName(name);
     }
-    // Room Status is not in the menu (owner request 2026-11-27); the Rooms group starts with Room Reservation.
+    // Room Status is not in the menu (owner request 2026-11-27); the Rooms group starts with Room Availability (Room and Group Reservation left the menu, owner request 2026-12-19).
     await expect(nav.getByRole('link', { name: 'Room Status', exact: true })).toHaveCount(0);
-    await expect(nav.getByRole('group', { name: 'Rooms' }).getByRole('link').first()).toHaveAccessibleName('Room Reservation');
+    await expect(nav.getByRole('group', { name: 'Rooms' }).getByRole('link').first()).toHaveAccessibleName('Room Availability');
     await expect(nav.getByRole('group', { name: 'Housekeeping & Inventory' }).getByRole('link', { name: 'Inventory' })).toBeVisible();
     await expect(nav.getByText('Front Desk', { exact: true })).toBeVisible();
     // Dashboard alone at the top with no heading; no Favourites page entry, and no Favourites section while nothing is
@@ -109,8 +109,8 @@ test.describe.serial('Classic Theme', () => {
     // Menu names fit on one line in full, also in the Classic theme's larger text (owner request 2026-11-27).
     // Staff Management is its own section, open by default (owner request 2026-12-04); an Admin also has Staff Permissions
     // (owner request 2026-12-05).
-    await expect(nav.getByRole('group', { name: 'Staff Management' }).getByRole('link')).toHaveCount(7);
-    for (const label of ['Attendance Report', 'Staff Registration', 'Salary Details', 'Room Reservation', 'Group Reservation', 'Room Availability']) {
+    await expect(nav.getByRole('group', { name: 'Staff Management' }).getByRole('link')).toHaveCount(5);
+    for (const label of ['Staff Attendance', 'Staff Registration', 'Salary', 'Room Availability']) {
       const text = nav.getByRole('link', { name: label, exact: true }).locator('span').last();
       expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().height < parseFloat(getComputedStyle(el).fontSize) * 1.8), label).toBe(true);
     }
@@ -221,7 +221,7 @@ test.describe.serial('Classic Theme', () => {
     await expect(roomDialog).toBeHidden();
     const freeCard = roomList.getByTestId(`room-card-${rooms.free}`);
     await expect(freeCard).toContainText('Available');
-    await expect(freeCard.getByRole('button', { name: `Room ${rooms.free}, Available: details` })).toContainText(rooms.free);
+    await expect(freeCard.getByRole('link', { name: `Room ${rooms.free}, Available: new guest` })).toContainText(rooms.free);
     await expect(freeCard.getByRole('link', { name: 'Check in', exact: true })).toBeVisible();
     // At most 4 room boxes per row, also on a very wide screen (owner request 2026-12-18 "make it 4 box in row both themes"; was 5).
     const viewport = page.viewportSize();
@@ -291,15 +291,14 @@ test.describe.serial('Classic Theme', () => {
 
     const freeBox = roomList.getByTestId(`room-card-${rooms.free}`);
     await freeBox.scrollIntoViewIfNeeded();
-    // Pressing anywhere on the box opens the details, a free room's too, even at its edge beside the button (owner request
-    // 2026-12-18 "details button click to full box"); Check in starts the check-in.
+    // Pressing anywhere on a free room's box starts the check-in, even at its edge beside the button; it has no details popup
+    // (owner request 2026-12-21 "no need this popup"). This user has one location, so the walk-in opens straight away.
     for (const spot of ['middle', 'corner'] as const) {
       const box = (await freeBox.boundingBox())!;
       await page.mouse.click(spot === 'middle' ? box.x + box.width / 2 : box.x + 5, spot === 'middle' ? box.y + box.height / 2 : box.y + box.height - 12);
-      const freeRoom = page.getByRole('dialog', { name: `Room ${rooms.free}` });
-      await expect(freeRoom).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(freeRoom).toBeHidden();
+      await expect(page).toHaveURL(/\/check-in\/walk-in\?roomId=/);
+      await page.goto('/dashboard');
+      await freeBox.scrollIntoViewIfNeeded();
     }
     await freeBox.getByRole('link', { name: 'Check in', exact: true }).click();
     await expect(page).toHaveURL(/\/check-in\/walk-in\?roomId=/);

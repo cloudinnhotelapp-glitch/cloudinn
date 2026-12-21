@@ -4,6 +4,7 @@
 
 import { useState } from 'react';
 import type { FloorDetail } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { Pagination } from '@/components/ui/pagination';
 import { Icon } from '@/components/ui/icons';
 import { Button } from '@/components/ui/button';
@@ -100,7 +101,18 @@ export function FloorsManager({ apiBase, canManage, canDelete = canManage, editB
       {data && data.length > 0 && !showArchived && filters.visible.length === 0 && <EmptyState message="No floors match these filters." />}
       {filters.visible.length > 0 && (
         <div className="ui-table-wrap">
-          <table className="ui-table">
+          <DataTable
+            bulkDelete={
+              canDelete
+                ? {
+                    kind: ['floor', 'floors'],
+                    rows: filters.paged.map((floor) => ({ id: floor.id, name: floor.name, path: `${apiBase}/floors/${floor.id}` })),
+                    check: 'deletion-check',
+                    onDeleted: reload,
+                  }
+                : undefined
+            }
+          >
             <thead>
               <tr>
                 <th>Floor</th>
@@ -158,7 +170,7 @@ export function FloorsManager({ apiBase, canManage, canDelete = canManage, editB
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
       {!showArchived && <Pagination page={filters.page} pageSize={filters.pageSize} total={filters.visible.length} onPageChange={filters.setPage} onPageSizeChange={filters.setPageSize} />}

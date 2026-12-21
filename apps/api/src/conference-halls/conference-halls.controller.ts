@@ -2,7 +2,7 @@
 // Admin's hall setup for any location. Permissions (docs/permissions.md): the hall list needs "property.view" (every
 // front-desk role, to book); adding, editing, activating, and deactivating halls need "conferenceHalls.manage" (Admin,
 // Manager); bookings need "reservations.manage" (Admin, Manager, Receptionist); cancelling also "reservations.cancel".
-import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { SESSION_COOKIES, type ConferenceHallView, type HallBookingDetail, type HallBookingList, type HallPricing } from '@hms/shared';
@@ -57,6 +57,15 @@ export class ConferenceHallsController {
   @ApiOperation({ summary: 'Edit a conference hall' })
   update(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('hallId', ParseUUIDPipe) hallId: string, @Body() body: UpdateConferenceHallDto, @Req() req: Request): Promise<ConferenceHallView> {
     return this.halls.updateHall(businessPropertyScope(auth), hallId, body, businessUserActor(auth, getClientMeta(req)));
+  }
+
+  // Deletes a hall that was never booked.
+  @Delete(':hallId')
+  @HttpCode(204)
+  @RequirePermissions('conferenceHalls.manage')
+  @ApiOperation({ summary: 'Delete a conference hall that was never booked' })
+  remove(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('hallId', ParseUUIDPipe) hallId: string, @Req() req: Request): Promise<void> {
+    return this.halls.deleteHall(businessPropertyScope(auth), hallId, businessUserActor(auth, getClientMeta(req)));
   }
 
   // Activates a hall.
@@ -135,6 +144,15 @@ export class HallBookingsController {
     return this.halls.updateBooking(businessPropertyScope(auth), bookingId, body, businessUserActor(auth, getClientMeta(req)));
   }
 
+  // Deletes a cancelled booking without payments.
+  @Delete(':bookingId')
+  @HttpCode(204)
+  @RequirePermissions('reservations.manage', 'reservations.cancel')
+  @ApiOperation({ summary: 'Delete a cancelled conference hall booking' })
+  remove(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('bookingId', ParseUUIDPipe) bookingId: string, @Req() req: Request): Promise<void> {
+    return this.halls.deleteBooking(businessPropertyScope(auth), bookingId, businessUserActor(auth, getClientMeta(req)));
+  }
+
   // Marks a confirmed booking completed.
   @Post(':bookingId/complete')
   @HttpCode(200)
@@ -206,6 +224,19 @@ export class SuperAdminConferenceHallsController {
     @Req() req: Request,
   ): Promise<ConferenceHallView> {
     return this.halls.updateHall(await superAdminPropertyScope(this.prisma, locationId), hallId, body, superAdminActor(auth, getClientMeta(req)));
+  }
+
+  // Deletes a hall of the location that was never booked.
+  @Delete(':hallId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Delete a conference hall of a location that was never booked' })
+  async remove(
+    @Param('locationId', ParseUUIDPipe) locationId: string,
+    @Param('hallId', ParseUUIDPipe) hallId: string,
+    @CurrentSuperAdmin() auth: SuperAdminAuthContext,
+    @Req() req: Request,
+  ): Promise<void> {
+    return this.halls.deleteHall(await superAdminPropertyScope(this.prisma, locationId), hallId, superAdminActor(auth, getClientMeta(req)));
   }
 
   // Activates a hall of the location.

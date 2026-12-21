@@ -51,15 +51,20 @@ test.describe.serial('Room reservation grid', () => {
     await page.close();
   });
 
-  // Proves the sidebar opens the grid for this month, with past days blank and today's free rooms available.
+  // Proves Reservations → New reservation opens the grid for this month, with past days blank and today's free rooms available.
   test('shows the month grid for the active location', async ({}, testInfo) => {
-    // "Room Reservation" is a plain menu item (owner decision 2026-11-11: no "Reservation" sub-menu).
+    // The grids are not menu items (owner request 2026-12-19): the Reservations page's "New reservation" button opens the
+    // single-room grid, and Reservations stays highlighted.
     const nav = page.getByRole('navigation', { name: 'Main' });
     await expect(nav.getByRole('button', { name: 'Reservation', exact: true })).toHaveCount(0);
-    for (const name of ['Reservations', 'Room Reservation', 'Group Reservation']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
-    await nav.getByRole('link', { name: 'Room Reservation', exact: true }).click();
+    for (const name of ['Room Reservation', 'Group Reservation']) await expect(nav.getByRole('link', { name, exact: true })).toHaveCount(0);
+    await nav.getByRole('link', { name: 'Reservations', exact: true }).click();
+    await page.getByRole('link', { name: 'New reservation', exact: true }).click();
     await expect(page).toHaveURL(/\/room-reservation$/);
-    await expect(nav.getByRole('link', { name: 'Room Reservation', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(nav.getByRole('link', { name: 'Reservations', exact: true })).toHaveAttribute('aria-current', 'page');
+    const types = page.getByRole('navigation', { name: 'Reservation type' });
+    await expect(types.getByRole('link', { name: 'Single Reservation' })).toHaveAttribute('aria-current', 'page');
+    await expect(types.getByRole('link', { name: 'Group Reservation' })).not.toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('page-title')).toHaveText('Room Reservation');
     await expect(page.getByRole('heading', { name: 'Room Reservation', level: 1 })).toBeVisible();
     await expect(page.locator('#room-reservation-year')).toHaveValue(today.slice(0, 4));
@@ -210,9 +215,14 @@ test.describe.serial('Room reservation grid', () => {
 
   // Proves Group Reservation is the same grid for two or more rooms, saved as one reservation for the group.
   test('books a group of rooms from the Group Reservation page', async () => {
+    // Reservations → New reservation → the Group Reservation button on top (owner request 2026-12-19).
     const nav = page.getByRole('navigation', { name: 'Main' });
-    await nav.getByRole('link', { name: 'Group Reservation', exact: true }).click();
+    await nav.getByRole('link', { name: 'Reservations', exact: true }).click();
+    await page.getByRole('link', { name: 'New reservation', exact: true }).click();
+    await expect(page).toHaveURL(/\/room-reservation$/);
+    await page.getByRole('navigation', { name: 'Reservation type' }).getByRole('link', { name: 'Group Reservation' }).click();
     await expect(page).toHaveURL(/\/group-reservation$/);
+    await expect(page.getByRole('navigation', { name: 'Reservation type' }).getByRole('link', { name: 'Group Reservation' })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('heading', { name: 'Group Reservation', level: 1 })).toBeVisible();
     await expect(page.getByTestId('page-title')).toHaveText('Group Reservation');
     await page.locator('#group-reservation-year').selectOption(String(target.getUTCFullYear()));

@@ -82,15 +82,16 @@ test.describe.serial('Room Dashboard', () => {
     const tile = page.getByTestId(`room-tile-${room}`).filter({ visible: true });
     await expect(tile).toContainText('Available');
     await tile.scrollIntoViewIfNeeded();
-    // Pressing anywhere on the box opens the details, a free room's too, even at its edge beside the button (owner request
-    // 2026-12-18 "details button click to full box"); Check in starts the check-in.
+    // Pressing anywhere on a free room's box starts the check-in, even at its edge beside the button; it has no details popup
+    // (owner request 2026-12-21 "no need this popup"). Cancel stays on the dashboard.
     for (const spot of ['middle', 'corner'] as const) {
       const box = (await tile.boundingBox())!;
       await page.mouse.click(spot === 'middle' ? box.x + box.width / 2 : box.x + 5, spot === 'middle' ? box.y + box.height / 2 : box.y + box.height - 12);
-      const freeRoom = page.getByRole('dialog', { name: `Room ${room}` });
-      await expect(freeRoom).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(freeRoom).toBeHidden();
+      const where = page.getByRole('dialog', { name: 'Confirm the location' });
+      await expect(where).toBeVisible();
+      await expect(page.getByRole('dialog', { name: `Room ${room}` })).toHaveCount(0);
+      await where.getByRole('button', { name: 'Cancel' }).click();
+      await expect(where).toBeHidden();
     }
     await tile.getByRole('link', { name: 'Check in', exact: true }).click();
     await confirmLocation(page);

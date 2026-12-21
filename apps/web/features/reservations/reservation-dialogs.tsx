@@ -90,16 +90,14 @@ export interface DeleteTarget {
   walkIn: boolean;
 }
 
+// What deleting several bookings does (the checkboxes of the same lists; a reason is asked there too).
+export const DELETE_BOOKINGS_NOTE =
+  'Guests still staying are taken out of their rooms, and the rooms become free. The bookings are removed from all lists and reports and move to the Archived list (Settings → Archived), where an Admin can delete them permanently.';
+
 // "Delete" popup of the reservation, walk-in, check-in, and check-out lists (owner request 2026-11-20; Admins only):
 // the booking leaves every list and report and its rooms are freed. A reason is required; the server keeps the records
 // (payments are never erased) and audits the deletion.
 export function DeleteBookingDialog({ target, onClose, onDone }: { target: DeleteTarget | null; onClose: () => void; onDone: (target: DeleteTarget) => void }) {
-  const uid = useId();
-  const [reason, setReason] = useState('');
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the form when the popup is reopened
-    if (target) setReason('');
-  }, [target]);
   const what = target?.walkIn ? 'walk-in' : 'reservation';
   return (
     <ConfirmDialog
@@ -115,8 +113,7 @@ export function DeleteBookingDialog({ target, onClose, onDone }: { target: Delet
       confirmLabel={`Delete ${what}`}
       onClose={onClose}
       onConfirm={async () => {
-        if (reason.trim().length < 5) throw new FormValidationError(['Enter a reason for deleting of at least 5 characters.']);
-        await apiRequest<void>('DELETE', `/reservations/${target!.id}`, { body: { reason: reason.trim() } });
+        await apiRequest<void>('DELETE', `/reservations/${target!.id}`);
         onDone(target!);
       }}
     >
@@ -128,9 +125,6 @@ export function DeleteBookingDialog({ target, onClose, onDone }: { target: Delet
           </div>
         </div>
       )}
-      <Field id={`${uid}-reason`} label="Reason for deleting" required>
-        <textarea id={`${uid}-reason`} className={inputClass} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
-      </Field>
     </ConfirmDialog>
   );
 }

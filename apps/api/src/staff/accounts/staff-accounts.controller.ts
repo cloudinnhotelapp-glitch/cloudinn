@@ -1,4 +1,4 @@
-// Staff Management (/api/v1/staff-accounts): Admins and Managers register employees, give them a login (Staff or Receptionist) as a separate step, edit, activate or deactivate, reset passwords, and remove employees, for their own locations. Accounts are found through the session's active location, a location can be assigned only if the manager works there, and passwords are never logged; only an Admin can view a password set here (owner request 2026-12-14, audited).
+// Staff Management (/api/v1/staff-accounts): Admins and Managers register employees (only an Admin registers or sees Managers here, owner request 2026-12-21), give them a login (Staff, Receptionist, or Manager) as a separate step, edit, activate or deactivate, reset passwords, and remove employees, for their own locations. Accounts are found through the session's active location, a location can be assigned only if the manager works there, and passwords are never logged; only an Admin can view a password set here (owner request 2026-12-14, audited).
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiCookieAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
@@ -6,7 +6,7 @@ import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import type { Request } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { MANAGED_ACCOUNT_ROLES, SESSION_COOKIES, type ManagedAccountRole, type StaffAccount, type StaffPasswordView } from '@hms/shared';
+import { MANAGED_ACCOUNT_ROLES, managedAccountRoles, overridesFor, rolePermissions, SESSION_COOKIES, type ManagedAccountRole, type StaffAccount, type StaffPasswordView } from '@hms/shared';
 import { AuditLogService } from '../../audit-logs/audit-log.service.js';
 import type { BusinessAuthContext } from '../../auth/auth-context.js';
 import { BusinessAuthService } from '../../auth/business-auth.service.js';
@@ -163,14 +163,14 @@ export class UpdateStaffAccountDto extends StaffAccountFieldsDto {
   username?: string | null;
 }
 
-// Gives an employee a login: Staff (attendance only) or Receptionist (business login, by email). Without a role, the registered role is used.
+// Gives an employee a login: Staff (Staff login) or Receptionist and Manager (business login, by email). Without a role, the registered role is used.
 export class CreateLoginDto {
   @ApiPropertyOptional({ enum: MANAGED_ACCOUNT_ROLES, description: 'Defaults to the role chosen at registration' })
   @IsOptional()
   @IsIn(MANAGED_ACCOUNT_ROLES)
   role?: ManagedAccountRole;
 
-  @ApiProperty({ example: 'ravi.k', description: 'A username or an email; a Receptionist needs an email' })
+  @ApiProperty({ example: 'ravi.k', description: 'A username or an email; a Receptionist or Manager needs an email' })
   @Transform(lowerOrNull)
   @IsString()
   @MinLength(3)
@@ -230,12 +230,12 @@ export class StaffAccountsService {
     return { password };
   }
 
-  // Employees (Staff and Receptionists) assigned to the manager's active location, active and inactive.
+  // Employees assigned to the active location, active and inactive; Managers are listed for Admins only.
   async list(auth: BusinessAuthContext): Promise<StaffAccount[]> {
     const scope = locationScope(auth);
     const mine = await this.myLocationIds(auth);
     const rows = await this.prisma.businessUser.findMany({
-      where: { businessId: scope.businessId, role: { in: [...MANAGED_ACCOUNT_ROLES] }, archivedAt: null, locationAssignments: { some: { locationId: scope.locationId } } },
+      where: { businessId: scope.businessId, role: { in: managedAccountRoles(auth.role) }, archivedAt: null, locationAssignments: { some: { locationId: scope.locationId } } },
       include: WITH_DETAILS,
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
@@ -246,15 +246,17 @@ export class StaffAccountsService {
   async create(auth: BusinessAuthContext, dto: CreateStaffAccountDto, meta: ClientMeta): Promise<StaffAccount> {
     const role = dto.role ?? 'STAFF';
     const withLogin = Boolean(dto.temporaryPassword);
+    assertMayGive(auth, role);
     if (!dto.name) throw new BadRequestException(['Enter a name of at least 2 characters.']);
     if (!dto.locationIds?.length) throw new BadRequestException(['Choose at least one location.']);
     if (dto.username && !withLogin) throw new BadRequestException(['A username needs a login. Add the login with a password.']);
     if (withLogin && role === 'STAFF' && !dto.email && !dto.username) throw new BadRequestException(['Enter an email address or a username for the Staff login.']);
-    if (role === 'RECEPTIONIST' && !dto.email) throw new BadRequestException(['A Receptionist needs an email address, because Receptionists sign in with it.']);
+    if (role !== 'STAFF' && !dto.email) throw new BadRequestException([`A ${ROLE_NAMES[role]} needs an email address, because ${ROLE_NAMES[role]}s sign in with it.`]);
     await this.assertMyLocations(auth, dto.locationIds);
     await this.assertPositions(auth, dto.departmentId ?? null, dto.designationId ?? null);
     for (const value of [dto.joiningDate, dto.dateOfBirth]) assertRealDate(value);
     if (withLogin) assertPassword(dto.temporaryPassword!, dto);
+    const overrides = await this.startingOverrides(auth, role);
     const passwordHash = await hashPassword(withLogin ? dto.temporaryPassword! : randomBytes(32).toString('base64url'));
     try {
       const created = await this.prisma.$transaction(async (tx) => {
@@ -262,6 +264,7 @@ export class StaffAccountsService {
           data: {
             businessId: auth.businessId,
             role,
+            ...overrides,
             name: dto.name!,
             email: dto.email ?? null,
             username: dto.username ?? (dto.email ? null : `${PLACEHOLDER_PREFIX}${randomUUID()}`),
@@ -305,8 +308,9 @@ export class StaffAccountsService {
     if (dto.username !== undefined && !existing.loginEnabled) throw new BadRequestException(['Add a login first (a password in Staff Registration).']);
     if (existing.loginEnabled && existing.role === 'STAFF' && !email && !username) throw new BadRequestException(['Keep an email address or a username for the Staff login.']);
     const role = dto.role ?? (existing.role as ManagedAccountRole);
+    assertMayGive(auth, role);
     if (role !== existing.role && existing.loginEnabled) throw new BadRequestException(['Remove the login first, then change the role.']);
-    if (role === 'RECEPTIONIST' && !email) throw new BadRequestException(['Receptionists sign in with an email address. Keep one.']);
+    if (role !== 'STAFF' && !email) throw new BadRequestException([`${ROLE_NAMES[role]}s sign in with an email address. Keep one.`]);
     if (dto.name === null) throw new BadRequestException(['Enter a name of at least 2 characters.']);
     for (const value of [dto.joiningDate, dto.dateOfBirth]) assertRealDate(value ?? null);
     if (dto.locationIds) await this.assertMyLocations(auth, dto.locationIds);
@@ -315,6 +319,7 @@ export class StaffAccountsService {
     if (dto.departmentId !== undefined || dto.designationId !== undefined) await this.assertPositions(auth, departmentId, designationId);
     // Without any email or real username, the employee keeps an internal placeholder so the account always has an identifier.
     const storedUsername = username ?? (email ? null : (existing.username?.startsWith(PLACEHOLDER_PREFIX) ? existing.username : `${PLACEHOLDER_PREFIX}${randomUUID()}`));
+    const overrides = role === existing.role ? {} : await this.startingOverrides(auth, role);
     const changed = (Object.keys(dto) as (keyof UpdateStaffAccountDto)[]).filter((key) => dto[key] !== undefined);
     try {
       const updated = await this.prisma.$transaction(async (tx) => {
@@ -323,6 +328,7 @@ export class StaffAccountsService {
           data: {
             ...(dto.name !== undefined ? { name: dto.name! } : {}),
             role,
+            ...overrides,
             email,
             username: storedUsername,
             ...(dto.employeeCode !== undefined ? { employeeCode: dto.employeeCode } : {}),
@@ -352,16 +358,18 @@ export class StaffAccountsService {
     }
   }
 
-  // Gives a registered employee a login: Staff sign in at the Staff login, a Receptionist at the business login by email.
+  // Gives a registered employee a login: Staff sign in at the Staff login, the others at the business login by email.
   async createLogin(auth: BusinessAuthContext, id: string, dto: CreateLoginDto, meta: ClientMeta): Promise<StaffAccount> {
     const existing = await this.findManaged(auth, id);
     if (existing.loginEnabled) throw new ConflictException('This employee already has a login. Reset the password instead.');
     const role = dto.role ?? (existing.role as ManagedAccountRole);
+    assertMayGive(auth, role);
     const isEmail = dto.identifier.includes('@');
-    if (role === 'RECEPTIONIST' && !isEmail) throw new BadRequestException(['A Receptionist signs in with an email address.']);
+    if (role !== 'STAFF' && !isEmail) throw new BadRequestException([`A ${ROLE_NAMES[role]} signs in with an email address.`]);
     if (isEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(dto.identifier)) throw new BadRequestException(['Enter a valid email address.']);
     if (!isEmail && !/^(?!unassigned-)[a-z0-9._-]{3,60}$/.test(dto.identifier)) throw new BadRequestException(['A username must be 3–60 letters, digits, dots, dashes, or underscores.']);
     assertPassword(dto.temporaryPassword, { name: existing.name, email: isEmail ? dto.identifier : existing.email, username: isEmail ? null : dto.identifier });
+    const overrides = role === existing.role ? {} : await this.startingOverrides(auth, role);
     const passwordHash = await hashPassword(dto.temporaryPassword);
     try {
       const updated = await this.prisma.$transaction(async (tx) => {
@@ -369,6 +377,7 @@ export class StaffAccountsService {
           where: { id },
           data: {
             role,
+            ...overrides,
             ...(isEmail ? { email: dto.identifier, username: null } : { username: dto.identifier }),
             passwordHash,
             passwordSealed: this.seal(dto.temporaryPassword),
@@ -438,10 +447,19 @@ export class StaffAccountsService {
     });
   }
 
-  // Loads a Staff or Receptionist account assigned to the manager's active location, or answers 404.
+  // The stored permission differences of someone given a role: none, so a person who changes role never keeps what was added
+  // for the old one. A new Manager also starts without whatever the Super Admin took away from the Admin who adds them, so
+  // an Admin never hands out more than they have.
+  private async startingOverrides(auth: BusinessAuthContext, role: ManagedAccountRole): Promise<{ extraPermissions: string[]; removedPermissions: string[] }> {
+    if (role !== 'MANAGER') return { extraPermissions: [], removedPermissions: [] };
+    const { removedPermissions } = await this.prisma.businessUser.findUniqueOrThrow({ where: { id: auth.userId }, select: { removedPermissions: true } });
+    return overridesFor('MANAGER', rolePermissions('MANAGER').filter((permission) => !removedPermissions.includes(permission)));
+  }
+
+  // Loads an account this person may manage at the active location, or answers 404 (a Manager's account for anyone but an Admin).
   private async findManaged(auth: BusinessAuthContext, id: string): Promise<AccountRow> {
     const scope = locationScope(auth);
-    const row = await this.prisma.businessUser.findFirst({ where: { id, businessId: scope.businessId, role: { in: [...MANAGED_ACCOUNT_ROLES] }, archivedAt: null, locationAssignments: { some: { locationId: scope.locationId } } }, include: WITH_DETAILS });
+    const row = await this.prisma.businessUser.findFirst({ where: { id, businessId: scope.businessId, role: { in: managedAccountRoles(auth.role) }, archivedAt: null, locationAssignments: { some: { locationId: scope.locationId } } }, include: WITH_DETAILS });
     if (!row) throw new NotFoundException('Account not found.');
     return row;
   }
@@ -465,6 +483,14 @@ export class StaffAccountsService {
     if (departmentId && !(await this.prisma.staffDepartment.count({ where: { id: departmentId, businessId: auth.businessId, isActive: true } }))) throw new BadRequestException(['Choose a department from Staff Settings.']);
     if (designationId && !(await this.prisma.staffDesignation.count({ where: { id: designationId, businessId: auth.businessId, departmentId: departmentId!, isActive: true } }))) throw new BadRequestException(['Choose a designation of that department.']);
   }
+}
+
+// The roles in words, for messages.
+const ROLE_NAMES: Record<ManagedAccountRole, string> = { MANAGER: 'Manager', RECEPTIONIST: 'Receptionist', STAFF: 'Staff' };
+
+// Refuses giving a role this person may not give: only an Admin makes someone a Manager.
+function assertMayGive(auth: BusinessAuthContext, role: ManagedAccountRole): void {
+  if (!managedAccountRoles(auth.role).includes(role)) throw new ForbiddenException('Only an Admin can add a Manager.');
 }
 
 // Refuses a date that does not exist.
@@ -520,7 +546,7 @@ export class StaffAccountsController {
 
   // Lists the employees.
   @Get()
-  @ApiOperation({ summary: 'Employees (Staff and Receptionists) of the active location' })
+  @ApiOperation({ summary: 'Employees of the active location (Managers for Admins only)' })
   list(@CurrentBusinessUser() auth: BusinessAuthContext): Promise<StaffAccount[]> {
     return this.accounts.list(auth);
   }

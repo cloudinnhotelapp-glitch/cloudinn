@@ -83,7 +83,7 @@ describe('Food & Services (e2e)', () => {
   // 1–8, 12: the three kinds of charge go on the room's running bill and onto the final bill at checkout, with the
   // hotel's tax only on its own food and services, earlier payments deducted, and no effect on the inventory.
   it('adds restaurant bills, food orders, and services to the room and bills them at checkout', async () => {
-    const water = (await as('MANAGER').post('/inventory/items', { name: `Water ${uniqueSuffix()}`, stockCount: 20, itemType: 'CONSUMABLE' }).expect(201)).body;
+    const water = (await as('MANAGER').post('/inventory/items', { name: `Water ${uniqueSuffix()}`, stockCount: 20, itemType: 'CONSUMABLE', quantityPerAdult: 0 }).expect(201)).body;
     const { stayId, reservationId } = await walkIn(0, '1000');
 
     // A Receptionist adds all three.
@@ -128,7 +128,7 @@ describe('Food & Services (e2e)', () => {
     await as('MANAGER').patch(`/check-out/stays/${stayId}/services/${billed.charges[0]!.id}`, { amount: '1' }).expect(409);
     await as('MANAGER').post(`/check-out/stays/${stayId}/services/${billed.charges[0]!.id}/void`, { reason: 'Too late' }).expect(409);
 
-    // 8: the inventory is untouched; the reservation history names the charges.
+    // 8: the inventory is untouched (the water is recorded by hand only); the reservation history names the charges.
     expect((await prisma.inventoryItem.findUniqueOrThrow({ where: { id: water.id } })).stockCount).toBe(20);
     expect(await prisma.inventoryMovement.count({ where: { itemId: water.id } })).toBe(1);
     const history = (await as('MANAGER').get(`/reservations/${reservationId}`).expect(200)).body.history as { details: string[] }[];

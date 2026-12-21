@@ -236,6 +236,17 @@ export class HousekeepingService {
     return toView(await this.task(scope, taskId));
   }
 
+  // Deletes a task (owner request 2026-12-21). The room keeps its state: a room that was being cleaned needs cleaning again.
+  async remove(scope: PropertyScope, taskId: string, actor: AuditActor): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const task = await this.task(scope, taskId, tx);
+      const { count } = await tx.housekeepingTask.deleteMany({ where: { id: task.id, ...scope } });
+      if (count === 0) throw new NotFoundException('Housekeeping task not found.');
+      if (task.status === 'IN_PROGRESS') await tx.room.updateMany({ where: { id: task.room.id, ...scope, occupancyStatus: 'VACANT', housekeepingStatus: 'CLEANING' }, data: { housekeepingStatus: 'DIRTY' } });
+      await this.audit.record({ ...actor, ...scope, action: 'housekeeping.task_deleted', entityType: 'HousekeepingTask', entityId: task.id, metadata: { roomNumber: task.room.roomNumber, status: task.status } }, tx);
+    });
+  }
+
   // Refuses a staff member acting on someone else's task.
   private assertActor(task: TaskRow, actor: TaskActor): void {
     if (actor.ownTasksOnly && task.assignedStaffId !== actor.userId) throw new ForbiddenException('This task is not assigned to you.');

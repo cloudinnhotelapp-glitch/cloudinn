@@ -163,7 +163,7 @@ export class StaffTransferService {
         codes.get(row.user.id) ?? '',
         type ? SALARY_TYPE_LABELS[type] : '',
         base ?? '',
-        row.settings ? String(row.settings.expectedWorkingDays) : '',
+        row.calculation ? String(row.calculation.expectedDays) : '',
         String(row.statement?.presentDays ?? row.attendedDays),
         figures ? String(row.statement?.absentDays ?? row.calculation!.absentDays) : '',
         String(row.statement?.lateDays ?? row.lateDays),

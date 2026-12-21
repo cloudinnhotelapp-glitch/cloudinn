@@ -4,7 +4,7 @@
 // list holds its archived employees and deleted reservations of the active location, and its deleted advertisements,
 // each only for users who may delete that kind of record.
 import { Injectable } from '@nestjs/common';
-import { ARCHIVED_KINDS, type ArchivedItem, type ArchivedKind, type ArchivedList } from '@hms/shared';
+import { ARCHIVED_KINDS, MANAGED_ACCOUNT_ROLES, type ArchivedItem, type ArchivedKind, type ArchivedList } from '@hms/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -103,7 +103,7 @@ export class ArchivedListService {
         where: {
           archivedAt: archived,
           businessId: scope.businessId,
-          role: { in: ['STAFF', 'RECEPTIONIST'] },
+          role: { in: [...MANAGED_ACCOUNT_ROLES] },
           locationAssignments: { some: { locationId: scope.locationId } },
           ...(q ? { OR: [{ name: q }, { employeeCode: q }, { email: q }, { username: q }] } : {}),
         },
@@ -141,6 +141,17 @@ export class ArchivedListService {
       });
       for (const row of rows) {
         items.push(item('PAYOUT', row.id, `${row.name} (${row.total.toFixed(2)})`, [day(row.payoutDate), row.expenseType.name, `Paid to ${row.payee.name}`], null, null, row.archivedAt!));
+      }
+    }
+    if (want('GUEST')) {
+      const rows = await this.prisma.guest.findMany({
+        where: { archivedAt: archived, businessId: scope.businessId, ...(q ? { OR: [{ fullName: q }, { phone: q }, { email: q }] } : {}) },
+        orderBy: { archivedAt: 'desc' },
+        take: LIMIT,
+        include: { _count: { select: { reservations: true } } },
+      });
+      for (const row of rows) {
+        items.push(item('GUEST', row.id, row.fullName, [row.phone ?? '', row.email ?? '', `${row._count.reservations} booking${row._count.reservations === 1 ? '' : 's'}`], null, null, row.archivedAt!));
       }
     }
     return newestFirst(items);

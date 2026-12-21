@@ -1,4 +1,5 @@
 // Authentication constants and response shapes shared by the API and the web app (no secrets, no authorization logic).
+import type { BusinessFeatureKey } from './business-features.js';
 import type { Permission } from './permissions.js';
 import type { AccountRole, BusinessRole } from './roles.js';
 import type { AppLanguage, ThemePreference, UiStyle } from './staff.js';
@@ -65,6 +66,8 @@ export interface StaffSessionInfo {
   activeLocationId: string | null;
   /** Whether the business's subscription allows using CloudMyHotel today (owner request 2026-12-04). */
   subscription: SubscriptionAccess;
+  /** The switchable features that are on for the business (owner request 2026-12-21): pages leave out the sections of the others. */
+  features: BusinessFeatureKey[];
 }
 
 // Business-user session details returned after login and by the "me" endpoint (all decided by the server).
@@ -78,4 +81,6 @@ export interface BusinessSessionInfo {
   activeLocationId: string | null;
   /** Whether the business's subscription allows using CloudMyHotel today (owner request 2026-12-04). */
   subscription: SubscriptionAccess;
+  /** The switchable features that are on for the business (owner request 2026-12-21): pages leave out the sections of the others. */
+  features: BusinessFeatureKey[];
 }

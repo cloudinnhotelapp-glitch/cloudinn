@@ -53,7 +53,9 @@ interface EnteredDiscount {
 
 function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: () => void }) {
   const uid = useId();
-  const { can } = useBusinessSession();
+  const { can, hasFeature } = useBusinessSession();
+  // Sections of features that are off for the business are left out, for every role (owner request 2026-12-21).
+  const spinWheel = hasFeature('spinWheel');
   const router = useRouter();
   const notify = useNotify();
   const p = preview;
@@ -76,13 +78,13 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
   // percentage ... directly"): the server lists the guest's unused discounts that fit this bill, and the first (the one
   // won from this stay, else the one expiring soonest) is applied without typing a code. Staff can remove it or pick
   // another. `undefined` means the default (the first); null means removed.
-  const guestRewards = useApiQuery<RewardCheck[]>(`/check-out/stays/${stay.stayId}/rewards`);
+  const guestRewards = useApiQuery<RewardCheck[]>(spinWheel ? `/check-out/stays/${stay.stayId}/rewards` : null);
   const [rewardChoice, setRewardChoice] = useState<string | null | undefined>(undefined);
   const rewardOptions = guestRewards.data ?? [];
   const reward = rewardChoice === null ? null : ((rewardChoice === undefined ? rewardOptions[0] : rewardOptions.find((r) => r.code === rewardChoice)) ?? null);
   // What the guest won, entered by staff when no won discount is applied (owner request 2026-12-14 "just enter what win
   // offer on checkout page"): a percentage or an amount off the room charges, before tax. Needs billing.manage.
-  const canEnterDiscount = can('billing.manage');
+  const canEnterDiscount = spinWheel && can('billing.manage');
   const [entered, setEntered] = useState<EnteredDiscount>({ kind: 'PERCENT_DISCOUNT', value: '' });
   const enteredValid = MONEY.test(entered.value) && Number(entered.value) > 0 && (entered.kind === 'AMOUNT_DISCOUNT' || Number(entered.value) <= 100);
   const useEntered = !reward && canEnterDiscount && enteredValid;
@@ -90,10 +92,6 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
   const enteredDescription = entered.kind === 'PERCENT_DISCOUNT' ? `${Number(entered.value)}% off room charges` : `${money(Number(entered.value) || 0)} off room charges`;
   // The spin wheel link the guest was sent: the one the applied discount was won on, else this stay's link.
   const sentLink = reward?.linkPath ?? p.feedbackInvite?.link ?? null;
-  // Whether the guest agrees to receive offers on WhatsApp (owner request 2026-12-07 "while checkout add check box for
-  // receiving offers"): starts as recorded on the guest; shown to users who can edit guests.
-  const canConsent = can('guests.manage');
-  const [offersConsent, setOffersConsent] = useState(preview.offersConsent);
 
   // Clears earlier messages once the charges, payments, or reason change, so only current problems are shown.
   useEffect(() => {
@@ -150,7 +148,6 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
     ...(payment.mode === 'received' ? { payments: paymentBody(payment).payments } : {}),
     ...(balance > 0.0001 && reason.trim() ? { outstandingReason: reason.trim() } : {}),
     ...(reward ? { rewardCode: reward.code } : useEntered ? { spinDiscount: { kind: entered.kind, value: entered.value } } : {}),
-    ...(canConsent ? { offersConsent } : {}),
   };
 
   return (
@@ -214,7 +211,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
           </Step>
 
           {/* Consumable items the guest used (owner request 2026-11-20); recorded here, taken out of stock at once. */}
-          <StayConsumptionPanel stayId={stay.stayId} />
+          {hasFeature('inventory') && <StayConsumptionPanel stayId={stay.stayId} />}
 
           {/* Restaurant bills, food orders, and services on the room (owner request 2026-11-20); they appear on the bill below. */}
           {can('billing.manage') && <StayServicesPanel stayId={stay.stayId} timezone={p.location.timezone} onChanged={reload} />}
@@ -344,7 +341,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
             {/* The spin wheel discount (owner requests 2026-12-14): the discount the guest won is applied by itself; otherwise
                 staff enter what the guest won (a percentage or an amount off the room charges). No code is typed. The link the
                 guest was sent is shown with it. */}
-            {(rewardOptions.length > 0 || canEnterDiscount || sentLink) && (
+            {spinWheel && (rewardOptions.length > 0 || canEnterDiscount || sentLink) && (
               <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900 dark:bg-emerald-950/30" role="region" aria-label="Spin wheel discount">
                 <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
                   <span className="flex min-w-0 items-start gap-2.5">
@@ -470,7 +467,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
             Check-out
           </Button>
           {/* The review and spin wheel link on WhatsApp, before checkout too (owner request 2026-12-06). */}
-          {can('billing.manage') && p.allowed.checkOut && (
+          {spinWheel && can('billing.manage') && p.allowed.checkOut && (
             <FeedbackInviteButton stayId={stay.stayId} guestName={stay.guest.fullName} phone={stay.guest.phone} hotelName={p.location.name} googleReviewUrl={p.location.googleReviewUrl} invite={p.feedbackInvite} />
           )}
         </aside>
@@ -480,7 +477,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
         open={reviewing}
         size="lg"
         title={`Confirm checkout of room ${stay.roomNumber}`}
-        description="The stay is closed, the bill is created, and the room goes to housekeeping. This cannot be undone."
+        description={`The stay is closed, the bill is created, and the room ${hasFeature('housekeeping') ? 'goes to housekeeping' : 'is marked as needing cleaning'}. This cannot be undone.`}
         confirmLabel="Confirm checkout"
         onClose={() => setReviewing(false)}
         onConfirm={async () => {
@@ -528,26 +525,6 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
           <dt className="text-slate-500">Balance due</dt>
           <dd className="m-0 font-semibold">{money(balance)}</dd>
         </dl>
-        {canConsent && (
-          <div className="mt-3 flex items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
-            <input
-              id={`${uid}-offers-consent`}
-              type="checkbox"
-              aria-describedby={`${uid}-offers-consent-hint`}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600"
-              checked={offersConsent}
-              onChange={(e) => setOffersConsent(e.target.checked)}
-            />
-            <div>
-              <label htmlFor={`${uid}-offers-consent`} className="block font-semibold text-slate-800 dark:text-white">
-                Agrees to receive offers on WhatsApp
-              </label>
-              <p id={`${uid}-offers-consent-hint`} className="m-0 text-xs text-slate-500">
-                Tick only when the guest has said yes. The guest then appears in Offers for sending{stay.guest.phone ? ` to ${stay.guest.phone}` : ''}.
-              </p>
-            </div>
-          </div>
-        )}
       </ConfirmDialog>
     </section>
   );

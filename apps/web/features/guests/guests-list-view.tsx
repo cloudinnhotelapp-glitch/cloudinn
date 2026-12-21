@@ -1,13 +1,18 @@
 // Guests page of the business app (/guests): search by name, email, phone, or ID number; filter by ID type; sort; page
 // through the list; and open or edit a guest from the row menu. There is no Add button here (owner decision): new guests
 // are added where they arrive (walk-in and reservation check-in, the reservation form). Guests belong to the business,
-// so every location of the business sees the same list. ID numbers are masked here (the full number is on the guest page).
+// so every location of the business sees the same list. Each guest shows a round picture with the initials, the phone, and
+// "ID pending" while no ID is recorded or uploaded, the number of bookings, and what was paid for them; Admins and Managers
+// can delete guests (owner requests 2026-12-21). ID numbers are masked here (the full number is on the guest page).
 'use client';
 
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
-import { GUEST_DOCUMENT_TYPE_LABELS, GUEST_DOCUMENT_TYPES, type GuestDetail, type GuestSummary, type Paginated } from '@hms/shared';
+import { GUEST_DOCUMENT_TYPE_LABELS, GUEST_DOCUMENT_TYPES, type GuestDetail, type GuestListItem, type Paginated } from '@hms/shared';
+import { Avatar } from '@/components/ui/avatar';
+import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
 import { compactInputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
@@ -16,6 +21,7 @@ import { RowActions } from '@/components/ui/row-actions';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
 import { DataTransferButtons } from '@/features/data-transfer/data-transfer-buttons';
+import { formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
@@ -33,7 +39,17 @@ export function GuestsListView() {
   const [pageSize, setPageSize] = useState<number>(20);
   const [editing, setEditing] = useState<GuestDetail | null>(null);
   const allowed = can('guests.manage');
-  const guests = useApiQuery<Paginated<GuestSummary>>(allowed ? '/guests' : null, { search, idDocumentType: idType, sort, page, pageSize });
+  const guests = useApiQuery<Paginated<GuestListItem>>(allowed ? '/guests' : null, { search, idDocumentType: idType, sort, page, pageSize });
+
+  const bulkDelete: BulkDelete | undefined = can('guests.delete')
+    ? {
+        kind: ['guest', 'guests'],
+        rows: (guests.data?.items ?? []).map((guest) => ({ id: guest.id, name: guest.fullName, path: `/guests/${guest.id}` })),
+        check: 'deletion-check',
+        onDeleted: guests.reload,
+      }
+    : undefined;
+  const rowDelete = useRowDelete(bulkDelete);
 
   if (!info) return <LoadingState />;
   if (!allowed) return <EmptyState message="You do not have access to guests." />;
@@ -122,14 +138,15 @@ export function GuestsListView() {
         )}
         {guests.data && guests.data.items.length > 0 && (
           <div className="ui-table-wrap">
-            <table className="ui-table">
+            <DataTable bulkDelete={bulkDelete}>
               <thead>
                 <tr>
                   <th>Guest</th>
-                  <th>Phone</th>
+                  <th>Email</th>
                   <th>City / Country</th>
                   <th>ID document</th>
-                  <th>Reservations</th>
+                  <th className="text-center">Total bookings</th>
+                  <th className="text-right">Total paid</th>
                   <th>Added</th>
                   <th className="text-right">Actions</th>
                 </tr>
@@ -138,12 +155,22 @@ export function GuestsListView() {
                 {guests.data.items.map((guest) => (
                   <tr key={guest.id}>
                     <td>
-                      <Link href={`/guests/${guest.id}`} className="font-semibold text-slate-900 underline-offset-2 hover:underline dark:text-white">
-                        {guest.fullName}
-                      </Link>
-                      <div className="text-xs text-slate-500">{guest.email ?? '—'}</div>
+                      <div className="flex items-center gap-3">
+                        <Avatar name={guest.fullName} size="lg" />
+                        <div className="min-w-0">
+                          <Link href={`/guests/${guest.id}`} className="font-semibold text-slate-900 underline-offset-2 hover:underline dark:text-white">
+                            {guest.fullName}
+                          </Link>
+                          {guest.phone && <div className="whitespace-nowrap text-xs text-slate-500">{guest.phone}</div>}
+                          {!guest.idDocumentType && guest.documentCount === 0 && (
+                            <div className="mt-1">
+                              <span className="inline-block whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200">ID pending</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </td>
-                    <td className="whitespace-nowrap">{guest.phone ?? '—'}</td>
+                    <td className="break-all">{guest.email ?? '—'}</td>
                     <td>{[guest.city, guest.country].filter(Boolean).join(', ') || '—'}</td>
                     <td className="whitespace-nowrap">
                       {guest.idDocumentType ? (
@@ -155,7 +182,10 @@ export function GuestsListView() {
                         '—'
                       )}
                     </td>
-                    <td className="tabular-nums">{guest.reservationCount}</td>
+                    <td className="text-center tabular-nums">{guest.reservationCount}</td>
+                    <td className="whitespace-nowrap text-right font-semibold tabular-nums">
+                      {guest.totalPaid.length === 0 ? '—' : guest.totalPaid.map((paid) => <div key={paid.currencyCode}>{formatMoney(paid.amount, paid.currencyCode)}</div>)}
+                    </td>
                     <td className="whitespace-nowrap">{formatDateTime(guest.createdAt)}</td>
                     <td className="text-right">
                       <RowActions
@@ -163,13 +193,14 @@ export function GuestsListView() {
                         actions={[
                           { label: 'View guest', icon: 'eye', tone: 'blue', href: `/guests/${guest.id}` },
                           { label: 'Edit guest', icon: 'edit', tone: 'emerald', onSelect: () => void openEdit(guest.id) },
+                          ...rowDelete.actions(guest.id),
                         ]}
                       />
                     </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
         {guests.data && (
@@ -186,6 +217,7 @@ export function GuestsListView() {
         )}
       </div>
 
+      {rowDelete.dialog}
       <GuestFormDialog
         open={editing !== null}
         guest={editing}

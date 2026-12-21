@@ -61,6 +61,22 @@ describe('Checked-out list (e2e)', () => {
     const page2 = (await get(receptionist, '/check-out/checked-out?page=2&pageSize=1').expect(200)).body as Paginated<CheckedOutStay>;
     expect([page2.total, page2.items.map((s) => s.roomNumber)]).toEqual([2, ['101']]);
 
+    // From and To (owner request 2026-12-21) are whole hotel days, both included: 101 left at 11:59 pm on 9 March and 102
+    // at midnight starting 10 March in India (both 9 March in UTC).
+    await prisma.stay.update({ where: { id: a.stayId }, data: { checkedInAt: new Date('2026-03-08T06:00:00Z'), checkedOutAt: new Date('2026-03-09T18:29:00Z') } });
+    await prisma.stay.update({ where: { id: b.stayId }, data: { checkedInAt: new Date('2026-03-08T06:00:00Z'), checkedOutAt: new Date('2026-03-09T18:30:00Z') } });
+    const roomsOf = async (query: string) => ((await get(receptionist, `/check-out/checked-out?${query}`).expect(200)).body as Paginated<CheckedOutStay>).items.map((s) => s.roomNumber);
+    expect(await roomsOf('from=2026-03-09&to=2026-03-09')).toEqual(['101']);
+    expect(await roomsOf('from=2026-03-10&to=2026-03-10')).toEqual(['102']);
+    expect(await roomsOf('from=2026-03-09&to=2026-03-10')).toEqual(['102', '101']);
+    expect(await roomsOf('from=2026-03-10')).toEqual(['102']);
+    expect(await roomsOf('to=2026-03-09')).toEqual(['101']);
+    expect(await roomsOf('to=2026-03-08')).toEqual([]);
+    expect(await roomsOf('from=2026-03-09&to=2026-03-10&search=101')).toEqual(['101']);
+    expect(await roomsOf('from=&to=')).toEqual(['102', '101']);
+    expect(JSON.stringify((await get(receptionist, '/check-out/checked-out?from=2026-03-10&to=2026-03-09').expect(400)).body)).toContain('The From date must not be after the To date.');
+    for (const bad of ['from=10-03-2026', 'to=2026-13-01', 'from=0002-03-10']) await get(receptionist, `/check-out/checked-out?${bad}`).expect(400);
+
     // Another business sees none.
     const other = await createTenant(prisma, { roomsPerLocation: 1 });
     expect(((await get(await login(other, 'ADMIN'), '/check-out/checked-out').expect(200)).body as Paginated<CheckedOutStay>).total).toBe(0);

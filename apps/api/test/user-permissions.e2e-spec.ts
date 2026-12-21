@@ -5,7 +5,7 @@
 // Staff excluded, only the Super Admin may change them, and audit entries. Runs only against hotel_management_test.
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { SESSION_COOKIES, rolePermissions, type BusinessSessionInfo, type BusinessUserDetail, type Permission } from '@hms/shared';
+import { SESSION_COOKIES, rolePermissions, withBusinessFeatures, type BusinessSessionInfo, type BusinessUserDetail, type Permission } from '@hms/shared';
 import { hashPassword } from '../src/auth/password/argon2id.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
 import { createSuperAdmin, createTenant, randomPassword, uniqueSuffix, type TestTenant } from './support/fixtures.js';
@@ -44,6 +44,8 @@ describe('Per-user permissions (e2e)', () => {
     await http().get('/api/v1/auth/me').set(sessionHeaders(session)).expect(200);
     return session;
   }
+  // What a session holds for these permissions: new features stay hidden until the Super Admin allows them for the business.
+  const held = (permissions: Permission[]) => withBusinessFeatures(permissions, [], []);
   const me = async (session: SessionCookies) => ((await http().get('/api/v1/auth/me').set(sessionHeaders(session)).expect(200)).body as BusinessSessionInfo).user.permissions;
   const get = (session: SessionCookies, path: string) => http().get(`/api/v1${path}`).set(sessionHeaders(session));
 
@@ -51,7 +53,7 @@ describe('Per-user permissions (e2e)', () => {
   it('adds a permission to one user, applied on the next request', async () => {
     const receptionist = await login(tenant, 'RECEPTIONIST');
     const defaults = rolePermissions('RECEPTIONIST');
-    expect(await me(receptionist)).toEqual(defaults);
+    expect(await me(receptionist)).toEqual(held(defaults));
     await get(receptionist, '/reports/summary').expect(403);
 
     const saved = await setPermissions(tenant.users.RECEPTIONIST.id, [...defaults.filter((p) => p !== 'attendance.self'), 'reports.view']).expect(200);
@@ -90,7 +92,7 @@ describe('Per-user permissions (e2e)', () => {
     const reset = await setPermissions(tenant.users.MANAGER.id, rolePermissions('MANAGER').filter((p) => p !== 'attendance.self')).expect(200);
     expect(reset.body as BusinessUserDetail).toMatchObject({ extraPermissions: [], removedPermissions: [] });
     await get(manager, '/reports/summary').expect(200);
-    expect(await me(manager)).toEqual(rolePermissions('MANAGER'));
+    expect(await me(manager)).toEqual(held(rolePermissions('MANAGER')));
     const row = await prisma.businessUser.findUniqueOrThrow({ where: { id: tenant.users.MANAGER.id } });
     expect([row.extraPermissions, row.removedPermissions]).toEqual([[], []]);
     // Saving the same list again changes nothing and writes no audit entry.

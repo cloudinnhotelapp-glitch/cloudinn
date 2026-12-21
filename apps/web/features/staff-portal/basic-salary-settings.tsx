@@ -1,21 +1,23 @@
 // Staff Settings → Basic Salary (Admins and Managers with "salary.manage"): the one place a staff member's pay is set, laid out like the owner's reference:
 // department, designation, staff, salary type (monthly or daily wages), basic salary, then DA and allowance (added) and ESI, PF, and advance recovery
-// (deducted), each a percentage of the basic salary (of the wages earned for daily wages). The attendance rules (working days, paid leave, absence and late
+// (deducted), each a percentage of the pay earned after absences. The attendance rules (working days, paid leave, absence and late
 // deductions) follow in their own section. Paid leave comes from Leave Settings when the person's designation has one. The server calculates every salary.
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { DataTable } from '@/components/ui/data-table';
 import { PagedRows } from '@/components/ui/paged-rows';
 import { SALARY_COMPONENT_FIELDS, SALARY_DEDUCTION_LABELS, SALARY_DEDUCTION_MODES, SALARY_TYPE_LABELS, SALARY_TYPES, type LateDeductionMode, type SalaryDeductionMode, type SalaryReport, type SalaryRow, type SalaryType, type StaffDepartmentSummary } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { FormDrawer } from '@/components/ui/form-drawer';
 import { FormErrors, inputClass } from '@/components/ui/fields';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
 import { formatMoney, hotelToday } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest } from '@/lib/api-client';
-import { DepartmentSelect, DesignationSelect, RowAction, SettingRow, SettingsPanel, useSend } from './staff-settings-view';
+import { DepartmentSelect, DesignationSelect, PanelAddButton, RowAction, SettingRow, SettingsPanel, useSend } from './staff-settings-view';
 import { cleanMoney } from '@/lib/money-input';
 
 // The payroll components in the reference's order: DA, Allowance, ESI, PF, Advance.
@@ -73,6 +75,8 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
   const [userId, setUserId] = useState('');
   const [form, setForm] = useState<SalaryForm>(formFor(undefined));
   const [removing, setRemoving] = useState<SalaryRow | null>(null);
+  // The salary list comes first; "Set salary" or a row's Edit opens the form in a side panel (owner request 2026-12-19).
+  const [open, setOpen] = useState(false);
   const { send, errors, setErrors, busy } = useSend(report.reload);
   const rows = report.data?.rows ?? [];
   const shown = rows.filter((row) => (!departmentId || row.user.departmentId === departmentId) && (!designationId || row.user.designationId === designationId));
@@ -117,6 +121,7 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
     if (await send(() => apiRequest('PUT', `/salary/staff/${chosen.user.id}`, { body }), `Salary saved for ${chosen.user.name}.`)) {
       setUserId('');
       setForm(formFor(undefined));
+      setOpen(false);
     }
   }
 
@@ -124,7 +129,22 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
   if (!report.data) return <LoadingState />;
   const configured = rows.filter((row) => row.settings);
   return (
-    <SettingsPanel title="Basic Salary">
+    <SettingsPanel
+      icon="payments"
+      title="Basic Salary"
+      action={
+        <PanelAddButton
+          label="Set salary"
+          onClick={() => {
+            setDepartmentId('');
+            setDesignationId('');
+            choose('');
+            setOpen(true);
+          }}
+        />
+      }
+    >
+      <FormDrawer open={open} size="xl" title={chosen ? `Salary for ${chosen.user.name}` : 'Set basic salary'} onClose={() => setOpen(false)}>
       <form onSubmit={(event) => void save(event)} className="flex flex-col gap-4" noValidate>
         <SettingRow id="salary-department" label="Department">
           <DepartmentSelect
@@ -192,11 +212,12 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
               </SettingRow>
             ))}
             <p className="m-0 text-xs text-slate-500 md:pl-52">
-              {form.salaryType === 'DAILY' ? 'Percentages of the wages earned in the month.' : 'Percentages of the basic salary.'} DA and allowance are added; ESI, PF, and advance are deducted, never below zero.
+              Percentages of the pay earned in the month, after absences. DA and allowance are added; ESI, PF, and advance are deducted, never below zero.
             </p>
             <h3 className="m-0 mt-2 border-t border-slate-200 pt-4 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:text-white">Attendance rules</h3>
             <SettingRow id="salary-expected" label="Expected working days">
               <input id="salary-expected" inputMode="numeric" className={`${inputClass} max-w-32`} value={form.expected} onChange={(e) => set('expected', e.target.value)} />
+              <p className="m-0 mt-1 text-xs text-slate-500">For a full month. In the running month only the days so far count, and someone who joins during a month is paid from the joining date.</p>
             </SettingRow>
             <SettingRow id="salary-leave" label="Paid leave days">
               {designationLeave === null ? (
@@ -218,7 +239,7 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
                 </select>
               </SettingRow>
             ) : (
-              <p className="m-0 text-xs text-slate-500 md:pl-52">Daily wages are paid for present days, approved leave, and paid leave days. Unpaid absent days earn nothing.</p>
+              <p className="m-0 text-xs text-slate-500 md:pl-52">Daily wages are paid for present days, approved leave, and paid leave days (approved leave uses these up first). Unpaid absent days earn nothing.</p>
             )}
             {form.salaryType === 'MONTHLY' && form.mode === 'FIXED_PER_DAY' && (
               <SettingRow id="salary-fixed" label={`Amount per unpaid day (${currency})`}>
@@ -254,13 +275,25 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
           </Button>
         </div>
       </form>
+      </FormDrawer>
       {configured.length === 0 ? (
         <EmptyState message="No salaries set yet." />
       ) : (
         <PagedRows items={configured}>
           {(pageRows) => (
             <div className="ui-table-wrap relative">
-              <table className="ui-table" aria-label="Basic salaries">
+              <DataTable
+                aria-label="Basic salaries"
+                bulkDelete={{
+                  kind: ['salary setting', 'salary settings'],
+                  rows: pageRows.map((row) => ({ id: row.user.id, name: row.user.name, path: `/salary/staff/${row.user.id}` })),
+                  description: 'Finalized months keep their figures.',
+                  onDeleted: (ids) => {
+                    if (ids.includes(userId)) choose('');
+                    report.reload();
+                  },
+                }}
+              >
                 <thead>
                   <tr>
                     <th>Department</th>
@@ -303,6 +336,7 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
                               setDepartmentId('');
                               setDesignationId('');
                               choose(row.user.id);
+                              setOpen(true);
                             }}
                           />
                           <RowAction label={`Remove salary for ${row.user.name}`} icon="trash" tone="danger" onClick={() => setRemoving(row)} />
@@ -311,7 +345,7 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           )}
         </PagedRows>

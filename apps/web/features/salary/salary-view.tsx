@@ -1,11 +1,11 @@
-// Staff Salary Details (/salary) for Admins and Managers, laid out like the owner's reference: a search form (department,
-// designation, staff, month, Search) above a table of staff name, department, designation, working days, leave, paid leave,
-// and net salary. "Details" opens the full breakdown of one person's month below the table, where a finished month is
+// Salary Details (/salary) for Admins and Managers, laid out like the owner's reference (2026-12-21): the month and Excel at
+// the top, three totals, department, designation, and staff filters, then a table of staff ID, name, department, basic
+// salary, allowances, deductions, and net salary. "Details" opens the full breakdown (with working days and leave) of one person's month below the table, where a finished month is
 // finalized or recalculated. Everything is calculated by the server from attendance and the settings made in Staff
 // Settings → Basic Salary; nothing is calculated or stored in the browser.
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { PagedRows } from '@/components/ui/paged-rows';
 import Link from 'next/link';
 import { SALARY_COMPONENT_FIELDS, SALARY_TYPE_LABELS, type LateDeductionMode, type SalaryReport, type SalaryRow, type StaffDepartmentSummary } from '@hms/shared';
@@ -15,7 +15,10 @@ import { Field, inputClass } from '@/components/ui/fields';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
-import { DepartmentSelect, DesignationSelect, SettingRow, SettingsPanel } from '@/features/staff-portal/staff-settings-view';
+import { DataTransferButtons } from '@/features/data-transfer/data-transfer-buttons';
+import { SalaryTabs } from '@/features/staff-portal/page-tabs';
+import { SalaryTotals } from '@/features/staff-portal/salary-totals';
+import { FilterSelect, HeaderDate, PersonCell, ResetFilters, StaffPageHeader } from '@/features/staff-portal/staff-page';
 import { formatMoney, hotelToday } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
@@ -25,13 +28,13 @@ import { formatDuration as hoursMinutes } from '@/features/attendance/attendance
 // Where salaries are set.
 const SETTINGS_HREF = '/staff-management/settings?tab=basic-salary';
 
-// The search as applied with the Search button.
-interface Search {
+// The filters above the table; they apply at once.
+interface Filters {
   departmentId: string;
   designationId: string;
   userId: string;
-  period: string;
 }
+const NO_FILTERS: Filters = { departmentId: '', designationId: '', userId: '' };
 
 // Waits for the session, then renders the page for the active location.
 export function SalaryView() {
@@ -43,99 +46,101 @@ export function SalaryView() {
 }
 
 // The figures of one row as the table shows them: a finalized month's own figures, otherwise the live calculation.
-function tableFigures(row: SalaryRow) {
-  const { statement, calculation } = row;
-  if (statement) {
-    return { workingDays: statement.presentDays, leave: statement.approvedLeaveDays + statement.absentDays, paidLeave: statement.approvedLeaveDays + statement.absentDays - statement.unpaidAbsentDays, net: statement.finalSalary };
-  }
-  return {
-    workingDays: row.attendedDays,
-    leave: row.approvedLeaveDays + (calculation?.absentDays ?? 0),
-    paidLeave: row.approvedLeaveDays + (calculation ? calculation.absentDays - calculation.unpaidAbsentDays : 0),
-    net: calculation?.finalSalary ?? null,
-  };
+function tableFigures({ statement, settings, calculation }: SalaryRow) {
+  const figures = statement ?? calculation;
+  return { base: statement?.baseSalary ?? settings?.baseSalary ?? null, additions: figures?.additions ?? null, deductions: figures?.totalDeduction ?? null, net: figures?.finalSalary ?? null };
 }
 
-// The search form, the table, and the chosen person's details.
+// The filters, the table, and the chosen person's details.
 function Salary({ currentMonth }: { currentMonth: string }) {
-  const empty: Search = { departmentId: '', designationId: '', userId: '', period: currentMonth };
-  const [form, setForm] = useState<Search>(empty);
-  const [search, setSearch] = useState<Search>(empty);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [period, setPeriod] = useState(currentMonth);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [closing, setClosing] = useState<SalaryRow | null>(null);
-  const report = useApiQuery<SalaryReport>('/salary', { period: search.period });
+  const report = useApiQuery<SalaryReport>('/salary', { period });
   const departments = useApiQuery<StaffDepartmentSummary[]>('/staff-settings/departments');
   const data = report.data;
   const allRows = data?.rows ?? [];
-  // The staff offered in the form follow the chosen department and designation.
-  const staffChoices = allRows.filter((row) => (!form.departmentId || row.user.departmentId === form.departmentId) && (!form.designationId || row.user.designationId === form.designationId));
-  const rows = allRows.filter((row) => (!search.departmentId || row.user.departmentId === search.departmentId) && (!search.designationId || row.user.designationId === search.designationId) && (!search.userId || row.user.id === search.userId));
+  const designations = departments.data?.find((department) => department.id === filters.departmentId)?.designations ?? [];
+  // The staff offered in the filter follow the chosen department and designation.
+  const staffChoices = allRows.filter((row) => (!filters.departmentId || row.user.departmentId === filters.departmentId) && (!filters.designationId || row.user.designationId === filters.designationId));
+  const rows = staffChoices.filter((row) => !filters.userId || row.user.id === filters.userId);
   const selected = rows.find((row) => row.user.id === selectedId) ?? null;
-  const set = <K extends keyof Search>(key: K, value: Search[K]) => setForm((current) => ({ ...current, [key]: value }));
+  const money = (amount: string | null) => (amount === null || !data ? '—' : formatMoney(amount, data.currencyCode));
   const monthLabel = (period: string) => new Date(`${period}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-
-  // Applies the form.
-  function apply(event: FormEvent) {
-    event.preventDefault();
-    if (!/^\d{4}-\d{2}$/.test(form.period)) return;
-    setSearch(form);
-    setSelectedId(null);
-  }
 
   return (
     <section className="flex flex-col gap-5">
-      <div>
-        <h1 className="ui-page-title">Staff Salary Details</h1>
-      </div>
+      <StaffPageHeader title="Salary" subtitle="View staff salary details and generate reports">
+        <HeaderDate
+          id="find-period"
+          label="Month"
+          type="month"
+          value={period}
+          max={currentMonth}
+          onChange={(month) => {
+            if (!/^\d{4}-\d{2}$/.test(month) || month > currentMonth) return;
+            setPeriod(month);
+            setSelectedId(null);
+          }}
+        />
+        <DataTransferButtons kind="salary" month={period} exportOnly />
+      </StaffPageHeader>
+      <SalaryTabs current="/salary" />
 
-      <SettingsPanel title="Salary Details">
-        <form onSubmit={apply} role="search" aria-label="Find salaries" className="flex flex-col gap-4" noValidate>
-          <SettingRow id="find-department" label="Department">
-            <DepartmentSelect id="find-department" departments={departments.data ?? []} value={form.departmentId} allLabel="All departments" onChange={(id) => setForm((current) => ({ ...current, departmentId: id, designationId: '', userId: '' }))} />
-          </SettingRow>
-          <SettingRow id="find-designation" label="Designation">
-            <DesignationSelect id="find-designation" departments={departments.data ?? []} departmentId={form.departmentId} value={form.designationId} allLabel="All designations" onChange={(id) => setForm((current) => ({ ...current, designationId: id, userId: '' }))} />
-          </SettingRow>
-          <SettingRow id="find-staff" label="Staff">
-            <select id="find-staff" className={inputClass} value={form.userId} onChange={(e) => set('userId', e.target.value)}>
-              <option value="">All staff</option>
-              {staffChoices.map((row) => (
-                <option key={row.user.id} value={row.user.id}>
-                  {row.user.name}
-                </option>
-              ))}
-            </select>
-          </SettingRow>
-          <SettingRow id="find-period" label="Month">
-            <input id="find-period" type="month" className={`${inputClass} max-w-60`} value={form.period} max={currentMonth} onChange={(e) => set('period', e.target.value)} />
-          </SettingRow>
-          <div className="md:pl-52">
-            <Button type="submit" className="min-h-11">
-              Search
-            </Button>
-          </div>
-        </form>
+      {data && allRows.length > 0 && <SalaryTotals rows={rows} currency={data.currencyCode} />}
+
+      <section aria-label="Salary Details" className="ui-list-panel">
+        <div role="search" aria-label="Find salaries" className="flex flex-wrap items-center gap-2">
+          <FilterSelect id="find-department" label="Department" value={filters.departmentId} onChange={(id) => setFilters({ ...NO_FILTERS, departmentId: id })}>
+            <option value="">All departments</option>
+            {departments.data?.map((department) => (
+              <option key={department.id} value={department.id}>
+                {department.name}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect id="find-designation" label="Designation" value={filters.designationId} disabled={!filters.departmentId} onChange={(id) => setFilters((current) => ({ ...current, designationId: id, userId: '' }))}>
+            <option value="">All designations</option>
+            {designations.map((designation) => (
+              <option key={designation.id} value={designation.id}>
+                {designation.name}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect id="find-staff" label="Staff" value={filters.userId} onChange={(id) => setFilters((current) => ({ ...current, userId: id }))}>
+            <option value="">All staff</option>
+            {staffChoices.map((row) => (
+              <option key={row.user.id} value={row.user.id}>
+                {row.user.name}
+              </option>
+            ))}
+          </FilterSelect>
+          <ResetFilters disabled={!filters.departmentId && !filters.designationId && !filters.userId} onReset={() => setFilters(NO_FILTERS)} />
+          {data && (
+            <p className="m-0 text-sm font-semibold text-slate-700 sm:ml-auto dark:text-slate-200" data-testid="salary-month">
+              {monthLabel(data.period)}
+            </p>
+          )}
+        </div>
 
         {report.error ? <ErrorState error={report.error} onRetry={report.reload} /> : null}
         {report.loading && !data ? <LoadingState /> : null}
-        {data && rows.length === 0 && <EmptyState message={allRows.length === 0 ? 'No staff are assigned to this location.' : 'No staff match this search.'} />}
+        {data && rows.length === 0 && <EmptyState message={allRows.length === 0 ? 'No staff are assigned to this location.' : 'No staff match these filters.'} />}
         {data && rows.length > 0 && (
           <>
-            <p className="m-0 text-sm font-semibold text-slate-700 dark:text-slate-200" data-testid="salary-month">
-              {monthLabel(data.period)}
-            </p>
             <PagedRows items={rows}>
               {(pageRows) => (
                 <div className="ui-table-wrap relative">
                   <table className="ui-table" aria-label="Staff salaries">
                     <thead>
                       <tr>
-                        <th>Staff name</th>
+                        <th>Staff ID</th>
+                        <th>Name</th>
                         <th>Department</th>
-                        <th>Designation</th>
-                        <th>No. of working days</th>
-                        <th>No. of leave</th>
-                        <th>No. of paid leave</th>
+                        <th>Basic salary</th>
+                        <th>Allowances</th>
+                        <th>Deductions</th>
                         <th>Net salary</th>
                         <th>
                           <span className="sr-only">Actions</span>
@@ -147,12 +152,16 @@ function Salary({ currentMonth }: { currentMonth: string }) {
                         const figures = tableFigures(row);
                         return (
                           <tr key={row.user.id} aria-label={row.user.name}>
-                            <td>{row.user.name}</td>
+                            <td className="whitespace-nowrap">{row.user.employeeCode ?? '—'}</td>
+                            <td>
+                              <PersonCell name={row.user.name}>
+                                <span className="block text-[11px] text-slate-500">{row.user.designation ?? titleCase(row.user.role)}</span>
+                              </PersonCell>
+                            </td>
                             <td>{row.user.department ?? '—'}</td>
-                            <td>{row.user.designation ?? titleCase(row.user.role)}</td>
-                            <td className="tabular-nums">{figures.workingDays}</td>
-                            <td className="tabular-nums">{figures.leave}</td>
-                            <td className="tabular-nums">{figures.paidLeave}</td>
+                            <td className="whitespace-nowrap tabular-nums">{money(figures.base)}</td>
+                            <td className="whitespace-nowrap tabular-nums">{money(figures.additions)}</td>
+                            <td className="whitespace-nowrap tabular-nums">{money(figures.deductions)}</td>
                             <td className="whitespace-nowrap tabular-nums font-semibold">
                               {figures.net !== null ? (
                                 <>
@@ -178,10 +187,10 @@ function Salary({ currentMonth }: { currentMonth: string }) {
                 </div>
               )}
             </PagedRows>
-            <p className="m-0 text-xs text-slate-500">Working days are days present. Leave counts approved leave and absent days; paid leave is the part of it that is paid. Net salary is the final payable salary.</p>
+            <p className="m-0 border-t border-gray-100 text-xs text-slate-500 dark:border-slate-800">Deductions cover unpaid absence, late arrival, ESI, PF, and advance. Net salary is the final payable salary. Details shows working days and leave.</p>
           </>
         )}
-      </SettingsPanel>
+      </section>
 
       {selected && data && <SalaryDetails row={selected} currency={data.currencyCode} period={data.period} monthEnded={data.period < currentMonth} onFinalize={() => setClosing(selected)} onClose={() => setSelectedId(null)} />}
       {closing && data && <FinalizeDialog row={closing} period={data.period} onClose={() => setClosing(null)} onSaved={report.reload} />}
@@ -231,7 +240,10 @@ function SalaryDetails({ row, currency, period, monthEnded, onFinalize, onClose 
           <Fact label="Pay period" value={new Date(`${period}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })} />
           <Fact label="Salary type" value={SALARY_TYPE_LABELS[salaryType]} />
           <Fact label={salaryType === 'DAILY' ? 'Pay per day' : 'Base salary'} value={formatMoney(statement?.baseSalary ?? settings.baseSalary, currency)} />
-          <Fact label="Expected working days" value={String(settings.expectedWorkingDays)} />
+          <Fact label="Expected working days" value={String(calculation.expectedDays)} />
+          {calculation.expectedDaysSoFar !== null && <Fact label="Expected days so far" value={String(calculation.expectedDaysSoFar)} />}
+          {/* Shown with a finalized month only while it still matches, as the statement does not keep them. */}
+          {calculation.notEmployedDays > 0 && !statement?.differsFromAttendance && <Fact label="Days before joining (not paid)" value={String(calculation.notEmployedDays)} />}
           <Fact label="Present days" value={String(statement?.presentDays ?? row.attendedDays)} />
           <Fact label="Approved leave days" value={String(statement?.approvedLeaveDays ?? row.approvedLeaveDays)} />
           <Fact label="Absent days" value={String(statement?.absentDays ?? calculation.absentDays)} />
@@ -254,6 +266,8 @@ function SalaryDetails({ row, currency, period, monthEnded, onFinalize, onClose 
       ) : (
         <p className="m-0 text-sm text-slate-500">No salary set yet. Attended days this month: {row.attendedDays}.</p>
       )}
+      {calculation && calculation.expectedDaysSoFar !== null && <p className="m-0 text-xs text-slate-500">This month is still running: only the days so far count as absent, so these figures change until the month ends.</p>}
+      {settings && !row.joiningDate && <p className="m-0 text-xs text-slate-500">No joining date is saved, so the whole month counts. Add it in Staff Registration if this person joined during the month.</p>}
       {statement && <p className="m-0 text-xs font-semibold text-emerald-700 dark:text-emerald-300">Finalized{statement.recalculationCount > 0 ? `, recalculated ${statement.recalculationCount} time(s)` : ''}.</p>}
       {statement?.differsFromAttendance && <p className="m-0 text-xs text-amber-700 dark:text-amber-300">Attendance has changed since this was finalized ({formatMoney(calculation!.finalSalary, currency)} if recalculated). The finalized figures stay until someone recalculates.</p>}
       {row.incompleteDays > 0 && <p className="m-0 text-xs text-amber-700 dark:text-amber-300">{row.incompleteDays} day(s) have a punch-in without a punch-out. They are neither paid nor counted as absent until corrected, and the month cannot be finalized until then.</p>}

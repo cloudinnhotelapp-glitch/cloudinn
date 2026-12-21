@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { TUTORIAL_LANGUAGES, TUTORIAL_LANGUAGE_LABELS, formatTutorialDuration, type VideoTutorialCategory, type VideoTutorialSummary } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { SearchField, compactInputClass } from '@/components/ui/fields';
 import { useNotify } from '@/components/ui/notifications';
@@ -80,7 +81,18 @@ export function TutorialLibraryView() {
         {data && data.length === 0 && <EmptyState icon="play" message="No tutorials match these filters." hint="Add a tutorial to start the library." />}
         {data && data.length > 0 && (
           <div className="ui-table-wrap">
-            <table className="ui-table" aria-label="Video tutorials">
+            <DataTable
+              aria-label="Video tutorials"
+              bulkDelete={{
+                kind: ['tutorial', 'tutorials'],
+                rows: data.map((tutorial) => ({ id: tutorial.id, name: tutorial.title, path: `/super-admin/video-tutorials/${tutorial.id}` })),
+                description: 'Their videos, subtitles, and thumbnails are removed too. Business users will no longer see them.',
+                onDeleted: () => {
+                  reload();
+                  categories.reload();
+                },
+              }}
+            >
               <thead>
                 <tr>
                   <th>Tutorial</th>
@@ -139,7 +151,7 @@ export function TutorialLibraryView() {
                   );
                 })}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
       </div>

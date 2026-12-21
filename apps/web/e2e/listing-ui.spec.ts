@@ -150,7 +150,8 @@ test.describe('Sign-in pages', () => {
       select.remove();
       return result;
     });
-    expect(style.appearance).toBe('none');
+    // The styleable select (owner request 2026-12-21): its open list has the site's own look.
+    expect(style.appearance).toBe('base-select');
     expect(style.position).toBe(`calc(100% - ${style.font * 0.75}px) 50%`);
     expect(style.padRight).toBeCloseTo(style.font * 2.25, 1);
   });});
@@ -281,9 +282,10 @@ test('business sidebar is 240px wide and 72px collapsed', async ({ page }) => {
   await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(72);
 });
 
-// Proves popups scroll inside their rounded card: in a short window the Add room type popup itself does not scroll (its
-// four rounded corners stay intact), only its body does, and the header and buttons stay visible.
-test('popup content scrolls inside the rounded card', async ({ page }, testInfo) => {
+// Proves popups scroll inside their panel: in a short window the Add room type popup itself does not scroll at all,
+// only its body does, and the header and buttons stay visible.
+// Popups are a full-height panel on the right (owner request 2026-12-19) with square corners (2026-12-21).
+test('popup content scrolls inside the panel', async ({ page }, testInfo) => {
   // (The Add business user popup went with the Business Users menu page on 2026-11-27; the Add room type popup is used, in
   // a window short enough that its body has to scroll.)
   const { hotel } = fixture();
@@ -293,6 +295,7 @@ test('popup content scrolls inside the rounded card', async ({ page }, testInfo)
   await page.getByRole('button', { name: 'Add room type' }).first().click();
   const popup = page.getByRole('dialog', { name: 'Add room type' });
   await expect(popup).toBeVisible();
+  await popup.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
   const shape = await popup.evaluate((dialog) => {
     const body = dialog.querySelector('.ui-scroll') as HTMLElement;
     const style = getComputedStyle(dialog);
@@ -301,13 +304,57 @@ test('popup content scrolls inside the rounded card', async ({ page }, testInfo)
       bodyScrolls: body.scrollHeight > body.clientHeight + 1,
       bodyOverflow: getComputedStyle(body).overflowY,
       radius: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius],
+      rect: dialog.getBoundingClientRect().toJSON() as DOMRect,
     };
   });
   expect(shape.dialogScrolls).toBe(false);
   expect(shape.bodyScrolls).toBe(true);
   expect(shape.bodyOverflow).toBe('auto');
-  expect(new Set(shape.radius)).toEqual(new Set(['16px']));
+  expect(shape.radius).toEqual(['0px', '0px', '0px', '0px']);
+  // Flush with the right edge, top to bottom of the window.
+  expect(Math.round(shape.rect.right)).toBe(1024);
+  expect(Math.round(shape.rect.top)).toBe(0);
+  expect(Math.round(shape.rect.bottom)).toBe(360);
   await expect(popup.getByRole('heading', { name: 'Add room type' })).toBeInViewport();
   await expect(popup.getByRole('button', { name: 'Add room type' })).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('popup-scroll.png') });
+});
+// Proves the page behind an open popup does not scroll (owner report 2026-12-21, site wide), neither from the blurred part
+// nor from the popup's title or its scrolled-out content, and scrolls again, from the same place, once it closes.
+test('the page behind a popup stays still', async ({ page }) => {
+  const admin = fixture().hotel.users.ADMIN;
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.goto('/login/admin');
+  await page.getByLabel('Email address').fill(admin.email);
+  await page.getByLabel('Password', { exact: true }).fill(admin.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: fixture().hotel.locations[0]!.name }).click();
+  await expect(page.locator('#business-sidebar')).toBeVisible();
+  await page.goto('/check-in/walk-in');
+  const newGuest = page.getByRole('button', { name: 'New guest' });
+  await newGuest.scrollIntoViewIfNeeded();
+  const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+  // The page itself is long enough to scroll.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeGreaterThan(200);
+  await newGuest.click();
+  const popup = page.getByRole('dialog', { name: 'Add guest' });
+  await expect(popup).toBeVisible();
+  await popup.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+  const before = await scrollY();
+  const box = (await popup.boundingBox())!;
+  for (const [x, y] of [[100, 300], [box.x + 100, 30], [box.x + 100, 250]] as const) {
+    await page.mouse.move(x, y);
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 600);
+  }
+  // The popup's own content did scroll to its end.
+  const body = popup.locator('.ui-scroll').first();
+  await expect.poll(() => body.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
+  await page.waitForTimeout(300);
+  expect(await scrollY()).toBe(before);
+  await popup.getByRole('button', { name: 'Cancel' }).click();
+  await expect(popup).toBeHidden();
+  expect(await scrollY()).toBe(before);
+  await page.mouse.move(700, 300);
+  await page.mouse.wheel(0, before > 100 ? -600 : 600);
+  await expect.poll(scrollY).not.toBe(before);
 });

@@ -19,10 +19,13 @@ import {
   type MaintenanceScheduleList,
   type MaintenanceScheduleView,
 } from '@hms/shared';
+import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DataTable } from '@/components/ui/data-table';
 import { Field, inputClass } from '@/components/ui/fields';
 import { useNotify } from '@/components/ui/notifications';
+import { RowActions } from '@/components/ui/row-actions';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { formatDateTimeIn } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
@@ -82,6 +85,13 @@ export function ScheduledMaintenance({ rooms, timezone, onIssueCreated }: { room
   const [cancelling, setCancelling] = useState<MaintenanceScheduleView | null>(null);
   const notify = useNotify();
   const reload = list.reload;
+  const bulkDelete: BulkDelete = {
+    kind: ['scheduled maintenance', 'scheduled maintenance records'],
+    rows: (list.data?.items ?? []).map((schedule) => ({ id: schedule.id, name: `Room ${schedule.room.roomNumber} · ${schedule.title}`, path: `/maintenance/schedules/${schedule.id}` })),
+    description: view === 'scheduled' ? 'It is deleted with all its future dates and reminders. This cannot be undone.' : 'It leaves the history. This cannot be undone.',
+    onDeleted: announceSchedulesChanged,
+  };
+  const rowDelete = useRowDelete(bulkDelete);
 
   // Reload when the popup handles a reminder.
   useSchedulesChanged(reload);
@@ -116,14 +126,14 @@ export function ScheduledMaintenance({ rooms, timezone, onIssueCreated }: { room
       {list.data && list.data.items.length === 0 && <EmptyState message={view === 'scheduled' ? 'Nothing scheduled. Plan regular work such as AC servicing, and CloudMyHotel reminds you when it is due.' : 'No completed or cancelled maintenance yet.'} />}
       {list.data && list.data.items.length > 0 && (
         <div className="ui-table-wrap">
-          <table className="ui-table" aria-label={view === 'scheduled' ? 'Upcoming maintenance' : 'Maintenance history'}>
+          <DataTable bulkDelete={bulkDelete} aria-label={view === 'scheduled' ? 'Upcoming maintenance' : 'Maintenance history'}>
             <thead>
               <tr>
                 <th>Room</th>
                 <th>Work</th>
                 <th>{view === 'scheduled' ? 'Due' : 'Status'}</th>
                 <th>Repeats</th>
-                {view === 'scheduled' && <th className="text-right">Actions</th>}
+                <th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -154,9 +164,10 @@ export function ScheduledMaintenance({ rooms, timezone, onIssueCreated }: { room
                     )}
                   </td>
                   <td className="text-sm">{MAINTENANCE_REPEAT_LABELS[schedule.repeat]}</td>
-                  {view === 'scheduled' && (
-                    <td className="text-right">
-                      <div className="flex flex-wrap justify-end gap-2">
+                  <td className="text-right">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {view === 'scheduled' && (
+                        <>
                         <Button size="sm" onClick={() => setStarting(schedule)} aria-label={`Start ${schedule.title} in room ${schedule.room.roomNumber}`}>
                           Start
                         </Button>
@@ -169,13 +180,15 @@ export function ScheduledMaintenance({ rooms, timezone, onIssueCreated }: { room
                         <Button size="sm" variant="softDanger" onClick={() => setCancelling(schedule)} aria-label={`Cancel ${schedule.title} in room ${schedule.room.roomNumber}`}>
                           Cancel
                         </Button>
-                      </div>
-                    </td>
-                  )}
+                        </>
+                      )}
+                      <RowActions label={`Actions for ${schedule.title} in room ${schedule.room.roomNumber}`} actions={rowDelete.actions(schedule.id)} />
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
 
@@ -192,6 +205,7 @@ export function ScheduledMaintenance({ rooms, timezone, onIssueCreated }: { room
           }}
         />
       )}
+      {rowDelete.dialog}
       <StartScheduleDialog
         schedule={starting}
         roomOccupied={Boolean(starting && rooms.find((room) => room.id === starting.room.id)?.occupied)}

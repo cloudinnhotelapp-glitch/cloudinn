@@ -1,21 +1,27 @@
-// Staff Settings (/staff-management/settings) for Admins and Managers, laid out like the owner's reference: a "Choose items" list on the left and the chosen
-// setting on the right. Department, Designation, and Leave Settings are here; the shift tabs and Basic Salary have their own files. Lists are switched off rather than
+// Staff Settings (/staff-management/settings) for Admins and Managers, laid out like the owner's reference (2026-12-21): a row of tabs
+// above the chosen setting. Department, Designation, and Leave Settings are here; the shift tabs and Basic Salary have their own files. Lists are switched off rather than
 // deleted, so past records keep their names. The server checks everything again.
 'use client';
 
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { PagedRows } from '@/components/ui/paged-rows';
 import { useSearchParams } from 'next/navigation';
 import type { StaffDepartmentSummary } from '@hms/shared';
 import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
+import { DeleteRecordDialog, type DeleteTarget } from '@/components/ui/delete-record';
+import { FormDrawer } from '@/components/ui/form-drawer';
 import { FormErrors, inputClass } from '@/components/ui/fields';
-import { Icon } from '@/components/ui/icons';
+import { Icon, type IconName } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 import { BasicSalarySettings } from './basic-salary-settings';
+import { StaffPageHeader } from './staff-page';
 import { AssignShiftSettings, ShiftDetailsSettings, ShiftSettings } from './staff-shift-settings';
 
 // The setting tabs, in the reference's order, with Leave Settings above Basic Salary (owner request 2026-12-14).
@@ -30,6 +36,9 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
+// Where the open setting puts its "Add …" button: the page header, at the top right as in the owner's reference.
+const HeaderActions = createContext<HTMLElement | null>(null);
+
 // Waits for the session, then renders the page for the active location.
 export function StaffSettingsView() {
   const { info, can } = useBusinessSession();
@@ -38,11 +47,19 @@ export function StaffSettingsView() {
   return <StaffSettings key={info.activeLocationId} />;
 }
 
-// The "Choose items" list and the chosen setting; ?tab= opens a tab directly (for example from Staff Salary Details).
+// The tabs and the chosen setting; ?tab= opens a tab directly (for example from Staff Salary Details).
 function StaffSettings() {
-  const { can } = useBusinessSession();
+  const { can, hasFeature } = useBusinessSession();
   const params = useSearchParams();
-  const tabs = TABS.filter((tab) => tab.id !== 'basic-salary' || can('salary.manage'));
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
+  // Tabs of a feature that is off are left out (owner request 2026-12-21): shifts are used only by attendance, and paid
+  // leave only by attendance and salary.
+  const tabs = TABS.filter((tab) => {
+    if (tab.id === 'basic-salary') return can('salary.manage');
+    if (tab.id === 'leave-settings') return hasFeature('attendance') || hasFeature('salary');
+    if (tab.id === 'shift' || tab.id === 'assign-shift' || tab.id === 'shift-details') return hasFeature('attendance');
+    return true;
+  });
   const asked = params.get('tab');
   const [tab, setTab] = useState<TabId>(tabs.find((entry) => entry.id === asked)?.id ?? 'department');
   const departments = useApiQuery<StaffDepartmentSummary[]>('/staff-settings/departments');
@@ -55,19 +72,18 @@ function StaffSettings() {
 
   return (
     <section className="flex flex-col gap-5">
-      <div>
-        <h1 className="ui-page-title">Staff Settings</h1>
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <fieldset className="ui-card m-0 self-start p-0">
+      <StaffPageHeader title="Staff Settings" subtitle="Manage departments, shifts, leave and salary settings" actionsRef={setActions} />
+      <div className="flex min-w-0 flex-col">
+        {/* Radio buttons drawn as tabs, so the arrow keys move between them; on phones the row scrolls sideways. */}
+        <fieldset className="m-0 min-w-0 border-0 p-0">
           <legend className="sr-only">Choose items</legend>
-          <p aria-hidden="true" className="m-0 rounded-t-[inherit] border-b border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
-            Choose items
-          </p>
-          <div className="grid grid-cols-2 gap-x-3 p-3 sm:grid-cols-3 lg:grid-cols-1">
+          <div className="ui-scroll flex gap-1 overflow-x-auto px-1 pt-1 sm:px-3">
             {tabs.map((entry) => (
-              <label key={entry.id} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm font-semibold ${tab === entry.id ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200' : 'text-slate-700 dark:text-slate-200'}`}>
-                <input type="radio" name="staff-settings-tab" className="h-4 w-4 accent-emerald-600" checked={tab === entry.id} onChange={() => choose(entry.id)} />
+              <label
+                key={entry.id}
+                className={`relative flex min-h-11 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-t-xl border border-b-2 px-4 text-sm font-semibold transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-brand-500/40 ${tab === entry.id ? 'border-slate-200 border-b-brand-500 bg-white text-brand-700 dark:border-slate-700 dark:border-b-brand-500 dark:bg-slate-900 dark:text-brand-300' : 'border-transparent bg-slate-100/70 text-slate-600 hover:bg-slate-100 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-800'}`}
+              >
+                <input type="radio" name="staff-settings-tab" className="absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0" checked={tab === entry.id} onChange={() => choose(entry.id)} />
                 {entry.label}
               </label>
             ))}
@@ -77,7 +93,7 @@ function StaffSettings() {
           {departments.error ? <ErrorState error={departments.error} onRetry={departments.reload} /> : null}
           {departments.loading && !departments.data ? <LoadingState /> : null}
           {departments.data && (
-            <>
+            <HeaderActions value={actions}>
               {tab === 'department' && <DepartmentSettings departments={departments.data} reload={departments.reload} />}
               {tab === 'designation' && <DesignationSettings departments={departments.data} reload={departments.reload} />}
               {tab === 'shift' && <ShiftSettings />}
@@ -85,7 +101,7 @@ function StaffSettings() {
               {tab === 'shift-details' && <ShiftDetailsSettings departments={departments.data} />}
               {tab === 'basic-salary' && <BasicSalarySettings departments={departments.data} />}
               {tab === 'leave-settings' && <LeaveSettings departments={departments.data} reload={departments.reload} />}
-            </>
+            </HeaderActions>
           )}
         </div>
       </div>
@@ -93,13 +109,29 @@ function StaffSettings() {
   );
 }
 
-// The panel around one setting: a title, the form, and the list below it.
-export function SettingsPanel({ title, children }: { title: string; children: ReactNode }) {
+// The panel around one setting: a title with its icon, and the list. The setting's "Add …" button is in the page header
+// (HeaderActions); the add form opens in a side panel from that button (owner request 2026-12-19 "display list first then add button to add form").
+export function SettingsPanel({ title, icon, action, children }: { title: string; icon: IconName; action?: ReactNode; children: ReactNode }) {
+  const header = useContext(HeaderActions);
   return (
     <section aria-label={title} className="ui-card flex flex-col gap-5 p-4 sm:p-5">
-      <h2 className="m-0 border-b border-slate-200 pb-3 text-lg font-semibold text-slate-900 dark:border-slate-700 dark:text-white">{title}</h2>
+      <div className="flex items-center gap-2.5 border-b border-slate-200 pb-3 dark:border-slate-700">
+        <Icon name={icon} className="h-6 w-6 text-brand-600 dark:text-brand-300" />
+        <h2 className="m-0 text-base font-bold text-slate-900 dark:text-white">{title}</h2>
+        {header && action && createPortal(action, header)}
+      </div>
       {children}
     </section>
+  );
+}
+
+// The "Add …" button of a setting.
+export function PanelAddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button onClick={onClick}>
+      <Icon name="plus" className="h-[18px] w-[18px]" />
+      {label}
+    </Button>
   );
 }
 
@@ -147,16 +179,22 @@ export function RowAction({ label, icon, tone = 'neutral', onClick }: { label: s
   );
 }
 
-// Department: add a department, and switch departments off or on.
+// Department: add a department, switch departments off or on, and delete one that no staff use.
 function DepartmentSettings({ departments, reload }: { departments: StaffDepartmentSummary[]; reload: () => void }) {
   const [name, setName] = useState('');
-  const { send, errors, busy } = useSend(reload);
+  const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
+  const { send, errors, setErrors, busy } = useSend(reload);
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (await send(() => apiRequest('POST', '/staff-settings/departments', { body: { name: name.trim() } }), 'Department added.')) setName('');
+    if (await send(() => apiRequest('POST', '/staff-settings/departments', { body: { name: name.trim() } }), 'Department added.')) {
+      setName('');
+      setOpen(false);
+    }
   }
   return (
-    <SettingsPanel title="Department">
+    <SettingsPanel title="Department" icon="building" action={<PanelAddButton label="Add department" onClick={() => (setName(''), setErrors([]), setOpen(true))} />}>
+      <FormDrawer open={open} title="Add department" onClose={() => setOpen(false)}>
       <form onSubmit={(event) => void save(event)} className="flex flex-col gap-4" noValidate>
         <SettingRow id="new-department" label="Department name">
           <input id="new-department" className={inputClass} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
@@ -168,13 +206,22 @@ function DepartmentSettings({ departments, reload }: { departments: StaffDepartm
           </Button>
         </div>
       </form>
+      </FormDrawer>
       {departments.length === 0 ? (
         <EmptyState message="No departments yet." />
       ) : (
         <PagedRows items={departments}>
           {(pageRows) => (
             <div className="ui-table-wrap relative">
-              <table className="ui-table" aria-label="Departments">
+              <DataTable
+                aria-label="Departments"
+                bulkDelete={{
+                  kind: ['department', 'departments'],
+                  rows: pageRows.map((department) => ({ id: department.id, name: department.name, path: `/staff-settings/departments/${department.id}` })),
+                  check: 'deletion-check',
+                  onDeleted: reload,
+                }}
+              >
                 <thead>
                   <tr>
                     <th>Departments</th>
@@ -188,20 +235,26 @@ function DepartmentSettings({ departments, reload }: { departments: StaffDepartm
                   {pageRows.map((department) => (
                     <tr key={department.id}>
                       <td>{department.name}</td>
-                      <td>{department.isActive ? 'In use' : 'Switched off'}</td>
                       <td>
-                        <Button variant="secondary" size="sm" aria-label={`${department.isActive ? 'Switch off' : 'Switch on'} ${department.name}`} onClick={() => void send(() => apiRequest('PATCH', `/staff-settings/departments/${department.id}`, { body: { isActive: !department.isActive } }), department.isActive ? 'Department switched off.' : 'Department switched on.')}>
-                          {department.isActive ? 'Switch off' : 'Switch on'}
-                        </Button>
+                        <StatusBadge status={department.isActive ? 'ACTIVE' : 'INACTIVE'} label={department.isActive ? 'In use' : 'Switched off'} />
+                      </td>
+                      <td>
+                        <div className="flex items-center gap-2">
+                          <Button variant="secondary" size="sm" aria-label={`${department.isActive ? 'Switch off' : 'Switch on'} ${department.name}`} onClick={() => void send(() => apiRequest('PATCH', `/staff-settings/departments/${department.id}`, { body: { isActive: !department.isActive } }), department.isActive ? 'Department switched off.' : 'Department switched on.')}>
+                            {department.isActive ? 'Switch off' : 'Switch on'}
+                          </Button>
+                          <RowAction label={`Delete department ${department.name}`} icon="trash" tone="danger" onClick={() => setDeleting({ kind: 'department', name: department.name, checkPath: `/staff-settings/departments/${department.id}/deletion-check`, deletePath: `/staff-settings/departments/${department.id}` })} />
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           )}
         </PagedRows>
       )}
+      <DeleteRecordDialog target={deleting} onClose={() => setDeleting(null)} onDeleted={reload} />
     </SettingsPanel>
   );
 }
@@ -239,19 +292,25 @@ export function DesignationSelect({ id, departments, departmentId, value, onChan
   );
 }
 
-// Designation: add a designation to a department, and switch designations off or on.
+// Designation: add a designation to a department, switch designations off or on, and delete one that no staff have.
 function DesignationSettings({ departments, reload }: { departments: StaffDepartmentSummary[]; reload: () => void }) {
   const [departmentId, setDepartmentId] = useState('');
   const [name, setName] = useState('');
+  const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const { send, errors, setErrors, busy } = useSend(reload);
   const rows = departments.flatMap((department) => department.designations.map((designation) => ({ designation, department })));
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!departmentId) return setErrors(['Choose a department.']);
-    if (await send(() => apiRequest('POST', '/staff-settings/designations', { body: { departmentId, name: name.trim() } }), 'Designation added.')) setName('');
+    if (await send(() => apiRequest('POST', '/staff-settings/designations', { body: { departmentId, name: name.trim() } }), 'Designation added.')) {
+      setName('');
+      setOpen(false);
+    }
   }
   return (
-    <SettingsPanel title="Designation">
+    <SettingsPanel title="Designation" icon="idCard" action={<PanelAddButton label="Add designation" onClick={() => (setName(''), setErrors([]), setOpen(true))} />}>
+      <FormDrawer open={open} title="Add designation" onClose={() => setOpen(false)}>
       <form onSubmit={(event) => void save(event)} className="flex flex-col gap-4" noValidate>
         <SettingRow id="designation-department" label="Department">
           <DepartmentSelect id="designation-department" departments={departments} value={departmentId} onChange={setDepartmentId} />
@@ -266,13 +325,22 @@ function DesignationSettings({ departments, reload }: { departments: StaffDepart
           </Button>
         </div>
       </form>
+      </FormDrawer>
       {rows.length === 0 ? (
         <EmptyState message="No designations yet." />
       ) : (
         <PagedRows items={rows}>
           {(pageRows) => (
             <div className="ui-table-wrap relative">
-              <table className="ui-table" aria-label="Designations">
+              <DataTable
+                aria-label="Designations"
+                bulkDelete={{
+                  kind: ['designation', 'designations'],
+                  rows: pageRows.map(({ designation, department }) => ({ id: designation.id, name: `${designation.name} · ${department.name}`, path: `/staff-settings/designations/${designation.id}` })),
+                  check: 'deletion-check',
+                  onDeleted: reload,
+                }}
+              >
                 <thead>
                   <tr>
                     <th>Designations</th>
@@ -288,20 +356,26 @@ function DesignationSettings({ departments, reload }: { departments: StaffDepart
                     <tr key={designation.id}>
                       <td>{designation.name}</td>
                       <td>{department.name}</td>
-                      <td>{designation.isActive ? 'In use' : 'Switched off'}</td>
                       <td>
-                        <Button variant="secondary" size="sm" aria-label={`${designation.isActive ? 'Switch off' : 'Switch on'} ${designation.name}`} onClick={() => void send(() => apiRequest('PATCH', `/staff-settings/designations/${designation.id}`, { body: { isActive: !designation.isActive } }), designation.isActive ? 'Designation switched off.' : 'Designation switched on.')}>
-                          {designation.isActive ? 'Switch off' : 'Switch on'}
-                        </Button>
+                        <StatusBadge status={designation.isActive ? 'ACTIVE' : 'INACTIVE'} label={designation.isActive ? 'In use' : 'Switched off'} />
+                      </td>
+                      <td>
+                        <div className="flex items-center gap-2">
+                          <Button variant="secondary" size="sm" aria-label={`${designation.isActive ? 'Switch off' : 'Switch on'} ${designation.name}`} onClick={() => void send(() => apiRequest('PATCH', `/staff-settings/designations/${designation.id}`, { body: { isActive: !designation.isActive } }), designation.isActive ? 'Designation switched off.' : 'Designation switched on.')}>
+                            {designation.isActive ? 'Switch off' : 'Switch on'}
+                          </Button>
+                          <RowAction label={`Delete designation ${designation.name}`} icon="trash" tone="danger" onClick={() => setDeleting({ kind: 'designation', name: designation.name, checkPath: `/staff-settings/designations/${designation.id}/deletion-check`, deletePath: `/staff-settings/designations/${designation.id}` })} />
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           )}
         </PagedRows>
       )}
+      <DeleteRecordDialog target={deleting} onClose={() => setDeleting(null)} onDeleted={reload} />
     </SettingsPanel>
   );
 }
@@ -311,6 +385,7 @@ function LeaveSettings({ departments, reload }: { departments: StaffDepartmentSu
   const [departmentId, setDepartmentId] = useState('');
   const [designationId, setDesignationId] = useState('');
   const [leaves, setLeaves] = useState('');
+  const [open, setOpen] = useState(false);
   const { send, errors, setErrors, busy } = useSend(reload);
   const rows = departments.flatMap((department) => department.designations.filter((designation) => designation.leavesPerMonth !== null).map((designation) => ({ designation, department })));
 
@@ -324,12 +399,14 @@ function LeaveSettings({ departments, reload }: { departments: StaffDepartmentSu
     if (await send(() => apiRequest('PATCH', `/staff-settings/designations/${designationId}`, { body: { leavesPerMonth: Number(leaves) } }), 'Leave setting saved.')) {
       setDesignationId('');
       setLeaves('');
+      setOpen(false);
     }
   }
 
   return (
-    <SettingsPanel title="Leave Settings">
-      <p className="m-0 text-sm text-slate-500">Leaves per month are paid: that many absent days are not deducted from salary for everyone with the designation.</p>
+    <SettingsPanel title="Leave Settings" icon="calendarCheck" action={<PanelAddButton label="Add leave setting" onClick={() => (setDepartmentId(''), setDesignationId(''), setLeaves(''), setErrors([]), setOpen(true))} />}>
+      <p className="m-0 text-sm text-slate-500">Leaves per month are paid: that many days off are not deducted from salary for everyone with the designation. Approved leave uses them up first.</p>
+      <FormDrawer open={open} title="Leave setting" onClose={() => setOpen(false)}>
       <form onSubmit={(event) => void save(event)} className="flex flex-col gap-4" noValidate>
         <SettingRow id="leave-department" label="Department">
           <DepartmentSelect
@@ -355,13 +432,22 @@ function LeaveSettings({ departments, reload }: { departments: StaffDepartmentSu
           </Button>
         </div>
       </form>
+      </FormDrawer>
       {rows.length === 0 ? (
         <EmptyState message="No leave settings yet." />
       ) : (
         <PagedRows items={rows}>
           {(pageRows) => (
             <div className="ui-table-wrap relative">
-              <table className="ui-table" aria-label="Leave settings">
+              <DataTable
+                aria-label="Leave settings"
+                bulkDelete={{
+                  kind: ['leave setting', 'leave settings'],
+                  rows: pageRows.map(({ designation, department }) => ({ id: designation.id, name: `${designation.name} · ${department.name}`, path: `/staff-settings/designations/${designation.id}/leave-setting` })),
+                  description: 'Absent days are then no longer paid for these designations. The designations are kept.',
+                  onDeleted: reload,
+                }}
+              >
                 <thead>
                   <tr>
                     <th>Department</th>
@@ -387,6 +473,8 @@ function LeaveSettings({ departments, reload }: { departments: StaffDepartmentSu
                               setDepartmentId(department.id);
                               setDesignationId(designation.id);
                               setLeaves(String(designation.leavesPerMonth));
+                              setErrors([]);
+                              setOpen(true);
                             }}
                           />
                           <RowAction label={`Clear leave for ${designation.name}`} icon="trash" tone="danger" onClick={() => void send(() => apiRequest('PATCH', `/staff-settings/designations/${designation.id}`, { body: { leavesPerMonth: null } }), 'Leave setting cleared.')} />
@@ -395,7 +483,7 @@ function LeaveSettings({ departments, reload }: { departments: StaffDepartmentSu
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           )}
         </PagedRows>

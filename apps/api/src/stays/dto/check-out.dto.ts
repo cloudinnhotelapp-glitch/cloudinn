@@ -10,6 +10,9 @@ import { MAX_EXTRA_HOURS } from '@hms/shared';
 import { MAX_ADDITIONAL_CHARGES } from '../../billing/billing-rules.js';
 import { CheckInPaymentDto, MAX_CHECK_IN_PAYMENTS } from './check-in.dto.js';
 
+// A YYYY-MM-DD date in the check-out list's filter (from the year 2000).
+const FILTER_DATE = /^2\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
 // One additional charge added at checkout (taxable like room charges).
 export class AdditionalChargeDto {
   @ApiProperty({ maxLength: 200, example: 'Laundry' })
@@ -121,11 +124,6 @@ export class CheckOutDto {
   @ValidateNested()
   @Type(() => SpinDiscountDto)
   spinDiscount?: SpinDiscountDto | null;
-
-  @ApiPropertyOptional({ description: 'Whether the guest agrees to receive offers on WhatsApp (owner request 2026-12-07); a change needs guests.manage and is audited' })
-  @IsOptional()
-  @IsBoolean()
-  offersConsent?: boolean;
 }
 
 // Search for stays to check out.
@@ -140,6 +138,18 @@ export class InHouseQueryDto {
 
 // The checked-out list (owner request 2026-11-29): search and page.
 export class CheckedOutQueryDto extends InHouseQueryDto {
+  @ApiPropertyOptional({ example: '2026-12-01', description: 'Checked out on or after this date (hotel time)' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @Matches(FILTER_DATE, { message: 'Choose a valid From date.' })
+  from?: string | null;
+
+  @ApiPropertyOptional({ example: '2026-12-31', description: 'Checked out on or before this date (hotel time)' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @Matches(FILTER_DATE, { message: 'Choose a valid To date.' })
+  to?: string | null;
+
   @ApiPropertyOptional({ minimum: 1, default: 1 })
   @IsOptional()
   @Type(() => Number)

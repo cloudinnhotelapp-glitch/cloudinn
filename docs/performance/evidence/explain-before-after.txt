@@ -1,0 +1,334 @@
+locations used: 76
+load took 290s; row estimates: guests=265576, reservations=488852, reservation_rooms=491025, payments=914317, stays=422670, bills=410939
+
+### BEFORE — Q1 payments in a month (reports + dashboard)
+Gather (actual time=22.708..313.598 rows=198.00 loops=1)
+  Workers Planned: 2
+  Workers Launched: 2
+  Buffers: shared hit=1614 read=16777
+  ->  Nested Loop (actual time=138.653..232.499 rows=66.00 loops=3)
+        Buffers: shared hit=1614 read=16777
+        ->  Parallel Seq Scan on payments p (actual time=138.645..232.331 rows=66.00 loops=3)
+              Filter: (("receivedAt" >= '2026-11-01 00:00:00+04'::timestamp with time zone) AND ("receivedAt" < '2026-12-01 00:00:00+04'::timestamp with time zone) AND ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid) AND ("locationId" = '01a24c1f-23dc-7238-92b9-4dcbe4ccc738'::uuid))
+              Rows Removed by Filter: 304706
+              Buffers: shared hit=822 read=16777
+        ->  Index Scan using "reservations_id_locationId_key" on reservations r (actual time=0.002..0.002 rows=1.00 loops=198)
+              Index Cond: (id = p."reservationId")
+              Filter: ("deletedAt" IS NULL)
+              Index Searches: 198
+              Buffers: shared hit=792
+Planning:
+  Buffers: shared hit=20
+Planning Time: 0.635 ms
+Execution Time: 313.661 ms
+
+### BEFORE — Q2 booked room-nights overlapping a month (reports)
+Gather (actual time=35.892..382.949 rows=99.00 loops=1)
+  Workers Planned: 2
+  Workers Launched: 2
+  Buffers: shared hit=1124 read=9716
+  ->  Nested Loop (actual time=68.368..179.966 rows=33.00 loops=3)
+        Buffers: shared hit=1124 read=9716
+        ->  Parallel Seq Scan on reservation_rooms rr (actual time=68.352..179.620 rows=33.00 loops=3)
+              Filter: (("startDate" < '2026-12-01'::date) AND ("endDate" > '2026-11-01'::date) AND ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid) AND ("locationId" = '01a24c1f-23dc-7238-92b9-4dcbe4ccc738'::uuid) AND (status = ANY ('{RESERVED,CHECKED_IN,CHECKED_OUT}'::"ReservationRoomStatus"[])))
+              Rows Removed by Filter: 163642
+              Buffers: shared hit=728 read=9716
+        ->  Index Scan using "reservations_id_locationId_key" on reservations r (actual time=0.009..0.009 rows=1.00 loops=99)
+              Index Cond: (id = rr."reservationId")
+              Filter: ("deletedAt" IS NULL)
+              Index Searches: 99
+              Buffers: shared hit=396
+Planning:
+  Buffers: shared hit=20
+Planning Time: 0.416 ms
+Execution Time: 383.003 ms
+
+### BEFORE — Q3 stays checked out in a month (reports)
+Index Scan using "stays_locationId_status_idx" on stays s (actual time=0.036..0.703 rows=99.00 loops=1)
+  Index Cond: ("locationId" = '01a24c1f-23dc-7238-92b9-4dcbe4ccc738'::uuid)
+  Filter: (("checkedOutAt" >= '2026-11-01 00:00:00+04'::timestamp with time zone) AND ("checkedOutAt" < '2026-12-01 00:00:00+04'::timestamp with time zone) AND ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid))
+  Rows Removed by Filter: 5254
+  Index Searches: 1
+  Buffers: shared hit=135
+Planning Time: 0.125 ms
+Execution Time: 0.719 ms
+
+### BEFORE — Q4 outstanding finalized bills (reports)
+Aggregate (actual time=1.171..1.171 rows=1.00 loops=1)
+  Buffers: shared hit=232
+  ->  Bitmap Heap Scan on bills b (actual time=0.114..1.154 rows=256.00 loops=1)
+        Recheck Cond: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+        Filter: (("balanceDue" > '0'::numeric) AND ("locationId" = '01a24c1f-23dc-7238-92b9-4dcbe4ccc738'::uuid) AND (status = 'FINALIZED'::"BillStatus"))
+        Rows Removed by Filter: 10428
+        Heap Blocks: exact=220
+        Buffers: shared hit=232
+        ->  Bitmap Index Scan on "bills_businessId_billNumber_key" (actual time=0.098..0.098 rows=10684.00 loops=1)
+              Index Cond: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+              Index Searches: 1
+              Buffers: shared hit=12
+Planning Time: 0.065 ms
+Execution Time: 1.186 ms
+
+### BEFORE — Q5 bills finalized in a month (reports)
+Bitmap Heap Scan on bills b (actual time=0.139..0.956 rows=99.00 loops=1)
+  Recheck Cond: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+  Filter: (("finalizedAt" >= '2026-11-01 00:00:00+04'::timestamp with time zone) AND ("finalizedAt" < '2026-12-01 00:00:00+04'::timestamp with time zone) AND ("locationId" = '01a24c1f-23dc-7238-92b9-4dcbe4ccc738'::uuid) AND (status = 'FINALIZED'::"BillStatus"))
+  Rows Removed by Filter: 10585
+  Heap Blocks: exact=220
+  Buffers: shared hit=232
+  ->  Bitmap Index Scan on "bills_businessId_billNumber_key" (actual time=0.107..0.107 rows=10684.00 loops=1)
+        Index Cond: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+        Index Searches: 1
+        Buffers: shared hit=12
+Planning Time: 0.073 ms
+Execution Time: 0.968 ms
+
+### BEFORE — Q6 guest list, newest first, page 1 (big chain)
+Limit (actual time=257.179..262.357 rows=20.00 loops=1)
+  Buffers: shared hit=543 read=7086
+  ->  Gather Merge (actual time=257.178..262.351 rows=20.00 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=543 read=7086
+        ->  Sort (actual time=112.326..112.330 rows=20.00 loops=3)
+              Sort Key: "createdAt" DESC, "fullName"
+              Sort Method: top-N heapsort  Memory: 29kB
+              Buffers: shared hit=543 read=7086
+              Worker 0:  Sort Method: top-N heapsort  Memory: 27kB
+              Worker 1:  Sort Method: top-N heapsort  Memory: 27kB
+              ->  Parallel Seq Scan on guests (actual time=3.482..56.021 rows=50005.67 loops=3)
+                    Filter: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+                    Rows Removed by Filter: 38520
+                    Buffers: shared hit=445 read=7086
+Planning Time: 0.093 ms
+Execution Time: 262.397 ms
+
+### BEFORE — Q7 guest search "kumar" (big chain)
+Limit (actual time=345.887..352.512 rows=10.00 loops=1)
+  Buffers: shared hit=1089 read=6522
+  ->  Gather Merge (actual time=345.886..352.508 rows=10.00 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=1089 read=6522
+        ->  Sort (actual time=210.727..210.729 rows=3.33 loops=3)
+              Sort Key: "createdAt" DESC
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=1089 read=6522
+              Worker 0:  Sort Method: quicksort  Memory: 25kB
+              Worker 1:  Sort Method: quicksort  Memory: 26kB
+              ->  Parallel Seq Scan on guests (actual time=210.480..210.534 rows=3.33 loops=3)
+                    Filter: (("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid) AND ((("fullName")::text ~~* '%kumar 1499%'::text) OR ((email)::text ~~* '%kumar 1499%'::text) OR ((phone)::text ~~ '%kumar 1499%'::text) OR (("idDocumentNumber")::text ~~ '%KUMAR 1499%'::text)))
+                    Rows Removed by Filter: 88522
+                    Buffers: shared hit=1009 read=6522
+Planning Time: 0.176 ms
+Execution Time: 352.539 ms
+
+### BEFORE — Q7b guest search "kumar" common term (big chain)
+Limit (actual time=814.535..822.828 rows=20.00 loops=1)
+  Buffers: shared hit=1653 read=5958
+  ->  Gather Merge (actual time=814.534..822.822 rows=20.00 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=1653 read=5958
+        ->  Sort (actual time=435.489..435.492 rows=20.00 loops=3)
+              Sort Key: "createdAt" DESC
+              Sort Method: top-N heapsort  Memory: 27kB
+              Buffers: shared hit=1653 read=5958
+              Worker 0:  Sort Method: top-N heapsort  Memory: 27kB
+              Worker 1:  Sort Method: top-N heapsort  Memory: 27kB
+              ->  Parallel Seq Scan on guests (actual time=28.916..432.920 rows=5000.00 loops=3)
+                    Filter: (("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid) AND ((("fullName")::text ~~* '%kumar%'::text) OR ((email)::text ~~* '%kumar%'::text) OR ((phone)::text ~~ '%kumar%'::text) OR (("idDocumentNumber")::text ~~ '%KUMAR%'::text)))
+                    Rows Removed by Filter: 83525
+                    Buffers: shared hit=1573 read=5958
+Planning Time: 0.173 ms
+Execution Time: 822.851 ms
+
+### BEFORE — Q8 reservations list, newest first, page 1
+Limit (actual time=1.143..1.144 rows=20.00 loops=1)
+  Buffers: shared hit=145
+  ->  Sort (actual time=1.142..1.143 rows=20.00 loops=1)
+        Sort Key: "createdAt" DESC
+        Sort Method: top-N heapsort  Memory: 26kB
+        Buffers: shared hit=145
+        ->  Index Scan using "reservations_locationId_deletedAt_idx" on reservations (actual time=0.009..0.733 rows=5719.00 loops=1)
+              Index Cond: (("locationId" = '01a24c1f-23dc-7238-92b9-4dcbe4ccc738'::uuid) AND ("deletedAt" IS NULL))
+              Filter: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+              Index Searches: 1
+              Buffers: shared hit=145
+Planning Time: 0.108 ms
+Execution Time: 1.155 ms
+built in 1591ms: CREATE INDEX payments_location_received_idx ON payments ("locationId","receivedAt")
+built in 852ms: CREATE INDEX reservation_rooms_location_end_start_idx ON reservation_rooms ("locationId","endDate","startDate")
+built in 751ms: CREATE INDEX stays_location_checked_out_idx ON stays ("locationId","checkedOutAt") WHERE "checkedOutAt" IS NOT NULL
+built in 231ms: CREATE INDEX bills_location_outstanding_idx ON bills ("locationId") INCLUDE ("balanceDue") WHERE status='FINALIZED' AND "balanceDue">0
+built in 892ms: CREATE INDEX bills_location_finalized_idx ON bills ("locationId","finalizedAt") INCLUDE ("grandTotal") WHERE status='FINALIZED'
+built in 493ms: CREATE INDEX guests_business_created_idx ON guests ("businessId","createdAt" DESC)
+built in 3502ms: CREATE INDEX guests_full_name_trgm_idx ON guests USING gin ("fullName" gin_trgm_ops)
+built in 1646ms: CREATE INDEX guests_email_trgm_idx ON guests USING gin (email gin_trgm_ops)
+built in 1406ms: CREATE INDEX guests_phone_trgm_idx ON guests USING gin (phone gin_trgm_ops)
+built in 1121ms: CREATE INDEX guests_id_document_trgm_idx ON guests USING gin ("idDocumentNumber" gin_trgm_ops)
+built in 853ms: CREATE INDEX reservations_location_created_live_idx ON reservations ("locationId","createdAt" DESC) WHERE "deletedAt" IS NULL
+
+index sizes: guests_phone_trgm_idx=4944 kB, payments_location_received_idx=18 MB, reservation_rooms_location_end_start_idx=10120 kB, stays_location_checked_out_idx=7912 kB, bills_location_outstanding_idx=816 kB, bills_location_finalized_idx=20 MB, guests_business_created_idx=10 MB, guests_full_name_trgm_idx=11 MB, guests_email_trgm_idx=6112 kB, guests_id_document_trgm_idx=4680 kB, reservations_location_created_live_idx=9880 kB
+
+### AFTER — Q1 payments in a month (reports + dashboard)
+Nested Loop (actual time=0.033..0.750 rows=198.00 loops=1)
+  Buffers: shared hit=994
+  ->  Index Scan using payments_location_received_idx on payments p (actual time=0.016..0.142 rows=198.00 loops=1)
+        Index Cond: (("locationId" = '01a24c1f-23dc-7238-92b9-4dcbe4ccc738'::uuid) AND ("receivedAt" >= '2026-11-01 00:00:00+04'::timestamp with time zone) AND ("receivedAt" < '2026-12-01 00:00:00+04'::timestamp with time zone))
+        Filter: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+        Index Searches: 1
+        Buffers: shared hit=202
+  ->  Index Scan using "reservations_id_locationId_key" on reservations r (actual time=0.003..0.003 rows=1.00 loops=198)
+        Index Cond: (id = p."reservationId")
+        Filter: ("deletedAt" IS NULL)
+        Index Searches: 198
+        Buffers: shared hit=792
+Planning:
+  Buffers: shared hit=20
+Planning Time: 0.682 ms
+Execution Time: 0.801 ms
+
+### AFTER — Q2 booked room-nights overlapping a month (reports)
+Nested Loop (actual time=0.033..0.475 rows=99.00 loops=1)
+  Buffers: shared hit=499
+  ->  Index Scan using reservation_rooms_location_end_start_idx on reservation_rooms rr (actual time=0.024..0.112 rows=99.00 loops=1)
+        Index Cond: (("locationId" = '01a24c1f-23dc-7238-92b9-4dcbe4ccc738'::uuid) AND ("endDate" > '2026-11-01'::date) AND ("startDate" < '2026-12-01'::date))
+        Filter: (("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid) AND (status = ANY ('{RESERVED,CHECKED_IN,CHECKED_OUT}'::"ReservationRoomStatus"[])))
+        Index Searches: 1
+        Buffers: shared hit=103
+  ->  Index Scan using "reservations_id_locationId_key" on reservations r (actual time=0.003..0.003 rows=1.00 loops=99)
+        Index Cond: (id = rr."reservationId")
+        Filter: ("deletedAt" IS NULL)
+        Index Searches: 99
+        Buffers: shared hit=396
+Planning:
+  Buffers: shared hit=20
+Planning Time: 0.480 ms
+Execution Time: 0.526 ms
+
+### AFTER — Q3 stays checked out in a month (reports)
+Index Scan using stays_location_checked_out_idx on stays s (actual time=0.017..0.071 rows=99.00 loops=1)
+  Index Cond: (("locationId" = '01a24c1f-23dc-7238-92b9-4dcbe4ccc738'::uuid) AND ("checkedOutAt" >= '2026-11-01 00:00:00+04'::timestamp with time zone) AND ("checkedOutAt" < '2026-12-01 00:00:00+04'::timestamp with time zone))
+  Filter: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+  Index Searches: 1
+  Buffers: shared hit=102
+Planning Time: 0.146 ms
+Execution Time: 0.089 ms
+
+### AFTER — Q4 outstanding finalized bills (reports)
+Aggregate (actual time=0.176..0.182 rows=1.00 loops=1)
+  Buffers: shared hit=109
+  ->  Index Scan using bills_location_outstanding_idx on bills b (actual time=0.016..0.127 rows=256.00 loops=1)
+        Index Cond: ("locationId" = '01a24c1f-23dc-7238-92b9-4dcbe4ccc738'::uuid)
+        Filter: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+        Index Searches: 1
+        Buffers: shared hit=109
+Planning Time: 0.166 ms
+Execution Time: 0.203 ms
+
+### AFTER — Q5 bills finalized in a month (reports)
+Bitmap Heap Scan on bills b (actual time=0.354..0.413 rows=99.00 loops=1)
+  Recheck Cond: (("locationId" = '01a24c1f-23dc-7238-92b9-4dcbe4ccc738'::uuid) AND ("finalizedAt" >= '2026-11-01 00:00:00+04'::timestamp with time zone) AND ("finalizedAt" < '2026-12-01 00:00:00+04'::timestamp with time zone) AND (status = 'FINALIZED'::"BillStatus") AND ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid))
+  Heap Blocks: exact=57
+  Buffers: shared hit=72
+  ->  BitmapAnd (actual time=0.328..0.329 rows=0.00 loops=1)
+        Buffers: shared hit=15
+        ->  Bitmap Index Scan on bills_location_finalized_idx (actual time=0.032..0.033 rows=99.00 loops=1)
+              Index Cond: (("locationId" = '01a24c1f-23dc-7238-92b9-4dcbe4ccc738'::uuid) AND ("finalizedAt" >= '2026-11-01 00:00:00+04'::timestamp with time zone) AND ("finalizedAt" < '2026-12-01 00:00:00+04'::timestamp with time zone))
+              Index Searches: 1
+              Buffers: shared hit=3
+        ->  Bitmap Index Scan on "bills_businessId_billNumber_key" (actual time=0.290..0.290 rows=10684.00 loops=1)
+              Index Cond: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+              Index Searches: 1
+              Buffers: shared hit=12
+Planning Time: 0.226 ms
+Execution Time: 0.445 ms
+
+### AFTER — Q6 guest list, newest first, page 1 (big chain)
+Limit (actual time=0.040..0.043 rows=20.00 loops=1)
+  Buffers: shared hit=5
+  ->  Incremental Sort (actual time=0.039..0.041 rows=20.00 loops=1)
+        Sort Key: "createdAt" DESC, "fullName"
+        Presorted Key: "createdAt"
+        Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 27kB  Peak Memory: 27kB
+        Buffers: shared hit=5
+        ->  Index Scan using guests_business_created_idx on guests (actual time=0.017..0.028 rows=21.00 loops=1)
+              Index Cond: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+              Index Searches: 1
+              Buffers: shared hit=5
+Planning Time: 0.167 ms
+Execution Time: 0.062 ms
+
+### AFTER — Q7 guest search "kumar" (big chain)
+Limit (actual time=1.923..1.928 rows=10.00 loops=1)
+  Buffers: shared hit=126
+  ->  Sort (actual time=1.921..1.925 rows=10.00 loops=1)
+        Sort Key: "createdAt" DESC
+        Sort Method: quicksort  Memory: 26kB
+        Buffers: shared hit=126
+        ->  Bitmap Heap Scan on guests (actual time=1.894..1.911 rows=10.00 loops=1)
+              Recheck Cond: ((("fullName")::text ~~* '%kumar 1499%'::text) OR ((email)::text ~~* '%kumar 1499%'::text) OR ((phone)::text ~~ '%kumar 1499%'::text) OR (("idDocumentNumber")::text ~~ '%KUMAR 1499%'::text))
+              Filter: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+              Heap Blocks: exact=1
+              Buffers: shared hit=126
+              ->  BitmapOr (actual time=1.862..1.863 rows=0.00 loops=1)
+                    Buffers: shared hit=125
+                    ->  Bitmap Index Scan on guests_full_name_trgm_idx (actual time=1.702..1.702 rows=10.00 loops=1)
+                          Index Cond: (("fullName")::text ~~* '%kumar 1499%'::text)
+                          Index Searches: 1
+                          Buffers: shared hit=73
+                    ->  Bitmap Index Scan on guests_email_trgm_idx (actual time=0.042..0.042 rows=0.00 loops=1)
+                          Index Cond: ((email)::text ~~* '%kumar 1499%'::text)
+                          Index Searches: 1
+                          Buffers: shared hit=17
+                    ->  Bitmap Index Scan on guests_phone_trgm_idx (actual time=0.071..0.071 rows=0.00 loops=1)
+                          Index Cond: ((phone)::text ~~ '%kumar 1499%'::text)
+                          Index Searches: 1
+                          Buffers: shared hit=18
+                    ->  Bitmap Index Scan on guests_id_document_trgm_idx (actual time=0.046..0.046 rows=0.00 loops=1)
+                          Index Cond: (("idDocumentNumber")::text ~~ '%KUMAR 1499%'::text)
+                          Index Searches: 1
+                          Buffers: shared hit=17
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.570 ms
+Execution Time: 1.984 ms
+
+### AFTER — Q7b guest search "kumar" common term (big chain)
+Limit (actual time=0.029..0.498 rows=20.00 loops=1)
+  Buffers: shared hit=9
+  ->  Index Scan using guests_business_created_idx on guests (actual time=0.028..0.493 rows=20.00 loops=1)
+        Index Cond: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+        Filter: ((("fullName")::text ~~* '%kumar%'::text) OR ((email)::text ~~* '%kumar%'::text) OR ((phone)::text ~~ '%kumar%'::text) OR (("idDocumentNumber")::text ~~ '%KUMAR%'::text))
+        Rows Removed by Filter: 181
+        Index Searches: 1
+        Buffers: shared hit=9
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.530 ms
+Execution Time: 0.524 ms
+
+### AFTER — Q8 reservations list, newest first, page 1
+Limit (actual time=0.013..0.029 rows=20.00 loops=1)
+  Buffers: shared hit=23
+  ->  Index Scan using reservations_location_created_live_idx on reservations (actual time=0.012..0.026 rows=20.00 loops=1)
+        Index Cond: ("locationId" = '01a24c1f-23dc-7238-92b9-4dcbe4ccc738'::uuid)
+        Filter: ("businessId" = '01a24c1f-23c0-771d-bbd7-b1677e5d66d7'::uuid)
+        Index Searches: 1
+        Buffers: shared hit=23
+Planning Time: 0.121 ms
+Execution Time: 0.038 ms
+
+## SUMMARY (execution time ms, before -> after)
+Q1 payments in a month (reports + dashboard): 313.661 -> 0.801 | ->  Parallel Seq Scan on payments p (actual time=138.645..232.331 rows  =>  ->  Index Scan using payments_location_received_idx on payments p (act
+Q2 booked room-nights overlapping a month (reports): 383.003 -> 0.526 | ->  Parallel Seq Scan on reservation_rooms rr (actual time=68.352..179  =>  ->  Index Scan using reservation_rooms_location_end_start_idx on reser
+Q3 stays checked out in a month (reports): 0.719 -> 0.089 | Index Scan using "stays_locationId_status_idx" on stays s (actual time  =>  Index Scan using stays_location_checked_out_idx on stays s (actual tim
+Q4 outstanding finalized bills (reports): 1.186 -> 0.203 | Aggregate (actual time=1.171..1.171 rows=1.00 loops=1)  =>  Aggregate (actual time=0.176..0.182 rows=1.00 loops=1)
+Q5 bills finalized in a month (reports): 0.968 -> 0.445 | Bitmap Heap Scan on bills b (actual time=0.139..0.956 rows=99.00 loops  =>  Bitmap Heap Scan on bills b (actual time=0.354..0.413 rows=99.00 loops
+Q6 guest list, newest first, page 1 (big chain): 262.397 -> 0.062 | Limit (actual time=257.179..262.357 rows=20.00 loops=1)  =>  Limit (actual time=0.040..0.043 rows=20.00 loops=1)
+Q7 guest search "kumar" (big chain): 352.539 -> 1.984 | Limit (actual time=345.887..352.512 rows=10.00 loops=1)  =>  Limit (actual time=1.923..1.928 rows=10.00 loops=1)
+Q7b guest search "kumar" common term (big chain): 822.851 -> 0.524 | Limit (actual time=814.535..822.828 rows=20.00 loops=1)  =>  Limit (actual time=0.029..0.498 rows=20.00 loops=1)
+Q8 reservations list, newest first, page 1: 1.155 -> 0.038 | Limit (actual time=1.143..1.144 rows=20.00 loops=1)  =>  Limit (actual time=0.013..0.029 rows=20.00 loops=1)
+
+ROLLED BACK — no rows or indexes kept.

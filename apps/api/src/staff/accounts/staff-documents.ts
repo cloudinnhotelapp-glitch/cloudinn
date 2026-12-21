@@ -1,5 +1,5 @@
 // Staff ID proofs (/api/v1/staff-accounts/:accountId/documents): upload, list, view, and delete the identity documents
-// of a Staff or Receptionist account. Registering an employee requires one proof (owner request 2026-12-19), so the last
+// of a Staff, Receptionist, or (for Admins) Manager account. Registering an employee requires one proof (owner request 2026-12-19), so the last
 // proof of an employee cannot be deleted: upload a replacement first. Needs "staff.manage", and the employee must be
 // assigned to the caller's active location (the same scope as Staff Management). Files never get a public URL.
 //
@@ -34,6 +34,8 @@ import {
   GUEST_DOCUMENT_MAX_BYTES,
   GUEST_DOCUMENT_TYPES,
   MANAGED_ACCOUNT_ROLES,
+  managedAccountRoles,
+  type ManagedAccountRole,
   SESSION_COOKIES,
   STAFF_DOCUMENT_MAX_PER_STAFF,
   type GuestDocumentStoredType,
@@ -73,6 +75,11 @@ export class StaffDocumentsService {
     private readonly audit: AuditLogService,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
   ) {}
+
+  // Answers 404 unless this person may manage the employee (a Manager's proofs are for Admins only).
+  async assertManagedBy(auth: BusinessAuthContext, accountId: string): Promise<void> {
+    await this.assertAccount(locationScope(auth), accountId, managedAccountRoles(auth.role));
+  }
 
   // Lists the employee's current proofs, newest first.
   async list(access: Access, accountId: string): Promise<StaffDocumentSummary[]> {
@@ -185,10 +192,10 @@ export class StaffDocumentsService {
     }
   }
 
-  // Answers 404 unless the account is a Staff or Receptionist account assigned to the caller's active location.
-  private async assertAccount(access: Access, accountId: string): Promise<void> {
+  // Answers 404 unless the account is one of Staff Management's, assigned to the caller's active location.
+  private async assertAccount(access: Access, accountId: string, roles: readonly ManagedAccountRole[] = MANAGED_ACCOUNT_ROLES): Promise<void> {
     const found = await this.prisma.businessUser.count({
-      where: { id: accountId, businessId: access.businessId, role: { in: [...MANAGED_ACCOUNT_ROLES] }, archivedAt: null, locationAssignments: { some: { locationId: access.locationId } } },
+      where: { id: accountId, businessId: access.businessId, role: { in: [...roles] }, archivedAt: null, locationAssignments: { some: { locationId: access.locationId } } },
     });
     if (!found) throw new NotFoundException('Account not found.');
   }
@@ -246,7 +253,8 @@ export class StaffDocumentsController {
   // Lists the employee's ID proofs (metadata only).
   @Get()
   @ApiOperation({ summary: 'List an employee’s ID proofs' })
-  list(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('accountId', ParseUUIDPipe) accountId: string): Promise<StaffDocumentSummary[]> {
+  async list(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('accountId', ParseUUIDPipe) accountId: string): Promise<StaffDocumentSummary[]> {
+    await this.documents.assertManagedBy(auth, accountId);
     return this.documents.list(locationScope(auth), accountId);
   }
 
@@ -256,13 +264,14 @@ export class StaffDocumentsController {
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: { type: 'object', required: ['file', 'documentType'], properties: { file: { type: 'string', format: 'binary' }, documentType: { type: 'string', enum: [...GUEST_DOCUMENT_TYPES] } } } })
   @ApiOperation({ summary: 'Upload an ID proof (JPG, PNG, or PDF, up to 5 MB)' })
-  upload(
+  async upload(
     @CurrentBusinessUser() auth: BusinessAuthContext,
     @Param('accountId', ParseUUIDPipe) accountId: string,
     @Body() body: UploadGuestDocumentDto,
     @UploadedFile() file: UploadedFileInput | undefined,
     @Req() req: Request,
   ): Promise<StaffDocumentSummary> {
+    await this.documents.assertManagedBy(auth, accountId);
     return this.documents.upload(locationScope(auth), accountId, body.documentType, file, businessUserActor(auth, getClientMeta(req)));
   }
 
@@ -276,6 +285,7 @@ export class StaffDocumentsController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
+    await this.documents.assertManagedBy(auth, accountId);
     const file = await this.documents.read(locationScope(auth), accountId, documentId, businessUserActor(auth, getClientMeta(req)));
     return sendPrivateFile(res, file, 'inline');
   }
@@ -290,6 +300,7 @@ export class StaffDocumentsController {
     @Param('documentId', ParseUUIDPipe) documentId: string,
     @Req() req: Request,
   ): Promise<void> {
+    await this.documents.assertManagedBy(auth, accountId);
     await this.documents.remove(locationScope(auth), accountId, documentId, businessUserActor(auth, getClientMeta(req)));
   }
 }

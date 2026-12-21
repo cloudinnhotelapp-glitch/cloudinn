@@ -40,13 +40,16 @@ test.describe.serial('Staff Settings tabs', () => {
     const { staffPortal } = fixture();
     await signIn(page, staffPortal.users.MANAGER);
     const panel = await openTab(page, 'shift', 'Shift');
+    // The list comes first; "Add shift" opens the form in a side panel (owner request 2026-12-19).
+    await page.getByRole('button', { name: 'Add shift' }).click();
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(panel.getByText('Enter a shift name of at least 2 characters.')).toBeVisible();
     for (const [name, start, end] of [
       [names.morning, '09:30', '17:00'],
       [names.night, '17:30', '09:30'],
     ] as const) {
-      await panel.getByLabel('Shift name').fill(name);
+      if (!(await panel.getByRole('textbox', { name: 'Shift name' }).isVisible())) await page.getByRole('button', { name: 'Add shift' }).click();
+      await panel.getByRole('textbox', { name: 'Shift name' }).fill(name);
       await panel.getByLabel('Start time').fill(start);
       await panel.getByLabel('Ending time').fill(end);
       await panel.getByRole('button', { name: 'Save', exact: true }).click();
@@ -95,16 +98,19 @@ test.describe.serial('Staff Settings tabs', () => {
     const { staffPortal } = fixture();
     await signIn(page, staffPortal.users.ADMIN);
     const department = await openTab(page, 'department', 'Department');
+    await page.getByRole('button', { name: 'Add department' }).click();
     await department.getByLabel('Department name').fill(names.department);
     await department.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('table', { name: 'Departments' })).toContainText(names.department);
     const designation = await openTab(page, 'designation', 'Designation');
+    await page.getByRole('button', { name: 'Add designation' }).click();
     await designation.locator('#designation-department').selectOption({ label: names.department });
     await designation.locator('#new-designation-name').fill(names.designation);
     await designation.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('table', { name: 'Designations' })).toContainText(names.designation);
 
     const leave = await openTab(page, 'leave-settings', 'Leave Settings');
+    await page.getByRole('button', { name: 'Add leave setting' }).click();
     await leave.locator('#leave-department').selectOption({ label: names.department });
     await leave.locator('#leave-designation').selectOption({ label: names.designation });
     await leave.getByLabel('No. of leave per month').fill('40');
@@ -125,6 +131,48 @@ test.describe.serial('Staff Settings tabs', () => {
     await expect(page.getByRole('table', { name: 'Leave settings' }).getByRole('row').filter({ hasText: names.designation })).toHaveCount(0);
   });
 
+  // Proves a department in use cannot be deleted, and unused departments, designations, leave settings, and shifts can, one
+  // by one or ticked together (owner request 2026-12-21).
+  test('deletes unused entries', async ({ page }, testInfo) => {
+    const { staffPortal } = fixture();
+    await page.setViewportSize({ width: 1440, height: 950 });
+    await signIn(page, staffPortal.users.ADMIN);
+    const bar = page.getByRole('region', { name: 'Selected rows' });
+
+    // An assigned shift is kept, with the reason; the other one is deleted.
+    await openTab(page, 'shift', 'Shift');
+    const shifts = page.getByRole('table', { name: 'Shifts' });
+    await shifts.getByRole('button', { name: `Delete shift ${names.morning}` }).click();
+    const popup = page.getByRole('dialog', { name: 'Delete shift?' });
+    await expect(popup.getByTestId('delete-check')).toContainText('This shift is in use. Switch it off instead.');
+    await expect(popup.getByRole('button', { name: 'Delete shift' })).toBeDisabled();
+    await popup.getByRole('button', { name: 'Cancel' }).click();
+    for (const name of [names.morning, names.night]) await shifts.getByRole('row').filter({ hasText: name }).getByRole('checkbox').check();
+    await bar.getByRole('button', { name: 'Delete' }).click();
+    const both = page.getByRole('dialog', { name: 'Delete 2 shifts?' });
+    await expect(both.getByRole('listitem').filter({ hasText: names.morning })).toContainText('Not deleted: This shift is in use.');
+    await both.getByRole('button', { name: 'Delete 1 of 2' }).click();
+    await expect(page.getByText('1 shift deleted.')).toBeVisible();
+    await expect(shifts.getByRole('row').filter({ hasText: names.night })).toHaveCount(0);
+    await expect(shifts.getByRole('row').filter({ hasText: names.morning })).toHaveCount(1);
+
+    await openTab(page, 'designation', 'Designation');
+    const designations = page.getByRole('table', { name: 'Designations' });
+    await designations.getByRole('button', { name: `Delete designation ${names.designation}` }).click();
+    await page.getByRole('dialog', { name: 'Delete designation?' }).getByRole('button', { name: 'Delete designation' }).click();
+    await expect(page.getByText(`Designation "${names.designation}" was deleted.`)).toBeVisible();
+    await expect(page.getByText(names.designation, { exact: true })).toHaveCount(0);
+
+    await openTab(page, 'department', 'Department');
+    const row = page.getByRole('table', { name: 'Departments' }).getByRole('row').filter({ hasText: names.department });
+    await page.screenshot({ path: testInfo.outputPath('departments.png') });
+    await row.getByRole('checkbox').check();
+    await bar.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('dialog', { name: 'Delete 1 department?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.getByText('1 department deleted.')).toBeVisible();
+    await expect(row).toHaveCount(0);
+  });
+
   // Proves Basic Salary follows the owner's reference (salary type, basic salary, then DA, allowance, ESI, PF, and advance as
   // percentages, with the attendance rules after them), Staff Salary Details shows the percentages, and the salary can be removed.
   test('sets a daily wage with the payroll percentages', async ({ page }, testInfo) => {
@@ -132,6 +180,7 @@ test.describe.serial('Staff Settings tabs', () => {
     const person = `${staffPortal.users.RECEPTIONIST.role} User`;
     await signIn(page, staffPortal.users.ADMIN);
     const panel = await openTab(page, 'basic-salary', 'Basic Salary');
+    await page.getByRole('button', { name: 'Set salary' }).click();
     await panel.locator('#salary-staff').selectOption({ label: person });
     await panel.getByRole('radio', { name: 'Daily wages' }).check();
     await panel.getByLabel(/^Basic salary per day/).fill('500');

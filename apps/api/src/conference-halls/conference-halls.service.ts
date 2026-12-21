@@ -189,6 +189,20 @@ export class ConferenceHallsService {
     return this.hallView(scope, hallId);
   }
 
+  // Deletes a hall that was never booked (owner request 2026-12-21); a booked one keeps its history and is deactivated.
+  async deleteHall(scope: PropertyScope, hallId: string, actor: AuditActor): Promise<void> {
+    const hall = await this.findHall(scope, hallId);
+    await this.prisma.$transaction(async (tx) => {
+      // Bookings are made under the same lock, so none can appear in between.
+      await this.lockLocation(tx, scope);
+      const bookings = await tx.conferenceHallBooking.count({ where: { ...scope, hallId } });
+      if (bookings > 0) throw new ConflictException(`${hall.name} has ${bookings} booking${bookings === 1 ? '' : 's'}, whose history must be kept. Deactivate the hall instead.`);
+      const { count } = await tx.conferenceHall.deleteMany({ where: { id: hallId, ...scope } });
+      if (count === 0) throw new NotFoundException('Conference hall not found.');
+      await this.audit.record({ ...actor, ...scope, action: 'conference_hall.deleted', entityType: 'ConferenceHall', entityId: hallId, metadata: { name: hall.name } }, tx);
+    });
+  }
+
   // ───────────── Bookings ─────────────
 
   // Bookings matching the filters, by date and start time; at most LIST_LIMIT rows.
@@ -217,6 +231,21 @@ export class ConferenceHallsService {
   async pricing(scope: PropertyScope): Promise<HallPricing> {
     const location = await this.prisma.location.findUniqueOrThrow({ where: { id: scope.locationId }, select: { taxRatePercent: true, currencyCode: true, timezone: true } });
     return { taxRatePercent: location.taxRatePercent.toFixed(2), currencyCode: location.currencyCode, today: todayInTimeZone(location.timezone) };
+  }
+
+  // Deletes a cancelled booking without payments (owner request 2026-12-21). Confirmed bookings are cancelled first;
+  // completed and paid ones are bills and stay.
+  async deleteBooking(scope: PropertyScope, bookingId: string, actor: AuditActor): Promise<void> {
+    const booking = await this.findBooking(scope, bookingId);
+    const number = toBookingView(booking).bookingNumber;
+    if (booking.status === 'CONFIRMED') throw new ConflictException(`Booking ${number} is confirmed. Cancel it first.`);
+    if (booking.status === 'COMPLETED') throw new ConflictException(`Booking ${number} is completed. Its bill must be kept.`);
+    if (!booking.paidAmount.isZero()) throw new ConflictException(`Booking ${number} has a payment, which must be kept.`);
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.conferenceHallBooking.deleteMany({ where: { id: bookingId, ...scope, status: 'CANCELLED', paidAmount: 0 } });
+      if (count === 0) throw new ConflictException('This booking was changed in the meantime. Reload the list.');
+      await this.audit.record({ ...actor, ...scope, action: 'hall_booking.deleted', entityType: 'ConferenceHallBooking', entityId: bookingId, metadata: { bookingNumber: number } }, tx);
+    });
   }
 
   // One booking with what the printed hall bill needs.

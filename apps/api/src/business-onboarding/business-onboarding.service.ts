@@ -342,6 +342,17 @@ export class BusinessOnboardingService {
     if (problems.length > 0) throw new BadRequestException([...new Set(problems)]);
   }
 
+  // Deletes a registration that did not become a business (owner request 2026-12-21).
+  async remove(id: string, actor: SuperAdminActor): Promise<void> {
+    const app = await this.findOrThrow(id);
+    if (app.businessId || app.status === 'ACTIVATED') throw new ConflictException(`${app.referenceNumber} is activated: its business exists, so the registration must be kept.`);
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.businessApplication.deleteMany({ where: { id, businessId: null, activationStartedAt: null, status: { not: 'ACTIVATED' } } });
+      if (count === 0) throw new ConflictException('This registration is being activated. Reload the list.');
+      await this.record(tx, actor, 'business_application.deleted', app, { businessName: app.businessName, status: app.status });
+    });
+  }
+
   private async move(app: ApplicationRow, data: Prisma.BusinessApplicationUpdateInput, actor: SuperAdminActor, action: string): Promise<BusinessApplicationDetail> {
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.businessApplication.update({ where: { id: app.id }, data: { ...data, reviewedAt: new Date(), reviewedBy: { connect: { id: actor.superAdminId! } } }, include: INCLUDE });

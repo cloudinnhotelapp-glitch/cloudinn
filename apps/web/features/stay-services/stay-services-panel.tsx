@@ -339,10 +339,10 @@ function ViewDialog({ charge, currencyCode, timezone, onClose }: { charge: StayS
         event.preventDefault();
         onClose();
       }}
-      className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-2xl border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
+      className="ui-drawer w-full max-w-lg overflow-hidden border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
     >
       {charge && (
-        <div className="flex max-h-[90vh] flex-col">
+        <div className="flex h-full flex-col">
           <div className="flex items-start justify-between gap-4 border-b border-slate-100 p-6 dark:border-slate-800">
             <div>
               <h2 className="m-0 text-xl font-bold">{chargeName(charge)}</h2>

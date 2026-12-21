@@ -19,6 +19,13 @@ async function openMaintenance(d: Director): Promise<void> {
   await d.page.getByRole('heading', { name: 'Maintenance', level: 1 }).waitFor();
 }
 
+// Opens the Register issue form: the list comes first, and the Register issue button at the top opens the form in a side
+// panel (owner request 2026-12-19).
+async function openRegister(d: Director): Promise<void> {
+  await d.click(main(d.page).getByRole('button', { name: 'Register issue' }));
+  await registerForm(d.page).waitFor();
+}
+
 // Chooses a room in the Register issue form by its number.
 async function chooseRoom(d: Director, room: string): Promise<void> {
   const select = field(registerForm(d.page), 'Room number');
@@ -58,9 +65,10 @@ export const maintenance: TutorialScript[] = [
         },
       },
       {
-        en: 'Under Register issue, choose the room, and the kind of issue, for example Plumbing.',
-        ml: 'Register issue-ൽ റൂമും പ്രശ്നത്തിന്റെ തരവും തിരഞ്ഞെടുക്കുക, ഉദാഹരണത്തിന് Plumbing.',
+        en: 'Click Register issue at the top. Choose the room, and the kind of issue, for example Plumbing.',
+        ml: 'മുകളിലെ Register issue ക്ലിക്ക് ചെയ്യുക. റൂമും പ്രശ്നത്തിന്റെ തരവും തിരഞ്ഞെടുക്കുക, ഉദാഹരണത്തിന് Plumbing.',
         run: async (d) => {
+          await openRegister(d);
           await chooseRoom(d, '102');
           await d.choose(field(registerForm(d.page), 'Kind of issue'), 'Plumbing');
         },
@@ -96,10 +104,11 @@ export const maintenance: TutorialScript[] = [
     steps: [
       { en: 'Welcome to CloudMyHotel. In this video, you will learn how to describe a room’s problem well.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു റൂമിന്റെ പ്രശ്നം എങ്ങനെ നന്നായി വിവരിക്കാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'Open Maintenance. The Room number list shows each room with its type, and whether a guest is in it or it is under maintenance.',
-        ml: 'Maintenance തുറക്കുക. Room number ലിസ്റ്റിൽ ഓരോ റൂമും അതിന്റെ തരവും, അതിൽ അതിഥിയുണ്ടോ സർവീസിന് പുറത്താണോ എന്നതും കാണാം.',
+        en: 'Open Maintenance, and click Register issue. The Room number list shows each room with its type, and whether a guest is in it or it is under maintenance.',
+        ml: 'Maintenance തുറന്ന് Register issue ക്ലിക്ക് ചെയ്യുക. Room number ലിസ്റ്റിൽ ഓരോ റൂമും അതിന്റെ തരവും, അതിൽ അതിഥിയുണ്ടോ സർവീസിന് പുറത്താണോ എന്നതും കാണാം.',
         run: async (d) => {
           await openMaintenance(d);
+          await openRegister(d);
           await d.point(field(registerForm(d.page), 'Room number'), 'Room number', 2400);
           await chooseRoom(d, '104');
           await d.keepThumbnail();

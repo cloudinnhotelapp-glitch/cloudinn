@@ -3,7 +3,7 @@ import { ATTENDANCE_SELFIE_MAX_BYTES } from '@hms/shared';
 import { zonedDateTime } from '../common/time/location-date.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { CAPTURE_TOKEN_MS, createCaptureToken, distanceMeters, hasFileMetadata, isValidCaptureToken, maxAccuracyMeters, verifySelfie } from './attendance/attendance-checks.js';
-import { calculateSalary, type SalarySettings } from './salary/salary-rules.js';
+import { calculateSalary, salaryCalendar, type SalarySettings } from './salary/salary-rules.js';
 
 const SECRET = 'unit-test-secret';
 const JFIF = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x4a, 0x46, 0xff, 0xda, 0x00, 0x02, 0xff, 0xd9]);
@@ -102,6 +102,60 @@ describe('salary calculation', () => {
     expect(calculateSalary(settings(), 23, { approvedLeaveDays: 1 }).deduction.toFixed(2)).toBe('2000.00');
   });
 
+  // Proves approved leave uses up the paid leave first, so the two are not both given in full, and leave beyond it stays paid.
+  it('counts approved leave against the paid leave', () => {
+    expect(calculateSalary(settings({ paidLeaveDays: 2 }), 22, { approvedLeaveDays: 2 })).toMatchObject({ absentDays: 2, unpaidAbsentDays: 2 });
+    expect(calculateSalary(settings({ paidLeaveDays: 2 }), 22, { approvedLeaveDays: 1 })).toMatchObject({ absentDays: 3, unpaidAbsentDays: 2 });
+    expect(calculateSalary(settings({ paidLeaveDays: 2 }), 22, { approvedLeaveDays: 4 })).toMatchObject({ absentDays: 0, unpaidAbsentDays: 0 });
+  });
+
+  // Proves days that have not happened yet are never absences (owner request 2026-12-21).
+  it('counts only the days so far in a running month', () => {
+    const calendar = { daysInMonth: 30, employedDays: 30, elapsedDays: 10 };
+    // 26 × 10 / 30 = 8.67, so 8 days are expected so far.
+    const result = calculateSalary(settings(), 7, { calendar });
+    expect(result).toMatchObject({ expectedDays: 26, expectedDaysSoFar: 8, notEmployedDays: 0, absentDays: 1, unpaidAbsentDays: 1 });
+    expect(result.finalSalary.toFixed(2)).toBe('25000.00');
+    expect(calculateSalary(settings(), 0, { calendar: { ...calendar, elapsedDays: 0 } })).toMatchObject({ absentDays: 0, expectedDaysSoFar: 0 });
+    expect(calculateSalary(settings(), 20, { calendar: { ...calendar, elapsedDays: 30 } })).toMatchObject({ absentDays: 6, expectedDaysSoFar: null });
+  });
+
+  // Proves the days before joining are not paid under any rule, not even with no absence deduction, and never use paid leave.
+  it('pays someone who joins during the month from the joining date', () => {
+    const calendar = { daysInMonth: 30, employedDays: 15, elapsedDays: 15 };
+    const joined = (extra: Partial<SalarySettings>, attended: number) => calculateSalary(settings({ paidLeaveDays: 2, ...extra }), attended, { calendar });
+    expect(joined({}, 13)).toMatchObject({ expectedDays: 13, notEmployedDays: 13, absentDays: 0 });
+    expect(joined({}, 13).finalSalary.toFixed(2)).toBe('13000.00');
+    expect(joined({}, 10).finalSalary.toFixed(2)).toBe('12000.00');
+    expect(joined({ deductionMode: 'NONE' }, 0).finalSalary.toFixed(2)).toBe('13000.00');
+    expect(joined({ deductionMode: 'FIXED_PER_DAY', fixedDeductionPerDay: D('100.00') }, 10).finalSalary.toFixed(2)).toBe('12900.00');
+    // A daily wage has nothing to take off: the days simply are not worked.
+    expect(joined({ salaryType: 'DAILY', baseSalary: D('500.00') }, 10)).toMatchObject({ absentDays: 3, paidDays: 12 });
+    expect(calculateSalary(settings(), 0, { calendar: { daysInMonth: 30, employedDays: 0, elapsedDays: 0 } }).finalSalary.toFixed(2)).toBe('0.00');
+  });
+
+  // Proves a month shorter than the expected working days gives no false absence, and one absent day is one day of that month.
+  it('never expects more days than the month has', () => {
+    const calendar = { daysInMonth: 28, employedDays: 28, elapsedDays: 28 };
+    const february = settings({ baseSalary: D('28000.00'), expectedWorkingDays: 30 });
+    expect(calculateSalary(february, 28, { calendar })).toMatchObject({ expectedDays: 28, absentDays: 0 });
+    expect(calculateSalary(february, 27, { calendar }).deduction.toFixed(2)).toBe('1000.00');
+  });
+
+  // Proves the person's days in the month: finished, running (today only once settled), future, and joined during it.
+  it('works out the days of the month', () => {
+    const none = { joiningDate: null, firstRecordedDate: null, todaySettled: false };
+    expect(salaryCalendar('2026-02', '2026-03-01', none)).toEqual({ daysInMonth: 28, employedDays: 28, elapsedDays: 28 });
+    expect(salaryCalendar('2026-12', '2026-12-21', none)).toEqual({ daysInMonth: 31, employedDays: 31, elapsedDays: 20 });
+    expect(salaryCalendar('2026-12', '2026-12-21', { ...none, todaySettled: true })).toMatchObject({ elapsedDays: 21 });
+    expect(salaryCalendar('2027-01', '2026-12-21', none)).toMatchObject({ employedDays: 31, elapsedDays: 0 });
+    expect(salaryCalendar('2026-12', '2026-12-21', { ...none, joiningDate: '2026-12-16' })).toMatchObject({ employedDays: 16, elapsedDays: 5 });
+    expect(salaryCalendar('2026-12', '2027-01-05', { ...none, joiningDate: '2025-04-01' })).toMatchObject({ employedDays: 31, elapsedDays: 31 });
+    expect(salaryCalendar('2026-11', '2026-12-21', { ...none, joiningDate: '2026-12-16' })).toMatchObject({ employedDays: 0, elapsedDays: 0 });
+    // Work recorded before the joining date counts from the first recorded day.
+    expect(salaryCalendar('2026-11', '2026-12-21', { ...none, joiningDate: '2026-12-16', firstRecordedDate: '2026-11-21' })).toMatchObject({ employedDays: 10, elapsedDays: 10 });
+  });
+
   // Proves late arrivals cost nothing unless configured, and only beyond the allowance.
   it('applies the late rule', () => {
     expect(calculateSalary(settings(), 26, { lateDays: 5 }).lateDeduction.toFixed(2)).toBe('0.00');
@@ -148,29 +202,29 @@ describe('salary calculation', () => {
     expect(result.finalSalary.toFixed(2)).toBe('0.00');
   });
 
-  // Proves a daily wage is paid per paid day (present, approved leave, and absences covered by paid leave), with no monthly deduction rule.
+  // Proves a daily wage is paid per paid day (present, approved leave, and absences covered by what the approved leave left of the paid leave), with no monthly deduction rule.
   it('pays daily wages per paid day', () => {
     const daily = calculateSalary(settings({ salaryType: 'DAILY', baseSalary: D('750.00'), paidLeaveDays: 2 }), 20, { approvedLeaveDays: 1 });
-    expect(daily).toMatchObject({ absentDays: 5, unpaidAbsentDays: 3, paidDays: 23 });
+    expect(daily).toMatchObject({ absentDays: 5, unpaidAbsentDays: 4, paidDays: 22 });
     expect(daily.deduction.toFixed(2)).toBe('0.00');
-    expect(daily.attendanceAmount.toFixed(2)).toBe('17250.00');
-    expect(daily.finalSalary.toFixed(2)).toBe('17250.00');
+    expect(daily.attendanceAmount.toFixed(2)).toBe('16500.00');
+    expect(daily.finalSalary.toFixed(2)).toBe('16500.00');
     expect(calculateSalary(settings({ salaryType: 'DAILY', baseSalary: D('750.00') }), 0).finalSalary.toFixed(2)).toBe('0.00');
   });
 
   // Proves DA and allowance are added and ESI, PF, and the advance recovery are deducted after attendance and lateness,
-  // each as a percentage of the monthly basic salary (owner reference, 2026-11-10).
-  it('applies the payroll percentages of the basic salary', () => {
+  // each as a percentage of the basic salary earned after absences (owner request 2026-12-21); lateness does not change it.
+  it('applies the payroll percentages to the pay earned after absences', () => {
     const percents = { da: D('10'), allowance: D('2.5'), esi: D('0.75'), pf: D('12'), advance: D('5') };
     const result = calculateSalary(settings({ percents, lateDeductionPerDay: D('100.00') }), 25, { lateDays: 2 });
-    expect(Object.fromEntries(Object.entries(result.components).map(([key, value]) => [key, value.toFixed(2)]))).toEqual({ da: '2600.00', allowance: '650.00', esi: '195.00', pf: '3120.00', advance: '1300.00' });
+    expect(Object.fromEntries(Object.entries(result.components).map(([key, value]) => [key, value.toFixed(2)]))).toEqual({ da: '2500.00', allowance: '625.00', esi: '187.50', pf: '3000.00', advance: '1250.00' });
     expect(result.deduction.toFixed(2)).toBe('1000.00');
     expect(result.lateDeduction.toFixed(2)).toBe('200.00');
-    expect(result.additions.toFixed(2)).toBe('3250.00');
-    expect(result.otherDeductions.toFixed(2)).toBe('4615.00');
-    expect(result.totalDeduction.toFixed(2)).toBe('5815.00');
-    // 26000 − 1000 − 200 + 3250 − 4615
-    expect(result.finalSalary.toFixed(2)).toBe('23435.00');
+    expect(result.additions.toFixed(2)).toBe('3125.00');
+    expect(result.otherDeductions.toFixed(2)).toBe('4437.50');
+    expect(result.totalDeduction.toFixed(2)).toBe('5637.50');
+    // 26000 − 1000 − 200 + 3125 − 4437.50
+    expect(result.finalSalary.toFixed(2)).toBe('23487.50');
   });
 
   // Proves each percentage amount is rounded half up to 2 decimals, and no percentages means no change.

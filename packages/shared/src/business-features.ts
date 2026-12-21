@@ -73,6 +73,14 @@ export function businessFeatureOn(feature: Pick<BusinessFeatureDefinition, 'key'
 }
 
 /**
+ * The features that are on for a business. The session carries this list, so shared pages can leave out the sections of a
+ * feature that is off for every role (owner request 2026-12-21), also for roles that never hold the feature's permissions.
+ */
+export function businessFeaturesOn(disabledFeatures: readonly string[], enabledFeatures: readonly string[]): BusinessFeatureKey[] {
+  return BUSINESS_FEATURES.filter((feature) => businessFeatureOn(feature, disabledFeatures, enabledFeatures)).map((feature) => feature.key);
+}
+
+/**
  * The permissions left once the business's features that are off are removed: older features the Super Admin switched
  * off, and new features the Super Admin has not allowed (unknown keys are ignored). `features` is for tests only.
  */

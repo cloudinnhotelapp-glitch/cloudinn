@@ -4,6 +4,7 @@
 
 import { useState } from 'react';
 import type { RoomTypeDetail } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { Pagination } from '@/components/ui/pagination';
 import { Icon } from '@/components/ui/icons';
 import { Button } from '@/components/ui/button';
@@ -131,7 +132,18 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
       {data && data.length > 0 && !showArchived && filters.visible.length === 0 && <EmptyState message="No room types match these filters." />}
       {filters.visible.length > 0 && (
         <div className="ui-table-wrap">
-          <table className="ui-table">
+          <DataTable
+            bulkDelete={
+              canDelete
+                ? {
+                    kind: ['room type', 'room types'],
+                    rows: filters.paged.map((type) => ({ id: type.id, name: type.name, path: `${apiBase}/room-types/${type.id}` })),
+                    check: 'deletion-check',
+                    onDeleted: reload,
+                  }
+                : undefined
+            }
+          >
             <thead>
               <tr>
                 <th>Room type</th>
@@ -211,7 +223,7 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
       {!showArchived && <Pagination page={filters.page} pageSize={filters.pageSize} total={filters.visible.length} onPageChange={filters.setPage} onPageSizeChange={filters.setPageSize} />}

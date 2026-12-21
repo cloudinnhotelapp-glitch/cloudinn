@@ -5,7 +5,7 @@
 
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   API_BASE_PATH,
   SUBSCRIPTION_PAYMENT_METHOD_LABELS,
@@ -27,8 +27,9 @@ import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Panel } from '@/components/ui/summary-card';
+import { DocumentUpload } from '@/features/documents/document-upload';
 import { useApiQuery } from '@/hooks/use-api-query';
-import { apiRequest, apiUpload, errorMessages } from '@/lib/api-client';
+import { apiRequest, apiUpload, FormValidationError } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
 import { LocationSubscriptionsPanel } from '@/features/super-admin/resellers/reseller-management-views';
 import { formatDay } from '@/features/reservations/reservation-format';
@@ -50,36 +51,33 @@ type Pending = { kind: 'suspend' | 'reactivate'; subscription: SubscriptionView 
 
 // "Upload receipt" for a payment without one (owner request 2026-12-07: the receipt is required; a failed upload when
 // adding, or an older payment, is completed here). The server accepts JPG, PNG, or PDF up to 5 MB, once per payment.
-function UploadReceipt({ paymentId, onUploaded }: { paymentId: string; onUploaded: () => void }) {
-  const notify = useNotify();
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  async function upload(file: File | undefined) {
-    if (!file) return;
-    if (!/\.(jpe?g|png|pdf)$/i.test(file.name)) return notify('The receipt must be a JPG, PNG, or PDF file.', 'warning');
-    if (file.size > SUBSCRIPTION_RECEIPT_MAX_BYTES) return notify('The receipt is larger than 5 MB.', 'warning');
-    setBusy(true);
-    try {
-      const form = new FormData();
-      form.append('file', file);
-      await apiUpload(`/super-admin/subscriptions/payments/${paymentId}/receipt`, form);
-      notify('Receipt uploaded.');
-      onUploaded();
-    } catch (caught) {
-      notify(errorMessages(caught)[0] ?? 'The receipt could not be uploaded.', 'warning');
-    } finally {
-      setBusy(false);
-      if (input.current) input.current.value = '';
-    }
+// It opens a popup with the upload box used for every document (owner request 2026-12-21).
+function UploadReceiptDialog({ paymentId, onClose, onUploaded }: { paymentId: string | null; onClose: () => void; onUploaded: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  // Checks the file and uploads it.
+  async function upload() {
+    if (!file) throw new FormValidationError(['Choose the receipt file.']);
+    if (!/\.(jpe?g|png|pdf)$/i.test(file.name)) throw new FormValidationError(['The receipt file must be a JPG, PNG, or PDF file.']);
+    if (file.size > SUBSCRIPTION_RECEIPT_MAX_BYTES) throw new FormValidationError(['The receipt file is larger than 5 MB.']);
+    const form = new FormData();
+    form.append('file', file);
+    await apiUpload(`/super-admin/subscriptions/payments/${paymentId}/receipt`, form);
+    setFile(null);
+    onUploaded();
   }
   return (
-    <>
-      <input ref={input} type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" className="sr-only" aria-label="Receipt file" tabIndex={-1} onChange={(e) => void upload(e.target.files?.[0])} />
-      <button type="button" disabled={busy} onClick={() => input.current?.click()} className="inline-flex items-center gap-1 border-0 bg-transparent p-0 font-medium text-amber-700 hover:underline disabled:opacity-60">
-        <Icon name="upload" className="h-4 w-4" />
-        {busy ? 'Uploading…' : 'Upload receipt'}
-      </button>
-    </>
+    <ConfirmDialog
+      open={paymentId !== null}
+      title="Upload receipt"
+      confirmLabel="Upload"
+      onConfirm={upload}
+      onClose={() => {
+        setFile(null);
+        onClose();
+      }}
+    >
+      <DocumentUpload id="late-receipt" label="Receipt file" required name="receipt" active={paymentId !== null} hint="JPG, PNG, or PDF, up to 5 MB." files={[file]} onChange={([next]) => setFile(next ?? null)} />
+    </ConfirmDialog>
   );
 }
 
@@ -89,6 +87,8 @@ export function SubscriptionDetailView() {
   const notify = useNotify();
   const { data, error, loading, reload } = useApiQuery<BusinessSubscriptionDetail>(`/super-admin/subscriptions/businesses/${businessId}`);
   const [pending, setPending] = useState<Pending>(null);
+  // The payment whose missing receipt is being uploaded.
+  const [receiptFor, setReceiptFor] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [editState, setEditState] = useState<Editing>(null);
   // Whether the edit form asked for by the list's "Edit subscription" (?edit=current) was already opened or closed.
@@ -290,7 +290,10 @@ export function SubscriptionDetailView() {
                           View receipt
                         </a>
                       ) : (
-                        <UploadReceipt paymentId={payment.id} onUploaded={reload} />
+                        <button type="button" onClick={() => setReceiptFor(payment.id)} className="inline-flex items-center gap-1 border-0 bg-transparent p-0 font-medium text-amber-700 hover:underline">
+                          <Icon name="upload" className="h-4 w-4" />
+                          Upload receipt
+                        </button>
                       )}
                     </td>
                     <td>
@@ -402,6 +405,14 @@ export function SubscriptionDetailView() {
           </Field>
         )}
       </ConfirmDialog>
+      <UploadReceiptDialog
+        paymentId={receiptFor}
+        onClose={() => setReceiptFor(null)}
+        onUploaded={() => {
+          notify('Receipt uploaded.');
+          reload();
+        }}
+      />
       <ConfirmDialog
         open={refunding !== null}
         title="Mark payment as refunded?"

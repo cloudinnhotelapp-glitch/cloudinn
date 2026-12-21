@@ -1,6 +1,6 @@
 // Routes of business onboarding (owner request 2026-12-18): the public registration form (rate limited per IP like the
 // Contact us form) and the Super Admin's review, setup, approval, rejection, and activation.
-import { Body, Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Module, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Request } from 'express';
@@ -52,6 +52,13 @@ export class SuperAdminBusinessOnboardingController {
   @ApiOperation({ summary: 'One business registration' })
   get(@Param('id', ParseUUIDPipe) id: string): Promise<BusinessApplicationDetail> {
     return this.onboarding.get(id);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Delete a registration that did not become a business' })
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentSuperAdmin() auth: SuperAdminAuthContext, @Req() req: Request): Promise<void> {
+    return this.onboarding.remove(id, this.actor(auth, req));
   }
 
   @Patch(':id')

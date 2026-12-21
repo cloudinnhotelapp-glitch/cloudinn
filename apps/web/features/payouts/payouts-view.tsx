@@ -1,13 +1,16 @@
 // Payouts page (/payouts, owner request 2026-11-27: "payout menu for business admin only like this"): the Payout Details
 // form from the owner's screenshot (date, name, mobile, expense and Paid To with "+" to add one, description, with or
 // without GST, amount, payment mode) and the location's payouts below it with filters, totals, Edit, and Delete (which
-// archives; the "Archived" choice shows archived payouts with Delete permanently). Admins only ("payouts.manage").
+// archives; every new expense needs its bill (JPG, PNG, or PDF), and a bank transfer or UPI payment names the hotel's bank
+// account or GPay number it was paid from (owner request 2026-12-21); the "Archived" choice shows archived payouts with Delete permanently). Admins only ("payouts.manage").
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
-import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, payoutTotals, type PaymentMethod, type PayoutList, type PayoutOption, type PayoutOptions, type PayoutView } from '@hms/shared';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { accountKindFor, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, paymentAccountLabel, paymentAccountNumberProblem, payoutTotals, type PaymentAccount, type PaymentMethod, type PayoutList, type PayoutOption, type PayoutOptions, type PayoutView } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { FormDrawer } from '@/components/ui/form-drawer';
 import { DeleteRecordDialog, type DeleteTarget } from '@/components/ui/delete-record';
 import { compactInputClass, Field, FormErrors, inputClass, SearchField, RequiredFields } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
@@ -17,10 +20,13 @@ import { RowActions, RowEditButton } from '@/components/ui/row-actions';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { ArchivedTable } from '@/features/archive/archived-list-view';
 import { useBusinessSession } from '@/features/business/business-session';
+import { DocumentUpload } from '@/features/documents/document-upload';
+import { checkFile } from '@/features/guests/guest-documents-panel';
 import { formatDay, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
-import { apiRequest, errorMessages, FormValidationError } from '@/lib/api-client';
+import { apiBlob, apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
 import { PhoneInput } from '@/components/ui/phone-input';
+import { formatBytes } from '@/lib/format';
 import { cleanMoney } from '@/lib/money-input';
 
 // Same money rule as the server: up to 10 digits and 2 decimals.
@@ -38,10 +44,14 @@ interface PayoutForm {
   gstRatePercent: string | null;
   amount: string;
   method: '' | PaymentMethod;
+  accountId: string;
 }
 
+// The message for a missing "Paid from" account.
+const ACCOUNT_ERROR = /it was paid from\.$/;
+
 // An empty form.
-const EMPTY: PayoutForm = { payoutDate: null, name: '', mobile: '', expenseTypeId: '', payeeId: '', description: '', withGst: false, gstRatePercent: null, amount: '', method: '' };
+const EMPTY: PayoutForm = { payoutDate: null, name: '', mobile: '', expenseTypeId: '', payeeId: '', description: '', withGst: false, gstRatePercent: null, amount: '', method: '', accountId: '' };
 
 // The form filled from a saved payout (for Edit).
 function formOf(payout: PayoutView): PayoutForm {
@@ -56,6 +66,7 @@ function formOf(payout: PayoutView): PayoutForm {
     gstRatePercent: payout.withGst ? payout.gstRatePercent : null,
     amount: payout.amount,
     method: payout.method,
+    accountId: payout.account?.id ?? '',
   };
 }
 
@@ -74,10 +85,16 @@ function PayoutsPage() {
   const options = useApiQuery<PayoutOptions>('/payouts/options');
   const [form, setForm] = useState<PayoutForm>(EMPTY);
   const [editing, setEditing] = useState<PayoutView | null>(null);
+  // The list comes first; "New expense" or a row's Edit opens the form in a side panel (owner request 2026-12-19).
+  const [formOpen, setFormOpen] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [adding, setAdding] = useState<'expense' | 'payee' | null>(null);
+  const [adding, setAdding] = useState<'expense' | 'payee' | 'account' | null>(null);
   const [newName, setNewName] = useState('');
+  const [newNumber, setNewNumber] = useState('');
+  // The bill chosen in the form, and the expense whose bill is being looked at.
+  const [bill, setBill] = useState<File | null>(null);
+  const [viewing, setViewing] = useState<PayoutView | null>(null);
 
   // List filters (search is applied with the Search button), what to show, and paging.
   const [from, setFrom] = useState('');
@@ -94,6 +111,9 @@ function PayoutsPage() {
   const list = useApiQuery<PayoutList>(show === 'ARCHIVED' ? null : '/payouts', { from, to, expenseTypeId: expenseFilter, payeeId: payeeFilter, method: methodFilter, search });
 
   const o = options.data;
+  // Bank transfer: the hotel's bank accounts; UPI: its GPay numbers; other modes: no account.
+  const accountKind = accountKindFor(form.method);
+  const accounts = (o?.accounts ?? []).filter((account) => account.kind === accountKind);
   const today = o?.today ?? '';
   const date = form.payoutDate ?? today;
   const rate = form.gstRatePercent ?? o?.taxRatePercent ?? '0';
@@ -108,17 +128,31 @@ function PayoutsPage() {
   // Updates one form field.
   const set = <K extends keyof PayoutForm>(key: K, value: PayoutForm[K]) => setForm((value_) => ({ ...value_, [key]: value }));
 
+  // Removes messages that a new choice has answered.
+  const clearErrors = (pattern: RegExp) => setErrors((messages) => messages.filter((message) => !pattern.test(message)));
+
   // Applies a list filter and returns to the first page.
   const filter = (setter: (value: string) => void) => (value: string) => {
     setter(value);
     setPage(1);
   };
 
-  // Clears the form (after saving, or Cancel while editing).
+  // Clears the form and closes the panel (after saving, Cancel, or closing the panel).
   function reset() {
     setForm(EMPTY);
+    setBill(null);
     setEditing(null);
     setErrors([]);
+    setFormOpen(false);
+  }
+
+  // Opens an empty form for a new expense.
+  function add() {
+    setForm(EMPTY);
+    setBill(null);
+    setEditing(null);
+    setErrors([]);
+    setFormOpen(true);
   }
 
   // Validates and saves the payout.
@@ -127,31 +161,38 @@ function PayoutsPage() {
     const problems: string[] = [];
     if (!date) problems.push('Choose the expense date.');
     else if (today && date > today) problems.push('The expense date cannot be in the future.');
-    if (form.name.trim().length < 2) problems.push('Enter the name of the person paid (2 to 120 characters).');
+    if (form.name.trim().length < 2) problems.push('Enter the recipient’s name (2 to 120 characters).');
     if (form.mobile.trim() && !/^\+?[0-9][0-9 -]{5,19}$/.test(form.mobile.trim())) problems.push('Enter a valid mobile number (digits, spaces, dashes, optional +).');
     if (!form.expenseTypeId) problems.push('Choose the expense.');
     if (!form.payeeId) problems.push('Choose who was paid (Paid To).');
     if (form.withGst && (!MONEY.test(rate.trim()) || Number(rate) > 100)) problems.push('GST %: enter a rate from 0 to 100, for example 18.');
     if (!MONEY.test(form.amount.trim()) || Number(form.amount) <= 0) problems.push('Amount: enter an amount above 0, for example 2500.');
     if (!form.method) problems.push('Choose the payment mode.');
+    if (accountKind && !form.accountId) problems.push(accountKind === 'BANK' ? 'Choose the bank account it was paid from.' : 'Choose the GPay number it was paid from.');
+    if (bill) problems.push(...checkFile(bill).map((problem) => `Bill: ${problem}`));
+    else if (!editing) problems.push('Upload the bill (JPG, PNG, or PDF).');
     setErrors(problems);
     if (problems.length > 0) return;
-    const body = {
+    const values: Record<string, string> = {
       payoutDate: date,
       name: form.name.trim(),
       mobile: form.mobile.trim(),
       expenseTypeId: form.expenseTypeId,
       payeeId: form.payeeId,
       description: form.description.trim(),
-      withGst: form.withGst,
+      withGst: String(form.withGst),
       ...(form.withGst ? { gstRatePercent: rate.trim() } : {}),
       amount: form.amount.trim(),
       method: form.method,
+      ...(accountKind ? { accountId: form.accountId } : {}),
     };
+    const body = new FormData();
+    for (const [key, value] of Object.entries(values)) body.append(key, value);
+    if (bill) body.append('bill', bill);
     setBusy(true);
     try {
-      if (editing) await apiRequest('PATCH', `/payouts/${editing.id}`, { body });
-      else await apiRequest('POST', '/payouts', { body });
+      if (editing) await apiUpload(`/payouts/${editing.id}`, body, undefined, 'PATCH');
+      else await apiUpload('/payouts', body);
       notify(editing ? 'Expense saved.' : 'Expense recorded.');
       reset();
       list.reload();
@@ -162,10 +203,30 @@ function PayoutsPage() {
     }
   }
 
-  // Adds an expense type or payee from the "+" popup and selects it.
+  // Opens a "+" popup.
+  function openAdd(what: 'expense' | 'payee' | 'account') {
+    setNewName('');
+    setNewNumber('');
+    setAdding(what);
+  }
+
+  // Adds an expense type, a payee, or an account from the "+" popup and selects it.
   async function addOption() {
     const name = newName.trim();
-    if (name.length < 2 || name.length > 80) throw new FormValidationError(['Enter a name of 2 to 80 characters.']);
+    const problems = name.length < 2 || name.length > 80 ? ['Enter a name of 2 to 80 characters.'] : [];
+    if (adding === 'account' && accountKind) {
+      const number = newNumber.trim();
+      const problem = paymentAccountNumberProblem(accountKind, number);
+      if (problem) problems.push(problem);
+      if (problems.length > 0) throw new FormValidationError(problems);
+      const account = await apiRequest<PaymentAccount>('POST', '/payouts/accounts', { body: { kind: accountKind, name, number } });
+      notify(`${paymentAccountLabel(account)} added.`);
+      set('accountId', account.id);
+      clearErrors(ACCOUNT_ERROR);
+      options.reload();
+      return;
+    }
+    if (problems.length > 0) throw new FormValidationError(problems);
     const created = await apiRequest<PayoutOption>('POST', adding === 'expense' ? '/payouts/expense-types' : '/payouts/payees', { body: { name } });
     notify(adding === 'expense' ? `Expense "${created.name}" added.` : `"${created.name}" added to Paid To.`);
     set(adding === 'expense' ? 'expenseTypeId' : 'payeeId', created.id);
@@ -175,19 +236,23 @@ function PayoutsPage() {
   // Opens a payout in the form for editing.
   function edit(payout: PayoutView) {
     setForm(formOf(payout));
+    setBill(null);
     setEditing(payout);
     setErrors([]);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setFormOpen(true);
   }
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="ui-page-title">Expenses</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="ui-page-title">Expenses</h1>
+        <Button onClick={add}>
+          <Icon name="plus" className="h-[18px] w-[18px]" />
+          New expense
+        </Button>
+      </div>
 
-      <section aria-labelledby="payout-form-heading" className="ui-card rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <h2 id="payout-form-heading" className="ui-section-title m-0 mb-4">
-          {editing ? `Edit expense paid to ${editing.name}` : 'Expense Details'}
-        </h2>
+      <FormDrawer open={formOpen} title={editing ? `Edit expense paid to ${editing.name}` : 'Expense Details'} onClose={reset}>
         {options.error ? <ErrorState error={options.error} onRetry={options.reload} /> : null}
         <form onSubmit={save} noValidate className="flex flex-col gap-4" aria-label="Expense details">
           {/* Every required field first, in one box (owner request 2026-12-13 "required fields at top of the form and make it
@@ -196,11 +261,11 @@ function PayoutsPage() {
             <Field id="payout-date" label="Date" required>
               <input id="payout-date" type="date" className={inputClass} max={today || undefined} value={date} onChange={(e) => set('payoutDate', e.target.value)} />
             </Field>
-            <Field id="payout-name" label="Name" required hint="The person who received the money.">
+            <Field id="payout-name" label="Recipient Name" required hint="The person who received the money.">
               <input id="payout-name" className={inputClass} maxLength={120} value={form.name} onChange={(e) => set('name', e.target.value)} />
             </Field>
-            <OptionSelect id="payout-expense" label="Expense" options={o?.expenseTypes ?? []} value={form.expenseTypeId} onChange={(value) => set('expenseTypeId', value)} onAdd={() => { setNewName(''); setAdding('expense'); }} addLabel="Add expense" />
-            <OptionSelect id="payout-payee" label="Paid To" options={o?.payees ?? []} value={form.payeeId} onChange={(value) => set('payeeId', value)} onAdd={() => { setNewName(''); setAdding('payee'); }} addLabel="Add Paid To" />
+            <OptionSelect id="payout-expense" label="Expense" options={o?.expenseTypes ?? []} value={form.expenseTypeId} onChange={(value) => set('expenseTypeId', value)} onAdd={() => openAdd('expense')} addLabel="Add expense" />
+            <OptionSelect id="payout-payee" label="Paid To" options={o?.payees ?? []} value={form.payeeId} onChange={(value) => set('payeeId', value)} onAdd={() => openAdd('payee')} addLabel="Add Paid To" />
             <Field id="payout-gst" label="GST" required>
               <select id="payout-gst" className={inputClass} value={form.withGst ? 'WITH' : 'WITHOUT'} onChange={(e) => set('withGst', e.target.value === 'WITH')}>
                 <option value="WITHOUT">Without GST</option>
@@ -216,7 +281,7 @@ function PayoutsPage() {
               <input id="payout-amount" inputMode="decimal" className={inputClass} value={form.amount} onChange={(e) => set('amount', cleanMoney(e.target.value))} />
             </Field>
             <Field id="payout-method" label="Payment mode" required>
-              <select id="payout-method" className={inputClass} value={form.method} onChange={(e) => set('method', e.target.value as PayoutForm['method'])}>
+              <select id="payout-method" className={inputClass} value={form.method} onChange={(e) => { setForm((value) => ({ ...value, method: e.target.value as PayoutForm['method'], accountId: '' })); clearErrors(ACCOUNT_ERROR); }}>
                 <option value="">Select</option>
                 {PAYMENT_METHODS.map((method) => (
                   <option key={method} value={method}>
@@ -225,6 +290,35 @@ function PayoutsPage() {
                 ))}
               </select>
             </Field>
+            {accountKind && (
+              <OptionSelect
+                id="payout-account"
+                label={accountKind === 'BANK' ? 'Paid from bank account' : 'Paid from GPay number'}
+                options={accounts.map((account) => ({ id: account.id, name: paymentAccountLabel(account) }))}
+                value={form.accountId}
+                onChange={(value) => {
+                  set('accountId', value);
+                  clearErrors(ACCOUNT_ERROR);
+                }}
+                onAdd={() => openAdd('account')}
+                addLabel={accountKind === 'BANK' ? 'Add bank account' : 'Add GPay number'}
+              />
+            )}
+            <div className="md:col-span-2">
+              <DocumentUpload
+                id="payout-bill"
+                label={editing?.bill ? 'Replace bill' : 'Bill'}
+                required={!editing}
+                name="bill"
+                active={formOpen}
+                hint={editing?.bill ? `Saved: ${editing.bill.fileName} (${formatBytes(editing.bill.sizeBytes)}). Choose a file only to replace it.` : 'JPG, PNG, or PDF, up to 5 MB.'}
+                files={[bill]}
+                onChange={([file]) => {
+                  setBill(file ?? null);
+                  clearErrors(/^(Bill:|Upload the bill)/);
+                }}
+              />
+            </div>
           </RequiredFields>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* Optional fields after the required ones (owner request 2026-12-01). */}
@@ -248,14 +342,12 @@ function PayoutsPage() {
               <Icon name="check" className="h-[18px] w-[18px]" />
               {editing ? 'Save expense' : 'Save'}
             </Button>
-            {editing && (
-              <Button type="button" variant="secondary" onClick={reset}>
-                Cancel
-              </Button>
-            )}
+            <Button type="button" variant="secondary" onClick={reset}>
+              Cancel
+            </Button>
           </div>
         </form>
-      </section>
+      </FormDrawer>
 
       <section aria-labelledby="payout-list-heading" className="ui-list-panel">
         <div className="ui-list-header">
@@ -314,11 +406,22 @@ function PayoutsPage() {
             {list.data && items.length === 0 && <EmptyState message="No expenses match these filters." />}
             {paged.length > 0 && (
               <div className="ui-table-wrap">
-                <table className="ui-table" aria-label="Expenses">
+                <DataTable
+                  aria-label="Expenses"
+                  bulkDelete={{
+                    kind: ['expense', 'expenses'],
+                    rows: paged.map((payout) => ({ id: payout.id, name: `${payout.name} · ${money(payout.total)}`, path: `/payouts/${payout.id}` })),
+                    check: 'deletion-check',
+                    onDeleted: (ids) => {
+                      if (editing && ids.includes(editing.id)) reset();
+                      list.reload();
+                    },
+                  }}
+                >
                   <thead>
                     <tr>
                       <th>Date</th>
-                      <th>Name</th>
+                      <th>Recipient Name</th>
                       <th>Expense</th>
                       <th>Paid To</th>
                       <th>Description</th>
@@ -343,13 +446,17 @@ function PayoutsPage() {
                         <td className="whitespace-nowrap text-right tabular-nums">{money(payout.amount)}</td>
                         <td className="whitespace-nowrap text-right tabular-nums">{payout.withGst ? `${money(payout.gstAmount)} (${Number(payout.gstRatePercent)}%)` : '—'}</td>
                         <td className="whitespace-nowrap text-right font-semibold tabular-nums">{money(payout.total)}</td>
-                        <td className="whitespace-nowrap">{PAYMENT_METHOD_LABELS[payout.method]}</td>
+                        <td className="whitespace-nowrap">
+                          {PAYMENT_METHOD_LABELS[payout.method]}
+                          {payout.account && <span className="block text-xs text-slate-500">{paymentAccountLabel(payout.account)}</span>}
+                        </td>
                         <td className="text-right">
                           <div className="inline-flex items-center gap-1.5">
                             <RowEditButton label={`Edit expense paid to ${payout.name}`} onClick={() => edit(payout)} />
                             <RowActions
                               label={`Actions for expense paid to ${payout.name}`}
                               actions={[
+                                ...(payout.bill ? [{ label: 'View bill', icon: 'eye' as const, tone: 'blue' as const, onSelect: () => setViewing(payout) }] : []),
                                 {
                                   label: 'Delete expense',
                                   icon: 'trash',
@@ -370,7 +477,7 @@ function PayoutsPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </DataTable>
               </div>
             )}
             <Pagination
@@ -389,16 +496,34 @@ function PayoutsPage() {
 
       <ConfirmDialog
         open={adding !== null}
-        title={adding === 'expense' ? 'Add expense' : 'Add Paid To'}
-        description={adding === 'expense' ? 'A kind of expense, for example Electricity or Laundry.' : 'Who is paid, for example a supplier or vendor.'}
+        title={adding === 'expense' ? 'Add expense' : adding === 'payee' ? 'Add Paid To' : accountKind === 'BANK' ? 'Add bank account' : 'Add GPay number'}
+        description={
+          adding === 'expense'
+            ? 'A kind of expense, for example Electricity or Laundry.'
+            : adding === 'payee'
+              ? 'Who is paid, for example a supplier or vendor.'
+              : accountKind === 'BANK'
+                ? 'A bank account of the hotel that expenses are paid from.'
+                : 'A GPay number or UPI ID of the hotel that expenses are paid from.'
+        }
         confirmLabel="Add"
         onClose={() => setAdding(null)}
         onConfirm={addOption}
       >
-        <Field id="payout-new-option" label="Name" required>
-          <input id="payout-new-option" className={inputClass} maxLength={80} value={newName} onChange={(e) => setNewName(e.target.value)} />
-        </Field>
+        <div className="flex flex-col gap-4">
+          <Field id="payout-new-option" label={adding === 'account' && accountKind === 'BANK' ? 'Bank name' : 'Name'} required>
+            <input id="payout-new-option" className={inputClass} maxLength={80} value={newName} onChange={(e) => setNewName(e.target.value)} />
+          </Field>
+          {adding === 'account' && (
+            <Field id="payout-new-number" label={accountKind === 'BANK' ? 'Account number' : 'GPay number or UPI ID'} required>
+              <input id="payout-new-number" className={inputClass} maxLength={80} autoComplete="off" value={newNumber} onChange={(e) => setNewNumber(e.target.value)} />
+            </Field>
+          )}
+        </div>
       </ConfirmDialog>
+      <FormDrawer open={viewing !== null} title={viewing ? `Bill · ${viewing.name}` : 'Bill'} size="xl" onClose={() => setViewing(null)}>
+        {viewing && <BillPreview key={viewing.id} payout={viewing} />}
+      </FormDrawer>
       <DeleteRecordDialog
         target={deleting}
         onClose={() => setDeleting(null)}
@@ -408,6 +533,47 @@ function PayoutsPage() {
           list.reload();
         }}
       />
+    </div>
+  );
+}
+
+// The bill of an expense: a picture directly, a PDF in the browser's viewer. It is loaded through the authorized API into a
+// temporary in-memory link, released when the panel closes.
+function BillPreview({ payout }: { payout: PayoutView }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => {
+    let objectUrl: string | null = null;
+    let cancelled = false;
+    apiBlob(`/payouts/${payout.id}/bill`)
+      .then((blob) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) setError(caught);
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [payout.id]);
+
+  if (error) return <ErrorState error={error} />;
+  if (!url) return <LoadingState label="Loading the bill…" />;
+  return (
+    <div className="flex flex-col gap-4">
+      <a href={url} download={payout.bill?.fileName} className="inline-flex items-center gap-2 self-start text-sm font-semibold text-brand-700 dark:text-brand-300">
+        <Icon name="download" className="h-[18px] w-[18px]" />
+        Download
+      </a>
+      {payout.bill?.contentType === 'application/pdf' ? (
+        <iframe title={`Bill of ${payout.name}`} src={url} className="h-[70vh] w-full rounded-lg border-0 bg-white" />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element -- a private in-memory image, not an optimizable public asset
+        <img src={url} alt={`Bill of ${payout.name}`} className="max-w-full rounded-lg object-contain" />
+      )}
     </div>
   );
 }

@@ -30,6 +30,7 @@ import {
   type SpinWheelRewardRow,
   type SpinWheelView,
 } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DeleteButton } from '@/components/ui/delete-record';
@@ -76,7 +77,7 @@ export function SpinWheelView() {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1 basis-72">
           <h1 className="ui-page-title">Spin Wheel Offers</h1>
           <p className="m-0 mt-1 text-sm text-slate-500">Rewards guests win by spinning the wheel from their WhatsApp link. Guests see the slices, never the chances.</p>
         </div>
@@ -399,7 +400,15 @@ function RewardsTab({ timezone }: { timezone: string }) {
       {data && data.items.length === 0 && <EmptyState message={search ? 'No reward matches this search.' : 'No rewards won yet.'} />}
       {data && data.items.length > 0 && (
         <div className="ui-table-wrap">
-          <table className="ui-table" aria-label="Spin wheel rewards">
+          <DataTable
+            aria-label="Spin wheel rewards"
+            bulkDelete={{
+              kind: ['reward', 'rewards'],
+              rows: data.items.filter((row) => row.state !== 'REDEEMED').map((row) => ({ id: row.id, name: `${row.code} · ${row.guest.fullName}`, path: `/spin-wheel/rewards/${row.id}` })),
+              description: 'The codes will stop working and the rewards are removed from this list. This cannot be undone.',
+              onDeleted: list.reload,
+            }}
+          >
             <thead>
               <tr>
                 <th>Code</th>
@@ -451,7 +460,7 @@ function RewardsTab({ timezone }: { timezone: string }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
       {data && (

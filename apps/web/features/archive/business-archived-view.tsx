@@ -14,6 +14,7 @@ export const BUSINESS_ARCHIVE_PERMISSIONS: Record<(typeof BUSINESS_ARCHIVED_KIND
   ADVERTISEMENT: 'ads.delete',
   RESERVATION: 'reservations.delete',
   PAYOUT: 'payouts.manage',
+  GUEST: 'guests.delete',
 };
 
 // The kinds the signed-in user may see.

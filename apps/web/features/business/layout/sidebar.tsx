@@ -13,6 +13,7 @@ import { useNotify } from '@/components/ui/notifications';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 import { announceFavouritesChanged, FAVOURITES_CHANGED } from '@/lib/favourites-events';
+import { useOutOfStockCount } from '@/features/inventory/use-out-of-stock-count';
 import { useBusinessSession } from '../business-session';
 import { useT } from '@/lib/i18n/language';
 import { classicNavGroups, NAV_GROUPS, navItemInUse } from './nav-config';
@@ -27,9 +28,14 @@ export interface SidebarProps {
   ready: boolean;
 }
 
+// Pages without a menu item of their own that highlight another item: the booking grids opened by the Reservations page's
+// "New reservation" button (owner request 2026-12-19).
+const MENU_PARENT: Record<string, string> = { '/room-reservation': '/reservations', '/group-reservation': '/reservations' };
+
 // True when the path is the item's page or one of its sub-pages.
 function isActive(pathname: string, href: string, exact = false): boolean {
-  return pathname === href || (!exact && pathname.startsWith(`${href}/`));
+  const matches = (path: string) => path === href || (!exact && path.startsWith(`${href}/`));
+  return matches(pathname) || (MENU_PARENT[pathname] !== undefined && matches(MENU_PARENT[pathname]));
 }
 
 // Shown above the sections (the Dashboard) or not in the sidebar at all (the Favourites page, on the phone bar).
@@ -51,6 +57,9 @@ export function Sidebar({ collapsed, isDesktop, mobileOpen, onCloseMobile, onTog
   const notify = useNotify();
   // Both themes show the group headings, which open and close their group (owner request 2026-12-04).
   const activeLocation = info?.locations.find((l) => l.id === info.activeLocationId);
+
+  // Items out of stock, as a red count on the Inventory menu (owner request 2026-12-21).
+  const outOfStock = useOutOfStockCount(ready && Boolean(info?.activeLocationId) && can('inventory.view'), `${info?.activeLocationId ?? ''} ${pathname}`);
 
   // The user's favourites; a choice just made shows at once, before the server answers.
   const favourites = useApiQuery<FavouritesResponse>(ready ? '/favourites' : null);
@@ -93,7 +102,7 @@ export function Sidebar({ collapsed, isDesktop, mobileOpen, onCloseMobile, onTog
       .map((item): ShellNavItem => {
         // A main menu keeps only the sub-menus the user may open, and is active when one of them is.
         const children = item.children?.filter((child) => can(child.permission)).map((child): ShellNavItem => ({ ...child, children: undefined, active: isActive(pathname, child.href, child.exact) }));
-        return children ? { ...item, children, active: children.some((child) => child.active) } : { ...item, children: undefined, active: isActive(pathname, item.href, item.exact) };
+        return children ? { ...item, children, active: children.some((child) => child.active) } : { ...item, children: undefined, active: isActive(pathname, item.href, item.exact), ...(item.href === '/inventory' && outOfStock > 0 ? { badge: outOfStock, badgeNote: `${outOfStock} ${outOfStock === 1 ? 'item' : 'items'} out of stock` } : {}) };
       })
       .filter((item) => !item.children || item.children.length > 0),
   }));

@@ -105,6 +105,8 @@ test.describe.serial('Check-in', () => {
     const gstin = editGuest.getByLabel('GST No (guest GSTIN, if any)');
     await gstin.fill('29abcde1234f1z5');
     await expect(gstin).toHaveValue('29ABCDE1234F1Z5');
+    await editGuest.getByLabel('Company name').fill('Rao Traders');
+    await editGuest.getByLabel('Company address').fill('12 MG Road, Kochi');
     await editGuest.getByRole('button', { name: 'Save changes' }).click();
     await expect(editGuest).toBeHidden();
     await expect(guestStep).not.toContainText('ID type missing');
@@ -143,19 +145,20 @@ test.describe.serial('Check-in', () => {
     await expect(upload.getByTestId('printer-scan')).toContainText('Scan folder: Scans');
     await upload.getByRole('button', { name: 'Use latest scan' }).click();
     await expect(upload.getByRole('img', { name: 'Latest scan' })).toBeVisible();
-    await expect(upload).toContainText('Selected: scan-newest.png');
+    await expect(upload.getByTestId('document-box').first()).toContainText('scan-newest.png');
     await expect(upload.getByText(/more than 10 minutes old/)).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath('printer-scan.png') });
     await upload.getByRole('button', { name: 'Upload', exact: true }).click();
     await expect(upload).toBeHidden();
     await expect(guestStep.getByRole('list', { name: 'Uploaded ID documents' })).toContainText('scan-newest.webp');
 
-    // At check-in the ID is added in two ways only, from the computer or a printer scan (owner request 2026-11-30: "use
-    // two options for guest id upload on checkin"); the camera scan stays on the guest page (guest-documents.spec.ts).
+    // The ID is added from the computer or a printer scan, or with the "Camera upload" switch (owner request 2026-12-21,
+    // from a check-in screenshot; tried in guest-documents.spec.ts), as a front and a back.
     await guestStep.getByRole('button', { name: 'Upload ID document' }).click();
     const ways = upload.getByRole('group', { name: 'How to add the ID' }).getByRole('button');
     await expect(ways).toHaveText([/Upload from computer$/, /Scan using printer$/]);
-    await expect(upload.getByRole('button', { name: 'Scan with camera' })).toHaveCount(0);
+    await expect(upload.getByRole('switch', { name: 'Camera upload' })).toHaveAttribute('aria-checked', 'false');
+    await expect(upload.getByTestId('document-box')).toHaveText([/^Upload Passport front/, /^Upload Passport back/]);
     await upload.getByRole('button', { name: 'Cancel' }).click();
     await expect(upload).toBeHidden();
 
@@ -190,6 +193,8 @@ test.describe.serial('Check-in', () => {
     await expect(card).toContainText(`${checkedInRoom} · Deluxe`);
     await expect(card).toContainText('Business');
     await expect(card).toContainText('GST No (guest GSTIN)29ABCDE1234F1Z5');
+    await expect(card).toContainText('Company nameRao Traders');
+    await expect(card).toContainText('Company address12 MG Road, Kochi');
     await expect(card).toContainText('Card ₹1,000.00');
     await expect(card).toContainText('Outstanding balance');
     await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
@@ -367,10 +372,9 @@ test.describe.serial('Check-in', () => {
     await add.getByRole('button', { name: 'Scan using printer' }).click();
     await add.getByRole('button', { name: 'Choose scan folder' }).click();
     await add.getByRole('button', { name: 'Use latest scan' }).click();
-    const chosen = add.getByRole('list', { name: 'Chosen ID files' });
-    await expect(chosen.getByRole('listitem')).toHaveCount(2);
-    await expect(chosen).toContainText('national-id.png');
-    await expect(chosen).toContainText('national-id-back.png');
+    const chosen = add.getByTestId('document-box');
+    await expect(chosen.nth(0)).toContainText('national-id.png');
+    await expect(chosen.nth(1)).toContainText('national-id-back.png');
     await add.getByRole('button', { name: 'Add guest' }).click();
     await expect(add).toBeHidden();
     await expect(page.getByRole('region', { name: 'Guest and ID' })).toContainText(walkInName);

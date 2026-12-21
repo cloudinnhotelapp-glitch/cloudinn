@@ -1,6 +1,6 @@
 // Maintenance endpoints (owner request 2026-11-29), always for the session's active location; Admins, Managers, and
 // Receptionists ("maintenance.manage").
-import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
@@ -103,6 +103,13 @@ export class MaintenanceController {
   @ApiOperation({ summary: 'Rooms an issue can be registered for' })
   rooms(@CurrentBusinessUser() auth: BusinessAuthContext): Promise<MaintenanceRoomOption[]> {
     return this.maintenance.rooms(businessPropertyScope(auth));
+  }
+
+  @Delete('issues/:issueId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Delete an issue (an open one no longer keeps its room out of service)' })
+  remove(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('issueId', ParseUUIDPipe) issueId: string, @Req() req: Request): Promise<void> {
+    return this.maintenance.remove(businessPropertyScope(auth), issueId, businessUserActor(auth, getClientMeta(req)));
   }
 
   @Post('issues')

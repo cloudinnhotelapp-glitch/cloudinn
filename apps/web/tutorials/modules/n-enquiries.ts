@@ -361,9 +361,9 @@ export const enquiries: TutorialScript[] = [
         },
       },
       {
-        en: 'Make the reservation as usual, in Reservations or Room Reservation, with the customer as a new guest. The reservation videos show how.',
-        ml: 'Reservations-ലോ Room Reservation-ലോ കസ്റ്റമറെ പുതിയ അതിഥിയായി ചേർത്ത് സാധാരണ പോലെ റിസർവേഷൻ എടുക്കുക. എങ്ങനെയെന്ന് റിസർവേഷൻ വീഡിയോകളിൽ കാണാം.',
-        run: (d) => d.point(nav(d.page).getByRole('link', { name: 'Room Reservation', exact: true }), 'Room Reservation', 2600),
+        en: 'Make the reservation as usual, in Reservations with New reservation, with the customer as a new guest. The reservation videos show how.',
+        ml: 'Reservations-ൽ New reservation ഉപയോഗിച്ച് കസ്റ്റമറെ പുതിയ അതിഥിയായി ചേർത്ത് സാധാരണ പോലെ റിസർവേഷൻ എടുക്കുക. എങ്ങനെയെന്ന് റിസർവേഷൻ വീഡിയോകളിൽ കാണാം.',
+        run: (d) => d.point(nav(d.page).getByRole('link', { name: 'Reservations', exact: true }), 'Reservations', 2600),
       },
       {
         en: 'Then, back in Enquiries, open the row’s actions, and choose Mark booked.',

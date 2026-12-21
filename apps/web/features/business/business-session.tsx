@@ -8,7 +8,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { SUBSCRIPTION_PAGE_PATH, type AppLanguage, type BusinessSessionInfo, type Permission, type UiStyle } from '@hms/shared';
+import { SUBSCRIPTION_PAGE_PATH, type AppLanguage, type BusinessFeatureKey, type BusinessSessionInfo, type Permission, type UiStyle } from '@hms/shared';
 import { useNotify } from '@/components/ui/notifications';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { ErrorState, LoadingState } from '@/components/ui/states';
@@ -41,6 +41,9 @@ interface BusinessSession {
   locationEpoch: number;
   setInfo: (info: BusinessSessionInfo) => void;
   can: (permission: Permission) => boolean;
+  /** Whether the Super Admin has the feature on for this business; sections of a feature that is off are left out for
+   *  every role (owner request 2026-12-21). */
+  hasFeature: (feature: BusinessFeatureKey) => boolean;
   switchLocation: (locationId: string) => Promise<void>;
   /** Whether the dark theme is showing, and the action that switches it. */
   darkTheme: boolean;
@@ -270,8 +273,11 @@ export function BusinessSessionProvider({ children, initialInfo = null }: { chil
   const status: BusinessSessionStatus = loadError ? 'error' : !info ? 'loading' : redirect || leaving ? 'redirecting' : 'ready';
   // The user's own permissions from the server: the role's defaults with the Super Admin's changes (owner request 2026-12-05).
   const can = (permission: Permission) => (info ? info.user.permissions.includes(permission) : false);
+  // An API from before 2026-12-21 (the web app and the API are deployed separately) does not send the list; everything is
+  // shown then, as before.
+  const hasFeature = (feature: BusinessFeatureKey) => (info ? ((info.features as BusinessFeatureKey[] | undefined)?.includes(feature) ?? true) : false);
   return (
-    <SessionContext.Provider value={{ info, status, loadError, retry, locationEpoch, setInfo, can, switchLocation, darkTheme, toggleTheme, uiStyle, setUiStyle, setLanguage, logout }}>
+    <SessionContext.Provider value={{ info, status, loadError, retry, locationEpoch, setInfo, can, hasFeature, switchLocation, darkTheme, toggleTheme, uiStyle, setUiStyle, setLanguage, logout }}>
       {/* The user's language while the business app is open (the browser's last choice until the session loads). */}
       <LanguageScope language={info?.user.language} />
       {children}

@@ -68,6 +68,7 @@ const BUSINESS_KIND_PERMISSIONS: Record<(typeof BUSINESS_ARCHIVED_KINDS)[number]
   ADVERTISEMENT: 'ads.delete',
   RESERVATION: 'reservations.delete',
   PAYOUT: 'payouts.manage',
+  GUEST: 'guests.delete',
 };
 
 // The kinds a hotel user may see.

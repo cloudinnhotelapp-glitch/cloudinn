@@ -91,7 +91,7 @@ test.describe.serial('Guest ID documents', () => {
     await expect(popup.getByText('The file’s content does not match its name or type. Upload the original JPG, PNG, or PDF file.')).toBeVisible();
 
     await popup.getByLabel('File').setInputFiles({ name: 'licence.pdf', mimeType: 'application/pdf', buffer: PDF });
-    await expect(popup.getByText('Selected: licence.pdf')).toBeVisible();
+    await expect(popup.getByTestId('document-box').first()).toContainText('licence.pdf');
     await page.screenshot({ path: testInfo.outputPath('document-upload-popup.png') });
     await popup.getByRole('button', { name: 'Upload', exact: true }).click();
     await expect(popup).toBeHidden();
@@ -164,14 +164,14 @@ test.describe.serial('Guest ID documents', () => {
     await phone.close();
   });
 
-  // Proves the ID can be scanned with a camera from the guest page (owner request 2026-11-29; at check-in only the
-  // computer and printer options are offered, owner request 2026-11-30).
+  // Proves the ID can be photographed with the "Camera upload" switch (owner requests 2026-11-29 and 2026-12-21), front and
+  // back, and that both are saved.
   test('scans an ID with a camera from the guest page', async () => {
     await page.goto(guestUrl);
     const panel = page.getByRole('region', { name: 'ID documents' });
     const upload = page.getByRole('dialog', { name: 'Upload ID document' });
     await panel.getByRole('button', { name: 'Upload ID document' }).click();
-    await expect(upload.getByRole('group', { name: 'How to add the ID' }).getByRole('button')).toHaveText([/Upload from computer$/, /Scan using printer$/, /Scan with camera$/]);
+    await expect(upload.getByRole('group', { name: 'How to add the ID' }).getByRole('button')).toHaveText([/Upload from computer$/, /Scan using printer$/]);
     await upload.getByRole('button', { name: 'Cancel' }).click();
     // Scan the ID with a camera instead (owner request 2026-11-29): live view, capture, retake, capture again, upload;
     // the camera stops when the popup closes. Chrome's simulated test camera ends by itself after about 1.5 seconds and
@@ -200,18 +200,28 @@ test.describe.serial('Guest ID documents', () => {
       (window as unknown as { __liveTracks: () => number }).__liveTracks = () => live.filter((track) => track.readyState === 'live').length;
     });
     await panel.getByRole('button', { name: 'Upload ID document' }).click();
-    await upload.getByRole('button', { name: 'Scan with camera' }).click();
+    await upload.getByRole('switch', { name: 'Camera upload' }).click();
     const camera = upload.getByLabel('Camera view');
     await expect.poll(() => camera.evaluate((el: HTMLVideoElement) => el.videoWidth)).toBeGreaterThan(0);
     await upload.getByRole('button', { name: 'Capture' }).click();
-    await expect(upload.getByRole('img', { name: 'Scanned ID' })).toBeVisible();
-    await upload.getByRole('button', { name: 'Retake' }).click();
+    // The picture fills the front box; choosing the box again takes a new one.
+    const boxes = upload.getByTestId('document-box');
+    await expect(boxes.first().getByRole('img', { name: /front: preview$/ })).toBeVisible();
+    await expect(camera).toHaveCount(0);
+    await boxes.first().getByRole('img').click();
     await expect.poll(() => upload.getByLabel('Camera view').evaluate((el: HTMLVideoElement) => el.videoWidth)).toBeGreaterThan(0);
     await upload.getByRole('button', { name: 'Capture' }).click();
-    await expect(upload).toContainText(/Selected: id-scan-\d{14}\.jpg/);
-        await upload.getByRole('button', { name: 'Upload', exact: true }).click();
+    await expect(boxes.first()).toContainText(/id-scan-\d{14}\.jpg/);
+    const before = await panel.getByRole('list', { name: 'Uploaded ID documents' }).getByRole('listitem').count();
+    await boxes.nth(1).getByRole('button', { name: /back/ }).click();
+    await expect.poll(() => upload.getByLabel('Camera view').evaluate((el: HTMLVideoElement) => el.videoWidth)).toBeGreaterThan(0);
+    await upload.getByRole('button', { name: 'Capture' }).click();
+    await expect(boxes.nth(1)).toContainText(/id-scan-\d{14}\.jpg/);
+    await page.screenshot({ path: test.info().outputPath('camera-upload.png') });
+    await upload.getByRole('button', { name: 'Upload', exact: true }).click();
     await expect(upload).toBeHidden();
     await expect(panel.getByRole('list', { name: 'Uploaded ID documents' })).toContainText(/id-scan-\d{14}\.webp/);
+    await expect(panel.getByRole('list', { name: 'Uploaded ID documents' }).getByRole('listitem')).toHaveCount(before + 2);
     expect(await page.evaluate(() => document.querySelectorAll('video').length)).toBe(0);
     // The camera itself is turned off, not just hidden.
     expect(await page.evaluate(() => (window as unknown as { __liveTracks: () => number }).__liveTracks())).toBe(0);

@@ -173,6 +173,11 @@ describe('Guests (e2e)', () => {
     expect(taxed.body.gstin).toBe('29ABCDE1234F1Z5');
     await as('RECEPTIONIST').post('/guests', { fullName: `GST ${tag}`, phone: MOBILE, idDocumentType: 'PASSPORT', gstin: '12345' }).expect(400);
     expect((await as('RECEPTIONIST').patch(`/guests/${taxed.body.id}`, { gstin: null }).expect(200)).body.gstin).toBeNull();
+    // The company (owner request 2026-12-21): trimmed, optional, cleared with an empty value.
+    const staff = await as('RECEPTIONIST').post('/guests', { fullName: `Company ${tag}`, phone: MOBILE, idDocumentType: 'PASSPORT', companyName: '  Rao Traders ', companyAddress: '12 MG Road, Kochi' }).expect(201);
+    expect(staff.body).toMatchObject({ companyName: 'Rao Traders', companyAddress: '12 MG Road, Kochi' });
+    expect((await as('RECEPTIONIST').patch(`/guests/${staff.body.id}`, { companyAddress: '' }).expect(200)).body).toMatchObject({ companyName: 'Rao Traders', companyAddress: null });
+    await as('RECEPTIONIST').patch(`/guests/${staff.body.id}`, { companyName: 'x'.repeat(161) }).expect(400);
     // A guest without extra IDs has an empty list.
     expect((await as('RECEPTIONIST').post('/guests', { fullName: `One ID ${tag}`, phone: MOBILE, idDocumentType: 'PASSPORT' }).expect(201)).body.otherIds).toEqual([]);
     // Refused: no number, a wrong type, a short Aadhaar, the same ID twice, more than 4.

@@ -115,6 +115,52 @@ test.describe.serial('Location Details in Settings', () => {
     await expect(again.getByLabel('Keep photos for (days)')).toHaveValue('90');
   });
 
+  // Proves the Staff Attendance settings are shown only while the business has the Attendance feature (owner request
+  // 2026-12-21), and that saving without them keeps the saved area and rules.
+  test('hides Staff Attendance while the Attendance feature is off', async ({ page, browser }, testInfo) => {
+    const consolePage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await consolePage.goto('/super-admin/login');
+    await consolePage.getByLabel('Email').fill(fixture().consoleAdmin.email);
+    await consolePage.getByLabel('Password', { exact: true }).fill(fixture().consoleAdmin.password);
+    await consolePage.getByRole('button', { name: 'Log in' }).click();
+    await expect(consolePage).toHaveURL(/\/super-admin$/);
+    // Switches the business's Attendance feature on or off, as the Super Admin.
+    const switchAttendance = async (on: boolean) => {
+      await consolePage.goto(`/super-admin/businesses/${locationSettings.businessId}?step=features`);
+      const attendance = consolePage.getByRole('list', { name: 'Features' }).getByRole('switch', { name: 'Attendance', exact: true });
+      await expect(attendance).toHaveAttribute('aria-checked', String(!on));
+      await attendance.click();
+      await consolePage.getByRole('button', { name: 'Save features' }).click();
+      await consolePage.getByRole('dialog', { name: /^Save features for / }).getByRole('button', { name: 'Save features' }).click();
+      await expect(consolePage.getByText('Features saved.')).toBeVisible();
+    };
+
+    await switchAttendance(false);
+    await openSettings(page, locationSettings.users.ADMIN);
+    const card = page.getByRole('region', { name: 'Location Details' });
+    await expect(card.getByLabel('Grace Minutes')).toBeVisible();
+    await expect(card.getByRole('group', { name: 'Staff Attendance' })).toHaveCount(0);
+    await expect(card.getByLabel('Attendance latitude')).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('settings-attendance-off.png'), fullPage: true });
+    await card.getByLabel('Address').fill('14 MG Road, Bengaluru');
+    const saving = page.waitForResponse((response) => response.url().endsWith('/api/v1/location') && response.request().method() === 'PATCH');
+    await card.getByRole('button', { name: 'Save Location Details' }).click();
+    const saved = await saving;
+    expect(saved.status()).toBe(200);
+    expect(Object.keys(saved.request().postDataJSON() as object).filter((key) => key.startsWith('attendance'))).toEqual([]);
+
+    // Switched on again: the settings are back with the values saved before.
+    await switchAttendance(true);
+    await consolePage.close();
+    await page.reload();
+    await expect(card.getByLabel('Address')).toHaveValue('14 MG Road, Bengaluru');
+    const attendance = card.getByRole('group', { name: 'Staff Attendance' });
+    await expect(attendance.getByLabel('Attendance latitude')).toHaveValue('9.931233');
+    await expect(attendance.getByLabel('Allowed radius (metres)')).toHaveValue('150');
+    await expect(attendance.getByLabel('Shift start')).toHaveValue('09:00');
+    await expect(attendance.getByLabel('Punch-out policy')).toHaveValue('ANY_LOCATION');
+  });
+
   // Proves Managers and Receptionists keep Property Setup but get no Location Details (and no Change Password card since
   // owner request 2026-12-11: the password is changed from the account menu).
   for (const role of ['MANAGER', 'RECEPTIONIST'] as const) {

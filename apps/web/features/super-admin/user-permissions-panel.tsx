@@ -7,6 +7,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   PERMISSIONS,
   PERMISSION_GROUPS,
@@ -19,6 +20,7 @@ import {
 } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { FormErrors } from '@/components/ui/fields';
+import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 import { titleCase } from '@/lib/format';
@@ -30,11 +32,17 @@ export interface UserPermissionsPanelProps {
   endpoint: string;
   /** The permissions the signed-in person may change; all configurable ones when left out (the Super Admin). */
   editable?: readonly Permission[];
+  /** Permissions left out of the list (features that are off for the business); their saved values are kept. */
+  hidden?: readonly Permission[];
+  /** One card of groups that open and close (Staff Permissions), instead of a grid of cards. */
+  sections?: boolean;
+  /** Where to put the buttons instead of below the groups (the page header; null until it is on the page). */
+  actionsTarget?: HTMLElement | null;
   onSaved: () => void;
 }
 
 // Renders the grouped checkboxes with Save and "Use role defaults".
-export function UserPermissionsPanel({ user, endpoint, editable, onSaved }: UserPermissionsPanelProps) {
+export function UserPermissionsPanel({ user, endpoint, editable, hidden, sections = false, actionsTarget, onSaved }: UserPermissionsPanelProps) {
   const notify = useNotify();
   const defaults = useMemo(() => rolePermissions(user.role), [user.role]);
   const saved = useMemo(() => effectivePermissions(user.role, user), [user]);
@@ -44,7 +52,8 @@ export function UserPermissionsPanel({ user, endpoint, editable, onSaved }: User
   const role = titleCase(user.role);
   const canEdit = (permission: Permission) => !editable || editable.includes(permission);
   const changed = (permission: Permission) => chosen.includes(permission) !== defaults.includes(permission);
-  const listed = PERMISSION_GROUPS.flatMap((group) => group.permissions);
+  const groups = PERMISSION_GROUPS.map((group) => ({ ...group, permissions: group.permissions.filter(({ permission }) => !hidden?.includes(permission)) })).filter((group) => group.permissions.length > 0);
+  const listed = groups.flatMap((group) => group.permissions);
   const changes = listed.filter(({ permission }) => changed(permission)).length;
   const editableChanges = listed.filter(({ permission }) => canEdit(permission) && changed(permission)).length;
   const someLocked = listed.some(({ permission }) => !canEdit(permission));
@@ -73,8 +82,50 @@ export function UserPermissionsPanel({ user, endpoint, editable, onSaved }: User
     }
   }
 
+  // One permission's checkbox, with an Added or Removed tag when it differs from the role.
+  const item = ({ permission, label }: { permission: Permission; label: string }) => {
+    const on = chosen.includes(permission);
+    const isChanged = changed(permission);
+    const locked = !canEdit(permission);
+    return (
+      // The Added/Removed tag sits beside the label, so the checkbox is named by the permission alone.
+      <div key={permission} className="flex items-start gap-2 text-sm">
+        <label className={`flex min-w-0 flex-1 items-start gap-2 ${locked ? 'text-slate-400 dark:text-slate-500' : ''}`}>
+          <input type="checkbox" className="mt-0.5 accent-brand-600" checked={on} disabled={locked || busy} onChange={(e) => toggle(permission, e.target.checked)} />
+          <span className="min-w-0 flex-1">{label}</span>
+        </label>
+        {isChanged && (
+          <span
+            data-testid={`permission-change-${permission}`}
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${on ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300'}`}
+          >
+            {on ? 'Added' : 'Removed'}
+          </span>
+        )}
+      </div>
+    );
+  };
+  const saveButton = (
+    <Button onClick={() => void save(chosen)} busy={busy} disabled={!dirty}>
+      Save permissions
+    </Button>
+  );
+  const defaultsButton = (
+    <Button variant="secondary" onClick={resetToDefaults} disabled={busy || editableChanges === 0}>
+      Use {role} defaults
+    </Button>
+  );
+
   return (
-    <section aria-labelledby="permissions-heading" className="flex flex-col gap-3">
+    <section aria-labelledby="permissions-heading" className={`flex flex-col gap-3 ${sections ? 'ui-card p-4 sm:p-5' : ''}`}>
+      {actionsTarget &&
+        createPortal(
+          <>
+            {defaultsButton}
+            {saveButton}
+          </>,
+          actionsTarget,
+        )}
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 id="permissions-heading" className="ui-section-title">
           Permissions
@@ -88,44 +139,47 @@ export function UserPermissionsPanel({ user, endpoint, editable, onSaved }: User
         user’s next action.
         {someLocked && ' Greyed-out items are outside your own permissions, so only the Super Admin can change them.'}
       </p>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {PERMISSION_GROUPS.map((group) => (
-          <fieldset key={group.title} className="ui-card flex flex-col gap-2 p-4">
-            <legend className="px-1 text-sm font-semibold text-slate-700 dark:text-slate-200">{group.title}</legend>
-            {group.permissions.map(({ permission, label }) => {
-              const on = chosen.includes(permission);
-              const isChanged = changed(permission);
-              const locked = !canEdit(permission);
-              return (
-                // The Added/Removed tag sits beside the label, so the checkbox is named by the permission alone.
-                <div key={permission} className="flex items-start gap-2 text-sm">
-                  <label className={`flex min-w-0 flex-1 items-start gap-2 ${locked ? 'text-slate-400 dark:text-slate-500' : ''}`}>
-                    <input type="checkbox" className="mt-0.5" checked={on} disabled={locked || busy} onChange={(e) => toggle(permission, e.target.checked)} />
-                    <span className="min-w-0 flex-1">{label}</span>
-                  </label>
-                  {isChanged && (
-                    <span
-                      data-testid={`permission-change-${permission}`}
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${on ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300'}`}
-                    >
-                      {on ? 'Added' : 'Removed'}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </fieldset>
-        ))}
-      </div>
+      {sections ? (
+        // The groups scroll with the page (owner report 2026-12-21 "fix this page scroll issue": a scroll area of their own
+        // let the hidden legends stretch the page below the app).
+        <div className="flex flex-col gap-3">
+          {groups.map((group) => (
+            <details key={group.title} open className="group relative rounded-xl border border-slate-200 dark:border-slate-700">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm font-bold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-white [&::-webkit-details-marker]:hidden">
+                {group.title}
+                <Icon name="chevronDown" className="h-5 w-5 text-slate-500 transition-transform group-open:rotate-180" />
+              </summary>
+              <fieldset className="m-0 grid min-w-0 grid-cols-1 gap-x-6 gap-y-2.5 border-0 border-t border-slate-100 p-4 sm:grid-cols-2 xl:grid-cols-3 dark:border-slate-800">
+                <legend className="sr-only">{group.title}</legend>
+                {group.permissions.map(item)}
+              </fieldset>
+            </details>
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {groups.map((group) => (
+            <fieldset key={group.title} className="ui-card flex flex-col gap-2 p-4">
+              <legend className="px-1 text-sm font-semibold text-slate-700 dark:text-slate-200">{group.title}</legend>
+              {group.permissions.map(item)}
+            </fieldset>
+          ))}
+        </div>
+      )}
       <FormErrors messages={errors} />
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => void save(chosen)} busy={busy} disabled={!dirty}>
-          Save permissions
-        </Button>
-        <Button variant="secondary" onClick={resetToDefaults} disabled={busy || editableChanges === 0}>
-          Use {role} defaults
-        </Button>
-      </div>
+      {actionsTarget === undefined ? (
+        <div className="flex flex-wrap gap-2">
+          {saveButton}
+          {defaultsButton}
+        </div>
+      ) : (
+        // The header scrolls away on a long list, so once something changed a Save stays at the bottom of the screen.
+        dirty && (
+          <Button className="sticky bottom-24 z-10 self-start shadow-lg sm:bottom-4" onClick={() => void save(chosen)} busy={busy}>
+            Save changes
+          </Button>
+        )
+      )}
     </section>
   );
 }

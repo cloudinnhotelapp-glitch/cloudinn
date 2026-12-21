@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import type { HelpArticleCategory, HelpArticleSummary } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { SearchField, compactInputClass } from '@/components/ui/fields';
 import { useNotify } from '@/components/ui/notifications';
@@ -79,7 +80,15 @@ export function ArticleLibraryView() {
         {data && data.length === 0 && <EmptyState icon="article" message="No articles match these filters." hint="Add an article to start the Knowledge Base." />}
         {data && data.length > 0 && (
           <div className="ui-table-wrap">
-            <table className="ui-table" aria-label="Help articles">
+            <DataTable
+              aria-label="Help articles"
+              bulkDelete={{
+                kind: ['article', 'articles'],
+                rows: data.map((article) => ({ id: article.id, name: article.title, path: `/super-admin/help-articles/${article.id}` })),
+                description: 'Business users will no longer see them.',
+                onDeleted: reload,
+              }}
+            >
               <thead>
                 <tr>
                   <th>Article</th>
@@ -124,7 +133,7 @@ export function ArticleLibraryView() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
       </div>

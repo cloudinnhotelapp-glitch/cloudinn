@@ -92,7 +92,7 @@ export interface RegistrationCard {
     extraBeds: number;
     nights: number;
   };
-  travel: { arrivingFrom: string | null; goingTo: string | null; purposeOfVisit: string | null; guestGstin: string | null };
+  travel: { arrivingFrom: string | null; goingTo: string | null; purposeOfVisit: string | null; guestGstin: string | null; companyName: string | null; companyAddress: string | null };
   /** This room's agreed charges for the stay (before tax). */
   roomCharges: { nightlyRate: string; extraBedRate: string; amount: string };
   /** The whole reservation's estimate and payments (a reservation may cover several rooms). */

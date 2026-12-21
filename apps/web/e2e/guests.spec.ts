@@ -63,17 +63,30 @@ test.describe.serial('Guest management', () => {
     // The mobile number is required (owner request 2026-11-19).
     await expect(popup.getByText('Enter the guest’s mobile number.')).toBeVisible();
 
-    // Two files chosen in two steps are both listed; one can be removed before saving.
+    // The front and back boxes (owner request 2026-12-21): two files chosen at once fill both, a third is added below, and
+    // one can be removed before saving. Removing the front leaves the back in its own box.
     const files = popup.getByLabel(/^ID files/);
     await files.setInputFiles([
       { name: 'passport-front.png', mimeType: 'image/png', buffer: PNG },
       { name: 'passport-back.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from([0])]) },
     ]);
-    await files.setInputFiles({ name: 'mistake.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from([0, 0])]) });
-    const chosen = popup.getByRole('list', { name: 'Chosen ID files' });
-    await expect(chosen.getByRole('listitem')).toHaveCount(3);
+    const boxes = popup.getByTestId('document-box');
+    await expect(boxes).toHaveCount(2);
+    // The message about a missing file goes once one is chosen.
+    await expect(popup.getByText('Upload at least one ID file (JPG, PNG, or PDF).')).toBeHidden();
+    await expect(boxes.nth(0)).toContainText('passport-front.png');
+    await expect(boxes.nth(1)).toContainText('passport-back.png');
+    await expect(boxes.nth(0).getByRole('img', { name: /preview$/ })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('id-boxes.png') });
+    await popup.getByLabel('Add more pages').setInputFiles({ name: 'mistake.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from([0, 0])]) });
+    await expect(popup.getByRole('list', { name: 'More files' }).getByRole('listitem')).toHaveCount(1);
     await popup.getByRole('button', { name: 'Remove mistake.png' }).click();
-    await expect(chosen.getByRole('listitem')).toHaveCount(2);
+    await expect(popup.getByRole('list', { name: 'More files' })).toHaveCount(0);
+    await popup.getByRole('button', { name: 'Remove passport-front.png' }).click();
+    await expect(boxes.nth(0)).toContainText('Click to upload or drag and drop');
+    await expect(boxes.nth(1)).toContainText('passport-back.png');
+    await files.setInputFiles({ name: 'passport-front.png', mimeType: 'image/png', buffer: PNG });
+    await expect(boxes.nth(0)).toContainText('passport-front.png');
 
     await popup.getByLabel('Full name').fill(guestName);
     await popup.getByLabel('Email address').fill(email);
@@ -122,6 +135,10 @@ test.describe.serial('Guest management', () => {
     await popup.getByRole('button', { name: 'Add guest' }).click();
     await expect(popup.getByText('Enter a valid GST No: 15 characters, for example 29ABCDE1234F1Z5.')).toBeVisible();
     await popup.getByLabel('GST No (guest GSTIN, if any)').fill('32aaacb1234c1zd');
+    // The guest's company (owner request 2026-12-21).
+    await popup.getByLabel('Company name').fill('Rao Traders');
+    await popup.getByLabel('Company address').fill('12 MG Road, Kochi');
+    await popup.getByLabel('Company address').scrollIntoViewIfNeeded();
     await popup.getByLabel('Notes').fill('Prefers a quiet room.');
     await page.screenshot({ path: testInfo.outputPath('guest-add-popup.png') });
     await popup.getByRole('button', { name: 'Add guest' }).click();
@@ -141,6 +158,8 @@ test.describe.serial('Guest management', () => {
     await expect(identification).toContainText('ID 2Aadhaar 234567890123');
     await expect(identification).toContainText('GST No (GSTIN)32AAACB1234C1ZD');
     await expect(page.getByRole('region', { name: 'Contact' })).toContainText('21 Apr 1990');
+    await expect(page.getByRole('region', { name: 'Contact' })).toContainText('Company nameRao Traders');
+    await expect(page.getByRole('region', { name: 'Contact' })).toContainText('Company address12 MG Road, Kochi');
     await expect(page.getByRole('region', { name: 'Contact' })).toContainText('+971 50 123 4567');
     await expect(page.getByRole('region', { name: 'Restricted notes' })).toContainText('Prefers a quiet room.');
     await page.screenshot({ path: testInfo.outputPath('guest-detail.png'), fullPage: true });
@@ -191,7 +210,7 @@ test.describe.serial('Guest management', () => {
     await expect(how.getByRole('button', { name: 'Upload from computer' })).toHaveAttribute('aria-pressed', 'true');
     await expect(how.getByRole('button', { name: 'Scan using printer' })).toBeVisible();
     await popup.getByLabel('ID files (optional)').setInputFiles({ name: 'id-back-later.png', mimeType: 'image/png', buffer: PNG });
-    await expect(popup.getByRole('list', { name: 'Chosen ID files' })).toContainText('id-back-later.png');
+    await expect(popup.getByTestId('document-box').first()).toContainText('id-back-later.png');
     await popup.getByRole('button', { name: 'Save changes' }).click();
     await expect(popup).toBeHidden();
     await expect(page.getByText(`Guest ${guestName} saved.`)).toBeVisible();

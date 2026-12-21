@@ -86,6 +86,12 @@ test('reminds in a popup, snoozes, starts the work, and marks a one-off done', a
   await expect(popup.getByTestId('maintenance-reminder-102')).toBeVisible();
   await expect(popup.getByTestId('maintenance-reminder-101')).toHaveCount(0);
 
+  // It opens in the centre of the screen, not as a right-side panel (owner request 2026-12-21).
+  const desktopBox = await popup.boundingBox();
+  expect(Math.abs(desktopBox!.x + desktopBox!.width / 2 - 720)).toBeLessThanOrEqual(1);
+  expect(Math.abs(desktopBox!.y + desktopBox!.height / 2 - 450)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath('maintenance-reminder-centred.png') });
+
   // The popup fits a phone screen.
   await page.setViewportSize({ width: 390, height: 844 });
   const box = await popup.boundingBox();

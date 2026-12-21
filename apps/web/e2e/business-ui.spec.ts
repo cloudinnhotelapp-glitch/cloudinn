@@ -163,7 +163,7 @@ test.describe('sidebar and dashboard', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInWithLocation(page, fixture().hotel.users.ADMIN);
     const footer = () => page.getByText(/Showing \d+ to \d+ of \d+ entries/).filter({ visible: true }).first();
-    for (const path of ['/staff-management', '/salary', '/attendance/report', '/guests', '/property/rooms']) {
+    for (const path of ['/staff-management', '/salary', '/attendance/manage/report', '/guests', '/property/rooms']) {
       await page.goto(path);
       await expect(footer(), path).toBeVisible();
     }
@@ -207,14 +207,15 @@ test.describe('sidebar and dashboard', () => {
     await expect(nav.getByRole('link', { name: 'Favourites', exact: true })).toHaveCount(0);
     await expect(nav.getByRole('button', { name: 'Dashboard', exact: true })).toHaveCount(0);
     await expect(nav.getByRole('group', { name: 'Favourites', exact: true })).toHaveCount(0);
-    // Reservations, Room Reservation, Group Reservation, and Walk-in Check-ins are plain menu items, with no "Reservation"
-    // sub-menu (owner decisions 2026-11-11 and 2026-11-12).
+    // Reservations and Walk-in Check-ins are plain menu items, with no "Reservation" sub-menu (owner decisions 2026-11-11 and
+    // 2026-11-12). Room Reservation and Group Reservation left the menu (owner request 2026-12-19): "New reservation" opens them.
     await expect(nav.getByRole('button', { name: 'Reservation', exact: true })).toHaveCount(0);
     for (const label of ['All Reservations', 'Book a Room', 'Group Booking']) await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
-    for (const label of ['Reservations', 'Room Reservation', 'Group Reservation', 'Check-in']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
+    for (const label of ['Room Reservation', 'Group Reservation']) await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
+    for (const label of ['Reservations', 'Check-in']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     // The Classic Theme's sections in the Modern Theme too (owner request 2026-12-13): after the Dashboard come Front Desk
-    // (Reservations, Check-in, Check-out, Guests, Enquiries, and for Admins Expenses), then Rooms (Room Reservation, Group Reservation, ...).
-    expect(menuLinks.slice(1, 8)).toEqual(['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries', '/payouts', '/room-reservation']);
+    // (Reservations, Check-in, Check-out, Guests, Enquiries, and for Admins Expenses), then Rooms (Room Availability, ...).
+    expect(menuLinks.slice(1, 8)).toEqual(['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries', '/payouts', '/availability']);
     // Guest Engagement (Spin Wheel Offers) is the last section of the menu, just above the pinned Help Center (owner
     // request 2026-12-13 "move this menu at bottom").
     const linksWithoutHelp = menuLinks.filter((href) => href !== '/help-center');
@@ -376,7 +377,7 @@ test.describe('sidebar and dashboard', () => {
 
   test('pagination bars join their tables on every list page', async ({ page }, testInfo) => {
     await signInWithLocation(page, fixture().hotel.users.ADMIN);
-    const pages = ['/guests', '/reservations', '/walk-ins', '/check-out', '/enquiries', '/property/rooms', '/property/floors', '/property/room-types', '/payouts', '/assets', '/attendance/report', '/salary', '/salary/report', '/staff-management', '/conference-hall', '/spin-wheel'];
+    const pages = ['/guests', '/reservations', '/walk-ins', '/check-out', '/enquiries', '/property/rooms', '/property/floors', '/property/room-types', '/payouts', '/assets', '/attendance/manage/report', '/salary', '/salary/report', '/staff-management', '/conference-hall', '/spin-wheel'];
     let joined = 0;
     for (const path of pages) {
       await page.goto(path);
@@ -444,7 +445,7 @@ test.describe('sidebar and dashboard', () => {
     for (const heading of ['Front Desk', 'Rooms', 'Housekeeping & Inventory', 'Marketing']) await expect(nav.getByRole('button', { name: heading, exact: true })).toHaveAttribute('aria-expanded', 'true');
     for (const link of ['Dashboard', 'Guests', 'Reservations', 'Housekeeping', 'Reports']) await expect(nav.getByRole('link', { name: link, exact: true })).toBeVisible();
     await expect(nav.getByRole('group', { name: 'Front Desk', exact: true }).getByRole('link')).toHaveText([/Reservations$/, /Check-in$/, /Check-out$/, /Guests$/, /Enquiries$/]);
-    await expect(nav.getByRole('group', { name: 'Rooms', exact: true }).getByRole('link').first()).toHaveAccessibleName('Room Reservation');
+    await expect(nav.getByRole('group', { name: 'Rooms', exact: true }).getByRole('link').first()).toHaveAccessibleName('Room Availability');
     await expect(nav.getByRole('group', { name: 'Housekeeping & Inventory', exact: true }).getByRole('link').first()).toHaveAccessibleName('Housekeeping');
     // Headings are plain grey text, not menu rows.
     const guestHeading = nav.getByRole('button', { name: 'Front Desk', exact: true });

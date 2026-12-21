@@ -36,7 +36,6 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   AvailabilityQueryDto,
   CancelReservationDto,
-  DeleteReservationDto,
   ReassignRoomDto,
   ReleaseRoomDto,
   CreateReservationDto,
@@ -593,11 +592,11 @@ export class ReservationsService {
     return this.get(access, id);
   }
 
-  // Deletes a reservation, walk-in check-in, or stay from the lists (owner request 2026-11-20; Admins, with a reason).
+  // Deletes a reservation, walk-in check-in, or stay from the lists (owner request 2026-11-20; Admins; a reason is optional since 2026-12-21).
   // Payments and audit entries are append-only, so nothing is physically removed: the reservation is marked deleted and
   // left out of every list, count, and report; its booked rooms are released, a guest still in house is taken out of
   // the room (the stay is closed and the room becomes vacant). Bills and payments stay as they are. Audited.
-  async remove(access: ReservationAccess, id: string, dto: DeleteReservationDto, actor: AuditActor): Promise<void> {
+  async remove(access: ReservationAccess, id: string, reason: string | null, actor: AuditActor): Promise<void> {
     const existing = await this.findOrThrow(access, id);
     await this.prisma.$transaction(async (tx) => {
       // Serialises with check-in, checkout, payments, room shifts, and extra beds on the same reservation.
@@ -605,7 +604,7 @@ export class ReservationsService {
       const now = new Date();
       const { count } = await tx.reservation.updateMany({
         where: { id, deletedAt: null },
-        data: { deletedAt: now, deletedByUserId: actor.businessUserId!, deletionReason: dto.reason },
+        data: { deletedAt: now, deletedByUserId: actor.businessUserId!, deletionReason: reason },
       });
       if (count === 0) throw new NotFoundException('Reservation not found.');
 
@@ -624,7 +623,7 @@ export class ReservationsService {
         // Their unpaid Food & Services charges are voided with the deletion reason (never billed).
         await tx.stayServiceCharge.updateMany({
           where: { stayId: { in: inHouse.map((room) => room.stay!.id) }, status: 'UNPAID' },
-          data: { status: 'VOIDED', voidedAt: now, voidReason: `Booking deleted: ${dto.reason}`.slice(0, 500), voidedByUserId: actor.businessUserId! },
+          data: { status: 'VOIDED', voidedAt: now, voidReason: reason ? `Booking deleted: ${reason}`.slice(0, 500) : 'Booking deleted', voidedByUserId: actor.businessUserId! },
         });
       }
       await this.audit.record(
@@ -638,7 +637,7 @@ export class ReservationsService {
             reservationNumber: existing.reservationNumber,
             status: existing.status,
             source: existing.source,
-            reason: dto.reason,
+            ...(reason ? { reason } : {}),
             rooms: rooms.map((room) => room.room.roomNumber),
             guestsTakenOut: inHouse.map((room) => room.room.roomNumber),
           },
@@ -760,9 +759,9 @@ export function assertPositive(amount: string, message: string): void {
   if (!new Prisma.Decimal(amount).gt(0)) throw new BadRequestException([message]);
 }
 
-// Checks the guest belongs to the business and returns its ID.
+// Checks the guest belongs to the business (and was not deleted) and returns its ID.
 export async function assertGuest(tx: Prisma.TransactionClient, access: ReservationAccess, guestId: string): Promise<string> {
-  const guest = await tx.guest.findFirst({ where: { id: guestId, businessId: access.businessId }, select: { id: true } });
+  const guest = await tx.guest.findFirst({ where: { id: guestId, businessId: access.businessId, archivedAt: null }, select: { id: true } });
   if (!guest) throw new NotFoundException('Guest not found.');
   return guest.id;
 }

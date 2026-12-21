@@ -4708,6 +4708,229 @@ Owner report (screen recording of the live site): "fix on mobile screen issue wh
 - **Not tested in real iPhone Safari** (not available here); please check after deploying.
 - Nothing committed, pushed, or deployed; stays local until the owner deploys.
 
+## 526. Staff documents migration applied to Neon (2026-12-19)
+
+Owner approved ("aplly staff document migration to neon"). `20261219100000_staff_documents` (additive: new `staff_documents` table and its indexes and foreign keys) was applied to the Neon production database with `prisma migrate deploy`. `migrate status` now reports the schema up to date (89 migrations). It was the only pending migration. No data was changed. The staff ID-proof code (note 521) can now be deployed; nothing was committed, pushed or deployed until the owner deploys.
+
+## 527. Room / Group Reservation removed from the menu; Single / Group buttons on the booking grid (2026-12-19)
+
+Owner request: "remove these menu from here and when i click new reservation two button on top single and group reservation".
+- `features/business/layout/nav-config.ts`: Room Reservation and Group Reservation are no longer menu items (removed from NAV_GROUPS and the Rooms section). Their header titles moved to EXTRA_TITLES, and `/room-reservation` and `/group-reservation` still open. They can still be added as Favourites.
+- `features/business/layout/sidebar.tsx`: MENU_PARENT keeps "Reservations" highlighted on the two grid pages.
+- `features/room-reservation/room-reservation-view.tsx`: a "Reservation type" bar under the title with two buttons, **Single Reservation** (/room-reservation) and **Group Reservation** (/group-reservation); the current one is highlighted. The Reservations page's "New reservation" button opens Single, as before.
+- Tutorials (`e-reservations.ts`, `n-enquiries.ts`): steps now say Reservations → New reservation (→ Group Reservation button). Videos are not re-recorded or published.
+- Tests updated: business-ui, classic-theme, room-reservation. Ran: web tsc + eslint clean; Playwright room-reservation 6/6, business-ui 16/16, classic-theme 4/4, reservations 9/9.
+Nothing was committed, pushed or deployed until the owner deploys.
+
+## 528. Popups slide in from the right (2026-12-19)
+
+Owner request: "site wide all popup display rightside slide instead of center display".
+- `app/globals.css`: new `dialog.ui-drawer` rule. A full-height panel fixed to the right edge, sliding in over 280 ms with the backdrop fading in. It keeps each popup's own max-w width, is full width on phones, is rounded on the left (16px; 6px in Classic), and is still when reduced motion is set.
+- Switched to it: the shared `ConfirmDialog` (used by ~74 screens; forms, and also delete/danger confirmations, now vertically centred in the panel), plus the custom popups in app-feedback, asset documents, room status board, guest documents, inventory, stay services and maintenance reminders. Inner wrappers use `h-full` instead of `max-h-[90vh]`, so the body still scrolls with the header and buttons fixed.
+- Not changed on purpose: the login role chooser, the public website's pay window (all-in-one), the full-screen subscription block and the AI voice call.
+- Tests: `listing-ui` now expects a right-edge, full-height panel rounded on the left; `app-feedback` measures after the slide finishes.
+- Ran: web tsc + eslint clean; Playwright app-feedback 3/3, assets 3, business-ui 16, classic-theme 4, guest-documents 7, inventory 4, maintenance 1, maintenance-reminders 1, mobile-layout 2, room-dashboard 5, staff-portal 11, reservations 9, room-reservation 6, listing-ui 11/11, super-admin-ui 11, housekeeping 4, property-setup 10, food-services 2 — all passed.
+Nothing was committed, pushed or deployed until the owner deploys.
+
+## 529. List first, then "Add" opens the form in a side panel (site-wide) (2026-12-19)
+
+Owner request: "when click expenses display list first then add button to add form use this flow site wide check and do".
+- New `components/ui/form-drawer.tsx` (FormDrawer): the right-side slide-in panel from note 528 (title, close button, scrolling body) that holds a page's own form. Its content is mounted only while open.
+- Checked every page that opened on an inline form above its list. Converted:
+  - **Expenses** (`payouts-view.tsx`): the list first; the **New expense** button (not "Add expense", which is the name of the "+" next to the Expense dropdown) and each row's Edit open the form. Save or Cancel closes it.
+  - **Staff Registration** (`staff-management-view.tsx`): **Add staff** button; Edit opens the panel ("Edit <name>"); Cancel replaces "Cancel edit". The ID-proof retry flow from note 521 stays in the open panel.
+  - **Staff Settings** (`staff-settings-view.tsx`, `staff-shift-settings.tsx`, `basic-salary-settings.tsx`): SettingsPanel takes an `action`, and PanelAddButton was added. **Add department**, **Add designation**, **Add leave setting** (row Edit opens it too), **Add shift**, **Set salary** (row Edit opens it too).
+  - **Maintenance** (`maintenance-view.tsx`): **Register issue** button at the top; the form opens in the panel.
+- Left as they are: Assign Shift and Shift Details (a form-only tab and a filter, with no list of their own); pages that already open on a list with a popup or a separate page (Enquiries, Reservations, Guests, Inventory, Assets, …); single-record forms (settings, profile, change password, editors); the small "record consumption" row inside a stay.
+- Tests updated for the flow: payouts, staff-portal, staff-settings, maintenance, required-fields, staff-features (salary steps click Set salary first). maintenance-reminders now waits for the slide-in to finish before measuring the popup on a phone (same as app-feedback in note 528). Tutorials updated (texts English and Malayalam, scripts): h-billing (expenses), k-staff, o-maintenance; videos not re-recorded or published.
+- Checks: web tsc and eslint clean. Playwright (test DB): payouts 2, staff-portal 11, staff-settings 5, maintenance 1, maintenance-reminders 1, required-fields 1, staff-features 38, staff-permissions 1, user-permissions 1, mobile-layout 2, all passed (staff-portal, maintenance-reminders and staff-features after the test updates above).
+- Not committed, pushed or deployed.
+
+## 530. Maintenance reminder and feedback popups centred again (2026-12-21)
+
+Owner request: "remainder and feedback popup display center not right side".
+- `maintenance-reminder-popup.tsx` and `app-feedback-dialog.tsx` are back to their centred layout from before note 528. All other popups and the Add/Edit panels still slide in from the right. The enquiry and arrival reminders were never side panels.
+- Tests: maintenance-reminders (desktop) and app-feedback (phone) now check that the popup is centred. app-feedback 3 and maintenance-reminders 1 passed; web tsc and eslint clean.
+- Not committed, pushed or deployed.
+
+## 531. Check-out list: date filter (2026-12-21)
+
+Owner request: "add date filteration" (Check-out list).
+- API: `GET /check-out/checked-out` takes optional `from` and `to` (YYYY-MM-DD). They are whole days in the hotel's time zone, both included, by check-out time; From after To, or an invalid date, gets 400.
+- Page (`check-out-list-view.tsx`): From and To boxes beside the search, applied at once, with Clear dates. Works together with the search. Excel and PDF still export every past stay (as with the search).
+- Tests: checked-out-list (API, 1 passed) covers check-outs either side of midnight; check-out (browser, 5 passed) covers the boxes. Web and API tsc and web eslint clean (the API has no eslint). No migration.
+- A hydration warning about the reminder popup on the local dev server came from the server still holding the old version after note 530; restarted with a clean dev cache.
+- Not committed, pushed or deployed.
+
+## 532. Sections of switched-off features are hidden everywhere (2026-12-21)
+
+Owner requests: "when attendance feature disables on the business still showing in setting page" and "when features disbales on super admin that feature related seections also hide from that business".
+- The menu, pages and endpoints were already covered (a feature that is off takes its permissions from everybody). Sections on shared pages were not, and some roles (e.g. Receptionist and the spin wheel) never hold the feature's permission, so permissions could not tell.
+- The business and Staff sessions now carry `features`, the features that are on (`businessFeaturesOn` in `@hms/shared`). Web: `hasFeature(key)` from `useBusinessSession()`, `staffHasFeature(info, key)` in the Staff app. An API that does not send the list yet counts as everything on, so the web app and the API can be deployed in any order. **New features: gate their sections on shared pages with `hasFeature`.**
+- Attendance off: Settings > Location Details has no Staff Attendance block (nothing about it is sent on save, so the saved values are kept); no Staff Performance in Reports; no Shift, Assign Shift, Shift Details tabs in Staff Settings (Leave Settings goes when Salary is off too); the Staff app opens My Tasks.
+- Housekeeping off: no Pending Housekeeping count or Housekeeping panel on the dashboard (both themes); no My Tasks in the Staff app.
+- Inventory off: no Consumables used at checkout. Spin Wheel off: no spin wheel discount or link at checkout. Promotions and Ads both off: no offers consent at checkout or on the guest page.
+- Staff Permissions (business Admin) does not list permissions of features that are off; the saved choice is kept. The Super Admin's list still shows all.
+- Tests: new feature-sections.spec.ts, a Location Details test in location-settings.spec.ts, and `features` checked in business-features-invoices (API). Brought up to date: business-features-invoices (API and browser) for the Channel Manager added on 2026-12-18, and staff-permissions (API) for the AI Assistant being hidden by default.
+- Results: web and API tsc, web eslint clean. API: business-features unit 4; business-features-invoices, business-auth, staff-accounts, staff-permissions passed. Browser: 14 files run; the 3 that failed at first (outdated or new tests) pass after correction.
+- No migration. Not committed, pushed or deployed.
+
+## 533. Staff Management pages in the owner's reference layout, and checkboxes on lists with Delete (2026-12-21)
+
+Owner requests: "staff management pages follow this layout with our theme", "staff setting page and staff registration page like given image layout", "fix this page scroll issue" (Staff Permissions), "site wide lists tables like this checkbox on starting", then "add checkbox only with delete option available".
+- Shared pieces: features/staff-portal/staff-page.tsx (breadcrumb header with actions at the top right, figure tiles, initials picture, filter selects), attendance-charts.tsx, salary-totals.tsx.
+- Staff Registration: search, department and status filters with Reset; Staff ID, Name, Department, Role, Email, Status, and one actions menu per row (Edit, Activate/Deactivate, Remove). Designation, mobile, join date, and login are small lines in the same cells.
+- Staff Settings: tabs above the setting (radio buttons drawn as tabs); each setting's Add button is in the page header. The reference's working hours, attendance method, and overtime settings do not exist in the app and were not invented.
+- Staff Permissions: Save and defaults in the page header, groups that open and close. The groups scroll with the page; a scroll area of their own let hidden legends stretch the page. Once something changed, a second Save stays at the bottom of the screen.
+- Staff Attendance (was "Attendance Management"): opens on today instead of the last 7 days; four figures; one table of records, absences, leave, and "Not in yet"; "View details" opens the record with its photos.
+- Attendance Report: weekday bars and a status ring; department filter. Salary Details: totals, live filters, Excel; columns are now Staff ID, Name, Department, Basic salary, Allowances, Deductions, Net salary (working days and leave are in Details). Salary Report: totals and department filter.
+- API, additive and read-only: attendance management sends `notInToday` and each person's employeeCode and department; the attendance report sends `department` and `weekdays`; salary rows send `employeeCode`. No migration.
+- Checkboxes: only on lists whose rows the signed-in person can delete. components/ui/data-table.tsx (`<DataTable bulkDelete={…}>`) puts a checkbox in the first cell of each deletable row and "select all" in the heading; a bar shows the number selected with Delete and Clear. components/ui/bulk-delete.tsx is the one popup: it names the records, asks the server first where there is a deletion check, asks for a reason for bookings, then sends the same DELETE as the row's own action, one by one. Refused records are kept and named with the reason. 25 lists: Archived, Assets, Channels, Check-in arrivals, Reservations / walk-ins, Spin wheel rewards (not redeemed), Expenses, Floors, Room types, Rooms (where Delete is allowed), Registered staff, Basic salaries, Shift details (from today), Departments, Designations, Shifts, Leave settings, and the console's businesses, locations, business users, articles, tutorials, partner expenses, referrals, resellers. **A new list with Delete uses DataTable with bulkDelete; any other list is a plain `<table className="ui-table">`.**
+- Staff Settings lists can delete ("add delete option for these tab lists"): Department, Designation, Shift, and Leave Settings have a trash button per row and checkboxes, beside Switch off (Shift Details and Basic Salary already had delete; Assign Shift is a form). New API, no migration: GET `…/deletion-check` and DELETE for `/staff-settings/departments|designations|shifts/:id`, and DELETE `/staff-settings/designations/:id/leave-setting`. Refused while staff use the entry (removed staff in the Archived list count too, because the database would otherwise empty their department) or once a shift was assigned; Switch off stays for those. A department goes with its designations. These are real deletes with an audit entry, not archived.
+- Pagination goes to the last page when the page it is on no longer exists (all its rows deleted).
+- Tests: new staff-layout.spec.ts and list-selection.spec.ts; staff specs moved to the new layout; API tests for the new fields.
+
+## 534. Consumables leave stock at checkout by the number of adults (2026-12-21)
+
+Owner request: "Inventory consumables reduce automatically each checkout based on no.of adults".
+- Every consumable is taken out of stock at checkout, 1 per adult ("toothbrush 10 after checkout 2 adults it reduce 8"), also the items that existed before. "Used per adult" on the item changes the number (0–100); 0 = recorded by hand only (`takenAtCheckout` false; otherwise `quantityPerAdult`, empty = 1). Reusable items are never taken. The list shows "1 per adult at checkout" or "Recorded by hand".
+- Checkout takes adults × quantity once per stay (not per night), inside the checkout's transaction (apps/api/src/inventory/checkout-consumption.ts): a finalized consumption record and a stock-history row "Checkout: 2 adults × 2". Children are not counted. What staff recorded for the stay counts towards it, so nothing is taken twice. Too little stock never stops a checkout: what is left is taken and the history says how many were needed. Nothing is taken while the Inventory feature is off, or by imported past stays.
+- The checkout page's "Consumables used" section is hidden ("no need this section logically?") unless the hotel has consumables recorded by hand (0 per adult) or something was recorded for the stay; only by-hand items are offered there.
+- Migrations 20261221120000_inventory_quantity_per_adult and 20261221130000_inventory_taken_at_checkout (two columns and a check). **Applied to the local dev and test databases only; Neon needs the owner's approval, before the API is deployed.**
+- Tests: inventory.e2e-spec.ts (API) and inventory.spec.ts (browser).
+
+## 535. Out-of-stock alert on the Inventory menu (2026-12-21)
+
+Owner request: "when inventory item stockout just alert on inventory menu".
+- The Inventory entry of the sidebar shows a red count of the items out of stock (0 left) at the active location; nothing when none are, and low stock is not counted. No popup or message. The count is read out and shown as a tooltip ("2 items out of stock"). It follows the entry into Favourites, the collapsed rail, and the phone menu; when the section is closed, its heading shows the count (also for the counts in the Super Admin console).
+- New light endpoint GET `/inventory/out-of-stock` (`inventory.view`, active location) returns `{ count }`. features/inventory/use-out-of-stock-count.ts refreshes it on every page change, after stock changes on this screen (lib/inventory-events.ts), every minute, and when the window regains focus.
+- Tests: inventory.e2e-spec.ts (API) and inventory.spec.ts (browser). No migration. Not committed, pushed or deployed.
+
+## 536. Expenses: mandatory bill, and the account it was paid from (2026-12-21)
+
+Owner request: "bill upload mandatory option add and add section bank accounts / gpay numbers selection".
+- Every new expense needs its bill (JPG, PNG, or PDF up to 5 MB), in the required box of the form. Pictures are stored as WebP in the private file storage; "View bill" in the row's menu shows it with a Download link. Editing keeps the bill unless another file is chosen (the old file is then removed). Expenses recorded before have no bill and can still be edited without one. The file stays while the expense is archived and goes when it is deleted permanently.
+- Payment mode Bank transfer asks for "Paid from bank account", UPI for "Paid from GPay number" (required; the hotel's own accounts, per location), each with "+" to add one (name and number; a GPay number or a UPI ID). Cash, Card, and Other ask for none. The account shows under the mode in the list and in brackets in the Expense report's Method column. The audit log keeps only the last 4 characters of a number.
+- API: POST and PATCH `/payouts` take a multipart form with `bill`; new GET `/payouts/:id/bill` and POST `/payouts/accounts`. `singleFileUpload` takes a maximum number of fields.
+- Accounts, like expenses and Paid To, can be added but not yet edited or removed. The "How to Record Payouts" tutorial is outdated.
+- Migration 20261221140000_payout_bill_and_accounts (one type, one table, empty columns on payouts). **Applied to the local dev and test databases only; Neon needs the owner's approval, before the API is deployed; deploy the API and the web app together.**
+- Tests: payouts.e2e-spec.ts (API) and payouts.spec.ts (browser).
+
+## 537. Guest company name and address (2026-12-21)
+
+- Owner request: the guest form's "Other contact details" now has Company name and Company address, after GST No. Both are optional.
+- They show on the guest's page, and on the bill and registration card when recorded. A registration card keeps the company as it was at check-in.
+- Migration `20261221150000_guest_company` (additive columns only): applied to the local dev and test databases. Not applied to Neon.
+
+## 538. Salary: attendance deduction corrected (2026-12-21)
+
+Owner request: "Staff salary payroll based attendance deduction case make it logically correct functionality". Rules in `salary-rules.ts`:
+
+- **Running month:** only days that are over can be absent. Today counts once the person has punched out or is on approved leave. Leave still to come is not counted yet.
+- **Joining during the month:** working days before the joining date are not paid, under any monthly deduction rule, and are not shown as absences. Without a joining date the whole month counts, and Details says so. Work recorded before the joining date moves the start back to that day.
+- **Short months:** the expected working days are never more than the month has (30 becomes 28 in February).
+- **Leave:** approved leave stays paid but uses up the paid leave days first, so the two are no longer both given in full.
+- **Percentages:** DA, allowance, ESI, PF, and advance are taken on the pay earned after absences. Before, a monthly salary used the full basic salary. Late cuts do not change this base.
+- Details shows the expected days, the expected days so far, and the days before joining. The report and the Excel export show the person's own expected days.
+- No migration. Finalized months keep their figures; one that these rules would change shows the existing "differs" note.
+- Not covered: half days, weekly days off as such, and a leaving date (none is recorded).
+
+## 539. One upload box for every document (2026-12-21)
+
+- Owner request, from a check-in screenshot: "guest document upload like this change to when ever documents uploads use this layout". New shared `features/documents/document-upload.tsx`: dashed boxes with a cloud icon and "Click to upload or drag and drop", a preview with Remove, and a "Camera upload" switch.
+- ID documents have a front and a back box side by side: the guest form (more pages can be added), "Upload ID document", and Staff Registration. One box: expense bill, asset documents, and subscription payment receipts (a missing receipt is now uploaded in a popup).
+- "Camera upload" is now offered at check-in too; this replaces the 2026-11-30 choice of computer and printer only. "Scan using printer" stays where it was and fills the first empty box.
+- The front and back are saved as two files of the same document type; which side each one is, is not stored. No API or database change.
+- Not changed: logos, photos, ads, offers, videos, and Excel/CSV import, which are not documents.
+
+## 540. The page behind a popup no longer scrolls (2026-12-21)
+
+- Owner report: scrolling with a popup open moved the blurred page behind it. Fixed site wide with one rule in `globals.css`: while any modal `<dialog>` is open, or a full-screen cover marked `data-scroll-lock` (phone menu, blocked subscription), the page is locked. It stays at the same place when the popup closes.
+- `components/layout/page-scrollbar.tsx` keeps the scrollbar's space, so the page does not jump sideways, at any zoom level.
+
+## 541. Charts on every report page (2026-12-21)
+
+- Owner request: "all report section use report style like graph chart pie chart etc to ui good".
+- New shared charts without a library: `apps/web/features/reports/charts.tsx` (day-by-day lines or columns, pie ring, bars). Values show on hover, touch, and arrow keys. Colours were checked for colour-blind readers in light and dark; names and amounts always stand beside them.
+- Reports: payments and bills by day, payments by method, rooms occupied, bookings by status; Staff Performance bars from two staff on. Revenue, Monthly GST Statement, Guest Rate Report, and Expense Report: `detailed-report-charts.tsx`, worked out from the report's own tables. Salary Report: `salary-charts.tsx`, following the month and department. The Attendance Report already had charts.
+- Tables, Excel, and CSV are unchanged. No API or database change.
+- Tests: `e2e/reports.spec.ts` extended; new `e2e/report-charts.spec.ts` with a full month of sample figures in light, dark, and phone.
+
+## 542. Side popups have square corners (2026-12-21)
+
+- Owner request: "right side slide popup remove border radius". The shared `dialog.ui-drawer` rule in `globals.css` has no rounded corners now, in the modern and the Classic style, so it covers every popup that slides in from the right. The small centred popups (reminders, feedback) keep theirs.
+- Test: `e2e/listing-ui.spec.ts` checks the four corners.
+
+## 543. No popup for an available room on the dashboard (2026-12-21)
+
+- Owner request: "no need this popup" (Room 104, Available: an empty popup with only Check in a guest). Pressing an available room's card now starts the check-in like its Check in button (the location is confirmed first when there are several), in the Modern and the Classic style. Someone who may not check guests in sees a plain card.
+- Other statuses still open the room's details, and so does a free room kept for online bookings, because its popup says why no guest can be checked in.
+- Code: `room-status-board-view.tsx` (`CardMain`, `withoutPopup`). Tests: `room-dashboard.spec.ts`, `classic-theme.spec.ts`.
+
+## 544. Register staff: the role is chosen from two clear cards (2026-12-21)
+
+- Owner request: "create staff this radio button little bit confusing". The two radio lines are now two cards under "What will this person do in the app?": each says what the person can do and how they sign in, and the chosen one is green with a tick. The roles and what they allow are unchanged. Screen readers and the arrow keys still see one radio group.
+- Code: `staff-management-view.tsx`; icon `radioOff`. Test: `staff-portal.spec.ts`.
+
+## 545. An Admin can register Managers (2026-12-21)
+
+- Owner request: "here add options manager receptionist staff". Register staff has three cards for an Admin, in that order: Manager, Receptionist, Staff. A Manager needs an email and signs in at the Manager login.
+- Only an Admin is offered the Manager card, sees Managers in the staff list, and can edit, reset, deactivate, or remove them or open their ID proofs. For a Manager these accounts answer 404, and giving anyone the Manager role answers 403. Admin accounts stay with the Super Admin. Managers the Super Admin created are in the Admin's list too, and removed ones in the Archived list.
+- A new Manager starts with the role's permissions, less any the Super Admin took away from the Admin who adds them. Changing someone's role clears permissions that were added or removed for the old role.
+- Code: `managedAccountRoles()` in `packages/shared/src/roles.ts`; `staff-accounts.controller.ts`, `staff-documents.ts`, `archived-list.service.ts`, `purge.service.ts`; `staff-management-view.tsx`. No migration.
+- Tests: `staff-accounts.e2e-spec.ts` (API), `staff-portal.spec.ts` (browser).
+
+## 546. One look for every dropdown list (2026-12-21)
+
+- Owner request: "select box dropdown like this site wide". The rounded green list of the registration page is used by every select, on pages and in popups, on computers and phones; dark mode and the Classic theme have their own colours. Browsers without this feature (older ones, Safari, Firefox) keep their own list.
+- Two faults of the CSS build were found from screenshots: it drops `appearance: base-select` from a rule that `::picker(select)` shares with the select, and `light-dark()` was empty in light mode. The rule stands alone and the colours are `--select-*` variables.
+- Also fixed: a focused field was white with pale text in dark mode; long text in a narrow box stops before the arrow.
+- Code: `app/globals.css`, `lib/select-scrollbar.ts`, `components/ui/fields.tsx`. Test: `dropdowns.spec.ts`.
+
+## 547. Delete on the lists that had none (2026-12-21)
+
+- Owner request: "delete option to all table lists site wide". Guests, enquiries, maintenance issues and schedules, housekeeping tasks, inventory items, conference halls and bookings, and the Super Admin's leads, registrations, and app ratings have a checkbox and Delete.
+- Limits: a guest with an open booking is refused, and a deleted guest stays on past bookings and goes to the Archived list (new permission `guests.delete`: Admin, Manager). A deleted inventory item keeps its history and returns when an item with its name is added. A hall with any booking, a booking that is not cancelled or has payments, and a registration that became a business are refused. Deleting the last issue of a room makes it available again.
+- Left without Delete, because pay, tax, or history depends on them: attendance, salary, bills, payments, subscriptions and invoices, referral and wallet history, commissions, reports, audit log, stock history, and channel sync logs.
+- Migration `20261221160000_guest_and_item_delete` (two new empty columns): on the local development and test databases only.
+- Tests: `list-delete.e2e-spec.ts` (API), `list-delete.spec.ts` (browser).
+
+## 548. Guest list: picture, ID label, and total paid (2026-12-21)
+
+- Owner requests: "add guest table total paid column", "this style to guest list list". Each guest has a round picture with initials, the phone below the name, and an amber "ID pending" label when there is neither an ID type nor a file. Total bookings is centred; Total paid is bold on the right (payments less refunds and reversals, for each currency, without deleted bookings).
+
+## 549. Delete popups in the centre, without a reason; Recipient Name (2026-12-21)
+
+- "deleet confirmation popup center only": delete, remove, cancel, and deactivate confirmations are a card in the middle of the screen; forms still slide in from the right (`confirm-dialog.tsx`).
+- "remove reason for deleteting box": bookings are deleted without a reason. The API still stores one that is sent. Who deleted it, and when, is recorded as before.
+- "change name to Recipient Name": the expense form, its list, and its message.
+- The row menu ("⋮") no longer closes by itself right after it opens when the page had just been scrolled (`row-actions.tsx`).
+- `user-permissions.e2e-spec.ts` now expects the permissions of features that are off to be left out, as the session has done since those features start hidden.
+
+## 550. Staff Attendance and Attendance Report are one page (2026-12-21)
+
+- Owner request: "these two make it one page". The menu has one entry, Staff Attendance, with two tabs: Daily Attendance (`/attendance/manage`) and Attendance Report (`/attendance/manage/report`). Nothing was removed from either; the old address `/attendance/report` opens the report tab, and a starred Attendance Report still works.
+- Code: `attendance-tabs.tsx`, `nav-config.ts`, `next.config.ts`, `FAVOURITE_ITEMS` in `packages/shared/src/staff.ts`. Test: `staff-layout.spec.ts`.
+
+## 551. Neon: five migrations applied (owner approval 2026-12-21, "yes")
+
+- Applied with `prisma migrate deploy`: `20261221120000_inventory_quantity_per_adult`, `20261221130000_inventory_taken_at_checkout`, `20261221140000_payout_bill_and_accounts`, `20261221150000_guest_company`, `20261221160000_guest_and_item_delete`. They were the only pending ones and are additive; this replaces the "not on Neon" lines in the notes above.
+- After: 94 migrations, "Database schema is up to date!"; drift check from Neon to `schema.prisma`: empty migration. The code itself is not deployed.
+
+## 552. Header buttons at the right edge (2026-12-21)
+
+Owner request "button align to right" (Maintenance, Register issue). The long description pushed the button under the text at the left. The title block now shrinks beside the button (`min-w-0 flex-1 basis-72`), and the button keeps to the right edge (`ml-auto`), on a phone too, where it sits on its own line. Same fix on Assets, Enquiries, Promotions, Spin Wheel, Google Business, and Check-out. `e2e/maintenance.spec.ts` checks the edge at 1440 and 390 px. Checked: the 20 browser tests of maintenance, enquiries, assets, offers, spin-wheel, and google-business and the 9 of check-out and checkout-alerts pass.
+
+## 553. Salary Details and Salary Report are one page with two tabs (2026-12-21)
+
+Owner request "make these together in one page". The Staff Management menu has one entry, Salary (`/salary`), with the tabs Salary Details and Salary Report (`/salary/report`). The addresses are unchanged, so old links and favourites still work. The tabs of Staff Attendance and Salary are both in `features/staff-portal/page-tabs.tsx` (`attendance-tabs.tsx` was folded into it). The menu name has Arabic and Malayalam texts, and the two tutorial scripts follow the new menu; the videos were not recorded again.
+
+Checked: web tsc and eslint clean; 90 browser tests pass (staff-layout with a new two-tab test, staff-portal, classic-theme, report-charts, list-selection, business-ui, staff-features, staff-settings). No API or database change.
+
+## 554. No "Agrees to receive offers on WhatsApp" tick at checkout (2026-12-21)
+
+Owner request "remove this logic". The tick is gone from the checkout confirmation, and `offersConsent` is gone from the checkout preview, request, and service (sending it is refused with 400, so deploy the API and web together). Agreements already recorded on guests are kept, and Promotions and Ads still go only to guests who agreed. The tick on the guest form has been hidden since 2026-11-30, so new agreements can now be recorded only by the guest import (column "WhatsApp offers"), and there is no screen to withdraw one: owner to decide. No database change.
+
 ---
 
 ## 15. Exact next task

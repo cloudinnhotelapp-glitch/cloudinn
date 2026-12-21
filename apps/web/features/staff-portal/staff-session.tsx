@@ -10,13 +10,25 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { startFresh } from '@/lib/start-fresh';
-import type { StaffSessionInfo } from '@hms/shared';
+import type { BusinessFeatureKey, StaffSessionInfo } from '@hms/shared';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import { ApiError, apiGet, apiRequest, setAccountKind, setSubscriptionBlockedHandler, setUnauthorizedHandler } from '@/lib/api-client';
 import { SubscriptionBlocked } from '@/features/subscription/subscription-blocked';
 
 // Staff app paths with special rules.
 export const STAFF_PATHS = { login: '/login/staff', attendance: '/staff/attendance', tasks: '/staff/tasks' } as const;
+
+// Whether the business has the feature. An API from before 2026-12-21 (the web app and the API are deployed separately)
+// does not send the list; everything is shown then, as before.
+export function staffHasFeature(info: StaffSessionInfo, feature: BusinessFeatureKey): boolean {
+  return (info.features as BusinessFeatureKey[] | undefined)?.includes(feature) ?? true;
+}
+
+// The page a Staff member opens first: My Tasks when the business has Housekeeping but not Attendance (owner request
+// 2026-12-21: features that are off are not shown), otherwise Attendance.
+export function staffHome(info: StaffSessionInfo): string {
+  return !staffHasFeature(info, 'attendance') && staffHasFeature(info, 'housekeeping') ? STAFF_PATHS.tasks : STAFF_PATHS.attendance;
+}
 
 // What Staff pages can read from the session.
 interface StaffSession {

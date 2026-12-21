@@ -23,6 +23,17 @@ async function openMenu(d: Director, link: string, heading = link): Promise<void
   await d.page.getByRole('heading', { name: heading, level: 1 }).waitFor();
 }
 
+// Opens the booking grid: Reservations → New reservation (Single Reservation), then the Group Reservation button for groups.
+// The grids have no menu items of their own (owner request 2026-12-19).
+async function openGrid(d: Director, group = false): Promise<void> {
+  await openMenu(d, 'Reservations');
+  await d.click(main(d.page).getByRole('link', { name: 'New reservation', exact: true }));
+  await d.page.getByRole('heading', { name: 'Room Reservation', level: 1 }).waitFor();
+  if (!group) return;
+  await d.click(main(d.page).getByRole('navigation', { name: 'Reservation type' }).getByRole('link', { name: 'Group Reservation' }));
+  await d.page.getByRole('heading', { name: 'Group Reservation', level: 1 }).waitFor();
+}
+
 // Sets a date field (YYYY-MM-DD) with the cursor on it.
 async function setDate(d: Director, target: Locator, day: string): Promise<void> {
   await d.click(target);
@@ -160,10 +171,10 @@ export const reservations: TutorialScript[] = [
     steps: [
       { en: 'Welcome to CloudMyHotel. In this video, you will learn how to book a room straight from the month grid.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. മാസ ഗ്രിഡിൽ നിന്ന് നേരിട്ട് റൂം എങ്ങനെ ബുക്ക് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'Open Room Reservation from the side menu. Each row is a room, and each column is a day of the month.',
-        ml: 'സൈഡ് മെനുവിൽ നിന്ന് Room Reservation തുറക്കുക. ഓരോ വരിയും ഒരു റൂമാണ്, ഓരോ കോളവും മാസത്തിലെ ഒരു ദിവസവും.',
+        en: 'Open Reservations from the side menu and click New reservation. Each row is a room, and each column is a day of the month.',
+        ml: 'സൈഡ് മെനുവിൽ നിന്ന് Reservations തുറന്ന് New reservation ക്ലിക്ക് ചെയ്യുക. ഓരോ വരിയും ഒരു റൂമാണ്, ഓരോ കോളവും മാസത്തിലെ ഒരു ദിവസവും.',
         run: async (d) => {
-          await openMenu(d, 'Room Reservation');
+          await openGrid(d);
           await d.keepThumbnail();
         },
       },
@@ -458,10 +469,10 @@ export const reservations: TutorialScript[] = [
     steps: [
       { en: 'Welcome to CloudMyHotel. In this video, you will learn how to give a guest a lower rate when booking.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ബുക്ക് ചെയ്യുമ്പോൾ അതിഥിക്ക് കുറഞ്ഞ നിരക്ക് എങ്ങനെ നൽകാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'Open Room Reservation, tick the nights of the room, and click Confirm reservation.',
-        ml: 'Room Reservation തുറന്ന്, റൂമിന്റെ രാത്രികൾ ടിക്ക് ചെയ്ത്, Confirm reservation ക്ലിക്ക് ചെയ്യുക.',
+        en: 'Open Reservations, click New reservation, tick the nights of the room, and click Confirm reservation.',
+        ml: 'Reservations തുറന്ന് New reservation ക്ലിക്ക് ചെയ്ത്, റൂമിന്റെ രാത്രികൾ ടിക്ക് ചെയ്ത്, Confirm reservation ക്ലിക്ക് ചെയ്യുക.',
         run: async (d) => {
-          await openMenu(d, 'Room Reservation');
+          await openGrid(d);
           await tickDay(d, '104', 4);
           await tickDay(d, '104', 5);
           await d.click(main(d.page).getByRole('button', { name: 'Confirm reservation' }));
@@ -672,10 +683,10 @@ export const reservations: TutorialScript[] = [
     steps: [
       { en: 'Welcome to CloudMyHotel. In this video, you will learn how to book rooms for a group.', ml: 'CloudMyHotel-ലേക്ക് സ്വാഗതം. ഒരു ഗ്രൂപ്പിനായി റൂമുകൾ എങ്ങനെ ബുക്ക് ചെയ്യാമെന്ന് ഈ വീഡിയോയിൽ കാണാം.', run: (d) => d.wait(1200) },
       {
-        en: 'Open Group Reservation from the side menu. It is the same month grid, for booking at least two rooms together.',
-        ml: 'സൈഡ് മെനുവിൽ നിന്ന് Group Reservation തുറക്കുക. കുറഞ്ഞത് രണ്ട് റൂമുകൾ ഒരുമിച്ച് ബുക്ക് ചെയ്യാനുള്ള അതേ മാസ ഗ്രിഡാണ് ഇത്.',
+        en: 'Open Reservations, click New reservation, and then the Group Reservation button at the top. It is the same month grid, for booking at least two rooms together.',
+        ml: 'Reservations തുറന്ന് New reservation ക്ലിക്ക് ചെയ്ത്, മുകളിലെ Group Reservation ബട്ടൺ അമർത്തുക. കുറഞ്ഞത് രണ്ട് റൂമുകൾ ഒരുമിച്ച് ബുക്ക് ചെയ്യാനുള്ള അതേ മാസ ഗ്രിഡാണ് ഇത്.',
         run: async (d) => {
-          await openMenu(d, 'Group Reservation');
+          await openGrid(d, true);
           await d.keepThumbnail();
         },
       },

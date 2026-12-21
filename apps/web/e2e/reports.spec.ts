@@ -39,6 +39,22 @@ test.describe('Reports', () => {
     const days = page.getByRole('region', { name: 'Day by day' });
     await expect(days.getByRole('row')).toHaveCount(8);
     await expect(page.getByRole('region', { name: 'Room types' })).toContainText('Deluxe');
+    // The charts (owner request 2026-12-21) draw the same figures: the arrow keys pick a day, the ring lists its parts.
+    const occupied = page.getByRole('region', { name: 'Rooms occupied each night' });
+    const plot = occupied.getByRole('group', { name: /^By day/ });
+    await plot.focus();
+    const nights: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      await page.keyboard.press('ArrowRight');
+      nights.push(Number(/: of 3 rooms occupied (\d+)$/.exec((await occupied.getByRole('status').textContent())!.trim())?.[1]));
+    }
+    expect(nights.reduce((sum, n) => sum + n, 0)).toBe(4);
+    await expect(page.getByRole('region', { name: 'Bookings by status' }).getByRole('list', { name: 'Bookings by status' })).toContainText('Checked in2100%');
+    await expect(page.getByRole('region', { name: 'Payments and bills each day' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Payments by method' })).toBeVisible();
+    // The pointer shows a day's values too.
+    await plot.hover();
+    await expect(occupied.getByRole('status')).toContainText('of 3 rooms occupied');
     await page.screenshot({ path: testInfo.outputPath('reports.png'), fullPage: true });
     // The header stays on top with a solid background while the table scrolls (owner report 2026-12-14): 30 days scroll.
     await ranges.getByRole('button', { name: 'Last 30 days' }).click();
@@ -160,12 +176,14 @@ test.describe('Detailed reports', () => {
     // Advance and Refunds columns before Collected (owner request 2026-12-14).
     const revenueDays = page.getByRole('region', { name: 'Day by day' });
     for (const column of ['Net revenue', 'Advance', 'Refunds', 'Collected']) await expect(revenueDays.getByRole('columnheader', { name: column, exact: true })).toBeVisible();
+    for (const title of ['Net revenue and payments collected', 'What was billed']) await expect(page.getByRole('region', { name: title })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('revenue-day-by-day.png'), fullPage: true });
 
     await reports.getByRole('link', { name: 'Monthly GST Statement', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Monthly GST Statement', level: 1 })).toBeVisible();
     await expect(page.locator('#report-month')).toHaveValue(/^\d{4}-\d{2}$/);
     for (const title of ['Bills with GST', 'Credit notes on GST bills', 'By GST rate']) await expect(page.getByRole('region', { name: title })).toBeVisible();
+    for (const title of ['GST billed each day', 'GST by rate']) await expect(page.getByRole('region', { name: title })).toBeVisible();
     const excel = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Excel', exact: true }).click();
     expect((await excel).suggestedFilename()).toMatch(/^monthly-gst-statement-\d{4}-\d{2}\.xlsx$/);
@@ -183,6 +201,9 @@ test.describe('Detailed reports', () => {
     const rates = page.getByRole('region', { name: 'Rates by booking' });
     await expect(rates.locator('tbody tr')).toHaveCount(2);
     await expect(rates).toContainText('3,000.00');
+    // Both rates are the standard rate, and the whole room value belongs to one room type.
+    await expect(page.getByRole('list', { name: 'Average rates by room type' })).toContainText(/Rate given: ₹3,000\.00.*Standard rate: ₹3,000\.00/);
+    await expect(page.getByRole('list', { name: 'Room value by room type' })).toContainText(/Deluxe.*₹12,000\.00100%/);
     const csv = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download CSV' }).click();
     expect((await csv).suggestedFilename()).toMatch(/^guest-rates-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/);
@@ -190,6 +211,7 @@ test.describe('Detailed reports', () => {
 
     await reports.getByRole('link', { name: 'Expense Report', exact: true }).click();
     await expect(page.getByRole('region', { name: 'By expense type' })).toBeVisible();
+    for (const title of ['Paid out each day', 'Expenses by type', 'Expenses by method']) await expect(page.getByRole('region', { name: title })).toBeVisible();
   });
 
   test('Managers have every report except the Expense Report; Receptionists none', async ({ browser }) => {

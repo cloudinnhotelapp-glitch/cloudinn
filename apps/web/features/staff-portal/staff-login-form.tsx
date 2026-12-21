@@ -9,7 +9,7 @@ import type { StaffSessionInfo } from '@hms/shared';
 import { AuthError, AuthField, AuthSubmit } from '@/components/auth/auth-fields';
 import { RememberMe, useRememberedLogin } from '@/components/auth/remember-me';
 import { apiRequest, errorMessages } from '@/lib/api-client';
-import { STAFF_PATHS } from './staff-session';
+import { staffHome } from './staff-session';
 
 // Renders the form.
 export function StaffLoginForm() {
@@ -29,12 +29,12 @@ export function StaffLoginForm() {
     if (problems.identifier || problems.password) return;
     setBusy(true);
     try {
-      await apiRequest<StaffSessionInfo>('POST', '/staff-auth/login', { body: { identifier: identifier.trim(), password } });
+      const info = await apiRequest<StaffSessionInfo>('POST', '/staff-auth/login', { body: { identifier: identifier.trim(), password } });
       setPassword('');
       commit(identifier.trim());
       // A temporary password does not have to be changed first (owner decision 2026-11-11).
       // A full page load, so nothing kept in memory from an earlier session shows (see lib/start-fresh.ts).
-      startFresh(STAFF_PATHS.attendance);
+      startFresh(staffHome(info));
     } catch (error) {
       setErrors(errorMessages(error));
       setBusy(false);

@@ -27,7 +27,7 @@ async function signIn(page: Page, user: FixtureUser) {
 }
 
 // Calls the API with the page's session and CSRF token.
-async function api<T>(page: Page, method: 'GET' | 'POST', path: string, body?: object): Promise<T> {
+async function api<T>(page: Page, method: 'GET' | 'POST' | 'PATCH', path: string, body?: object): Promise<T> {
   const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'hms_csrf')?.value ?? '';
   const response = await page.request.fetch(`/api/v1${path}`, { method, data: body, headers: { 'x-csrf-token': csrf, Origin: new URL(page.url()).origin } });
   expect(response.ok(), await response.text()).toBe(true);
@@ -42,6 +42,8 @@ async function addItem(page: Page, name: string, stock: string, type: 'Consumabl
   await popup.getByLabel('Stock Count').fill(stock);
   if (minimum) await popup.getByLabel('Low stock at (optional)').fill(minimum);
   await popup.getByRole('radio', { name: type }).click();
+  // Recorded by hand, so checkout does not take it by itself.
+  if (type === 'Consumable') await popup.getByLabel('Used per adult').fill('0');
   await popup.getByRole('button', { name: 'Add item' }).click();
   await expect(page.getByText(`${name} added.`)).toBeVisible();
 }
@@ -177,6 +179,101 @@ test.describe.serial('Inventory', () => {
     const history = receptionist.getByRole('dialog', { name: `Stock history of ${shampoo}` });
     await expect(history.getByRole('row').nth(1)).toContainText(/-1.*Guest consumption.*30.*29.*Room 101/);
     await receptionist.close();
+  });
+
+  // Proves a consumable is taken out of stock by the checkout,
+  // for each adult (owner request 2026-12-21).
+  test('takes consumables per adult out of stock at checkout', async ({}, testInfo) => {
+    const tea = `Tea Bags ${runId}`;
+    await manager.goto('/inventory');
+    await manager.getByRole('button', { name: 'Add Item' }).click();
+    const popup = manager.getByRole('dialog', { name: 'Add Item' });
+    await popup.getByLabel('Item Name').fill(tea);
+    await popup.getByLabel('Stock Count').fill('40');
+    await popup.getByRole('radio', { name: 'Reusable' }).click();
+    await expect(popup.getByLabel('Used per adult')).toHaveCount(0);
+    await popup.getByRole('radio', { name: 'Consumable' }).click();
+    // 1 unless changed.
+    await expect(popup.getByLabel('Used per adult')).toHaveValue('1');
+    await popup.getByLabel('Used per adult').fill('');
+    await popup.getByRole('button', { name: 'Add item' }).click();
+    await expect(popup.getByText('Used per adult: enter a whole number from 0 to 100.')).toBeVisible();
+    await popup.getByLabel('Used per adult').fill('3');
+    await manager.screenshot({ path: testInfo.outputPath('per-adult-form.png') });
+    await popup.getByRole('button', { name: 'Add item' }).click();
+    await expect(manager.getByRole('row', { name: new RegExp(tea) })).toContainText('3 per adult at checkout');
+
+    const done = await api<{ stays: { stayId: string }[] }>(manager, 'POST', '/check-in/walk-in', {
+      guest: { fullName: `Two Adults ${runId}`, phone: '+91 98450 70012', idDocumentType: 'PASSPORT', idDocumentNumber: `INA${runId}` },
+      checkOutDate: day(1),
+      adults: 2,
+      room: { roomId: fixture().inventory.locations[0]!.roomIds[1] },
+      noPaymentReceived: true,
+    });
+    const stayId = done.stays[0]!.stayId;
+    await manager.goto(`/check-out/stays/${stayId}`);
+    const panel = manager.getByRole('region', { name: 'Consumables used' });
+    // Items taken by checkout itself are not offered for recording.
+    await expect(panel.getByLabel('Item used').getByRole('option', { name: new RegExp(shampoo) })).toHaveCount(1);
+    await expect(panel.getByLabel('Item used').getByRole('option', { name: new RegExp(tea) })).toHaveCount(0);
+    const preview = await api<{ total: string }>(manager, 'GET', `/check-out/stays/${stayId}`);
+    await api(manager, 'POST', `/check-out/stays/${stayId}`, { payments: [{ amount: preview.total, method: 'CASH' }] });
+    await manager.goto('/inventory');
+    await expect(manager.getByRole('row', { name: new RegExp(tea) })).toContainText('34');
+    await manager.getByRole('button', { name: `Actions for ${tea}` }).click();
+    await manager.getByRole('menuitem', { name: 'Stock history' }).click();
+    await expect(manager.getByRole('dialog', { name: `Stock history of ${tea}` }).getByRole('row').nth(1)).toContainText(/-6.*Guest consumption.*40.*34.*Checkout: 2 adults × 3.*Room 102/);
+  });
+
+  // Proves the checkout page has no "Consumables used" section when nothing is recorded by hand (owner request 2026-12-21).
+  test('hides the section when checkout takes every consumable', async () => {
+    const items = await api<{ id: string; itemType: string }[]>(manager, 'GET', '/inventory/items');
+    for (const item of items.filter((row) => row.itemType === 'CONSUMABLE')) await api(manager, 'PATCH', `/inventory/items/${item.id}`, { quantityPerAdult: 1 });
+    const done = await api<{ stays: { stayId: string }[] }>(manager, 'POST', '/check-in/walk-in', {
+      guest: { fullName: `No Section ${runId}`, phone: '+91 98450 70013', idDocumentType: 'PASSPORT', idDocumentNumber: `INB${runId}` },
+      checkOutDate: day(1),
+      adults: 1,
+      room: { roomId: fixture().inventory.locations[0]!.roomIds[2] },
+      noPaymentReceived: true,
+    });
+    await manager.goto(`/check-out/stays/${done.stays[0]!.stayId}`);
+    await expect(manager.getByRole('heading', { name: 'Check out room 103', level: 1 })).toBeVisible();
+    await manager.waitForLoadState('networkidle');
+    await expect(manager.getByRole('region', { name: 'Consumables used' })).toHaveCount(0);
+  });
+
+  // Proves the Inventory menu shows a red count while items are out of stock, at once and without a page reload (owner
+  // request 2026-12-21).
+  test('alerts on the Inventory menu when an item is out of stock', async ({}, testInfo) => {
+    const soap = `Soap ${runId}`;
+    await manager.goto('/inventory');
+    const menu = manager.getByRole('navigation', { name: 'Main' });
+    const badge = menu.getByTestId('nav-badge-/inventory');
+    await expect(manager.getByRole('table', { name: 'Inventory' })).toBeVisible();
+    await expect(badge).toHaveCount(0);
+    await addItem(manager, soap, '0', 'Consumable');
+    await expect(badge).toHaveText('1');
+    await expect(menu.getByRole('link', { name: 'Inventory', exact: true })).toHaveAttribute('aria-description', '1 item out of stock');
+    await manager.screenshot({ path: testInfo.outputPath('menu-alert.png') });
+
+    // A closed section shows the count on its heading.
+    const heading = menu.getByRole('button', { name: 'Housekeeping & Inventory' });
+    await heading.click();
+    await expect(heading).toContainText('1');
+    await manager.screenshot({ path: testInfo.outputPath('menu-alert-closed.png') });
+    await heading.click();
+
+    // It also shows on other pages, and goes away once the item is back in stock.
+    await manager.goto('/dashboard');
+    await expect(badge).toHaveText('1');
+    await manager.goto('/inventory');
+    await manager.getByRole('button', { name: `Actions for ${soap}` }).click();
+    await manager.getByRole('menuitem', { name: 'Adjust stock' }).click();
+    const adjust = manager.getByRole('dialog', { name: `Adjust stock of ${soap}` });
+    await adjust.getByLabel('Quantity to add').fill('5');
+    await adjust.getByLabel('Reason').fill('New stock received');
+    await adjust.getByRole('button', { name: 'Save adjustment' }).click();
+    await expect(badge).toHaveCount(0);
   });
 
   // Proves the page fits a phone screen without sideways page scrolling.

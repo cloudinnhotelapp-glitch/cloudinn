@@ -216,14 +216,15 @@ export class CancelReservationDto {
   reason!: string;
 }
 
-// Deleting a reservation, walk-in, or stay from the lists, with a required reason (owner request 2026-11-20).
+// Deleting a reservation, walk-in, or stay from the lists, (owner request 2026-11-20). The popup no longer asks for a
+// reason (owner request 2026-12-21); one that is sent is still stored.
 export class DeleteReservationDto {
-  @ApiProperty({ minLength: 5, maxLength: 500 })
-  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @ApiPropertyOptional({ maxLength: 500 })
+  @Transform(trimOrNull)
+  @IsOptional()
   @IsString()
-  @MinLength(5, { message: 'Enter a reason for deleting of at least 5 characters.' })
   @MaxLength(500)
-  reason!: string;
+  reason?: string | null;
 }
 
 // Marking a no-show (the note is optional).

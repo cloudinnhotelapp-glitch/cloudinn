@@ -56,6 +56,9 @@ test('the Admin rates CloudMyHotel from the account menu', async ({ page }, test
   await phoneMenu.getByRole('menuitem', { name: 'Rate CloudMyHotel' }).click();
   const box = await form.boundingBox();
   expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
+  // It opens in the centre of the screen, not as a right-side panel (owner request 2026-12-21).
+  expect(Math.abs(box!.x + box!.width / 2 - 195)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box!.y + box!.height / 2 - 422)).toBeLessThanOrEqual(1);
   await form.getByRole('button', { name: 'Not now' }).click();
   await expect(form).toBeHidden();
 });

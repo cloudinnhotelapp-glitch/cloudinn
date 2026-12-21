@@ -164,6 +164,19 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
         </div>
       </div>
 
+      {/* The two grid pages are no longer menu items (owner request 2026-12-19): "New reservation" opens Single, and these
+          buttons switch between a single-room and a group booking. */}
+      <nav aria-label="Reservation type" className="flex flex-wrap items-center gap-2">
+        <Link href="/room-reservation" aria-current={group ? undefined : 'page'} className="ui-filter-pill gap-2 px-4! py-2! text-sm!">
+          <Icon name="roomGrid" className="h-4 w-4" />
+          Single Reservation
+        </Link>
+        <Link href="/group-reservation" aria-current={group ? 'page' : undefined} className="ui-filter-pill gap-2 px-4! py-2! text-sm!">
+          <Icon name="groups" className="h-4 w-4" />
+          Group Reservation
+        </Link>
+      </nav>
+
       <div className="ui-list-panel">
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" size="sm" aria-label="Previous month" disabled={year === thisYear && month === 0} onClick={() => stepMonth(-1)}>

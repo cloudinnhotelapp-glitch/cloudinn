@@ -304,7 +304,12 @@ test.describe('Business subscriptions', () => {
     // A payment without a receipt (made before receipts were required) gets one from the history (owner request 2026-12-07).
     const payments = page.getByRole('table', { name: 'Payment history' });
     await expect(payments.getByRole('button', { name: 'Upload receipt' })).toBeVisible();
-    await payments.getByLabel('Receipt file').setInputFiles({ name: 'late-receipt.png', mimeType: 'image/png', buffer: PNG });
+    await payments.getByRole('button', { name: 'Upload receipt' }).click();
+    const receipt = page.getByRole('dialog', { name: 'Upload receipt' });
+    await receipt.getByRole('button', { name: 'Upload', exact: true }).click();
+    await expect(receipt.getByTestId('field-error')).toHaveText(/Choose the receipt file\./);
+    await receipt.getByLabel('Receipt file').setInputFiles({ name: 'late-receipt.png', mimeType: 'image/png', buffer: PNG });
+    await receipt.getByRole('button', { name: 'Upload', exact: true }).click();
     await expect(page.getByText('Receipt uploaded.')).toBeVisible();
     await expect(payments.getByRole('link', { name: 'View receipt' })).toBeVisible();
     await expect(payments.getByRole('button', { name: 'Upload receipt' })).toHaveCount(0);

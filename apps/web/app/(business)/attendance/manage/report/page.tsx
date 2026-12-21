@@ -1,4 +1,4 @@
-// Staff Attendance Report page of the business app.
+// Attendance Report tab of Staff Attendance (/attendance/manage/report; it was /attendance/report until 2026-12-21).
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { LoadingState } from '@/components/ui/states';

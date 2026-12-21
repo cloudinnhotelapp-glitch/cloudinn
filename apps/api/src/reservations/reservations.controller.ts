@@ -130,7 +130,7 @@ export class ReservationsController {
     return this.reservations.cancel(access(auth), id, body, businessUserActor(auth, getClientMeta(req)));
   }
 
-  // Deletes a reservation, walk-in, or stay from the lists with a reason (owner request 2026-11-20); its rooms are freed.
+  // Deletes a reservation, walk-in, or stay from the lists (owner request 2026-11-20); its rooms are freed.
   @Delete(':reservationId')
   @HttpCode(204)
   @RequirePermissions('reservations.manage', 'reservations.delete')
@@ -138,10 +138,10 @@ export class ReservationsController {
   remove(
     @CurrentBusinessUser() auth: BusinessAuthContext,
     @Param('reservationId', ParseUUIDPipe) id: string,
-    @Body() body: DeleteReservationDto,
+    @Body() body: DeleteReservationDto | undefined,
     @Req() req: Request,
   ): Promise<void> {
-    return this.reservations.remove(access(auth), id, body, businessUserActor(auth, getClientMeta(req)));
+    return this.reservations.remove(access(auth), id, body?.reason ?? null, businessUserActor(auth, getClientMeta(req)));
   }
 
   // Marks a confirmed reservation as a no-show (on or after its check-in date).

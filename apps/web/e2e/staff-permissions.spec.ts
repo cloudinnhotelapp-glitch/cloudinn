@@ -46,7 +46,7 @@ test('the Admin sets a Receptionist’s permissions in Staff Permissions, and th
   await reports.check();
   await guests.uncheck();
   await expect(panel.getByTestId('permission-summary')).toHaveText('2 changes from the Receptionist role.');
-  await panel.getByRole('button', { name: 'Save permissions' }).click();
+  await admin.getByRole('button', { name: 'Save permissions' }).click();
   await expect(admin.getByText('Permissions saved. They apply from the user’s next action.')).toBeVisible();
   await admin.screenshot({ path: testInfo.outputPath('staff-permissions.png'), fullPage: true });
   // The choice stays after a reload.
@@ -64,11 +64,11 @@ test('the Admin sets a Receptionist’s permissions in Staff Permissions, and th
   await expect(nav.getByRole('link', { name: 'Staff Permissions', exact: true })).toHaveCount(0);
 
   // Back to the role's defaults.
-  await panel.getByRole('button', { name: 'Use Receptionist defaults' }).click();
+  await admin.getByRole('button', { name: 'Use Receptionist defaults' }).click();
   await expect(panel.getByTestId('permission-summary')).toHaveText('Same as every Receptionist.');
-  await panel.getByRole('button', { name: 'Save permissions' }).click();
+  await admin.getByRole('button', { name: 'Save permissions' }).click();
   await expect(admin.getByText('Permissions saved. They apply from the user’s next action.')).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Use Receptionist defaults' })).toBeDisabled();
+  await expect(admin.getByRole('button', { name: 'Use Receptionist defaults' })).toBeDisabled();
 
   await desk.goto('/dashboard');
   await expect(nav.getByRole('link', { name: 'Guests', exact: true })).toBeVisible();

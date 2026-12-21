@@ -83,8 +83,6 @@ export interface CheckOutPreview {
   /** The guest's feedback and spin wheel link, when already created (owner request 2026-12-06: "add button to send on
    *  whatsapp review link and spin wheel link" on the checkout page). */
   feedbackInvite: import('./spin-wheel.js').BillFeedbackInvite | null;
-  /** Whether the guest has agreed to receive offers on WhatsApp; the checkout confirmation has a tick box for it (owner request 2026-12-07). */
-  offersConsent: boolean;
   today: string;
   /** Hotel time now ("HH:mm"); the actual checkout time is recorded by the server when confirmed. */
   timeNow: string;
@@ -191,8 +189,8 @@ export interface BillDetail {
   currencyCode: string;
   taxRatePercent: string;
   property: { businessName: string; locationName: string; locationCode: string; address: string | null; phone: string | null; email: string | null; taxNumber: string | null; timezone: string; googleReviewUrl: string | null; logoUpdatedAt: string | null };
-  /** state and gstin (owner request 2026-12-18: the invoice template prints the guest's State and GST No). */
-  guest: { id: string; fullName: string; phone: string | null; email: string | null; address: string | null; state: string | null; gstin: string | null };
+  /** state and gstin (owner request 2026-12-18: the invoice template prints the guest's State and GST No); the company (2026-12-21). */
+  guest: { id: string; fullName: string; phone: string | null; email: string | null; address: string | null; state: string | null; gstin: string | null; companyName: string | null; companyAddress: string | null };
   reservation: { id: string; reservationNumber: string; source: BookingSource | null; walkIn: boolean; roomCount: number };
   room: { roomNumber: string; roomTypeName: string; floorName: string | null };
   stay: { id: string; checkedInAt: string; checkedOutAt: string | null; nights: number; adults: number; children: number; extraBeds: number };

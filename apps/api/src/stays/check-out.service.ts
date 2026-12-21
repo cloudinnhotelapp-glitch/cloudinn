@@ -15,16 +15,17 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { feedbackPath, hourlyChargedHours, MAX_EXTRA_HOURS, rewardDescription, twentyFourHourDays, type BillFeedbackInvite, type CheckedOutStay, type Permission, type CheckOutPreview, type CheckOutResult, type InHouseStay, type Paginated, type RewardCheck } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
+import { takeAutomaticConsumption } from '../inventory/checkout-consumption.js';
 import { RoomAvailabilityService } from '../availability/room-availability.service.js';
 import { withoutGstChoice } from './without-gst.js';
 import { addedBedNights, allocate, chargeNights, draftBill, formatBillNumber, lateCheckoutHours, lineView, shiftSegments, type BillRewardInput, type ServiceChargeInput } from '../billing/billing-rules.js';
 import { BillingService } from '../billing/billing.service.js';
 import { lockReservation } from '../billing/payment-guards.js';
 import { nextSequenceValue } from '../common/database/number-sequence.js';
-import { formatDateOnly, timeInTimeZone, todayInTimeZone } from '../common/time/location-date.js';
+import { formatDateOnly, timeInTimeZone, todayInTimeZone, zonedDateTime } from '../common/time/location-date.js';
 import type { AuditActor } from '../common/tenancy/property-scope.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { formatTime } from '../reservations/reservation-rules.js';
+import { addDays, formatTime } from '../reservations/reservation-rules.js';
 import { asConflict, closeReservationIfDone, requirePermission, scopeOf, type ReservationAccess } from '../reservations/reservations.service.js';
 import { sumPayments } from './check-in-rules.js';
 import type { CheckOutDto, InHouseQueryDto } from './dto/check-out.dto.js';
@@ -117,14 +118,25 @@ export class CheckOutService {
   }
 
   // Checked-out stays of the active location, newest first, searchable like the in-house list, with each stay's bill
-  // (owner request 2026-11-29: the Check-out menu lists checked-out guests).
-  async checkedOut(access: ReservationAccess, query: { search?: string | null; page?: number; pageSize?: number }): Promise<Paginated<CheckedOutStay>> {
+  // (owner request 2026-11-29: the Check-out menu lists checked-out guests). From and To (owner request 2026-12-21) are
+  // whole days at the hotel, both included, by the time the guest checked out.
+  async checkedOut(access: ReservationAccess, query: { search?: string | null; from?: string | null; to?: string | null; page?: number; pageSize?: number }): Promise<Paginated<CheckedOutStay>> {
     const search = query.search?.trim();
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 20;
+    if (query.from && query.to && query.from > query.to) throw new BadRequestException(['The From date must not be after the To date.']);
+    const timezone = query.from || query.to ? (await this.location(access)).timezone : 'UTC';
     const where: Prisma.StayWhereInput = {
       ...scopeOf(access),
       status: 'CHECKED_OUT',
+      ...(query.from || query.to
+        ? {
+            checkedOutAt: {
+              ...(query.from ? { gte: zonedDateTime(query.from, '00:00', timezone) } : {}),
+              ...(query.to ? { lt: zonedDateTime(addDays(query.to, 1), '00:00', timezone) } : {}),
+            },
+          }
+        : {}),
       reservationRoom: { reservation: { deletedAt: null } },
       ...(search
         ? {
@@ -196,12 +208,10 @@ export class CheckOutService {
     const can = (permission: Permission) => access.permissions.includes(permission);
     const inHouse = toInHouse(stay, location, today);
     const invite = await this.prisma.guestFeedback.findFirst({ where: { stayId, ...scopeOf(access) }, select: { id: true, token: true, status: true, whatsappOpenedAt: true } });
-    const consent = await this.prisma.guest.findUniqueOrThrow({ where: { id: allocation.reservation.guest.id }, select: { whatsappOffersConsent: true } });
     return {
       stay: { ...inHouse, extraBeds: totalExtraBeds(stay) },
       location: { name: location.name, timezone: location.timezone, googleReviewUrl: location.googleReviewUrl },
       feedbackInvite: invite ? inviteView(invite) : null,
-      offersConsent: consent.whatsappOffersConsent,
       today,
       timeNow,
       currencyCode: location.currencyCode,
@@ -348,12 +358,6 @@ export class CheckOutService {
     const found = await this.findStay(access, stayId);
     if (found.status !== 'IN_HOUSE') throw new ConflictException('This room has already been checked out.');
     const reservationId = found.reservationRoom.reservation.id;
-    // The guest's agreement to WhatsApp offers, ticked or unticked at checkout (owner request 2026-12-07); changing it needs
-    // the permission to edit guests.
-    const guestId = found.reservationRoom.reservation.guest.id;
-    const consentNow = (await this.prisma.guest.findUniqueOrThrow({ where: { id: guestId }, select: { whatsappOffersConsent: true } })).whatsappOffersConsent;
-    const consentChange = dto.offersConsent !== undefined && dto.offersConsent !== consentNow ? dto.offersConsent : null;
-    if (consentChange !== null) requirePermission(access, 'guests.manage', 'You do not have permission to change whether the guest receives offers.');
     // Without GST was removed (owner request 2026-12-10): a room checked in without GST before the removal keeps it (also
     // when the checkout repeats it without a new reason), or goes back to With GST; a new Without GST is refused.
     const keepExempt = dto.withoutGst === undefined ? found.reservationRoom.taxExempt : dto.withoutGst;
@@ -375,9 +379,11 @@ export class CheckOutService {
             data: { status: 'CHECKED_OUT', checkedOutAt: now, checkedOutByUserId: actor.businessUserId! },
           });
           if (moved.count === 0) throw new ConflictException('This room has already been checked out.');
-          // Inventory (owner request 2026-11-20): checkout deducts no stock itself. The consumable quantities recorded as
-          // used during the stay were taken out of stock when recorded; checkout only finalizes those records.
+          // Inventory (owner request 2026-11-20): the consumable quantities recorded as used during the stay were taken out
+          // of stock when recorded; checkout finalizes those records. It then takes the consumables out of stock for each
+          // adult, less what was recorded (owner request 2026-12-21).
           const consumption = await tx.stayConsumption.updateMany({ where: { stayId, ...scopeOf(access), finalizedAt: null }, data: { finalizedAt: now } });
+          const automatic = await takeAutomaticConsumption(tx, scopeOf(access), { id: stayId, adults: found.adults, roomNumber: found.reservationRoom.room.roomNumber }, actor.businessUserId!, now);
 
           // The bill, worked out on the server: nights by date, days of 24 hours from the arrival (24-hour check-in), or
           // the hours used (hourly stay), all counted to this moment.
@@ -458,10 +464,6 @@ export class CheckOutService {
           const feedback = dto.feedbackInvite
             ? await createFeedbackInvite(tx, scopeOf(access), { stayId, billId: bill.id, guestId: found.reservationRoom.reservation.guest.id, userId: actor.businessUserId! })
             : null;
-          if (consentChange !== null) {
-            await tx.guest.update({ where: { id: guestId }, data: { whatsappOffersConsent: consentChange, whatsappOffersConsentAt: consentChange ? new Date() : null } });
-            await this.audit.record({ ...actor, ...scopeOf(access), action: 'guest.updated', entityType: 'Guest', entityId: guestId, metadata: { changedFields: ['whatsappOffersConsent'], source: 'CHECKOUT', stayId } }, tx);
-          }
           // A link sent from the checkout page before checkout (without the tick now) still gets this bill.
           if (!feedback) await tx.guestFeedback.updateMany({ where: { stayId, ...scopeOf(access), billId: null }, data: { billId: bill.id } });
 
@@ -577,6 +579,7 @@ export class CheckOutService {
                 additionalCharges: dto.additionalCharges?.length ?? 0,
                 ...(dto.extraHours ? { extraHours: { hours: dto.extraHours.hours, ratePerHour: new Prisma.Decimal(dto.extraHours.ratePerHour).toFixed(2), discount: new Prisma.Decimal(dto.extraHours.discount || 0).toFixed(2) } } : {}),
                 consumptionRecords: consumption.count,
+                ...(automatic.length > 0 ? { automaticConsumption: automatic.map((row) => ({ item: row.itemName, needed: row.needed, taken: row.quantity })) } : {}),
                 serviceCharges: services.length,
                 reservationStatus,
                 ...(balance.gt(0) ? { outstandingReason: dto.outstandingReason } : {}),

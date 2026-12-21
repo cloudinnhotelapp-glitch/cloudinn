@@ -9,10 +9,51 @@ export interface PayoutOption {
   name: string;
 }
 
+// The hotel's own bank accounts and GPay / UPI numbers that expenses are paid from (owner request 2026-12-21).
+export const PAYMENT_ACCOUNT_KINDS = ['BANK', 'UPI'] as const;
+export type PaymentAccountKind = (typeof PAYMENT_ACCOUNT_KINDS)[number];
+
+export interface PaymentAccount {
+  id: string;
+  kind: PaymentAccountKind;
+  /** The bank's name, or whose GPay number it is. */
+  name: string;
+  /** The account number, or the GPay number / UPI ID. */
+  number: string;
+}
+
+// The kind of account a payment mode is paid from; null when none is chosen (cash, card, other).
+export function accountKindFor(method: string): PaymentAccountKind | null {
+  return method === 'BANK_TRANSFER' ? 'BANK' : method === 'UPI' ? 'UPI' : null;
+}
+
+// Bank account numbers (also IBANs), and GPay numbers or UPI IDs.
+const BANK_NUMBER = /^[A-Za-z0-9][A-Za-z0-9 -]{3,33}$/;
+const UPI_NUMBER = /^(\+?[0-9][0-9 -]{5,19}|[A-Za-z0-9._-]{2,60}@[A-Za-z0-9.-]{2,19})$/;
+
+// What is wrong with an account's number, or null when it is fine (checked by the form and again by the server).
+export function paymentAccountNumberProblem(kind: PaymentAccountKind, number: string): string | null {
+  if (kind === 'BANK') return BANK_NUMBER.test(number) ? null : 'Enter a valid account number (4 to 34 letters or digits).';
+  return UPI_NUMBER.test(number) ? null : 'Enter a valid GPay number or UPI ID.';
+}
+
+// How an account is shown, for example "HDFC Bank · 50100123456789".
+export function paymentAccountLabel(account: Pick<PaymentAccount, 'name' | 'number'>): string {
+  return `${account.name} · ${account.number}`;
+}
+
+// The uploaded bill of a payout.
+export interface PayoutBill {
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
 // What the payout form needs: the choices, the location's tax rate (the default GST %), currency, and today.
 export interface PayoutOptions {
   expenseTypes: PayoutOption[];
   payees: PayoutOption[];
+  accounts: PaymentAccount[];
   taxRatePercent: string;
   currencyCode: string;
   today: string;
@@ -33,6 +74,10 @@ export interface PayoutView {
   gstAmount: string;
   total: string;
   method: PaymentMethod;
+  /** The bank account or GPay number it was paid from. */
+  account: PaymentAccount | null;
+  /** The uploaded bill; null on expenses recorded before bills were required (2026-12-21). */
+  bill: PayoutBill | null;
   createdBy: string;
   createdAt: string;
 }

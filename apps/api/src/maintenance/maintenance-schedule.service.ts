@@ -158,6 +158,16 @@ export class MaintenanceScheduleService {
     return toView(updated);
   }
 
+  // Deletes scheduled maintenance, upcoming or in the history (owner request 2026-12-21). Issues it registered stay.
+  async remove(scope: PropertyScope, scheduleId: string, actor: AuditActor): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const found = await tx.maintenanceSchedule.findFirst({ where: { id: scheduleId, ...scope }, include: SCHEDULE_INCLUDE });
+      const { count } = await tx.maintenanceSchedule.deleteMany({ where: { id: scheduleId, ...scope } });
+      if (!found || count === 0) throw new NotFoundException('Scheduled maintenance not found.');
+      await this.audit.record({ ...actor, ...scope, action: 'maintenance.schedule_deleted', entityType: 'MaintenanceSchedule', entityId: found.id, metadata: { roomNumber: found.room.roomNumber, title: found.title, status: found.status } }, tx);
+    });
+  }
+
   // Starts the work: registers a maintenance issue for the room and moves the schedule on, in one transaction.
   async start(scope: PropertyScope, scheduleId: string, blocksRoom: boolean, userId: string, actor: AuditActor): Promise<MaintenanceScheduleActionResult> {
     return this.moveOn(scope, scheduleId, userId, actor, blocksRoom);

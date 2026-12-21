@@ -30,7 +30,7 @@ function formatDay(day: string | null): string {
 export function GuestDetailView() {
   const { guestId } = useParams<{ guestId: string }>();
   const notify = useNotify();
-  const { info, can } = useBusinessSession();
+  const { info, can, hasFeature } = useBusinessSession();
   const allowed = can('guests.manage');
   const { data: guest, error, loading, reload } = useApiQuery<GuestDetail>(allowed ? `/guests/${guestId}` : null);
   const [editing, setEditing] = useState(false);
@@ -68,7 +68,9 @@ export function GuestDetailView() {
           <Item label="Phone">{guest.phone ?? '—'}</Item>
           <Item label="Date of birth">{formatDay(guest.dateOfBirth)}</Item>
           <Item label="Nationality">{guest.nationality ?? '—'}</Item>
-          <Item label="Offers on WhatsApp">{guest.whatsappOffersConsentAt ? `Agreed ${formatDay(guest.whatsappOffersConsentAt.slice(0, 10))}` : 'Not agreed'}</Item>
+          <Item label="Company name">{guest.companyName ?? '—'}</Item>
+          <Item label="Company address">{guest.companyAddress ?? '—'}</Item>
+          {(hasFeature('offers') || hasFeature('ads')) && <Item label="Offers on WhatsApp">{guest.whatsappOffersConsentAt ? `Agreed ${formatDay(guest.whatsappOffersConsentAt.slice(0, 10))}` : 'Not agreed'}</Item>}
         </Card>
         <Card title="Address">
           <Item label="Address" wide>

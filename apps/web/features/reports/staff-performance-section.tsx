@@ -9,6 +9,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { titleCase } from '@/lib/format';
+import { BarChart, ChartCard } from './charts';
 
 // A count that may be shared (1.5 check-ins).
 const count = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
@@ -47,6 +48,17 @@ export function StaffPerformanceSection({ range }: { range: { from: string; to: 
               value={data.topCheckIns ? `${count(data.topCheckIns.count)} check-in${data.topCheckIns.count === 1 ? '' : 's'}` : '—'}
             />
           </div>
+          {/* One person has nobody to be compared with; the figures above and the table say it already. */}
+          {data.staff.length > 1 && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <ChartCard title="Collected by staff">
+                <BarChart label="Amount collected by staff" items={[...data.staff].sort((a, b) => Number(b.amountCollected) - Number(a.amountCollected)).map((row) => ({ label: row.name, values: [Math.max(0, Number(row.amountCollected))] }))} format={(value) => money(value.toFixed(2))} empty="No payments yet." />
+              </ChartCard>
+              <ChartCard title="Check-ins by staff">
+                <BarChart label="Check-ins by staff" items={[...data.staff].sort((a, b) => b.checkIns - a.checkIns).map((row) => ({ label: row.name, values: [row.checkIns] }))} format={count} empty="No check-ins yet." />
+              </ChartCard>
+            </div>
+          )}
           {data.staff.length === 0 ? (
             <EmptyState message="No staff attendance in this period." />
           ) : (

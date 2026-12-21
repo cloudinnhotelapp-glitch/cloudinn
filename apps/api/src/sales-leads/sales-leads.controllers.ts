@@ -1,6 +1,6 @@
 // Sales leads (owner request 2026-12-08): the public Contact us form of the landing page (/home), rate limited per IP like
 // the login endpoints, and the Super Admin's lead list and follow-up.
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Request } from 'express';
@@ -43,5 +43,12 @@ export class SuperAdminSalesLeadsController {
   @ApiOperation({ summary: "Change a lead's status or the internal notes" })
   update(@Param('leadId', ParseUUIDPipe) leadId: string, @Body() body: UpdateSalesLeadDto, @CurrentSuperAdmin() auth: SuperAdminAuthContext, @Req() req: Request): Promise<SalesLeadRow> {
     return this.leads.update(leadId, body, superAdminActor(auth, getClientMeta(req)));
+  }
+
+  @Delete(':leadId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Delete a lead (a business created from it, its demo, and its referral stay)' })
+  remove(@Param('leadId', ParseUUIDPipe) leadId: string, @CurrentSuperAdmin() auth: SuperAdminAuthContext, @Req() req: Request): Promise<void> {
+    return this.leads.remove(leadId, superAdminActor(auth, getClientMeta(req)));
   }
 }

@@ -4,8 +4,10 @@
 // form at the owner's request; the form no longer sends them, so each location's saved values are unchanged (the Super
 // Admin still sets the feedback link on the location form). The
 // 24-hour check-in setting with its grace minutes and full-day limit (owner request 2026-12-10) is here too, and the
-// attendance area and rules, the same fields as on the Super Admin's location form (owner request 2026-12-13). The code,
-// time zone, and currency are shown for reference; they stay with the Super Admin.
+// attendance area and rules, the same fields as on the Super Admin's location form (owner request 2026-12-13), only
+// while the business has the Attendance feature (owner request 2026-12-21); while it is off nothing about attendance is
+// sent, so the saved area and rules come back unchanged when it is switched on again. The code, time zone, and currency
+// are shown for reference; they stay with the Super Admin.
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
@@ -77,7 +79,8 @@ function problemsOf(values: Values): string[] {
 // Renders the card's form for the active location.
 export function LocationSettingsForm() {
   const notify = useNotify();
-  const { setInfo } = useBusinessSession();
+  const { setInfo, hasFeature } = useBusinessSession();
+  const showAttendance = hasFeature('attendance');
   const { data, error, loading, reload } = useApiQuery<BusinessLocationSettings>('/location');
   const [values, setValues] = useState<Values | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
@@ -101,7 +104,7 @@ export function LocationSettingsForm() {
     event.preventDefault();
     if (!values) return;
     const problems = problemsOf(values);
-    const attendanceProblems = attendanceSettingsErrors(values);
+    const attendanceProblems = showAttendance ? attendanceSettingsErrors(values) : {};
     setErrors(problems);
     setAttendanceErrors(attendanceProblems);
     if (problems.length > 0 || Object.keys(attendanceProblems).length > 0) return;
@@ -121,16 +124,20 @@ export function LocationSettingsForm() {
           overstayGraceMinutes: Number(values.overstayGraceMinutes.trim()),
           overstayFullDayAfterHours: Number(values.overstayFullDayAfterHours.trim()),
           // Sent as typed, like the Super Admin's form: the server trims them and turns empty fields into "not set".
-          attendanceLatitude: values.attendanceLatitude,
-          attendanceLongitude: values.attendanceLongitude,
-          attendanceRadiusMeters: values.attendanceRadiusMeters,
-          attendanceEnabled: values.attendanceEnabled,
-          attendanceShiftStart: values.attendanceShiftStart,
-          attendanceLateGraceMinutes: values.attendanceLateGraceMinutes,
-          attendanceCheckInFrom: values.attendanceCheckInFrom,
-          attendanceCheckInUntil: values.attendanceCheckInUntil,
-          attendanceCheckOutPolicy: values.attendanceCheckOutPolicy,
-          attendancePhotoRetentionDays: values.attendancePhotoRetentionDays,
+          ...(showAttendance
+            ? {
+                attendanceLatitude: values.attendanceLatitude,
+                attendanceLongitude: values.attendanceLongitude,
+                attendanceRadiusMeters: values.attendanceRadiusMeters,
+                attendanceEnabled: values.attendanceEnabled,
+                attendanceShiftStart: values.attendanceShiftStart,
+                attendanceLateGraceMinutes: values.attendanceLateGraceMinutes,
+                attendanceCheckInFrom: values.attendanceCheckInFrom,
+                attendanceCheckInUntil: values.attendanceCheckInUntil,
+                attendanceCheckOutPolicy: values.attendanceCheckOutPolicy,
+                attendancePhotoRetentionDays: values.attendancePhotoRetentionDays,
+              }
+            : {}),
         },
       });
       setValues(valuesOf(saved));
@@ -218,17 +225,19 @@ export function LocationSettingsForm() {
         </Field>
       </div>
 
-      <fieldset className="m-0 flex flex-col gap-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-        <legend className="px-1 text-sm font-semibold text-slate-700 dark:text-slate-200">Staff Attendance</legend>
-        <AttendanceSettingsFields
-          values={values}
-          onChange={(changes) => {
-            setValues((current) => (current ? { ...current, ...changes } : current));
-            setAttendanceErrors((current) => ({ ...current, ...Object.fromEntries(Object.keys(changes).map((key) => [key, undefined])) }));
-          }}
-          errors={attendanceErrors}
-        />
-      </fieldset>
+      {showAttendance && (
+        <fieldset className="m-0 flex flex-col gap-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+          <legend className="px-1 text-sm font-semibold text-slate-700 dark:text-slate-200">Staff Attendance</legend>
+          <AttendanceSettingsFields
+            values={values}
+            onChange={(changes) => {
+              setValues((current) => (current ? { ...current, ...changes } : current));
+              setAttendanceErrors((current) => ({ ...current, ...Object.fromEntries(Object.keys(changes).map((key) => [key, undefined])) }));
+            }}
+            errors={attendanceErrors}
+          />
+        </fieldset>
+      )}
 
       <FormErrors messages={errors} />
       <div>

@@ -23,6 +23,7 @@ import {
   type ChannelSyncLogRow,
   type RoomSalesPool,
 } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { Button, ButtonIcon } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass } from '@/components/ui/fields';
@@ -298,7 +299,19 @@ function ChannelsTab({ roomTypes, canManage, timezone, onChanged }: { roomTypes:
       {list.data && list.data.length === 0 && <EmptyState message="No channels yet." hint="Add your hotel website or an OTA connection to start selling the online rooms." />}
       {list.data && list.data.length > 0 && (
         <div className="ui-table-wrap">
-          <table className="ui-table" aria-label="Channels">
+          <DataTable
+            aria-label="Channels"
+            bulkDelete={
+              canManage
+                ? {
+                    kind: ['channel', 'channels'],
+                    rows: list.data.map((channel) => ({ id: channel.id, name: channel.name, path: `/channel-manager/channels/${channel.id}` })),
+                    description: "The channels stop receiving availability and their webhooks stop working. Their bookings stay in the hotel's reservations.",
+                    onDeleted: reload,
+                  }
+                : undefined
+            }
+          >
             <thead>
               <tr>
                 <th>Channel</th>
@@ -367,7 +380,7 @@ function ChannelsTab({ roomTypes, canManage, timezone, onChanged }: { roomTypes:
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
 

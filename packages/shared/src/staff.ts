@@ -2,7 +2,7 @@
 import type { GuestDocumentStoredType, GuestDocumentType } from './guests.js';
 import type { AccountRole, ManagedAccountRole } from './roles.js';
 
-// One Staff or Receptionist account as shown in Staff Management (never a password or hash).
+// One Staff, Receptionist, or Manager account as shown in Staff Management (never a password or hash).
 export interface StaffAccount {
   id: string;
   role: ManagedAccountRole;
@@ -187,8 +187,10 @@ export interface AttendanceManagement {
   location: { id: string; name: string };
   from: string;
   to: string;
-  staff: { id: string; name: string; role: AccountRole }[];
+  staff: { id: string; name: string; role: AccountRole; employeeCode: string | null; department: string | null }[];
   records: AttendanceRecordSummary[];
+  /** When the range includes today: the staff with no punch-in and no leave today (never listed as absent before the day ends). */
+  notInToday: { id: string; name: string; role: AccountRole }[];
   absences: { date: string; user: { id: string; name: string; role: AccountRole } }[];
   leaveDays: { id: string; date: string; note: string | null; user: { id: string; name: string; role: AccountRole } }[];
   pendingCorrections: number;
@@ -233,7 +235,7 @@ export const FAVOURITE_ITEMS: readonly FavouriteItem[] = [
   { key: 'my-subscription', label: 'Subscription', href: '/my-subscription', icon: 'payments', permission: 'subscription.view' },
   { key: 'staff-registration', label: 'Staff Registration', href: '/staff-management', icon: 'idCard', permission: 'staff.manage' },
   { key: 'staff-settings', label: 'Staff Settings', href: '/staff-management/settings', icon: 'tag', permission: 'staff.manage' },
-  { key: 'attendance-report', label: 'Attendance Report', href: '/attendance/report', icon: 'list', permission: 'attendance.viewStaff' },
+  { key: 'attendance-report', label: 'Attendance Report', href: '/attendance/manage/report', icon: 'list', permission: 'attendance.viewStaff' },
   { key: 'salary-report', label: 'Salary Report', href: '/salary/report', icon: 'list', permission: 'salary.manage' },
   { key: 'website', label: 'Create Website', href: '/website', icon: 'globe', permission: 'website.manage' },
   // The All-in-One QR page builder (owner request 2026-12-10).
@@ -334,7 +336,7 @@ export interface SalaryComponents {
   advance: string;
 }
 
-// The payroll percentages ("12.00"), of the basic salary for a monthly salary, or of the wages earned for daily wages.
+// The payroll percentages ("12.00"), of the pay earned after absences.
 export interface SalaryComponentPercents {
   daPercent: string;
   allowancePercent: string;
@@ -354,7 +356,9 @@ export const SALARY_COMPONENT_FIELDS = [
 
 // One staff member's salary for a period; every amount is calculated by the server from confirmed attendance.
 export interface SalaryRow {
-  user: { id: string; name: string; role: AccountRole; departmentId: string | null; designationId: string | null; department: string | null; designation: string | null };
+  user: { id: string; name: string; role: AccountRole; employeeCode: string | null; departmentId: string | null; designationId: string | null; department: string | null; designation: string | null };
+  /** The first day of work; null when not recorded, and the whole month then counts. */
+  joiningDate: string | null;
   configured: boolean;
   /** paidLeaveDays is the one in effect: the designation's Leave Settings when set (paidLeaveSource DESIGNATION), otherwise the person's own value. */
   settings: ({ salaryType: SalaryType; baseSalary: string; expectedWorkingDays: number; paidLeaveDays: number; paidLeaveSource: 'DESIGNATION' | 'PERSON'; personalPaidLeaveDays: number; deductionMode: SalaryDeductionMode; fixedDeductionPerDay: string | null; lateDeductionPerDay: string | null; lateAllowedDays: number; lateDeductionMode: LateDeductionMode; lateDeductionPerHour: string | null } & SalaryComponentPercents) | null;
@@ -372,7 +376,7 @@ export interface SalaryRow {
   pendingCorrections: number;
   attendanceByLocation: { locationId: string; locationName: string; days: number }[];
   /** paidDays is used for daily wages; components are the amounts from the percentages; additions = DA + allowance; otherDeductions = ESI + PF + advance as applied (never more than what is left to pay). */
-  calculation: { absentDays: number; unpaidAbsentDays: number; paidDays: number; attendanceAmount: string; deduction: string; lateDeduction: string; /** Late minutes cut (PER_HOUR); 0 for PER_DAY. */ chargedLateMinutes: number; components: SalaryComponents; additions: string; otherDeductions: string; totalDeduction: string; finalSalary: string } | null;
+  calculation: { /** Working days expected in the whole month, from joining. */ expectedDays: number; /** The part of them that is over in a running month; null once it is finished. */ expectedDaysSoFar: number | null; /** Working days before joining: neither absent nor paid. */ notEmployedDays: number; absentDays: number; unpaidAbsentDays: number; paidDays: number; attendanceAmount: string; deduction: string; lateDeduction: string; /** Late minutes cut (PER_HOUR); 0 for PER_DAY. */ chargedLateMinutes: number; components: SalaryComponents; additions: string; otherDeductions: string; totalDeduction: string; finalSalary: string } | null;
   /** Present once the month is finalized; its figures do not change except by an audited recalculation. */
   statement: ({ salaryType: SalaryType; presentDays: number; approvedLeaveDays: number; paidLeaveDays: number; absentDays: number; unpaidAbsentDays: number; lateDays: number; lateMinutes: number; lateDeductionMode: LateDeductionMode; baseSalary: string; attendanceAmount: string; deduction: string; lateDeduction: string; additions: string; otherDeductions: string; totalDeduction: string; finalSalary: string; finalizedAt: string; recalculationCount: number; differsFromAttendance: boolean } & SalaryComponents & SalaryComponentPercents) | null;
 }
@@ -424,7 +428,7 @@ export interface StaffPerson {
 
 // One staff member's month in the attendance report; every figure is counted by the server.
 export interface AttendanceReportRow {
-  user: { id: string; name: string; role: AccountRole; employeeCode: string | null };
+  user: { id: string; name: string; role: AccountRole; employeeCode: string | null; department: string | null };
   presentDays: number;
   lateDays: number;
   // The total time late over the late days, in minutes.
@@ -433,6 +437,8 @@ export interface AttendanceReportRow {
   leaveDays: number;
   absentDays: number;
   workingMinutes: number;
+  /** The month's days by weekday, Monday first (7 entries), for the Attendance Overview chart. */
+  weekdays: { present: number; incomplete: number; absent: number }[];
 }
 
 // The monthly attendance report of the active location.

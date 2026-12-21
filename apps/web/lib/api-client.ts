@@ -166,7 +166,7 @@ export function apiGet<T>(path: string, query?: QueryParams, signal?: AbortSigna
 
 // Uploads a multipart form (for example a file) and reports progress from 0 to 100. Uses XMLHttpRequest because fetch()
 // cannot report upload progress. Same session cookies and CSRF header as apiRequest; errors become ApiError.
-export function apiUpload<T>(path: string, form: FormData, onProgress?: (percent: number) => void, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
+export function apiUpload<T>(path: string, form: FormData, onProgress?: (percent: number) => void, method: 'POST' | 'PUT' | 'PATCH' = 'POST'): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method, buildUrl(path));

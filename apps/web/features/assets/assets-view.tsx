@@ -20,6 +20,7 @@ import {
   type AssetStatus,
   type AssetView,
 } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { compactInputClass, searchInputClass } from '@/components/ui/fields';
@@ -98,11 +99,11 @@ export function AssetsView() {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1 basis-72">
           <h1 className="ui-page-title">Assets</h1>
           <p className="m-0 mt-1 text-sm text-slate-500">Equipment of this location (AC, fans, refrigerators…) with purchase, shop / vendor, warranty or guarantee, and document scans.</p>
         </div>
-        <Button onClick={() => setEditing('new')}>
+        <Button className="ml-auto" onClick={() => setEditing('new')}>
           <Icon name="plus" className="h-[18px] w-[18px]" />
           Add asset
         </Button>
@@ -203,7 +204,15 @@ export function AssetsView() {
         {data && data.items.length === 0 && <EmptyState message={search || category || coverage || status ? 'No assets match these filters.' : 'No assets recorded yet. Add the first one.'} />}
         {data && data.items.length > 0 && (
           <div className="ui-table-wrap">
-            <table className="ui-table" aria-label="Assets">
+            <DataTable
+              aria-label="Assets"
+              bulkDelete={{
+                kind: ['asset', 'assets'],
+                rows: data.items.map((asset) => ({ id: asset.id, name: asset.name, path: `/assets/${asset.id}` })),
+                description: 'They are removed from the register; the records and their documents are kept for the audit trail.',
+                onDeleted: list.reload,
+              }}
+            >
               <thead>
                 <tr>
                   <th>Item</th>
@@ -272,7 +281,7 @@ export function AssetsView() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
         {data && (

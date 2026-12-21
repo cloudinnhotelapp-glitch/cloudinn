@@ -10,9 +10,10 @@ import { Button } from '@/components/ui/button';
 import { FormErrors, inputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
-import { ErrorState, LoadingState } from '@/components/ui/states';
+import { ErrorState } from '@/components/ui/states';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
+import { announceInventoryChanged } from '@/lib/inventory-events';
 
 // Renders the panel for one stay.
 export function StayConsumptionPanel({ stayId }: { stayId: string }) {
@@ -42,6 +43,7 @@ export function StayConsumptionPanel({ stayId }: { stayId: string }) {
       setItemId('');
       setQuantity('1');
       panel.reload();
+      announceInventoryChanged();
     } catch (error) {
       setProblems(errorMessages(error));
     } finally {
@@ -56,20 +58,24 @@ export function StayConsumptionPanel({ stayId }: { stayId: string }) {
       await apiRequest<Panel>('DELETE', `/check-out/stays/${stayId}/consumption/${id}`);
       notify(`${label} removed; the quantity is back in stock.`);
       panel.reload();
+      announceInventoryChanged();
     } catch (error) {
       setProblems(errorMessages(error));
     }
   }
 
+  // Checkout takes consumables out of stock by itself, so the section shows only when the hotel has items recorded by hand
+  // (0 per adult), or something was recorded for this stay (owner request 2026-12-21).
+  if (!panel.error && (!data || (data.records.length === 0 && (data.consumables.length === 0 || !data.editable)))) return null;
+
   return (
     <section aria-label="Consumables used" className="ui-card p-5">
       <h2 className="ui-section-title m-0 mb-4">Consumables used</h2>
       {panel.error ? <ErrorState error={panel.error} onRetry={panel.reload} /> : null}
-      {panel.loading && !data ? <LoadingState /> : null}
       {data && (
         <div className="flex flex-col gap-4">
           {data.records.length === 0 ? (
-            <p className="m-0 text-sm text-slate-500">Nothing recorded. Stock is only reduced for items recorded here.</p>
+            <p className="m-0 text-sm text-slate-500">Nothing recorded.</p>
           ) : (
             <ul aria-label="Recorded consumption" className="m-0 flex list-none flex-col gap-2 p-0">
               {data.records.map((r) => (
@@ -87,9 +93,7 @@ export function StayConsumptionPanel({ stayId }: { stayId: string }) {
             </ul>
           )}
           {data.editable &&
-            (data.consumables.length === 0 ? (
-              <p className="m-0 text-sm text-slate-500">No consumable items in the inventory yet.</p>
-            ) : (
+            data.consumables.length > 0 && (
               <form onSubmit={record} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[2fr_1fr_auto]" aria-label="Record consumption">
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor={`${uid}-item`} className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -115,7 +119,7 @@ export function StayConsumptionPanel({ stayId }: { stayId: string }) {
                   Record
                 </Button>
               </form>
-            ))}
+            )}
           <FormErrors messages={problems} />
         </div>
       )}

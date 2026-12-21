@@ -76,6 +76,8 @@ const nextConfig: NextConfig = {
       { source: '/rooms', destination: '/property/rooms', permanent: false },
       // The Calendar is a tab of Room Availability (owner decision 2026-11-11); old links open that tab.
       { source: '/calendar', destination: '/availability/calendar', permanent: false },
+      // The Attendance Report is a tab of Staff Attendance (owner request 2026-12-21); old links open that tab.
+      { source: '/attendance/report', destination: '/attendance/manage/report', permanent: false },
       // The Staff sign-in is /login/staff, next to the other role sign-ins (owner request 2026-11-12).
       { source: '/staff/login', destination: '/login/staff', permanent: false },
       // Video Tutorials became the Help Center's Tutorials tab (owner request 2026-12-05); the Help Center opens on Tutorials.

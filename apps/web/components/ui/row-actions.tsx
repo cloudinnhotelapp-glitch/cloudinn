@@ -90,20 +90,26 @@ export function RowActions({ label, actions }: { label: string; actions: RowActi
     if (open) menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])')?.focus();
   }, [open]);
 
-  // Closes on outside click, scrolling, or resizing while open.
+  // Closes on outside click, scrolling, or resizing while open. A scroll that ended just before the click (its event comes a
+  // frame later, for example on phones) does not close it: only one that moves the button away from its menu does.
   useEffect(() => {
     if (!open) return;
+    const start = triggerRef.current?.getBoundingClientRect();
     const onPointer = (event: MouseEvent) => {
       const target = event.target as Node;
       if (!menuRef.current?.contains(target) && !triggerRef.current?.contains(target)) close();
     };
     const onMove = () => close();
+    const onScroll = () => {
+      const now = triggerRef.current?.getBoundingClientRect();
+      if (!start || !now || Math.abs(now.top - start.top) > 1 || Math.abs(now.left - start.left) > 1) close();
+    };
     document.addEventListener('mousedown', onPointer);
-    window.addEventListener('scroll', onMove, true);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onMove);
     return () => {
       document.removeEventListener('mousedown', onPointer);
-      window.removeEventListener('scroll', onMove, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onMove);
     };
   }, [open, close]);

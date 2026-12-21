@@ -16,6 +16,7 @@ import { useApiQuery } from '@/hooks/use-api-query';
 import { apiBlob, errorMessages } from '@/lib/api-client';
 import { useNotify } from '@/components/ui/notifications';
 import { useT } from '@/lib/i18n/language';
+import { DetailedReportCharts } from './detailed-report-charts';
 
 // A chosen range of hotel dates (both ends included).
 interface Range {
@@ -322,6 +323,7 @@ export function DetailedReportView({ kind }: { kind: DetailedReportKind }) {
               </div>
             ))}
           </section>
+          <DetailedReportCharts report={data} today={today} />
           {data.sections.map((section) => (
             <SectionTable key={section.title} section={section} currency={currency} />
           ))}

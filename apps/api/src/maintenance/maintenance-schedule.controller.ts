@@ -1,6 +1,6 @@
 // Scheduled maintenance endpoints (owner request 2026-12-11: popup reminders for scheduled room maintenance), always for
 // the session's active location; the same users as Maintenance ("maintenance.manage": Admins, Managers, Receptionists).
-import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
@@ -165,6 +165,13 @@ export class MaintenanceScheduleController {
   @ApiOperation({ summary: 'Change scheduled maintenance' })
   update(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('scheduleId', ParseUUIDPipe) scheduleId: string, @Body() body: UpdateScheduleDto, @Req() req: Request): Promise<MaintenanceScheduleView> {
     return this.schedules.update(businessPropertyScope(auth), scheduleId, body, businessUserActor(auth, getClientMeta(req)));
+  }
+
+  @Delete('schedules/:scheduleId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Delete scheduled maintenance' })
+  remove(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('scheduleId', ParseUUIDPipe) scheduleId: string, @Req() req: Request): Promise<void> {
+    return this.schedules.remove(businessPropertyScope(auth), scheduleId, businessUserActor(auth, getClientMeta(req)));
   }
 
   @Post('schedules/:scheduleId/cancel')

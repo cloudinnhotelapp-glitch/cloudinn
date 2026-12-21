@@ -44,6 +44,7 @@ import {
   type SubscriptionCurrency,
   type SuperAdminResellerDashboard,
 } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, FormErrors, inputClass, searchInputClass } from '@/components/ui/fields';
@@ -665,7 +666,14 @@ function ReferralList() {
         <ListStates state={list} empty="No referrals match these filters." />
         {list.data && list.data.items.length > 0 && (
           <div className="ui-table-wrap">
-            <table className="ui-table">
+            <DataTable
+              bulkDelete={{
+                kind: ['referral', 'referrals'],
+                rows: list.data.items.filter((row) => row.canDelete).map((row) => ({ id: row.id, name: row.businessName, path: `${API}/applications/${row.id}` })),
+                description: 'The businesses and any reseller accounts are kept. This cannot be undone; the audit log keeps a record.',
+                onDeleted: list.reload,
+              }}
+            >
               <thead>
                 <tr>
                   <th>Business</th>
@@ -738,7 +746,7 @@ function ReferralList() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
         {list.pagination}
@@ -814,7 +822,14 @@ export function AccountListView() {
         <ListStates state={list} empty="No reseller accounts yet." />
         {list.data && list.data.items.length > 0 && (
           <div className="ui-table-wrap">
-            <table className="ui-table">
+            <DataTable
+              bulkDelete={{
+                kind: ['reseller', 'resellers'],
+                rows: list.data.items.filter((row) => row.canDelete).map((row) => ({ id: row.id, name: row.name, path: `${API}/accounts/${row.id}` })),
+                description: 'They are signed out and can no longer sign in. The accounts are hidden, their emails and usernames become free for new accounts, and their referrals stay in the list.',
+                onDeleted: list.reload,
+              }}
+            >
               <thead>
                 <tr>
                   <th>Reseller</th>
@@ -863,7 +878,7 @@ export function AccountListView() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
         {list.pagination}

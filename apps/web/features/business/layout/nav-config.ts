@@ -55,11 +55,10 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Reservations',
     items: [
-      // Plain menu items, no sub-menu (owner decisions 2026-11-11 and 2026-11-12): the booked reservations, the two grid
-      // booking pages (walk-in check-ins have their own item under Favourites).
+      // Plain menu items, no sub-menu (owner decisions 2026-11-11 and 2026-11-12; walk-in check-ins have their own item under
+      // Favourites). The two grid booking pages left the menu (owner request 2026-12-19): the Reservations page's "New
+      // reservation" button opens them, with Single / Group Reservation buttons on top to switch.
       { label: 'Reservations', href: '/reservations', icon: 'calendarCheck', permission: 'reservations.manage', available: true },
-      { label: 'Room Reservation', href: '/room-reservation', icon: 'roomGrid', permission: 'reservations.manage', available: true },
-      { label: 'Group Reservation', href: '/group-reservation', icon: 'groups', permission: 'reservations.manage', available: true },
       // Room Availability has two tabs, Availability Status and Calendar (/availability/calendar); the Calendar has no menu
       // item of its own (owner decision 2026-11-11).
       { label: 'Room Availability', href: '/availability', icon: 'roomSearch', permission: 'reservations.manage', available: true },
@@ -118,11 +117,11 @@ export const NAV_GROUPS: NavGroup[] = [
       // The Admin sets each Manager's and Receptionist's permissions (owner request 2026-12-05).
       { label: 'Staff Permissions', href: '/staff-management/permissions', icon: 'shield', permission: 'staffPermissions.manage', available: true },
       // Logins are set in Staff Registration (owner request 2026-11-27); there is no separate Add Staff Login page.
+      // Two tabs: Daily Attendance and Attendance Report (/attendance/manage/report; owner request 2026-12-21).
       { label: 'Staff Attendance', href: '/attendance/manage', icon: 'clipboard', permission: 'attendance.viewStaff', available: true },
       // Shorter names without 'Staff', which the section heading already says (owner request 2026-11-27).
-      { label: 'Attendance Report', href: '/attendance/report', icon: 'list', permission: 'attendance.viewStaff', available: true },
-      { label: 'Salary Details', href: '/salary', icon: 'payments', permission: 'salary.manage', available: true, exact: true },
-      { label: 'Salary Report', href: '/salary/report', icon: 'list', permission: 'salary.manage', available: true },
+      // Two tabs: Salary Details and Salary Report (/salary/report; owner request 2026-12-21).
+      { label: 'Salary', href: '/salary', icon: 'payments', permission: 'salary.manage', available: true },
     ],
   },
   {
@@ -183,11 +182,11 @@ const CLASSIC_LAYOUT: { title: string; hrefs: string[] }[] = [
   { title: 'Dashboard', hrefs: ['/dashboard', '/favourites'] },
   // Expenses (the payouts page) moved here from Reports (owner request 2026-12-18 "move to frond desk").
   { title: 'Front Desk', hrefs: ['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries', '/payouts'] },
-  { title: 'Rooms', hrefs: ['/room-reservation', '/group-reservation', '/availability', '/conference-hall', '/channel-manager'] },
+  { title: 'Rooms', hrefs: ['/availability', '/conference-hall', '/channel-manager'] },
   { title: 'Housekeeping & Inventory', hrefs: ['/housekeeping', '/inventory', '/maintenance', '/assets'] },
   { title: 'Reports', hrefs: ['/reports', '/reports/revenue', '/reports/gst-statement', '/reports/guest-rates', '/reports/payouts', '/my-subscription'] },
   { title: 'Staff', hrefs: ['/attendance', '/attendance/history'] },
-  { title: 'Staff Management', hrefs: ['/staff-management', '/staff-management/settings', '/staff-management/permissions', '/attendance/manage', '/attendance/report', '/salary', '/salary/report'] },
+  { title: 'Staff Management', hrefs: ['/staff-management', '/staff-management/settings', '/staff-management/permissions', '/attendance/manage', '/salary'] },
   { title: 'Marketing', hrefs: ['/ads', '/offers', '/website', '/all-in-one', '/refer-earn'] },
   { title: 'Google Business Profile', hrefs: ['/google-business', '/google-business/profile', '/google-business/maps', '/google-business/reviews', '/google-business/media', '/google-business/posts', '/google-business/hours', '/google-business/hotel-information', '/google-business/performance', '/google-business/notifications', '/google-business/settings'] },
   { title: 'Guest Engagement', hrefs: ['/spin-wheel'] },
@@ -223,6 +222,8 @@ const EXTRA_TITLES: Record<string, string> = {
   '/settings': 'Settings',
   '/archived': 'Archived',
   '/room-status': 'Room Status',
+  '/room-reservation': 'Room Reservation',
+  '/group-reservation': 'Group Reservation',
   '/select-location': 'Choose a Location',
   '/ai-assistant': 'AI Assistant',
 };

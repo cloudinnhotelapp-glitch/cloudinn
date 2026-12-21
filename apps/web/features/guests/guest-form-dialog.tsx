@@ -6,14 +6,14 @@
 'use client';
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { GSTIN_PATTERN, GUEST_DOCUMENT_ACCEPT, GUEST_DOCUMENT_MAX_PER_GUEST, GUEST_DOCUMENT_TYPE_LABELS, GUEST_DOCUMENT_TYPES, GUEST_OTHER_IDS_MAX, normalizeWhatsAppPhone, type GuestDetail, type GuestOtherId } from '@hms/shared';
+import { GSTIN_PATTERN, GUEST_DOCUMENT_MAX_PER_GUEST, GUEST_DOCUMENT_TYPE_LABELS, GUEST_DOCUMENT_TYPES, GUEST_OTHER_IDS_MAX, normalizeWhatsAppPhone, type GuestDetail, type GuestDocumentType, type GuestOtherId } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass, RequiredFields } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
+import { chosenFiles, DocumentUpload, type DocumentFiles } from '@/features/documents/document-upload';
 import { checkFile } from './guest-documents-panel';
-import { PrinterScanPick } from './printer-scan-pick';
 import { PhoneInput } from '@/components/ui/phone-input';
 
 // The "Agrees to receive offers on WhatsApp" tick box is hidden for now (owner request 2026-11-30 "hide this on guest
@@ -36,6 +36,8 @@ interface GuestFormValues {
   idDocumentType: string;
   idDocumentNumber: string;
   gstin: string;
+  companyName: string;
+  companyAddress: string;
   notes: string;
 }
 
@@ -66,6 +68,8 @@ const KEYS = Object.keys({
   idDocumentType: 0,
   idDocumentNumber: 0,
   gstin: 0,
+  companyName: 0,
+  companyAddress: 0,
   notes: 0,
 }) as (keyof GuestFormValues)[];
 
@@ -125,15 +129,11 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
   const editing = Boolean(guest);
   // Unique per popup, so the Add and Edit popups on one page never share field IDs (labels must point at their own field).
   const uid = useId();
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<DocumentFiles>([]);
   // ID files are required when adding a guest (owner decision); when editing, more can be added but none are required.
   const filesRequired = canUpload && !editing;
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [consent, setConsent] = useState(guest?.whatsappOffersConsent ?? false);
-  // How the ID files are added when printerScan is on.
-  const [mode, setMode] = useState<'file' | 'printer'>('file');
-  // Adds files to those already chosen (the same file is not added twice).
-  const addFiles = (picked: File[]) => setFiles((current) => [...current, ...picked.filter((p) => !current.some((c) => c.name === p.name && c.size === p.size))]);
 
   // Refills the form each time the popup opens.
   useEffect(() => {
@@ -144,7 +144,6 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
     setConsent(guest?.whatsappOffersConsent ?? false);
     setFiles([]);
     setUploadStatus(null);
-    setMode('file');
   }, [open, guest]);
 
   // Updates one field.
@@ -152,11 +151,12 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
 
   // Validates, then creates the guest or sends only the changed fields (empty text clears a field).
   async function save() {
+    const chosen = chosenFiles(files);
     const found = problems(values);
     // Owner decision: a new guest needs at least one ID file (when the user may upload).
-    if (filesRequired && files.length === 0) found.push('Upload at least one ID file (JPG, PNG, or PDF).');
-    if (files.length > GUEST_DOCUMENT_MAX_PER_GUEST - (guest?.documentCount ?? 0)) found.push(`A guest can have at most ${GUEST_DOCUMENT_MAX_PER_GUEST} ID files.`);
-    for (const file of files) found.push(...checkFile(file).map((message) => `${file.name}: ${message}`));
+    if (filesRequired && chosen.length === 0) found.push('Upload at least one ID file (JPG, PNG, or PDF).');
+    if (chosen.length > GUEST_DOCUMENT_MAX_PER_GUEST - (guest?.documentCount ?? 0)) found.push(`A guest can have at most ${GUEST_DOCUMENT_MAX_PER_GUEST} ID files.`);
+    for (const file of chosen) found.push(...checkFile(file).map((message) => `${file.name}: ${message}`));
     // Offers on WhatsApp need a number WhatsApp can reach (checked only while the tick box is shown).
     if (SHOW_WHATSAPP_CONSENT && consent) {
       const phone = normalizeWhatsAppPhone(values.phone);
@@ -188,12 +188,12 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
     // Uploads the chosen ID files one by one; a failed file is reported but does not undo the saved guest.
     const failed: string[] = [];
     const documentType = values.idDocumentType || 'OTHER';
-    for (const [index, file] of files.entries()) {
+    for (const [index, file] of chosen.entries()) {
       const form = new FormData();
       form.append('documentType', documentType);
       form.append('file', file);
       try {
-        await apiUpload(`/guests/${saved.id}/documents`, form, (percent) => setUploadStatus(`Uploading ID file ${index + 1} of ${files.length}: ${percent}%`));
+        await apiUpload(`/guests/${saved.id}/documents`, form, (percent) => setUploadStatus(`Uploading ID file ${index + 1} of ${chosen.length}: ${percent}%`));
       } catch (error) {
         failed.push(`${file.name} was not uploaded: ${errorMessages(error).join(' ')}`);
       }
@@ -330,70 +330,19 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
         ))}
         {canUpload && (
           <div className="sm:col-span-2">
-            {printerScan && (
-              <div role="group" aria-label="How to add the ID" className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {(
-                  [
-                    ['file', 'upload', 'Upload from computer'],
-                    ['printer', 'file', 'Scan using printer'],
-                  ] as const
-                ).map(([value, icon, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={mode === value}
-                    onClick={() => setMode(value)}
-                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors ${
-                      mode === value ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <Icon name={icon} className="h-[18px] w-[18px]" />
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-            {printerScan && mode === 'printer' ? (
-              // Each "Use latest scan" adds the newest scan to the chosen ID files (front, then back...).
-              open ? <PrinterScanPick onPicked={(scan) => scan && addFiles([scan])} /> : null
-            ) : (
-              <Field
-                id={`${uid}-files`}
-                label={filesRequired ? 'ID files' : 'ID files (optional)'}
-                required={filesRequired}
-                hint="Choose one or more files (front and back, several pages); you can add more files in several steps. JPG, PNG, or PDF up to 5 MB each, saved as the ID type above (or “Other ID”)."
-              >
-                <input
-                  id={`${uid}-files`}
-                  type="file"
-                  multiple
-                  accept={GUEST_DOCUMENT_ACCEPT}
-                  className={`${inputClass} file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-emerald-700`}
-                  onChange={(e) => {
-                    // Adds the newly chosen files to those already chosen (the same file is not added twice).
-                    addFiles(Array.from(e.target.files ?? []));
-                    e.target.value = '';
-                  }}
-                />
-              </Field>
-            )}
-            {files.length > 0 && (
-              <ul aria-label="Chosen ID files" className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
-                {files.map((file, index) => (
-                  <li key={`${file.name}-${file.size}`} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-1.5 text-xs dark:bg-slate-800">
-                    <span className="truncate">{file.name}</span>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${file.name}`}
-                      onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}
-                      className="rounded border-0 bg-transparent px-1 font-semibold text-red-600 hover:bg-red-50"
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <DocumentUpload
+              id={`${uid}-files`}
+              label={filesRequired ? 'ID files' : 'ID files (optional)'}
+              required={filesRequired}
+              name={values.idDocumentType ? GUEST_DOCUMENT_TYPE_LABELS[values.idDocumentType as GuestDocumentType] : 'ID'}
+              sides
+              more
+              printer={printerScan ? {} : undefined}
+              active={open}
+              hint="JPG, PNG, or PDF, up to 5 MB each, saved as the ID type above."
+              files={files}
+              onChange={setFiles}
+            />
             {uploadStatus && (
               <p role="status" className="m-0 mt-2 text-xs font-semibold text-emerald-700">
                 {uploadStatus}
@@ -420,6 +369,9 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
             onChange={(e) => set('gstin')(e.target.value.toUpperCase().replace(/\s/g, ''))}
           />
         </Field>
+        {/* The guest's company, for the bill (owner request 2026-12-21). */}
+        {text('companyName', 'Company name', { maxLength: 160 })}
+        {text('companyAddress', 'Company address', { maxLength: 300 })}
         {SHOW_WHATSAPP_CONSENT && (
           <div className="sm:col-span-2">
             {/* Only the short sentence is the tick box's name; the hint is its description (so "Phone" names one field only). */}

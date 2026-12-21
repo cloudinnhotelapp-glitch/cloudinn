@@ -18,11 +18,16 @@ import {
   type MaintenanceResolveResult,
   type MaintenanceRoomOption,
 } from '@hms/shared';
+import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DataTable } from '@/components/ui/data-table';
+import { FormDrawer } from '@/components/ui/form-drawer';
 import { Field, FormErrors, inputClass, searchInputClass } from '@/components/ui/fields';
+import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { PastelTile } from '@/components/ui/pastel-tile';
+import { RowActions } from '@/components/ui/row-actions';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
 import { formatDateTimeIn } from '@/features/reservations/reservation-format';
@@ -52,6 +57,8 @@ export function MaintenanceView() {
   const list = useApiQuery<MaintenanceList>(allowed ? '/maintenance/issues' : null, { view, search: search.trim() || undefined });
   const rooms = useApiQuery<MaintenanceRoomOption[]>(allowed ? '/maintenance/rooms' : null);
   const [resolving, setResolving] = useState<MaintenanceIssueView | null>(null);
+  // The issue list comes first; "Register issue" opens the form in a side panel (owner request 2026-12-19).
+  const [registering, setRegistering] = useState(false);
   const notify = useNotify();
   const timezone = info?.locations.find((l) => l.id === info.activeLocationId)?.timezone ?? 'UTC';
   // Starting scheduled work (here or in the reminder popup) registers an issue and may take a room out of service.
@@ -60,13 +67,20 @@ export function MaintenanceView() {
     rooms.reload();
   });
 
-  if (!allowed) return <EmptyState message="You do not have access to maintenance." />;
-
   // Reloads the list and the room choices after a change.
   const reload = () => {
     list.reload();
     rooms.reload();
   };
+  const bulkDelete: BulkDelete = {
+    kind: ['issue', 'issues'],
+    rows: (list.data?.items ?? []).map((issue) => ({ id: issue.id, name: `Room ${issue.room.roomNumber} · ${MAINTENANCE_CATEGORY_LABELS[issue.category]}`, path: `/maintenance/issues/${issue.id}` })),
+    description: view === 'open' ? 'The issue is deleted, and its room is available again unless another open issue keeps it under maintenance. This cannot be undone.' : 'The issue leaves the history. This cannot be undone.',
+    onDeleted: reload,
+  };
+  const rowDelete = useRowDelete(bulkDelete);
+
+  if (!allowed) return <EmptyState message="You do not have access to maintenance." />;
 
   // Starts work on an issue.
   async function start(issue: MaintenanceIssueView) {
@@ -82,9 +96,15 @@ export function MaintenanceView() {
   const counts = list.data?.counts;
   return (
     <section className="flex flex-col gap-5">
-      <div>
-        <h1 className="ui-page-title">Maintenance</h1>
-        <p className="m-0 mt-1 text-sm text-slate-500">Register complaints and repairs for a room, and schedule regular maintenance with reminders. A room under maintenance is available again once its issues are resolved.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-72">
+          <h1 className="ui-page-title">Maintenance</h1>
+          <p className="m-0 mt-1 text-sm text-slate-500">Register complaints and repairs for a room, and schedule regular maintenance with reminders. A room under maintenance is available again once its issues are resolved.</p>
+        </div>
+        <Button className="ml-auto" onClick={() => setRegistering(true)}>
+          <Icon name="plus" className="h-[18px] w-[18px]" />
+          Register issue
+        </Button>
       </div>
 
       <ul aria-label="Maintenance counts" className="m-0 grid list-none grid-cols-2 gap-3 p-0 lg:grid-cols-4">
@@ -102,7 +122,16 @@ export function MaintenanceView() {
         </li>
       </ul>
 
-      <RegisterIssue rooms={rooms.data ?? []} loading={rooms.loading && !rooms.data} onSaved={reload} />
+      <FormDrawer open={registering} title="Register issue" onClose={() => setRegistering(false)}>
+        <RegisterIssue
+          rooms={rooms.data ?? []}
+          loading={rooms.loading && !rooms.data}
+          onSaved={() => {
+            setRegistering(false);
+            reload();
+          }}
+        />
+      </FormDrawer>
 
       <section aria-label="Maintenance issues" className="ui-list-panel">
         <div className="ui-list-header flex flex-wrap items-center gap-3">
@@ -130,7 +159,7 @@ export function MaintenanceView() {
         {list.data && list.data.items.length === 0 && <EmptyState message={view === 'open' ? 'No open issues. All rooms are in order.' : 'No resolved issues yet.'} />}
         {list.data && list.data.items.length > 0 && (
           <div className="ui-table-wrap">
-            <table className="ui-table" aria-label={view === 'open' ? 'Open issues' : 'Resolved issues'}>
+            <DataTable bulkDelete={bulkDelete} aria-label={view === 'open' ? 'Open issues' : 'Resolved issues'}>
               <thead>
                 <tr>
                   <th>Room</th>
@@ -138,7 +167,7 @@ export function MaintenanceView() {
                   <th>Priority</th>
                   <th>Status</th>
                   <th>{view === 'open' ? 'Reported' : 'Resolved'}</th>
-                  {view === 'open' && <th className="text-right">Actions</th>}
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -166,24 +195,25 @@ export function MaintenanceView() {
                       {formatDateTimeIn(view === 'open' ? issue.reportedAt : (issue.resolvedAt ?? issue.reportedAt), timezone)}
                       <div className="text-xs text-slate-500">by {view === 'open' ? issue.reportedBy : (issue.resolvedBy ?? '—')}</div>
                     </td>
-                    {view === 'open' && (
-                      <td className="text-right">
-                        <div className="flex justify-end gap-2">
-                          {issue.status === 'OPEN' && (
-                            <Button size="sm" variant="secondary" onClick={() => void start(issue)} aria-label={`Start work on room ${issue.room.roomNumber}`}>
-                              Start
-                            </Button>
-                          )}
+                    <td className="text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        {issue.status === 'OPEN' && (
+                          <Button size="sm" variant="secondary" onClick={() => void start(issue)} aria-label={`Start work on room ${issue.room.roomNumber}`}>
+                            Start
+                          </Button>
+                        )}
+                        {issue.status !== 'RESOLVED' && (
                           <Button size="sm" onClick={() => setResolving(issue)} aria-label={`Resolve issue in room ${issue.room.roomNumber}`}>
                             Resolve
                           </Button>
-                        </div>
-                      </td>
-                    )}
+                        )}
+                        <RowActions label={`Actions for issue in room ${issue.room.roomNumber}`} actions={rowDelete.actions(issue.id)} />
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
       </section>
@@ -191,6 +221,7 @@ export function MaintenanceView() {
       {/* Planned work with popup reminders (owner request 2026-12-11). */}
       <ScheduledMaintenance rooms={rooms.data ?? []} timezone={timezone} onIssueCreated={reload} />
 
+      {rowDelete.dialog}
       <ResolveDialog
         issue={resolving}
         onClose={() => setResolving(null)}
@@ -243,8 +274,7 @@ function RegisterIssue({ rooms, loading, onSaved }: { rooms: MaintenanceRoomOpti
   }
 
   return (
-    <form aria-label="Register issue" className="ui-card flex flex-col gap-4 p-5" onSubmit={(e) => void submit(e)} noValidate>
-      <h2 className="ui-section-title m-0">Register issue</h2>
+    <form aria-label="Register issue" className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field id="maintenance-room" label="Room number" required>
           <select id="maintenance-room" className={inputClass} value={roomId} disabled={loading} onChange={(e) => setRoomId(e.target.value)}>

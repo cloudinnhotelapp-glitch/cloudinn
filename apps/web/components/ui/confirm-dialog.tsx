@@ -5,7 +5,8 @@
 //   intact on all four sides); when the content is taller than the window only the body scrolls, with the slim
 //   "ui-scroll" scrollbar, while the header and the buttons stay in place.
 // - Danger dialogs (delete, deactivate, suspend): the reference's centred confirmation, with a red icon circle, a bold
-//   title, the description, and two full-width buttons (Cancel, then the red action).
+//   title, the description, and two full-width buttons (Cancel, then the red action). They open as a card in the middle
+//   of the screen (owner request 2026-12-21 "delete confirmation popup center only"); the others slide in from the right.
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -87,10 +88,10 @@ export function ConfirmDialog({ open, title, description, confirmLabel, tone = '
         event.preventDefault();
         close();
       }}
-      className={`ui-dialog m-auto max-h-[90vh] w-[calc(100%-2rem)] overflow-hidden rounded-2xl border-0 bg-white p-0 outline-none text-slate-900 shadow-2xl backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100 ${width}`}
+      className={`ui-dialog ${danger ? 'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-2xl' : 'ui-drawer w-full'} overflow-hidden border-0 bg-white p-0 outline-none text-slate-900 shadow-2xl backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100 ${width}`}
     >
       {danger ? (
-        <div className="ui-scroll max-h-[90vh] overflow-y-auto p-6">
+        <div className="ui-scroll max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
           <div className="text-center">
             <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-500 dark:bg-red-950">
               <Icon name={icon} className="h-[30px] w-[30px]" />
@@ -116,7 +117,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel, tone = '
           </div>
         </div>
       ) : (
-        <div className="flex max-h-[90vh] flex-col">
+        <div className="flex h-full flex-col">
           <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 p-6 dark:border-slate-800">
             <div className="min-w-0">
               <h2 id={titleId} className="m-0 text-xl font-bold text-slate-900 dark:text-white">

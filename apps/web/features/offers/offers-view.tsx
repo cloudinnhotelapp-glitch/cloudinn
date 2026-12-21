@@ -31,13 +31,13 @@ export function OffersView() {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1 basis-72">
           <h1 className="ui-page-title">Promotions</h1>
           <p className="m-0 mt-1 text-sm text-slate-500">Send promotions to guests one by one on WhatsApp. Only guests who agreed to receive offers are listed.</p>
         </div>
         {/* The Add offer page (owner request 2026-12-07: image, title, description and the guest list side by side). */}
         {canManage && (
-          <Link href="/offers/new" className="ui-btn ui-btn-primary inline-flex min-h-11 items-center gap-2 rounded-xl border border-transparent bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white no-underline transition-colors hover:bg-brand-600">
+          <Link href="/offers/new" className="ui-btn ui-btn-primary ml-auto inline-flex min-h-11 items-center gap-2 rounded-xl border border-transparent bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white no-underline transition-colors hover:bg-brand-600">
             <Icon name="plus" className="h-5 w-5" />
             Add promotion
           </Link>

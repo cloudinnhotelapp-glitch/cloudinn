@@ -5,11 +5,13 @@
 // - Submit: a rating 1–4, an optional experience text, and an optional suggestion, from the popup (which also closes it for the month) or the menu (any
 //   time, at most one rating a minute per user).
 // - Super Admin: totals, the months, and the latest ratings with business and user names.
-import { ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { APP_FEEDBACK_PROMPT_DAY, APP_FEEDBACK_RATINGS, BUSINESS_ROLES, type AppFeedbackOverview, type AppFeedbackPrompt, type AppFeedbackUnseen, type AppFeedbackRating, type AppFeedbackSource } from '@hms/shared';
+import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import type { BusinessAuthContext } from '../auth/auth-context.js';
 import { todayInTimeZone } from '../common/time/location-date.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { SuperAdminActor } from '../super-admin/super-admin-audit.js';
 
 // A new account is not asked in its first week.
 const NEW_ACCOUNT_MS = 7 * 86_400_000;
@@ -24,7 +26,20 @@ export interface SubmitFeedbackInput {
 
 @Injectable()
 export class AppFeedbackService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditLogService,
+  ) {}
+
+  // Deletes a rating from the Super Admin's list and its totals (owner request 2026-12-21).
+  async remove(id: string, actor: SuperAdminActor): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const row = await tx.appFeedback.findUnique({ where: { id }, select: { businessId: true, rating: true, period: true } });
+      const { count } = await tx.appFeedback.deleteMany({ where: { id } });
+      if (!row || count === 0) throw new NotFoundException('Rating not found.');
+      await this.audit.record({ ...actor, action: 'app_feedback.deleted', businessId: row.businessId, entityType: 'AppFeedback', entityId: id, metadata: { rating: row.rating, period: row.period } }, tx);
+    });
+  }
 
   // Whether to show the popup now, and the hotel month it is for.
   async prompt(auth: BusinessAuthContext, now = new Date()): Promise<AppFeedbackPrompt> {

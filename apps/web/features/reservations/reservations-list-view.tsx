@@ -25,6 +25,7 @@ import {
   type RoomTypeDetail,
   formatClock,
 } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { compactInputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
@@ -40,7 +41,7 @@ import { ArchivedTable } from '@/features/archive/archived-list-view';
 import { advanceBadge, formatDay, formatGuests, formatMoney, nightsBetween } from './reservation-format';
 import { AddExtraBedsDialog, extraBedsAddedMessage, type ExtraBedTarget } from './add-extra-beds-dialog';
 import { ShiftRoomDialog, type ShiftRoomTarget } from './shift-room-dialog';
-import { CancelReservationDialog, DeleteBookingDialog, PaymentDialog, type DeleteTarget, type ReservationSummary } from './reservation-dialogs';
+import { CancelReservationDialog, DELETE_BOOKINGS_NOTE, DeleteBookingDialog, PaymentDialog, type DeleteTarget, type ReservationSummary } from './reservation-dialogs';
 
 // Builds the popup summary from a list row.
 function summaryFromRow(r: ReservationListItem): ReservationSummary {
@@ -220,7 +221,18 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
         )}
         {!showArchived && reservations.data && reservations.data.items.length > 0 && (
           <div className="ui-table-wrap">
-            <table className="ui-table">
+            <DataTable
+              bulkDelete={
+                can('reservations.delete')
+                  ? {
+                      kind: walkIn ? ['booking', 'bookings'] : ['reservation', 'reservations'],
+                      rows: reservations.data.items.map((r) => ({ id: r.id, name: `${r.reservationNumber} · ${r.guest.fullName}`, path: `/reservations/${r.id}` })),
+                      description: DELETE_BOOKINGS_NOTE,
+                      onDeleted: reservations.reload,
+                    }
+                  : undefined
+              }
+            >
               <thead>
                 <tr>
                   <th>{walkIn ? 'GRC / Booking no.' : 'Reservation'}</th>
@@ -362,7 +374,7 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
                   );
                 })}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
         {!showArchived && reservations.data && (

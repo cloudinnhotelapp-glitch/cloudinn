@@ -9,7 +9,6 @@ import {
   ASSET_DOCUMENT_KIND_LABELS,
   ASSET_DOCUMENT_KINDS,
   ASSET_DOCUMENT_MAX_PER_ASSET,
-  GUEST_DOCUMENT_ACCEPT,
   type AssetDocumentKind,
   type AssetDocumentView,
   type AssetView,
@@ -21,12 +20,11 @@ import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { RowActions } from '@/components/ui/row-actions';
 import { ErrorState, LoadingState } from '@/components/ui/states';
-import { checkFile, formatBytes } from '@/features/guests/guest-documents-panel';
-import { IdScanCapture } from '@/features/guests/id-scan-capture';
-import { PrinterScanPick } from '@/features/guests/printer-scan-pick';
+import { DocumentUpload } from '@/features/documents/document-upload';
+import { checkFile } from '@/features/guests/guest-documents-panel';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiBlob, apiRequest, apiUpload, errorMessages } from '@/lib/api-client';
-import { formatDateTime } from '@/lib/format';
+import { formatBytes, formatDateTime } from '@/lib/format';
 
 // Saves a Blob as a file through a temporary in-memory link.
 function saveBlob(blob: Blob, fileName: string) {
@@ -82,9 +80,9 @@ export function AssetDocumentsDialog({ asset, onClose, onChanged }: { asset: Ass
         event.preventDefault();
         onClose();
       }}
-      className="ui-dialog m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-3xl overflow-hidden rounded-2xl border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
+      className="ui-dialog ui-drawer w-full max-w-3xl overflow-hidden border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
     >
-      <div className="flex max-h-[90vh] flex-col">
+      <div className="flex h-full flex-col">
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 p-5 dark:border-slate-800">
           <div className="min-w-0">
             <h2 id={titleId} className="m-0 text-lg font-bold">
@@ -198,9 +196,7 @@ export function DocumentPicker({
   onSubmit: (kind: AssetDocumentKind, file: File, onProgress: (percent: number) => void) => Promise<void>;
 }) {
   const uid = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<AssetDocumentKind>('WARRANTY_CARD');
-  const [mode, setMode] = useState<'file' | 'printer' | 'scan'>('file');
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
@@ -217,7 +213,6 @@ export function DocumentPicker({
       await onSubmit(kind, file!, setProgress);
       setFile(null);
       setRound((value) => value + 1);
-      if (inputRef.current) inputRef.current.value = '';
     } catch (error) {
       setErrors(errorMessages(error));
     } finally {
@@ -238,56 +233,20 @@ export function DocumentPicker({
           ))}
         </select>
       </Field>
-      <div role="group" aria-label="How to add the document" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        {(
-          [
-            ['file', 'upload', 'Upload from computer'],
-            ['printer', 'file', 'Scan using printer'],
-            ['scan', 'camera', 'Scan with camera'],
-          ] as const
-        ).map(([value, icon, label]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={mode === value}
-            onClick={() => {
-              setMode(value);
-              setFile(null);
-              setErrors([]);
-            }}
-            className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors ${
-              mode === value ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Icon name={icon} className="h-[18px] w-[18px]" />
-            {label}
-          </button>
-        ))}
-      </div>
-      {mode === 'file' ? (
-        <Field id={`${uid}-file`} label="File" hint="JPG, PNG, or PDF, up to 5 MB." required>
-          <input
-            ref={inputRef}
-            id={`${uid}-file`}
-            type="file"
-            accept={GUEST_DOCUMENT_ACCEPT}
-            className={`${inputClass} file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-emerald-700`}
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-              setErrors([]);
-            }}
-          />
-        </Field>
-      ) : mode === 'printer' ? (
-        <PrinterScanPick key={round} subject="document" owner="this item’s document" onPicked={setFile} />
-      ) : (
-        <IdScanCapture key={round} subject="document" onCaptured={setFile} />
-      )}
-      {file && (
-        <p className="m-0 text-xs text-slate-500">
-          Selected: <span className="font-semibold text-slate-700 dark:text-slate-200">{file.name}</span> ({formatBytes(file.size)})
-        </p>
-      )}
+      <DocumentUpload
+        key={round}
+        id={`${uid}-file`}
+        label="File"
+        required
+        name="document"
+        printer={{ subject: 'document', owner: 'this item’s document' }}
+        hint="JPG, PNG, or PDF, up to 5 MB."
+        files={[file]}
+        onChange={([next]) => {
+          setFile(next ?? null);
+          setErrors([]);
+        }}
+      />
       {progress !== null && (
         <div role="progressbar" aria-label="Upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
           <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-200" style={{ width: `${progress}%` }} />

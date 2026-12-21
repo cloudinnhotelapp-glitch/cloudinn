@@ -235,7 +235,7 @@ export class OffersService {
 
   // A guest of the caller's business who agreed to offers, with a usable WhatsApp number.
   private async recipient(auth: BusinessAuthContext, guestId: string): Promise<Recipient> {
-    const guest = await this.prisma.guest.findFirst({ where: { id: guestId, businessId: auth.businessId }, select: { id: true, fullName: true, phone: true, whatsappOffersConsent: true } });
+    const guest = await this.prisma.guest.findFirst({ where: { id: guestId, businessId: auth.businessId, archivedAt: null }, select: { id: true, fullName: true, phone: true, whatsappOffersConsent: true } });
     if (!guest) throw new NotFoundException('Guest not found.');
     if (!guest.whatsappOffersConsent) throw new BadRequestException(['This guest has not agreed to receive offers.']);
     const phone = clickToChatPhone(guest.phone);
@@ -290,7 +290,7 @@ export class OffersService {
   // Guests of the business who agreed to receive offers and have a usable number (+91 when saved without a country code), one per number (the
   // most recently added guest keeps a shared number), by name.
   private async audience(businessId: string): Promise<Audience> {
-    const guests = await this.prisma.guest.findMany({ where: { businessId, whatsappOffersConsent: true }, select: { id: true, fullName: true, phone: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
+    const guests = await this.prisma.guest.findMany({ where: { businessId, archivedAt: null, whatsappOffersConsent: true }, select: { id: true, fullName: true, phone: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
     const byPhone = new Map<string, Recipient>();
     let noNumber = 0;
     for (const guest of guests) {

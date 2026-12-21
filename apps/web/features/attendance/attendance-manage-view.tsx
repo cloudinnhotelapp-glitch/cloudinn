@@ -1,4 +1,7 @@
-// Attendance Management (/attendance/manage) for Admins and Managers: staff attendance with date, employee, and location filters, absences, leave days, and correction requests to decide. No salary information appears here.
+// Staff Attendance (/attendance/manage) for Admins and Managers, laid out like the owner's reference (2026-12-21): the days
+// at the top right (today to start with), four figures, and one table of everybody's day (present, on duty, absent, on
+// leave, or not in yet) with employee, location, and status filters. A row's menu opens the full record (hours, location,
+// photos) or closes a forgotten check-in. Correction requests and leave days follow. No salary information appears here.
 'use client';
 
 import { useState } from 'react';
@@ -7,15 +10,52 @@ import { ATTENDANCE_CORRECTION_LABELS, type AttendanceCorrectionSummary, type At
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass } from '@/components/ui/fields';
+import { FormDrawer } from '@/components/ui/form-drawer';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
+import { RowActions, type RowAction } from '@/components/ui/row-actions';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { Panel } from '@/components/ui/summary-card';
 import { useBusinessSession } from '@/features/business/business-session';
-import { addDays, formatDay, hotelToday } from '@/features/reservations/reservation-format';
+import { formatDay, hotelToday } from '@/features/reservations/reservation-format';
+import { attendanceRate } from '@/features/staff-portal/attendance-charts';
+import { FilterSelect, HeaderDate, PersonCell, ResetFilters, StaffPageHeader, StatTile } from '@/features/staff-portal/staff-page';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
-import { titleCase } from '@/lib/format';
-import { formatClock, RecordCard } from './attendance-parts';
+import { formatClock, formatDuration, RecordCard } from './attendance-parts';
+import { AttendanceTabs } from '@/features/staff-portal/page-tabs';
+
+// How one person's day reads in the table, with the badge colour's status.
+const DAY_STATUS = {
+  PRESENT: { label: 'Present', tone: 'COMPLETED' },
+  ON_DUTY: { label: 'On duty', tone: 'IN_PROGRESS' },
+  NO_PUNCH_OUT: { label: 'No punch-out', tone: 'PENDING' },
+  ABSENT: { label: 'Absent', tone: 'REJECTED' },
+  LEAVE: { label: 'On leave', tone: 'ASSIGNED' },
+  NOT_IN: { label: 'Not in yet', tone: 'NOT_CHECKED_IN' },
+} as const;
+type DayStatus = keyof typeof DAY_STATUS;
+
+// One row of the table: a person on a day, with their attendance record when there is one.
+interface DayRow {
+  key: string;
+  date: string;
+  user: { id: string; name: string };
+  status: DayStatus;
+  record: AttendanceRecordSummary | null;
+}
+
+// Everybody's days in the range, latest first and by name within a day.
+function dayRows(body: AttendanceManagement, today: string): DayRow[] {
+  const rows: DayRow[] = [
+    ...body.records.map((record) => ({ key: record.id, date: record.date, user: record.user, status: (record.checkOutAt ? 'PRESENT' : record.date < today ? 'NO_PUNCH_OUT' : 'ON_DUTY') as DayStatus, record })),
+    ...body.absences.map(({ date, user }) => ({ key: `absent-${date}-${user.id}`, date, user, status: 'ABSENT' as const, record: null })),
+    ...body.leaveDays.map((leave) => ({ key: leave.id, date: leave.date, user: leave.user, status: 'LEAVE' as const, record: null })),
+    // An API that does not send this list yet simply shows nobody as "Not in yet".
+    ...(body.notInToday ?? []).map((user) => ({ key: `not-in-${user.id}`, date: today, user, status: 'NOT_IN' as const, record: null })),
+  ];
+  return rows.sort((a, b) => b.date.localeCompare(a.date) || a.user.name.localeCompare(b.user.name));
+}
 
 // Waits for the session, then renders the page for the active location.
 export function AttendanceManageView() {
@@ -31,10 +71,12 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
   const { info, can } = useBusinessSession();
   const notify = useNotify();
   const today = hotelToday(timezone);
-  const [from, setFrom] = useState(addDays(today, -6));
+  const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
   const [userId, setUserId] = useState('');
   const [locationId, setLocationId] = useState(activeLocationId);
+  const [status, setStatus] = useState<DayStatus | ''>('');
+  const [viewing, setViewing] = useState<AttendanceRecordSummary | null>(null);
   const data = useApiQuery<AttendanceManagement>('/attendance/management', { from, to, userId, locationId });
   const queue = useApiQuery<AttendanceCorrectionSummary[]>('/attendance/corrections', { status: 'PENDING' });
   const [reviewing, setReviewing] = useState<{ request: AttendanceCorrectionSummary; decision: 'APPROVE' | 'REJECT' } | null>(null);
@@ -47,6 +89,36 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
   const [leaveDate, setLeaveDate] = useState(today);
   const body = data.data;
   const onActiveLocation = locationId === activeLocationId;
+  const singleDay = from === to;
+  const rows = body ? dayRows(body, today) : [];
+  const shown = status ? rows.filter((row) => row.status === status) : rows;
+  const people = new Map(body?.staff.map((user) => [user.id, user]));
+  // The figures: people on one day, or days of attendance over a longer range. Before today ends nobody counts as absent.
+  const present = rows.filter((row) => row.record !== null).length;
+  const absent = rows.filter((row) => row.status === 'ABSENT').length;
+  const notIn = rows.filter((row) => row.status === 'NOT_IN').length;
+  const isToday = singleDay && from === today;
+  const missing = isToday ? notIn : absent;
+  const rate = attendanceRate(present, missing);
+
+  // Sets the first or last day, moving the other one along so the range never runs backwards.
+  function chooseFrom(date: string) {
+    setFrom(date);
+    if (to < date) setTo(date);
+  }
+  function chooseTo(date: string) {
+    setTo(date);
+    if (from > date) setFrom(date);
+  }
+
+  // Opens the popup that closes a forgotten check-in; only at the active location, for those who manage attendance.
+  const canClose = can('attendance.manage') && onActiveLocation;
+  function askToClose(record: AttendanceRecordSummary) {
+    setViewing(null);
+    setReason('');
+    setCloseTime('');
+    setClosing(record);
+  }
 
   // Reloads everything after a change.
   function reload() {
@@ -85,48 +157,121 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
 
   return (
     <section className="flex flex-col gap-5">
-      <div>
-        <h1 className="ui-page-title">Attendance Management</h1>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field id="manage-from" label="From">
-          <input id="manage-from" type="date" className={inputClass} value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} />
-        </Field>
-        <Field id="manage-to" label="To">
-          <input id="manage-to" type="date" className={inputClass} value={to} onChange={(e) => e.target.value && setTo(e.target.value)} />
-        </Field>
-        <Field id="manage-user" label="Employee">
-          <select id="manage-user" className={inputClass} value={userId} onChange={(e) => setUserId(e.target.value)}>
-            <option value="">All employees</option>
-            {body?.staff.map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field id="manage-location" label="Location">
-          <select
-            id="manage-location"
-            className={inputClass}
-            value={locationId}
-            onChange={(e) => {
-              setLocationId(e.target.value);
-              setUserId('');
-            }}
-          >
-            {info?.locations.map((location) => (
-              <option key={location.id} value={location.id}>
-                {location.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
+      <StaffPageHeader title="Staff Attendance" subtitle="Track daily staff attendance">
+        <HeaderDate id="manage-from" label="From" type="date" value={from} onChange={chooseFrom} />
+        <HeaderDate id="manage-to" label="To" type="date" value={to} onChange={chooseTo} />
+      </StaffPageHeader>
+      <AttendanceTabs current="/attendance/manage" />
 
       {data.error ? <ErrorState error={data.error} onRetry={data.reload} /> : null}
       {data.loading && !body ? <LoadingState /> : null}
+
+      {body && (
+        <>
+          <div role="group" aria-label="Attendance figures" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatTile icon="users" tone="blue" value={userId ? 1 : body.staff.length} label="Total staff" />
+            <StatTile icon="checkCircle" tone="green" value={present} label={singleDay ? 'Present' : 'Present days'} />
+            <StatTile icon="schedule" tone="orange" value={missing} label={isToday ? 'Not in yet' : singleDay ? 'Absent' : 'Absent days'} />
+            <StatTile icon="calendarCheck" tone="violet" value={rate === null ? '—' : `${rate}%`} label="Attendance rate" />
+          </div>
+
+          <div className="ui-list-panel">
+            <div role="search" aria-label="Filter attendance" className="flex flex-wrap items-center gap-2">
+              <FilterSelect id="manage-user" label="Employee" value={userId} onChange={setUserId}>
+                <option value="">All employees</option>
+                {body.staff.map((user) => (
+                  <option key={user.id} value={user.id}>
+                    {user.name}
+                  </option>
+                ))}
+              </FilterSelect>
+              <FilterSelect
+                id="manage-location"
+                label="Attendance location"
+                value={locationId}
+                onChange={(id) => {
+                  setLocationId(id);
+                  setUserId('');
+                }}
+              >
+                {info?.locations.map((location) => (
+                  <option key={location.id} value={location.id}>
+                    {location.name}
+                  </option>
+                ))}
+              </FilterSelect>
+              <FilterSelect id="manage-status" label="Attendance status" value={status} onChange={(value) => setStatus(value as DayStatus | '')}>
+                <option value="">All status</option>
+                {(Object.keys(DAY_STATUS) as DayStatus[]).map((key) => (
+                  <option key={key} value={key}>
+                    {DAY_STATUS[key].label}
+                  </option>
+                ))}
+              </FilterSelect>
+              <ResetFilters
+                disabled={!userId && !status && onActiveLocation}
+                onReset={() => {
+                  setUserId('');
+                  setStatus('');
+                  setLocationId(activeLocationId);
+                }}
+              />
+            </div>
+            {shown.length === 0 && <EmptyState message={rows.length === 0 ? 'No attendance in this period.' : 'Nothing matches this status.'} />}
+            {shown.length > 0 && (
+              <PagedRows items={shown}>
+                {(pageRows) => (
+                  <div className="ui-table-wrap relative">
+                    <table className="ui-table" aria-label="Staff attendance">
+                      <thead>
+                        <tr>
+                          <th>Staff ID</th>
+                          <th>Name</th>
+                          <th>Department</th>
+                          <th>Date</th>
+                          <th>Check-in</th>
+                          <th>Check-out</th>
+                          <th>Hours</th>
+                          <th>Status</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pageRows.map(({ key, date, user, status: dayStatus, record }) => {
+                          const actions: RowAction[] = [];
+                          if (record) actions.push({ label: 'View details', icon: 'eye', tone: 'blue', onSelect: () => setViewing(record) });
+                          if (record && !record.checkOutAt && canClose) actions.push({ label: 'Close check-in', icon: 'schedule', tone: 'amber', onSelect: () => askToClose(record) });
+                          return (
+                            <tr key={key}>
+                              <td className="whitespace-nowrap">{people.get(user.id)?.employeeCode ?? '—'}</td>
+                              <td>
+                                <PersonCell name={user.name} />
+                              </td>
+                              <td>{people.get(user.id)?.department ?? '—'}</td>
+                              <td className="whitespace-nowrap">{formatDay(date)}</td>
+                              <td className="whitespace-nowrap tabular-nums">{record ? formatClock(record.checkInAt, timezone) : '—'}</td>
+                              <td className="whitespace-nowrap tabular-nums">{record?.checkOutAt ? formatClock(record.checkOutAt, timezone) : '—'}</td>
+                              <td className="whitespace-nowrap tabular-nums">{record && record.workingMinutes !== null ? formatDuration(record.workingMinutes) : '—'}</td>
+                              <td>
+                                <div className="flex flex-wrap gap-1">
+                                  <StatusBadge status={DAY_STATUS[dayStatus].tone} label={DAY_STATUS[dayStatus].label} />
+                                  {record?.late && <StatusBadge status="LATE" label={`Late ${record.lateMinutes}m`} />}
+                                </div>
+                              </td>
+                              <td>{actions.length > 0 ? <RowActions label={`Actions for ${user.name}, ${formatDay(date)}`} actions={actions} /> : <span aria-hidden="true">—</span>}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </PagedRows>
+            )}
+          </div>
+          <p className="m-0 text-xs text-slate-500">Absent is a past day with no attendance and no approved leave. Weekly days off are not tracked, so they count as absent too.</p>
+        </>
+      )}
 
       {can('attendance.review') && (
         <Panel title="Pending Corrections" icon="clipboard">
@@ -163,65 +308,6 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
 
       {body && (
         <>
-          <Panel title="Attendance" icon="users">
-            {body.records.length === 0 && <p className="m-0 text-sm text-slate-500">No attendance in this period.</p>}
-            <PagedRows items={body.records}>
-              {(pageRows) => (
-                <ul aria-label="Staff attendance records" className="m-0 grid list-none grid-cols-1 gap-3 p-0 lg:grid-cols-2">
-                  {pageRows.map((record) => (
-                    <RecordCard
-                      key={record.id}
-                      record={record}
-                      timezone={timezone}
-                      showName
-                      onClose={
-                        can('attendance.manage') && onActiveLocation
-                          ? (chosen) => {
-                              setReason('');
-                              setCloseTime('');
-                              setClosing(chosen);
-                            }
-                          : undefined
-                      }
-                    />
-                  ))}
-                </ul>
-              )}
-            </PagedRows>
-          </Panel>
-
-          <Panel title="Absences" icon="alertTriangle">
-            <p className="m-0 text-xs text-slate-500">Past days with no attendance and no approved leave. Weekly days off are not tracked, so they appear here too.</p>
-            {body.absences.length === 0 && <p className="m-0 text-sm text-slate-500">No absences in this period.</p>}
-            <PagedRows items={body.absences}>
-              {(pageRows) => (
-                // A table, one absence per row (owner request 2026-12-13 "change to table list"; was a grid of cards).
-                pageRows.length > 0 && (
-                <div className="ui-table-wrap">
-                  <table className="ui-table" aria-label="Absences">
-                    <thead>
-                      <tr>
-                        <th>Employee</th>
-                        <th>Role</th>
-                        <th>Date</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pageRows.map((absence) => (
-                        <tr key={`${absence.date}-${absence.user.id}`}>
-                          <td className="font-semibold">{absence.user.name}</td>
-                          <td>{titleCase(absence.user.role)}</td>
-                          <td className="whitespace-nowrap">{formatDay(absence.date)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                )
-              )}
-            </PagedRows>
-          </Panel>
-
           {can('attendance.review') && onActiveLocation && (
             <Panel
               title="Approved Leave"
@@ -249,6 +335,13 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
         </>
       )}
 
+      <FormDrawer open={viewing !== null} title={viewing ? `Attendance of ${viewing.user.name}` : 'Attendance'} onClose={() => setViewing(null)}>
+        {viewing && (
+          <ul aria-label="Attendance record" className="m-0 list-none p-0">
+            <RecordCard record={viewing} timezone={timezone} showName onClose={canClose ? askToClose : undefined} />
+          </ul>
+        )}
+      </FormDrawer>
       <ConfirmDialog open={reviewing !== null} title={reviewing?.decision === 'APPROVE' ? 'Approve correction' : 'Reject correction'} description={reviewing ? `${reviewing.request.user.name}, ${formatDay(reviewing.request.date)}. This is recorded in the audit log.` : ''} confirmLabel={reviewing?.decision === 'APPROVE' ? 'Approve' : 'Reject'} onConfirm={review} onClose={() => setReviewing(null)}>
         <Field id="review-note" label={reviewing?.decision === 'REJECT' ? 'Note' : 'Note (optional)'}>
           <input id="review-note" className={inputClass} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />

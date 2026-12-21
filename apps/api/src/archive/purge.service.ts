@@ -12,7 +12,7 @@
 // bookings, a floor or room type that rooms still use, and a user whose name is on the hotel's bookings, bills, or
 // payments stay archived; deleting the whole location or business permanently removes them all.
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { ARCHIVED_KIND_LABELS, type ArchivedKind, type DeletionCheck, type DeletionResult, type LinkedRecordCount } from '@hms/shared';
+import { ARCHIVED_KIND_LABELS, MANAGED_ACCOUNT_ROLES, type ArchivedKind, type DeletionCheck, type DeletionResult, type LinkedRecordCount } from '@hms/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService, type AuditEntry } from '../audit-logs/audit-log.service.js';
 import { assertNotBlocked, countOf, decide, nonZero } from '../common/database/archive.js';
@@ -40,10 +40,7 @@ interface Target {
 
 // Kinds each scope may purge.
 const PLATFORM_KINDS: readonly ArchivedKind[] = ['BUSINESS', 'LOCATION', 'BUSINESS_USER', 'FLOOR', 'ROOM_TYPE', 'ROOM'];
-const BUSINESS_KINDS: readonly ArchivedKind[] = ['EMPLOYEE', 'ADVERTISEMENT', 'RESERVATION', 'PAYOUT'];
-
-// Roles a hotel manages as employees (Staff Management).
-const EMPLOYEE_ROLES = ['STAFF', 'RECEPTIONIST'] as const;
+const BUSINESS_KINDS: readonly ArchivedKind[] = ['EMPLOYEE', 'ADVERTISEMENT', 'RESERVATION', 'PAYOUT', 'GUEST'];
 
 // Large businesses take a while to remove; the default 5-second transaction limit is far too short.
 const PURGE_TRANSACTION = { timeout: 120_000, maxWait: 10_000 } as const;
@@ -140,7 +137,7 @@ export class PurgeService {
         const where: Prisma.BusinessUserWhereInput =
           scope.kind === 'platform'
             ? { id, archivedAt: archived, business: { archivedAt: null } }
-            : { id, archivedAt: archived, businessId: scope.businessId, role: { in: [...EMPLOYEE_ROLES] }, locationAssignments: { some: { locationId: scope.locationId } } };
+            : { id, archivedAt: archived, businessId: scope.businessId, role: { in: [...MANAGED_ACCOUNT_ROLES] }, locationAssignments: { some: { locationId: scope.locationId } } };
         const row = await db.businessUser.findFirst({ where });
         return row && { kind, id, name: row.name, businessId: row.businessId, locationId: null };
       }
@@ -170,6 +167,11 @@ export class PurgeService {
         if (scope.kind !== 'business') return null;
         const row = await db.payout.findFirst({ where: { id, archivedAt: archived, businessId: scope.businessId, locationId: scope.locationId } });
         return row && { kind, id, name: `${row.name} (${row.total.toFixed(2)})`, businessId: row.businessId, locationId: row.locationId };
+      }
+      case 'GUEST': {
+        if (scope.kind !== 'business') return null;
+        const row = await db.guest.findFirst({ where: { id, archivedAt: archived, businessId: scope.businessId } });
+        return row && { kind, id, name: row.fullName, businessId: row.businessId, locationId: null };
       }
     }
   }
@@ -285,6 +287,23 @@ export class PurgeService {
       }
       case 'PAYOUT':
         return allowed('The payout will be deleted permanently and leaves the payout totals.', []);
+      case 'GUEST': {
+        // A guest named on bookings, registration cards, or feedback stays: that history must keep its guest.
+        const g = { guestId: target.id };
+        const bookings = await db.reservation.count({ where: g });
+        const other = (await db.guestRegistrationCard.count({ where: g })) + (await db.guestFeedback.count({ where: g })) + (await db.guestReward.count({ where: g }));
+        const blockers =
+          bookings > 0
+            ? [`This guest has ${countOf(bookings, 'booking')}. Bookings, bills, and payments must keep their guest.`]
+            : other > 0
+              ? ['This guest has registration cards, feedback, or rewards that must be kept.']
+              : [];
+        const linked = nonZero([
+          { label: 'ID documents', count: await db.guestDocument.count({ where: g }) },
+          { label: 'Offers sent', count: await db.guestOfferSend.count({ where: g }) },
+        ]);
+        return decide(blockers, { action: 'DELETE', summary: `The guest will be deleted permanently with their ID documents. ${CANNOT_UNDO}`, blockers: [], linked }, linked, 'This guest cannot be deleted permanently.');
+      }
     }
   }
 
@@ -382,9 +401,19 @@ export class PurgeService {
       case 'RESERVATION':
         await this.removeReservations(tx, [target.id]);
         return [];
-      case 'PAYOUT':
-        await tx.payout.delete({ where: { id: target.id } });
-        return [];
+      case 'PAYOUT': {
+        const payout = await tx.payout.delete({ where: { id: target.id }, select: { billStorageKey: true } });
+        return payout.billStorageKey ? [payout.billStorageKey] : [];
+      }
+      case 'GUEST': {
+        const g = { guestId: target.id };
+        const files = await tx.guestDocument.findMany({ where: g, select: { storageKey: true } });
+        await tx.adWhatsAppRecipient.deleteMany({ where: g });
+        await tx.guestOfferSend.deleteMany({ where: g });
+        await tx.guestDocument.deleteMany({ where: g });
+        await tx.guest.delete({ where: { id: target.id } });
+        return files.map((file) => file.storageKey);
+      }
     }
   }
 
@@ -421,6 +450,8 @@ export class PurgeService {
       // Hotel assets and their document scans (owner request 2026-11-30).
       ...(await tx.hotelAssetDocument.findMany({ where: l, select: { storageKey: true } })).map((row) => row.storageKey),
       ...(await tx.attendanceRecord.findMany({ where: l, select: { selfieStorageKey: true, checkOutSelfieStorageKey: true } })).flatMap((row) => [row.selfieStorageKey, row.checkOutSelfieStorageKey]),
+      // The bills of expenses (owner request 2026-12-21).
+      ...(await tx.payout.findMany({ where: l, select: { billStorageKey: true } })).map((row) => row.billStorageKey),
     ];
     await tx.paymentAllocation.deleteMany({ where: l });
     await deletePayments(tx, l);
@@ -459,6 +490,7 @@ export class PurgeService {
     await tx.payout.deleteMany({ where: l });
     await tx.expenseType.deleteMany({ where: l });
     await tx.payee.deleteMany({ where: l });
+    await tx.paymentAccount.deleteMany({ where: l });
     await tx.userLocationAssignment.deleteMany({ where: l });
     // Sessions working in the location and audit entries about it lose the link (ON DELETE SET NULL).
     await tx.location.deleteMany({ where: { id: { in: locationIds } } });

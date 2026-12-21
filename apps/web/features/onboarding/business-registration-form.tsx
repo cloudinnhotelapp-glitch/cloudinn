@@ -297,10 +297,6 @@ export function BusinessRegistrationForm() {
   return (
     // Page background is the business sidebar's light green (owner request 2026-12-18 "left side bar green form outer bg").
     <div className="registration-page light-surface min-h-screen bg-[#f2faf6] font-sans text-slate-800" ref={top}>
-      {/* The dropdown list scrollbar: a 6px rounded green bar with no arrow buttons, inset from the
-          rounded corners and the edge (owner requests 2026-12-18 "remove arrows from scrollbar", "scroll shouldbe inside box fit"), shown
-          only while the pointer is over the list ("scroll hide default when hover only disply"). Kept here because the app CSS build rejects these selectors; browsers without them ignore it. */}
-      <style>{PICKER_SCROLLBAR_CSS}</style>
       <header className="border-b border-slate-100 bg-white">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 sm:px-6">
           {/* Just the logo, not a link (owner request 2026-12-18 "remove home link from logo"). */}
@@ -642,14 +638,6 @@ function Section({ title, icon, intro, children }: { title: string; icon: IconNa
     </section>
   );
 }
-
-const PICKER_SCROLLBAR_CSS = [
-  '.registration-page select::picker(select)::-webkit-scrollbar{width:12px}',
-  '.registration-page select::picker(select)::-webkit-scrollbar-track{background:transparent;margin-block:16px}',
-  '.registration-page select::picker(select)::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:transparent content-box}',
-  '.registration-page select::picker(select):hover::-webkit-scrollbar-thumb{background-color:rgba(45,125,98,.45)}',
-  '.registration-page select::picker(select)::-webkit-scrollbar-button{display:none;height:0}',
-].join('');
 
 function Success({ referenceNumber, email }: { referenceNumber: string; email: string }) {
   return (

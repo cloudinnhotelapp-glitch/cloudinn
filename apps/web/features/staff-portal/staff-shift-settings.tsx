@@ -3,16 +3,20 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { DataTable } from '@/components/ui/data-table';
+import { DeleteRecordDialog, type DeleteTarget } from '@/components/ui/delete-record';
 import { PagedRows } from '@/components/ui/paged-rows';
 import type { StaffDepartmentSummary, StaffPerson, StaffShiftAssignmentSummary, StaffShiftSummary } from '@hms/shared';
 import { Button } from '@/components/ui/button';
+import { FormDrawer } from '@/components/ui/form-drawer';
 import { FormErrors, inputClass } from '@/components/ui/fields';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
 import { formatDay, hotelToday } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest } from '@/lib/api-client';
-import { DepartmentSelect, DesignationSelect, RowAction, SettingRow, SettingsPanel, useSend } from './staff-settings-view';
+import { DepartmentSelect, DesignationSelect, PanelAddButton, RowAction, SettingRow, SettingsPanel, useSend } from './staff-settings-view';
 
 // "09:30 AM" from "09:30".
 export function clockTime(time: string): string {
@@ -37,6 +41,9 @@ export function ShiftSettings() {
   const [name, setName] = useState('');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
+  // The shift list comes first; "Add shift" opens the form in a side panel (owner request 2026-12-19).
+  const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const { send, errors, setErrors, busy } = useSend(shifts.reload);
 
   // Checks and saves a new shift.
@@ -52,11 +59,13 @@ export function ShiftSettings() {
       setName('');
       setStart('');
       setEnd('');
+      setOpen(false);
     }
   }
 
   return (
-    <SettingsPanel title="Shift">
+    <SettingsPanel title="Shift" icon="schedule" action={<PanelAddButton label="Add shift" onClick={() => (setName(''), setStart(''), setEnd(''), setErrors([]), setOpen(true))} />}>
+      <FormDrawer open={open} title="Add shift" onClose={() => setOpen(false)}>
       <form onSubmit={(event) => void save(event)} className="flex flex-col gap-4" noValidate>
         <SettingRow id="shift-name" label="Shift name">
           <input id="shift-name" className={inputClass} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
@@ -75,6 +84,7 @@ export function ShiftSettings() {
           </Button>
         </div>
       </form>
+      </FormDrawer>
       {shifts.error ? <ErrorState error={shifts.error} onRetry={shifts.reload} /> : null}
       {shifts.loading && !shifts.data ? <LoadingState /> : null}
       {shifts.data && shifts.data.length === 0 && <EmptyState message="No shifts yet." />}
@@ -82,7 +92,15 @@ export function ShiftSettings() {
         <PagedRows items={shifts.data}>
           {(pageRows) => (
             <div className="ui-table-wrap relative">
-              <table className="ui-table" aria-label="Shifts">
+              <DataTable
+                aria-label="Shifts"
+                bulkDelete={{
+                  kind: ['shift', 'shifts'],
+                  rows: pageRows.map((shift) => ({ id: shift.id, name: `${shift.name} · ${shiftHours(shift)}`, path: `/staff-settings/shifts/${shift.id}` })),
+                  check: 'deletion-check',
+                  onDeleted: shifts.reload,
+                }}
+              >
                 <thead>
                   <tr>
                     <th>Shift name</th>
@@ -103,20 +121,26 @@ export function ShiftSettings() {
                         {clockTime(shift.endTime)}
                         {shift.endTime < shift.startTime ? ' (next day)' : ''}
                       </td>
-                      <td>{shift.isActive ? 'In use' : 'Switched off'}</td>
                       <td>
-                        <Button variant="secondary" size="sm" aria-label={`${shift.isActive ? 'Switch off' : 'Switch on'} ${shift.name}`} onClick={() => void send(() => apiRequest('PATCH', `/staff-settings/shifts/${shift.id}`, { body: { isActive: !shift.isActive } }), shift.isActive ? 'Shift switched off.' : 'Shift switched on.')}>
-                          {shift.isActive ? 'Switch off' : 'Switch on'}
-                        </Button>
+                        <StatusBadge status={shift.isActive ? 'ACTIVE' : 'INACTIVE'} label={shift.isActive ? 'In use' : 'Switched off'} />
+                      </td>
+                      <td>
+                        <div className="flex items-center gap-2">
+                          <Button variant="secondary" size="sm" aria-label={`${shift.isActive ? 'Switch off' : 'Switch on'} ${shift.name}`} onClick={() => void send(() => apiRequest('PATCH', `/staff-settings/shifts/${shift.id}`, { body: { isActive: !shift.isActive } }), shift.isActive ? 'Shift switched off.' : 'Shift switched on.')}>
+                            {shift.isActive ? 'Switch off' : 'Switch on'}
+                          </Button>
+                          <RowAction label={`Delete shift ${shift.name}`} icon="trash" tone="danger" onClick={() => setDeleting({ kind: 'shift', name: shift.name, checkPath: `/staff-settings/shifts/${shift.id}/deletion-check`, deletePath: `/staff-settings/shifts/${shift.id}` })} />
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           )}
         </PagedRows>
       )}
+      <DeleteRecordDialog target={deleting} onClose={() => setDeleting(null)} onDeleted={shifts.reload} />
     </SettingsPanel>
   );
 }
@@ -167,7 +191,7 @@ export function AssignShiftSettings({ departments }: { departments: StaffDepartm
   if (people.error || shifts.error) return <ErrorState error={people.error ?? shifts.error} onRetry={() => (people.reload(), shifts.reload())} />;
   if (!people.data || !shifts.data) return <LoadingState />;
   return (
-    <SettingsPanel title="Assign Shift">
+    <SettingsPanel title="Assign Shift" icon="swap">
       <form onSubmit={(event) => void save(event)} className="flex flex-col gap-4" noValidate>
         <SettingRow id="assign-department" label="Department">
           <DepartmentSelect
@@ -296,7 +320,7 @@ export function ShiftDetailsSettings({ departments }: { departments: StaffDepart
   if (people.error) return <ErrorState error={people.error} onRetry={people.reload} />;
   if (!people.data) return <LoadingState />;
   return (
-    <SettingsPanel title="Shift Details">
+    <SettingsPanel title="Shift Details" icon="calendar">
       <form
         className="flex flex-col gap-4"
         noValidate
@@ -357,7 +381,14 @@ function ShiftDays({ month, userId, departmentId, people, today }: { month: stri
       ) : (
         // A month of days is shown whole (like a calendar), so this table has no pagination.
         <div className="ui-table-wrap relative">
-          <table className="ui-table" aria-label="Shift details">
+          <DataTable
+            aria-label="Shift details"
+            bulkDelete={{
+              kind: ['shift day', 'shift days'],
+              rows: rows.filter((row) => row.date >= today).map((row) => ({ id: row.id, name: `${row.user.name} · ${formatDay(row.date)} · ${row.shift.name}`, path: `/staff-settings/shift-assignments/${row.id}` })),
+              onDeleted: days.reload,
+            }}
+          >
             <thead>
               <tr>
                 <th>Date</th>
@@ -380,7 +411,7 @@ function ShiftDays({ month, userId, departmentId, people, today }: { month: stri
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
     </>

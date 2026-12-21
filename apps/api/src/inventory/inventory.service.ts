@@ -7,13 +7,18 @@
 // - Stock never goes below 0: decreases use one conditional UPDATE ("stockCount >= quantity"), and the database CHECK
 //   refuses anything else, so two simultaneous requests cannot oversell.
 // - Only CONSUMABLE items are taken out of stock by a stay, and only for the quantity recorded as used. REUSABLE items
-//   are never deducted. Checkout deducts nothing itself: it only finalizes the stay's records (CheckOutService).
+//   are never deducted. Checkout finalizes the stay's records and takes every consumable out of stock for each adult,
+//   unless the item is recorded by hand only (owner request 2026-12-21, checkout-consumption.ts).
+// - Delete (owner request 2026-12-21) archives an item: it leaves the list and the checkouts, its stock history stays, and
+//   adding an item with the same name brings it back.
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   INVENTORY_ITEM_TYPE_LABELS,
+  inventoryPerAdult,
   inventoryStockStatus,
   type InventoryItemHistory,
   type InventoryItemView,
+  type InventoryOutOfStock,
   type InventoryMovementKind,
   type StayConsumptionPanel,
 } from '@hms/shared';
@@ -25,7 +30,7 @@ import type { AuditActor, PropertyScope } from '../common/tenancy/property-scope
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AdjustStockDto, CreateInventoryItemDto, InventoryListQueryDto, RecordConsumptionDto, UpdateInventoryItemDto } from './dto/inventory.dto.js';
 
-type ItemRow = { id: string; name: string; stockCount: number; itemType: 'CONSUMABLE' | 'REUSABLE'; minimumStock: number | null; createdAt: Date; updatedAt: Date };
+type ItemRow = { id: string; name: string; stockCount: number; itemType: 'CONSUMABLE' | 'REUSABLE'; minimumStock: number | null; quantityPerAdult: number | null; takenAtCheckout: boolean; createdAt: Date; updatedAt: Date };
 type Tx = Prisma.TransactionClient;
 
 // The view of one item, with its stock status.
@@ -36,13 +41,19 @@ export function toItemView(item: ItemRow): InventoryItemView {
     stockCount: item.stockCount,
     itemType: item.itemType,
     minimumStock: item.minimumStock,
+    quantityPerAdult: item.itemType === 'CONSUMABLE' ? inventoryPerAdult(item) : null,
     status: inventoryStockStatus(item.stockCount, item.minimumStock),
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };
 }
 
-const ITEM_SELECT = { id: true, name: true, stockCount: true, itemType: true, minimumStock: true, createdAt: true, updatedAt: true } as const;
+const ITEM_SELECT = { id: true, name: true, stockCount: true, itemType: true, minimumStock: true, quantityPerAdult: true, takenAtCheckout: true, createdAt: true, updatedAt: true } as const;
+
+// How a quantity per adult is stored: 0 = not taken at checkout; empty = the usual 1.
+function storedPerAdult(quantity: number | null | undefined): { quantityPerAdult: number | null; takenAtCheckout: boolean } {
+  return quantity === 0 ? { quantityPerAdult: null, takenAtCheckout: false } : { quantityPerAdult: quantity ?? null, takenAtCheckout: true };
+}
 
 // Most stock-history rows returned for one item.
 const HISTORY_LIMIT = 200;
@@ -57,23 +68,31 @@ export class InventoryService {
   // The location's items, by name, optionally searched and filtered by type.
   async list(scope: PropertyScope, query: InventoryListQueryDto): Promise<InventoryItemView[]> {
     const rows = await this.prisma.inventoryItem.findMany({
-      where: { ...scope, ...(query.itemType ? { itemType: query.itemType } : {}), ...(query.search ? { name: { contains: query.search, mode: 'insensitive' } } : {}) },
+      where: { ...scope, archivedAt: null, ...(query.itemType ? { itemType: query.itemType } : {}), ...(query.search ? { name: { contains: query.search, mode: 'insensitive' } } : {}) },
       select: ITEM_SELECT,
       orderBy: { name: 'asc' },
     });
     return rows.map(toItemView);
   }
 
+  // How many of the location's items are out of stock (the same rule as inventoryStockStatus).
+  async outOfStock(scope: PropertyScope): Promise<InventoryOutOfStock> {
+    return { count: await this.prisma.inventoryItem.count({ where: { ...scope, archivedAt: null, stockCount: { lte: 0 } } }) };
+  }
+
   // Adds an item with its opening stock (recorded in the stock history).
   async create(scope: PropertyScope, dto: CreateInventoryItemDto, actor: AuditActor): Promise<InventoryItemView> {
     await this.assertNameFree(scope, dto.name);
+    const data = { name: dto.name, stockCount: dto.stockCount, itemType: dto.itemType, minimumStock: dto.minimumStock ?? null, ...storedPerAdult(dto.quantityPerAdult) };
     try {
       const item = await this.prisma.$transaction(async (tx) => {
-        const created = await tx.inventoryItem.create({
-          data: { ...scope, name: dto.name, stockCount: dto.stockCount, itemType: dto.itemType, minimumStock: dto.minimumStock ?? null },
-          select: ITEM_SELECT,
-        });
-        await this.movement(tx, scope, created.id, 'INITIAL_STOCK', 0, dto.stockCount, actor.businessUserId!, { reason: 'Item added' });
+        // A deleted item of this name comes back with the new values, and its stock history goes on.
+        const deleted = await tx.inventoryItem.findFirst({ where: { ...scope, archivedAt: { not: null }, name: { equals: dto.name, mode: 'insensitive' } }, select: { id: true } });
+        const before = deleted ? (await this.lockItem(tx, scope, deleted.id, true)).stockCount : 0;
+        const created = deleted
+          ? await tx.inventoryItem.update({ where: { id: deleted.id }, data: { ...data, archivedAt: null }, select: ITEM_SELECT })
+          : await tx.inventoryItem.create({ data: { ...scope, ...data }, select: ITEM_SELECT });
+        await this.movement(tx, scope, created.id, 'INITIAL_STOCK', before, dto.stockCount, actor.businessUserId!, { reason: deleted ? 'Item added again' : 'Item added' });
         await this.audit.record(
           { ...actor, ...scope, action: 'inventory.item_created', entityType: 'InventoryItem', entityId: created.id, metadata: { name: created.name, itemType: created.itemType, stockCount: created.stockCount } },
           tx,
@@ -101,6 +120,7 @@ export class InventoryService {
             ...(dto.itemType !== undefined ? { itemType: dto.itemType } : {}),
             ...(dto.minimumStock !== undefined ? { minimumStock: dto.minimumStock } : {}),
             ...(dto.stockCount !== undefined ? { stockCount: dto.stockCount } : {}),
+            ...(dto.quantityPerAdult !== undefined ? storedPerAdult(dto.quantityPerAdult) : {}),
           },
           select: ITEM_SELECT,
         });
@@ -125,6 +145,16 @@ export class InventoryService {
       if (isUniqueViolation(error) && dto.name !== undefined) throw this.nameTaken(dto.name);
       throw error;
     }
+  }
+
+  // Deletes an item from the inventory; its stock history and what guests used of it stay.
+  async remove(scope: PropertyScope, itemId: string, actor: AuditActor): Promise<void> {
+    const item = await this.findItem(scope, itemId);
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.inventoryItem.updateMany({ where: { id: itemId, ...scope, archivedAt: null }, data: { archivedAt: new Date() } });
+      if (count === 0) throw new NotFoundException('Inventory item not found.');
+      await this.audit.record({ ...actor, ...scope, action: 'inventory.item_deleted', entityType: 'InventoryItem', entityId: itemId, metadata: { name: item.name, stockCount: item.stockCount } }, tx);
+    });
   }
 
   // Adjusts the stock by hand with a reason: an amount added or removed, or the counted stock.
@@ -174,7 +204,7 @@ export class InventoryService {
 
   // ───────────── Consumption during a stay ─────────────
 
-  // The consumption records of a stay and the consumable items that can be recorded.
+  // The consumption records of a stay and the consumable items that are recorded by hand.
   async consumptionPanel(scope: PropertyScope, stayId: string): Promise<StayConsumptionPanel> {
     const stay = await this.findStay(scope, stayId);
     const [records, consumables] = await Promise.all([
@@ -183,7 +213,7 @@ export class InventoryService {
         include: { item: { select: { name: true } }, recordedBy: { select: { name: true } } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
-      this.prisma.inventoryItem.findMany({ where: { ...scope, itemType: 'CONSUMABLE' }, select: { id: true, name: true, stockCount: true }, orderBy: { name: 'asc' } }),
+      this.prisma.inventoryItem.findMany({ where: { ...scope, archivedAt: null, itemType: 'CONSUMABLE', takenAtCheckout: false }, select: { id: true, name: true, stockCount: true }, orderBy: { name: 'asc' } }),
     ]);
     return {
       stayId,
@@ -217,7 +247,7 @@ export class InventoryService {
       const fresh = await tx.stay.findFirst({ where: { id: stayId, ...scope }, select: { status: true } });
       this.assertInHouse(fresh?.status);
       // One conditional decrement: never below 0, even with simultaneous requests.
-      const taken = await tx.inventoryItem.updateMany({ where: { id: item.id, ...scope, stockCount: { gte: dto.quantity } }, data: { stockCount: { decrement: dto.quantity } } });
+      const taken = await tx.inventoryItem.updateMany({ where: { id: item.id, ...scope, archivedAt: null, stockCount: { gte: dto.quantity } }, data: { stockCount: { decrement: dto.quantity } } });
       if (taken.count === 0) {
         const left = (await tx.inventoryItem.findFirst({ where: { id: item.id, ...scope }, select: { stockCount: true } }))?.stockCount ?? 0;
         throw new ConflictException(`Only ${left} ${item.name} left in stock. Adjust the stock on the Inventory page first.`);
@@ -269,22 +299,24 @@ export class InventoryService {
 
   // Loads an item of the location, or answers 404 (also for another hotel's item).
   private async findItem(scope: PropertyScope, itemId: string): Promise<ItemRow> {
-    const item = await this.prisma.inventoryItem.findFirst({ where: { id: itemId, ...scope }, select: ITEM_SELECT });
+    const item = await this.prisma.inventoryItem.findFirst({ where: { id: itemId, ...scope, archivedAt: null }, select: ITEM_SELECT });
     if (!item) throw new NotFoundException('Inventory item not found.');
     return item;
   }
 
   // Locks an item row for the rest of the transaction and returns its current stock.
-  private async lockItem(tx: Tx, scope: PropertyScope, itemId: string): Promise<{ stockCount: number }> {
+  private async lockItem(tx: Tx, scope: PropertyScope, itemId: string, deleted = false): Promise<{ stockCount: number }> {
     const rows = await tx.$queryRaw<{ stockCount: number }[]>`
-      SELECT "stockCount" FROM inventory_items WHERE id = ${itemId}::uuid AND "locationId" = ${scope.locationId}::uuid AND "businessId" = ${scope.businessId}::uuid FOR UPDATE`;
+      SELECT "stockCount" FROM inventory_items WHERE id = ${itemId}::uuid AND "locationId" = ${scope.locationId}::uuid AND "businessId" = ${scope.businessId}::uuid AND ("archivedAt" IS NOT NULL) = ${deleted} FOR UPDATE`;
     if (!rows[0]) throw new NotFoundException('Inventory item not found.');
     return rows[0];
   }
 
-  // Refuses a name already used by another item of the location (letter case ignored).
+  // Refuses a name already used by another item of the location (letter case ignored). A new item may take the name of a
+  // deleted one (it comes back, see create); renaming to it is refused, because the deleted item still has the name.
   private async assertNameFree(scope: PropertyScope, name: string, exceptId?: string): Promise<void> {
-    const other = await this.prisma.inventoryItem.findFirst({ where: { ...scope, name: { equals: name, mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { id: true } });
+    const other = await this.prisma.inventoryItem.findFirst({ where: { ...scope, name: { equals: name, mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : { archivedAt: null }) }, select: { archivedAt: true } });
+    if (other?.archivedAt) throw new ConflictException(`A deleted item is named ${name}. Add ${name} as a new item to bring it back, or choose another name.`);
     if (other) throw this.nameTaken(name);
   }
 

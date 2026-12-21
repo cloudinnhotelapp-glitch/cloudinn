@@ -6,11 +6,14 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { SALES_LEAD_SOURCE_LABELS, SALES_LEAD_SOURCES, SALES_LEAD_STATUS_LABELS, SALES_LEAD_STATUSES, SUBSCRIPTION_PLAN_LABELS, type SalesLeadRow, type SalesLeadSource, type SalesLeadStatus } from '@hms/shared';
+import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icons';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DataTable } from '@/components/ui/data-table';
 import { compactInputClass, Field, inputClass } from '@/components/ui/fields';
 import { useNotify } from '@/components/ui/notifications';
+import { RowActions } from '@/components/ui/row-actions';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { apiRequest } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
@@ -29,6 +32,14 @@ export function SalesLeadsView() {
   const [editing, setEditing] = useState<SalesLeadRow | null>(null);
   const [form, setForm] = useState<{ status: SalesLeadStatus; internalRemarks: string }>({ status: 'NEW', internalRemarks: '' });
   const list = usePaged<SalesLeadRow>('/super-admin/sales-leads', { status: status || undefined, source: source || undefined, search: search || undefined });
+
+  const bulkDelete: BulkDelete = {
+    kind: ['enquiry', 'enquiries'],
+    rows: (list.data?.items ?? []).map((row) => ({ id: row.id, name: `${row.businessName} · ${row.contactName}`, path: `/super-admin/sales-leads/${row.id}` })),
+    description: 'The enquiry and its notes are deleted. A business created from it, its demo, and its referral stay. This cannot be undone.',
+    onDeleted: list.reload,
+  };
+  const rowDelete = useRowDelete(bulkDelete);
 
   function open(row: SalesLeadRow) {
     setEditing(row);
@@ -92,7 +103,7 @@ export function SalesLeadsView() {
         <ListStates state={list} empty="No enquiries match these filters." />
         {list.data && list.data.items.length > 0 && (
           <div className="ui-table-wrap">
-            <table className="ui-table" aria-label="Enquiries">
+            <DataTable bulkDelete={bulkDelete} aria-label="Enquiries">
               <thead>
                 <tr>
                   <th>Hotel or resort</th>
@@ -156,7 +167,7 @@ export function SalesLeadsView() {
                       <StatusBadge status={BADGE[row.status]} label={SALES_LEAD_STATUS_LABELS[row.status]} />
                     </td>
                     <td className="text-right">
-                      <div className="flex flex-wrap justify-end gap-2">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
                         <Button variant="secondary" size="sm" aria-label={`Follow up lead from ${row.businessName}`} onClick={() => open(row)}>
                           Follow up
                         </Button>
@@ -168,17 +179,19 @@ export function SalesLeadsView() {
                         >
                           Create business
                         </Link>
+                        <RowActions label={`Actions for lead ${row.businessName}`} actions={rowDelete.actions(row.id)} />
                       </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
         {list.pagination}
       </div>
 
+      {rowDelete.dialog}
       <ConfirmDialog
         open={editing !== null}
         title={editing ? `Lead from ${editing.businessName}` : 'Lead'}

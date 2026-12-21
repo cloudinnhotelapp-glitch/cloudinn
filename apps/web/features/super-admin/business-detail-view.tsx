@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { BusinessDetail, BusinessUserDetail, LocationDetail, Paginated, TemporaryPasswordResult } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DeleteButton, DeleteRecordDialog, type DeleteTarget } from '@/components/ui/delete-record';
@@ -392,7 +393,17 @@ function LocationsSection({
       {data && data.items.length === 0 && <EmptyState message="This business has no locations yet." />}
       {data && data.items.length > 0 && (
         <div className="ui-table-wrap">
-          <table className="ui-table">
+          <DataTable
+            bulkDelete={{
+              kind: ['location', 'locations'],
+              rows: data.items.map((location) => ({ id: location.id, name: location.name, path: `/super-admin/locations/${location.id}` })),
+              check: 'deletion-check',
+              onDeleted: () => {
+                reload();
+                onChanged();
+              },
+            }}
+          >
             <thead>
               <tr>
                 <th>Name</th>
@@ -437,7 +448,7 @@ function LocationsSection({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
       {data && <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={(size) => {
@@ -577,7 +588,17 @@ function UsersSection({
       {!showArchived && data && data.items.length === 0 && <EmptyState message="No users match these filters." />}
       {!showArchived && data && data.items.length > 0 && (
         <div className="ui-table-wrap">
-          <table className="ui-table">
+          <DataTable
+            bulkDelete={{
+              kind: ['business user', 'business users'],
+              rows: data.items.map((user) => ({ id: user.id, name: `${user.name} · ${titleCase(user.role)}`, path: `/super-admin/users/${user.id}` })),
+              check: 'deletion-check',
+              onDeleted: () => {
+                reload();
+                onChanged();
+              },
+            }}
+          >
             <thead>
               <tr>
                 <th>Name</th>
@@ -632,7 +653,7 @@ function UsersSection({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
       {!showArchived && data && <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={(size) => {

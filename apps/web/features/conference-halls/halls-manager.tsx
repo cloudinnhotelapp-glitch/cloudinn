@@ -5,7 +5,9 @@
 
 import { useState } from 'react';
 import type { ConferenceHallView } from '@hms/shared';
+import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
@@ -63,6 +65,19 @@ export function HallsManager({ apiBase, canManage, onChanged }: HallsManagerProp
   const [editing, setEditing] = useState<{ hall: ConferenceHallView | null } | null>(null);
   const [form, setForm] = useState<HallForm>(toForm(null));
   const [toggling, setToggling] = useState<ConferenceHallView | null>(null);
+
+  const bulkDelete: BulkDelete | undefined = canManage
+    ? {
+        kind: ['hall', 'halls'],
+        rows: filters.paged.map((hall) => ({ id: hall.id, name: hall.name, path: `${apiBase}/conference-halls/${hall.id}` })),
+        description: 'Only a hall that was never booked can be deleted. Deactivate a hall that has bookings.',
+        onDeleted: () => {
+          reload();
+          void onChanged?.();
+        },
+      }
+    : undefined;
+  const rowDelete = useRowDelete(bulkDelete);
 
   // Updates one form field.
   const set = (key: keyof HallForm) => (value: string) => setForm((current) => ({ ...current, [key]: value }));
@@ -122,7 +137,7 @@ export function HallsManager({ apiBase, canManage, onChanged }: HallsManagerProp
       {data && data.length > 0 && filters.visible.length === 0 && <EmptyState message="No halls match these filters." />}
       {filters.visible.length > 0 && (
         <div className="ui-table-wrap">
-          <table className="ui-table">
+          <DataTable bulkDelete={bulkDelete}>
             <thead>
               <tr>
                 <th>Hall</th>
@@ -160,6 +175,7 @@ export function HallsManager({ apiBase, canManage, onChanged }: HallsManagerProp
                             hall.isActive
                               ? { label: 'Deactivate hall', icon: 'toggleOff', tone: 'amber', onSelect: () => setToggling(hall) }
                               : { label: 'Activate hall', icon: 'toggleOn', tone: 'emerald', onSelect: () => setToggling(hall) },
+                            ...rowDelete.actions(hall.id),
                           ]}
                         />
                       </div>
@@ -168,11 +184,12 @@ export function HallsManager({ apiBase, canManage, onChanged }: HallsManagerProp
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
       <Pagination page={filters.page} pageSize={filters.pageSize} total={filters.visible.length} onPageChange={filters.setPage} onPageSizeChange={filters.setPageSize} />
 
+      {rowDelete.dialog}
       <ConfirmDialog
         open={editing !== null}
         title={editing?.hall ? `Edit ${editing.hall.name}` : 'Add conference hall'}

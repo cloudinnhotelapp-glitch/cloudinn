@@ -27,6 +27,8 @@ export interface ShellNavItem {
   children?: ShellNavItem[];
   /** A red count beside the entry (for example new sales leads, owner request 2026-12-09); hidden when 0. */
   badge?: number;
+  /** What the count means, read out and shown in the tooltip (for example "2 items out of stock"); "2 new" when left out. */
+  badgeNote?: string;
 }
 
 // The star of one entry: whether it is a favourite, and what clicking it does (owner request 2026-12-04).
@@ -87,6 +89,9 @@ type TipHandler = (label: string | null, target?: HTMLElement) => void;
 // Labels stay on one line; the spacing is tight enough that the menu names fit (owner request 2026-11-27 "single line").
 const ITEM = 'group relative flex items-center gap-2.5 rounded-xl py-2 font-medium transition-all duration-200';
 
+// The red count beside an entry, or beside a closed group's heading.
+const BADGE = 'grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold leading-none text-white tabular-nums';
+
 // Hover/focus handlers that show the rail tooltip while collapsed.
 function tipHandlers(collapsed: boolean, label: string, onTip?: TipHandler) {
   if (!collapsed) return {};
@@ -103,6 +108,7 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star }:
   const spacing = collapsed ? 'justify-center px-0' : nested ? 'px-2' : 'px-3';
   const showStar = star !== undefined && !collapsed && item.available;
   const badge = item.badge ?? 0;
+  const badgeNote = badge ? (item.badgeNote ?? `${badge} new`) : undefined;
   if (!item.available) {
     return (
       <span
@@ -122,8 +128,9 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star }:
       href={item.href}
       aria-current={item.active ? 'page' : undefined}
       // The count is announced as a description, so the entry keeps its name.
-      aria-description={badge ? `${badge} new` : undefined}
-      {...tipHandlers(collapsed, badge ? `${item.label} (${badge} new)` : item.label, onTip)}
+      aria-description={badgeNote}
+      title={collapsed ? undefined : badgeNote}
+      {...tipHandlers(collapsed, badgeNote ? `${item.label} (${badgeNote})` : item.label, onTip)}
       className={`${ITEM} ${spacing} ${collapsed || nested ? '' : 'sidebar-item-flush'} ${showStar ? 'pe-9' : ''} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
         item.active ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/10' : 'text-slate-700 hover:bg-emerald-100/40 hover:text-slate-900 dark:text-slate-300'
       }`}
@@ -134,7 +141,7 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star }:
         <span
           aria-hidden="true"
           data-testid={`nav-badge-${item.href}`}
-          className={`grid h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold leading-none text-white tabular-nums ${collapsed ? 'absolute -top-1 end-0 ring-2 ring-white dark:ring-slate-950' : 'ms-auto'}`}
+          className={`${BADGE} ${collapsed ? 'absolute -top-1 end-0 ring-2 ring-white dark:ring-slate-950' : 'ms-auto'}`}
         >
           {badge > 99 ? '99+' : badge}
         </span>
@@ -252,6 +259,7 @@ export function SidebarShell(props: SidebarShellProps) {
       <button
         type="button"
         aria-label="Close navigation"
+        data-scroll-lock={showBackdrop || undefined}
         tabIndex={showBackdrop ? 0 : -1}
         onClick={onCloseMobile}
         className={`fixed inset-0 z-30 bg-slate-900/60 backdrop-blur-sm transition-[opacity,visibility] duration-300 lg:hidden ${showBackdrop ? 'visible opacity-100' : 'invisible opacity-0'}`}
@@ -291,12 +299,19 @@ export function SidebarShell(props: SidebarShellProps) {
                   // (the console has two, above and below Reseller Management).
                   const titled = groupTitles && group.title !== '';
                   const open = narrow || !titled || !closedGroups.includes(group.title);
+                  // A closed group shows the counts of its hidden entries on its heading.
+                  const hiddenBadges = open ? 0 : group.items.reduce((sum, item) => sum + (item.badge ?? 0), 0);
                   const listId = `${id}-group-${group.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || `top-${index}`}`;
                   return (
                     <div key={group.title || `top-${index}`} className="sidebar-group flex flex-col gap-0.5" role={titled ? 'group' : undefined} aria-label={titled ? (group.heading ?? group.title) : undefined}>
                       {titled && !narrow && (
                         <button type="button" className="sidebar-group-title" aria-expanded={open} aria-controls={listId} onClick={() => toggleGroup(group.title)}>
                           <span className="truncate">{group.heading ?? group.title}</span>
+                          {hiddenBadges > 0 && (
+                            <span aria-hidden="true" data-testid={`nav-group-badge-${listId}`} className={`${BADGE} ms-auto me-1`}>
+                              {hiddenBadges > 99 ? '99+' : hiddenBadges}
+                            </span>
+                          )}
                           <Icon name="chevronDown" className="sidebar-group-chevron h-[18px] w-[18px] shrink-0" />
                         </button>
                       )}

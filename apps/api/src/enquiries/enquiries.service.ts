@@ -227,6 +227,16 @@ export class EnquiriesService {
     return lines;
   }
 
+  // Deletes an enquiry (owner request 2026-12-21); nothing else refers to it. The audit log keeps that it was deleted.
+  async remove(scope: PropertyScope, enquiryId: string, actor: AuditActor): Promise<void> {
+    const before = await this.findOrThrow(scope, enquiryId);
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.enquiry.deleteMany({ where: { id: before.id, ...scope } });
+      if (count === 0) throw new NotFoundException('Enquiry not found.');
+      await this.audit.record({ ...actor, ...scope, action: 'enquiry.deleted', entityType: 'Enquiry', entityId: before.id, metadata: { source: before.source, status: before.status } }, tx);
+    });
+  }
+
   // Loads an enquiry of the location, or answers 404.
   private async findOrThrow(scope: PropertyScope, enquiryId: string): Promise<EnquiryRow> {
     const enquiry = await this.prisma.enquiry.findFirst({ where: { id: enquiryId, ...scope }, include: ENQUIRY_INCLUDE });

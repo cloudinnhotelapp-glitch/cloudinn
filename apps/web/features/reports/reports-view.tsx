@@ -1,11 +1,12 @@
 // Reports page of the business app (/reports, owner request 2026-11-16) for Admins and Managers: basic reports of the
 // active location for a range of hotel dates (this month by default, up to 92 days). Key figures (occupancy, room
-// revenue, average rate, RevPAR, payments received, unpaid on bills), arrivals by status, payments by method, room types,
+// revenue, average rate, RevPAR, payments received, unpaid on bills), charts (payments and bills by day, rooms occupied,
+// payments by method, arrivals by status; owner request 2026-12-21), arrivals, room types,
 // and a day-by-day table that can be downloaded as a CSV file. Every figure comes from the API (/reports/summary).
 'use client';
 
 import { useState } from 'react';
-import { PAYMENT_METHOD_LABELS, REPORT_MAX_DAYS, type ReportSummary } from '@hms/shared';
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, REPORT_MAX_DAYS, type ReportSummary } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { compactInputClass } from '@/components/ui/fields';
 import { Icon, type IconName } from '@/components/ui/icons';
@@ -13,6 +14,7 @@ import { Alert, EmptyState, ErrorState, LoadingState } from '@/components/ui/sta
 import { useBusinessSession } from '@/features/business/business-session';
 import { addDays, formatDay, formatMoney, hotelToday } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
+import { ChartCard, compactNumber, DayChart, PieChart } from './charts';
 import { StaffPerformanceSection } from './staff-performance-section';
 
 // A chosen range of hotel dates (both ends included).
@@ -110,7 +112,7 @@ function downloadCsv(report: ReportSummary) {
 
 // Renders the page.
 export function ReportsView() {
-  const { info, can } = useBusinessSession();
+  const { info, can, hasFeature } = useBusinessSession();
   const allowed = can('reports.view');
   // No range chosen yet: the API's default (this month up to today), which is also what the server rendered.
   const [range, setRange] = useState<Range | null>(null);
@@ -133,7 +135,8 @@ export function ReportsView() {
 
   const data = report.data;
   const money = (value: string) => formatMoney(value, data?.location.currencyCode ?? 'INR');
-  const maxMethod = Math.max(1, ...(data?.payments.byMethod.map((entry) => Math.abs(Number(entry.amount))) ?? []));
+  const amount = (value: number) => money(value.toFixed(2));
+  const short = (value: number) => compactNumber(value, data?.location.currencyCode);
   const maxType = Math.max(1, ...(data?.roomTypes.map((entry) => entry.roomNights) ?? []));
 
   return (
@@ -194,6 +197,51 @@ export function ReportsView() {
           </section>
 
           <div className="grid gap-5 lg:grid-cols-3">
+            <ChartCard title="Payments and bills each day" className="lg:col-span-2">
+              <DayChart
+                days={data.daily.map((day) => day.date)}
+                series={[
+                  { name: 'Payments', values: data.daily.map((day) => Number(day.payments)) },
+                  { name: 'Bills', values: data.daily.map((day) => Number(day.bills)) },
+                ]}
+                format={amount}
+                axis={short}
+                empty="No payments or bills in this range."
+              />
+            </ChartCard>
+            <ChartCard title="Payments by method">
+              {/* In a fixed order, so a method keeps its colour. */}
+              <PieChart
+                label="Payments by method"
+                slices={PAYMENT_METHODS.map((method) => ({ label: PAYMENT_METHOD_LABELS[method], value: Number(data.payments.byMethod.find((entry) => entry.method === method)?.amount ?? 0) }))}
+                format={amount}
+                center={short}
+                caption="Received"
+                empty="No payments in this range."
+              />
+            </ChartCard>
+            <ChartCard title="Rooms occupied each night" className="lg:col-span-2">
+              <DayChart kind="column" whole days={data.daily.map((day) => day.date)} series={[{ name: `of ${data.occupancy.rooms} rooms occupied`, values: data.daily.map((day) => day.occupiedRooms) }]} format={String} axis={String} empty="No booked nights in this range." />
+            </ChartCard>
+            <ChartCard title="Bookings by status">
+              <PieChart
+                label="Bookings by status"
+                slices={[
+                  { label: 'Checked in', value: data.reservations.checkedIn },
+                  { label: 'Checked out', value: data.reservations.checkedOut },
+                  { label: 'Still to arrive', value: data.reservations.confirmed },
+                  { label: 'Cancelled', value: data.reservations.cancelled },
+                  { label: 'No-show', value: data.reservations.noShow },
+                ]}
+                format={String}
+                center={String}
+                caption="Bookings"
+                empty="No bookings arrive in this range."
+              />
+            </ChartCard>
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-2">
             <Panel title="Arrivals">
               <dl className="grid grid-cols-2 gap-3 text-sm">
                 {(
@@ -219,24 +267,6 @@ export function ReportsView() {
               <p className="text-xs text-slate-500" data-testid="report-refunds">
                 Reversals: {money(data.payments.reversals)} · Refunds: {money(data.payments.refunds)} · Credit notes: {data.bills.creditNotes} ({money(data.bills.credited)})
               </p>
-            </Panel>
-
-            <Panel title="Payments by method">
-              {data.payments.byMethod.length === 0 ? (
-                <p className="text-sm text-slate-500">No payments in this range.</p>
-              ) : (
-                <ul className="flex flex-col gap-3">
-                  {data.payments.byMethod.map((entry) => (
-                    <BarRow
-                      key={entry.method}
-                      label={PAYMENT_METHOD_LABELS[entry.method]}
-                      value={money(entry.amount)}
-                      detail={`${entry.count}×`}
-                      share={Math.abs(Number(entry.amount)) / maxMethod}
-                    />
-                  ))}
-                </ul>
-              )}
             </Panel>
 
             <Panel title="Room types">
@@ -313,8 +343,9 @@ export function ReportsView() {
           </p>
         </div>
       )}
-      {/* Who collected the most and did the most check-ins, by staff attendance (owner request 2026-11-29). */}
-      <StaffPerformanceSection range={range} />
+      {/* Who collected the most and did the most check-ins, by staff attendance (owner request 2026-11-29); only with the
+          Attendance feature, as it is worked out from attendance. */}
+      {hasFeature('attendance') && <StaffPerformanceSection range={range} />}
     </section>
   );
 }

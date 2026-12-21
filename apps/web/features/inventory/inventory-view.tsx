@@ -1,12 +1,14 @@
 // Inventory page (/inventory, owner request 2026-11-20): the active location's items with their stock count, type, and
 // stock status. Admins and Managers add and edit items and adjust stock with a reason; every role with access sees each
-// item's stock history. What a guest used is recorded on the checkout page (StayConsumptionPanel), not here.
+// item's stock history. Checkout takes each consumable out of stock by itself, 1 per adult unless changed (owner request
+// 2026-12-21); anything else a guest used is recorded on the checkout page (StayConsumptionPanel), not here.
 'use client';
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   INVENTORY_ITEM_TYPE_LABELS,
   INVENTORY_ITEM_TYPES,
+  INVENTORY_MAX_PER_ADULT,
   INVENTORY_MAX_STOCK,
   INVENTORY_MOVEMENT_KIND_LABELS,
   INVENTORY_STOCK_STATUS_LABELS,
@@ -14,8 +16,10 @@ import {
   type InventoryItemType,
   type InventoryItemView,
 } from '@hms/shared';
+import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DataTable } from '@/components/ui/data-table';
 import { Field, inputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
@@ -27,6 +31,7 @@ import { useBusinessSession } from '@/features/business/business-session';
 import { formatDateTimeIn } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
+import { announceInventoryChanged } from '@/lib/inventory-events';
 
 // Whole numbers from 0 up to the limit.
 const WHOLE = /^\d+$/;
@@ -52,6 +57,19 @@ export function InventoryView() {
   const [adjusting, setAdjusting] = useState<InventoryItemView | null>(null);
   const [viewing, setViewing] = useState<InventoryItemView | null>(null);
   const timezone = info?.locations.find((l) => l.id === info.activeLocationId)?.timezone ?? 'UTC';
+
+  const bulkDelete: BulkDelete | undefined = can('inventory.manage')
+    ? {
+        kind: ['item', 'items'],
+        rows: (items.data ?? []).map((item) => ({ id: item.id, name: item.name, path: `/inventory/items/${item.id}` })),
+        description: 'The item leaves the inventory and is no longer taken out of stock at checkout. Its stock history is kept: adding an item with the same name brings it back.',
+        onDeleted: () => {
+          items.reload();
+          announceInventoryChanged();
+        },
+      }
+    : undefined;
+  const rowDelete = useRowDelete(bulkDelete);
 
   if (!info) return <LoadingState />;
   if (!allowed) return <EmptyState message="You do not have access to inventory." />;
@@ -111,7 +129,7 @@ export function InventoryView() {
           <PagedRows items={items.data}>
             {(pageRows) => (
               <div className="ui-table-wrap">
-                <table className="ui-table" aria-label="Inventory">
+                <DataTable bulkDelete={bulkDelete && { ...bulkDelete, rows: bulkDelete.rows.filter((row) => pageRows.some((item) => item.id === row.id)) }} aria-label="Inventory">
                   <thead>
                     <tr>
                       <th>Item Name</th>
@@ -128,7 +146,7 @@ export function InventoryView() {
                         actions.push({ label: 'Edit', icon: 'edit', tone: 'emerald', onSelect: () => setEditing(item) });
                         actions.push({ label: 'Adjust stock', icon: 'swap', tone: 'blue', onSelect: () => setAdjusting(item) });
                       }
-                      actions.push({ label: 'Stock history', icon: 'list', tone: 'purple', onSelect: () => setViewing(item) });
+                      actions.push({ label: 'Stock history', icon: 'list', tone: 'purple', onSelect: () => setViewing(item) }, ...rowDelete.actions(item.id));
                       return (
                         <tr key={item.id}>
                           <td className="font-semibold">{item.name}</td>
@@ -136,7 +154,10 @@ export function InventoryView() {
                             {item.stockCount}
                             {item.minimumStock !== null && <div className="text-xs font-normal text-slate-500">Min. {item.minimumStock}</div>}
                           </td>
-                          <td>{INVENTORY_ITEM_TYPE_LABELS[item.itemType]}</td>
+                          <td>
+                            {INVENTORY_ITEM_TYPE_LABELS[item.itemType]}
+                            {item.quantityPerAdult !== null && <div className="text-xs text-slate-500">{item.quantityPerAdult === 0 ? 'Recorded by hand' : `${item.quantityPerAdult} per adult at checkout`}</div>}
+                          </td>
                           <td>
                             <StatusBadge status={item.status} label={INVENTORY_STOCK_STATUS_LABELS[item.status]} />
                           </td>
@@ -147,19 +168,21 @@ export function InventoryView() {
                       );
                     })}
                   </tbody>
-                </table>
+                </DataTable>
               </div>
             )}
           </PagedRows>
         )}
       </section>
 
+      {rowDelete.dialog}
       <ItemDialog
         item={editing}
         onClose={() => setEditing(null)}
         onDone={(saved, created) => {
           notify(created ? `${saved.name} added.` : `${saved.name} saved.`);
           items.reload();
+          announceInventoryChanged();
         }}
       />
       <AdjustDialog
@@ -168,6 +191,7 @@ export function InventoryView() {
         onDone={(saved) => {
           notify(`Stock of ${saved.name} is now ${saved.stockCount}.`);
           items.reload();
+          announceInventoryChanged();
         }}
       />
       <HistoryDialog item={viewing} timezone={timezone} onClose={() => setViewing(null)} />
@@ -184,6 +208,7 @@ function ItemDialog({ item, onClose, onDone }: { item: InventoryItemView | 'new'
   const [stock, setStock] = useState('');
   const [type, setType] = useState<InventoryItemType | ''>('');
   const [minimum, setMinimum] = useState('');
+  const [perAdult, setPerAdult] = useState('');
   const [reason, setReason] = useState('');
   useEffect(() => {
     if (item === null) return;
@@ -192,6 +217,7 @@ function ItemDialog({ item, onClose, onDone }: { item: InventoryItemView | 'new'
     setStock(editing ? String(editing.stockCount) : '');
     setType(editing?.itemType ?? '');
     setMinimum(editing?.minimumStock !== null && editing?.minimumStock !== undefined ? String(editing.minimumStock) : '');
+    setPerAdult(String(editing?.quantityPerAdult ?? 1));
     setReason('');
   }, [item, editing]);
   const stockChanged = editing !== null && stock.trim() !== String(editing.stockCount);
@@ -210,8 +236,10 @@ function ItemDialog({ item, onClose, onDone }: { item: InventoryItemView | 'new'
         if (count === null) problems.push(`Stock count: enter a whole number from 0 to ${INVENTORY_MAX_STOCK.toLocaleString('en-IN')}.`);
         if (!type) problems.push('Choose Consumable or Reusable.');
         if (minimum.trim() !== '' && min === null) problems.push('Minimum stock: enter a whole number, or leave it empty.');
+        const each = type === 'CONSUMABLE' ? stockValue(perAdult) : null;
+        if (type === 'CONSUMABLE' && (each === null || each > INVENTORY_MAX_PER_ADULT)) problems.push(`Used per adult: enter a whole number from 0 to ${INVENTORY_MAX_PER_ADULT}.`);
         if (problems.length) throw new FormValidationError(problems);
-        const body = { name: name.trim(), stockCount: count, itemType: type, minimumStock: min };
+        const body = { name: name.trim(), stockCount: count, itemType: type, minimumStock: min, ...(each !== null ? { quantityPerAdult: each } : {}) };
         const saved = editing
           ? await apiRequest<InventoryItemView>('PATCH', `/inventory/items/${editing.id}`, { body: { ...body, ...(stockChanged && reason.trim() ? { reason: reason.trim() } : {}) } })
           : await apiRequest<InventoryItemView>('POST', '/inventory/items', { body });
@@ -253,6 +281,13 @@ function ItemDialog({ item, onClose, onDone }: { item: InventoryItemView | 'new'
             ))}
           </div>
         </fieldset>
+        {type === 'CONSUMABLE' && (
+          <div className="sm:col-span-2">
+            <Field id={`${uid}-per-adult`} label="Used per adult" required hint="Taken out of stock at every checkout: 1 means 2 adults use 2. Enter 0 to record use by hand only.">
+              <input id={`${uid}-per-adult`} className={inputClass} inputMode="numeric" maxLength={3} value={perAdult} onChange={(e) => setPerAdult(e.target.value)} />
+            </Field>
+          </div>
+        )}
         {stockChanged && (
           <div className="sm:col-span-2">
             <Field id={`${uid}-reason`} label="Reason for the new stock count (optional)">
@@ -363,10 +398,10 @@ function HistoryDialog({ item, timezone, onClose }: { item: InventoryItemView | 
         event.preventDefault();
         onClose();
       }}
-      className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-3xl overflow-hidden rounded-2xl border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
+      className="ui-drawer w-full max-w-3xl overflow-hidden border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
     >
       {item && (
-        <div className="flex max-h-[90vh] flex-col">
+        <div className="flex h-full flex-col">
           <div className="flex items-start justify-between gap-4 border-b border-slate-100 p-6 dark:border-slate-800">
             <div>
               <h2 className="m-0 text-xl font-bold">Stock history of {item.name}</h2>

@@ -4,7 +4,10 @@
 // show the count, the average, and each face's share; the list shows each rating with its suggestion.
 import { useState } from 'react';
 import { APP_FEEDBACK_FACES, APP_FEEDBACK_RATINGS, APP_FEEDBACK_SOURCE_LABELS, type AppFeedbackOverview, type AppFeedbackRating } from '@hms/shared';
+import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
+import { DataTable } from '@/components/ui/data-table';
 import { inputClass } from '@/components/ui/fields';
+import { RowActions } from '@/components/ui/row-actions';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { formatDateTime, titleCase } from '@/lib/format';
@@ -22,6 +25,13 @@ export function AppFeedbackView() {
   const data = useApiQuery<AppFeedbackOverview>('/super-admin/app-feedback', { period: period || undefined, rating: rating || undefined });
   const o = data.data;
   const total = o?.summary.count ?? 0;
+  const bulkDelete: BulkDelete = {
+    kind: ['rating', 'ratings'],
+    rows: (o?.items ?? []).map((item) => ({ id: item.id, name: `${item.business.name} · ${APP_FEEDBACK_FACES[item.rating as AppFeedbackRating].label}`, path: `/super-admin/app-feedback/${item.id}` })),
+    description: 'The rating is deleted and leaves the totals above. This cannot be undone.',
+    onDeleted: data.reload,
+  };
+  const rowDelete = useRowDelete(bulkDelete);
 
   return (
     <section className="flex flex-col gap-5">
@@ -85,46 +95,53 @@ export function AppFeedbackView() {
             })}
           </dl>
 
-          <div className="ui-card overflow-x-auto p-0">
+          <div className="ui-list-panel">
             {o.items.length === 0 ? (
               <EmptyState message="No ratings yet. Business users are asked every month from the 15th, and can rate any time from their account menu." icon="star" />
             ) : (
-              <table className="w-full text-left text-sm" aria-label="Ratings">
+              <div className="ui-table-wrap">
+              <DataTable bulkDelete={bulkDelete} aria-label="Ratings">
                 <thead>
-                  <tr className="text-xs uppercase text-slate-500">
-                    <th className="px-4 py-3">When</th>
-                    <th className="px-4 py-3">Rating</th>
-                    <th className="px-4 py-3">Experience</th>
-                    <th className="px-4 py-3">Suggestion</th>
-                    <th className="px-4 py-3">Business</th>
-                    <th className="px-4 py-3">User</th>
-                    <th className="px-4 py-3">From</th>
+                  <tr>
+                    <th>When</th>
+                    <th>Rating</th>
+                    <th>Experience</th>
+                    <th>Suggestion</th>
+                    <th>Business</th>
+                    <th>User</th>
+                    <th>From</th>
+                    <th className="text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {o.items.map((item) => (
-                    <tr key={item.id} className="border-t border-slate-100 align-top dark:border-slate-800">
-                      <td className="whitespace-nowrap px-4 py-2.5">{formatDateTime(item.createdAt)}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
+                    <tr key={item.id}>
+                      <td className="whitespace-nowrap">{formatDateTime(item.createdAt)}</td>
+                      <td className="whitespace-nowrap">
                         <span aria-hidden className="mr-1 text-lg">
                           {APP_FEEDBACK_FACES[item.rating as AppFeedbackRating].emoji}
                         </span>
                         {APP_FEEDBACK_FACES[item.rating as AppFeedbackRating].label}
                       </td>
-                      <td className="max-w-sm px-4 py-2.5">{item.experience ?? <span className="text-slate-400">—</span>}</td>
-                      <td className="max-w-sm px-4 py-2.5">{item.comment ?? <span className="text-slate-400">—</span>}</td>
+                      <td className="max-w-sm">{item.experience ?? <span className="text-slate-400">—</span>}</td>
+                      <td className="max-w-sm">{item.comment ?? <span className="text-slate-400">—</span>}</td>
                       <td className="px-4 py-2.5 font-semibold">{item.business.name}</td>
-                      <td className="px-4 py-2.5">
+                      <td>
                         {item.user?.name ?? <span className="text-slate-400">Deleted user</span>}
                         <span className="block text-xs text-slate-500">{titleCase(item.role)}</span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-xs text-slate-500">{APP_FEEDBACK_SOURCE_LABELS[item.source]}</td>
+                      <td className="whitespace-nowrap text-xs text-slate-500">{APP_FEEDBACK_SOURCE_LABELS[item.source]}</td>
+                      <td className="text-right">
+                        <RowActions label={`Actions for the rating of ${item.business.name}`} actions={rowDelete.actions(item.id)} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
+              </div>
             )}
           </div>
+          {rowDelete.dialog}
         </>
       ) : null}
     </section>

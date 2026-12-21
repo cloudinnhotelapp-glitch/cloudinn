@@ -7,13 +7,16 @@
 
 import { useMemo, useState, type FormEvent } from 'react';
 import type { HousekeepingStaffOption, HousekeepingTaskList, HousekeepingTaskStatus, HousekeepingTaskView, RoomStatusBoard } from '@hms/shared';
+import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DataTable } from '@/components/ui/data-table';
 import { compactInputClass, Field, inputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon, type IconName } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { PagedRows } from '@/components/ui/paged-rows';
 import { PastelTile, type PastelTone } from '@/components/ui/pastel-tile';
+import { RowActions } from '@/components/ui/row-actions';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
@@ -59,6 +62,14 @@ export function HousekeepingView() {
   const staff = useApiQuery<HousekeepingStaffOption[]>(info && allowed ? '/housekeeping/staff' : null);
   const timezone = list.data?.timezone ?? info?.locations.find((l) => l.id === info.activeLocationId)?.timezone ?? 'UTC';
   const rows = useMemo(() => (list.data?.tasks ?? []).filter((task) => !statusFilter || view === 'completed' || task.status === statusFilter), [list.data, statusFilter, view]);
+
+  const bulkDelete: BulkDelete = {
+    kind: ['task', 'tasks'],
+    rows: rows.map((task) => ({ id: task.id, name: `Room ${task.room.roomNumber} · ${TASK_STATUS_LABELS[task.status]}`, path: `/housekeeping/tasks/${task.id}` })),
+    description: view === 'open' ? 'The task is deleted. A room that needs cleaning still needs it: add a new task, or mark the room clean on the Room Dashboard.' : 'The task leaves the history and the staff performance figures. This cannot be undone.',
+    onDeleted: list.reload,
+  };
+  const rowDelete = useRowDelete(bulkDelete);
 
   if (!info) return <LoadingState />;
   if (!allowed) return <EmptyState message="You do not have access to housekeeping." />;
@@ -200,7 +211,7 @@ export function HousekeepingView() {
           <PagedRows items={rows}>
             {(pageRows) => (
               <div className="ui-table-wrap">
-                <table className="ui-table">
+                <DataTable bulkDelete={{ ...bulkDelete, rows: bulkDelete.rows.filter((row) => pageRows.some((task) => task.id === row.id)) }}>
                   <thead>
                     <tr>
                       <th>Room</th>
@@ -208,7 +219,7 @@ export function HousekeepingView() {
                       <th>Assigned to</th>
                       <th>Status</th>
                       <th>{view === 'completed' ? 'Done' : 'Since'}</th>
-                      {view === 'open' && <th className="text-right">Actions</th>}
+                      <th className="text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -255,9 +266,10 @@ export function HousekeepingView() {
                           <StatusBadge status={task.status} label={TASK_STATUS_LABELS[task.status]} />
                         </td>
                         <td className="whitespace-nowrap text-sm">{formatDateTimeIn((view === 'completed' ? task.completedAt : (task.startedAt ?? task.createdAt)) ?? task.createdAt, timezone)}</td>
-                        {view === 'open' && (
-                          <td className="text-right">
-                            <div className="inline-flex gap-2">
+                        <td className="text-right">
+                          <div className="inline-flex items-center gap-2">
+                            {view === 'open' && (
+                              <>
                               {task.status !== 'IN_PROGRESS' && (
                                 <Button size="sm" variant="secondary" busy={busyTask === task.id} aria-label={`Start cleaning room ${task.room.roomNumber}`} onClick={() => void change(task, 'start')}>
                                   Start
@@ -267,19 +279,22 @@ export function HousekeepingView() {
                                 <Icon name="checkCircle" className="h-4 w-4" />
                                 Done
                               </Button>
-                            </div>
-                          </td>
-                        )}
+                              </>
+                            )}
+                            <RowActions label={`Actions for the task of room ${task.room.roomNumber}`} actions={rowDelete.actions(task.id)} />
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </DataTable>
               </div>
             )}
           </PagedRows>
         )}
       </section>
 
+      {rowDelete.dialog}
       <AddTaskDialog
         open={adding}
         staff={staffOptions}

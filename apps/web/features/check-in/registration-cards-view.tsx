@@ -109,6 +109,12 @@ function Card({ card }: { card: RegistrationCard }) {
         <Pair label="Going to">{card.travel.goingTo ?? '—'}</Pair>
         <Pair label="Purpose of visit">{card.travel.purposeOfVisit ?? '—'}</Pair>
         <Pair label="GST No (guest GSTIN)">{card.travel.guestGstin ?? '—'}</Pair>
+        {card.travel.companyName && <Pair label="Company name">{card.travel.companyName}</Pair>}
+        {card.travel.companyAddress && (
+          <Pair label="Company address" wide>
+            {card.travel.companyAddress}
+          </Pair>
+        )}
       </Section>
 
       <Section title="Charges and payments">

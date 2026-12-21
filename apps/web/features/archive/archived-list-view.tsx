@@ -7,6 +7,7 @@
 
 import { useMemo, useState } from 'react';
 import { ARCHIVED_KIND_LABELS, ARCHIVED_KIND_PATHS, type ArchivedItem, type ArchivedKind, type ArchivedList } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { DeleteRecordDialog, type DeleteTarget } from '@/components/ui/delete-record';
 import { compactInputClass, SearchField } from '@/components/ui/fields';
@@ -126,7 +127,23 @@ export function ArchivedTable({ apiBase, canPurge, kind, search = '', businessId
       {list.data?.truncated && <p className="m-0 text-xs text-slate-500">Showing the newest 500 archived records.</p>}
       {paged.length > 0 && (
         <div className="ui-table-wrap">
-          <table className="ui-table" aria-label="Archived records">
+          <DataTable
+            aria-label="Archived records"
+            bulkDelete={
+              canPurge
+                ? {
+                    kind: ['record permanently', 'records permanently'],
+                    rows: paged.map((item) => ({ id: `${item.kind}-${item.id}`, name: item.name, path: `${apiBase}/${ARCHIVED_KIND_PATHS[item.kind]}/${item.id}` })),
+                    description: 'This removes the selected records from the database.',
+                    check: 'purge-check',
+                    onDeleted: () => {
+                      list.reload();
+                      onPurged?.();
+                    },
+                  }
+                : undefined
+            }
+          >
             <thead>
               <tr>
                 <th>Item</th>
@@ -166,7 +183,7 @@ export function ArchivedTable({ apiBase, canPurge, kind, search = '', businessId
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
       <Pagination

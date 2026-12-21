@@ -18,6 +18,7 @@ import {
   type SubscriptionCurrency,
   type SubscriptionPaymentMethod,
 } from '@hms/shared';
+import { DataTable } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass } from '@/components/ui/fields';
@@ -273,7 +274,14 @@ export function PartnerExpensesView() {
         {listData && listData.items.length > 0 && (
           <>
             <div className="ui-table-wrap">
-              <table className="ui-table" aria-label="Expenses">
+              <DataTable
+                aria-label="Expenses"
+                bulkDelete={{
+                  kind: ['expense', 'expenses'],
+                  rows: listData.items.map((row) => ({ id: row.id, name: `${row.description} · ${formatMoney(row.currency, row.amount)}`, path: `${API}/${row.id}` })),
+                  onDeleted: reloadAll,
+                }}
+              >
                 <thead>
                   <tr>
                     <th>Date</th>
@@ -321,7 +329,7 @@ export function PartnerExpensesView() {
                     <td />
                   </tr>
                 </tfoot>
-              </table>
+              </DataTable>
             </div>
             {list.pagination}
           </>
