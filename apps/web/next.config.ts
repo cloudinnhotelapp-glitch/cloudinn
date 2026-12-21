@@ -38,6 +38,9 @@ const nextConfig: NextConfig = {
   experimental: {
     proxyClientMaxBodySize: '520mb',
     proxyTimeout: 120_000,
+    // Builds always start fresh. The saved build cache, which Vercel keeps between deployments, gave the live site an old
+    // stylesheet with new pages (owner report 2026-12-21 "why this left": side panels opened on the left).
+    turbopackFileSystemCacheForBuild: false,
   },
 
   // Runs Tailwind CSS on stylesheets through Turbopack.

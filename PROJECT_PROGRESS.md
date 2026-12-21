@@ -4931,6 +4931,10 @@ Checked: web tsc and eslint clean; 90 browser tests pass (staff-layout with a ne
 
 Owner request "remove this logic". The tick is gone from the checkout confirmation, and `offersConsent` is gone from the checkout preview, request, and service (sending it is refused with 400, so deploy the API and web together). Agreements already recorded on guests are kept, and Promotions and Ads still go only to guests who agreed. The tick on the guest form has been hidden since 2026-11-30, so new agreements can now be recorded only by the guest import (column "WhatsApp offers"), and there is no screen to withdraw one: owner to decide. No database change.
 
+## 555. Live site had an old stylesheet: side panels on the left (2026-12-21)
+
+Owner report "why this left" (Register staff on the live site). The live pages were new, but the CSS file was an old one: no `dialog.ui-drawer` rule (right-side panel), no new dropdown list, no scroll lock. The code was right; the build had taken the stylesheet from Turbopack's saved build cache, which Vercel keeps between deployments (the same happened once locally). `experimental.turbopackFileSystemCacheForBuild` is now false in `apps/web/next.config.ts`, so every build starts fresh. The live site is right only after the next deployment.
+
 ---
 
 ## 15. Exact next task
