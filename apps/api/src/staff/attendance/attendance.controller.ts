@@ -9,7 +9,7 @@ import { AllowStaff, CurrentBusinessUser, RequireActiveLocation, RequirePermissi
 import { getClientMeta } from '../../common/http/client-meta.js';
 import { sendPrivateFile, singleFileUpload } from '../../common/http/private-file.js';
 import type { UploadedFileInput } from '../../guests/documents/file-checks.js';
-import { AttendanceManagementQueryDto, AttendanceMonthQueryDto, AttendanceReportQueryDto, AttendanceRangeDto, CloseAttendanceDto, CorrectionQueueQueryDto, CreateCorrectionDto, CreateLeaveDayDto, PunchDto, ReviewCorrectionDto, StaffAttendanceQueryDto, VerifyLocationDto } from './attendance.dto.js';
+import { AttendanceManagementQueryDto, AttendanceMonthQueryDto, AttendanceReportQueryDto, AttendanceRangeDto, CloseAttendanceDto, CorrectionQueueQueryDto, CreateCorrectionDto, CreateLeaveDayDto, ManualAttendanceDto, PunchDto, ReviewCorrectionDto, StaffAttendanceQueryDto, VerifyLocationDto } from './attendance.dto.js';
 import { AttendanceService } from './attendance.service.js';
 
 // Attendance of the signed-in user and, with permission, of the location's staff. Each route names its own permission:
@@ -121,6 +121,14 @@ export class AttendanceController {
   @ApiOperation({ summary: 'View a punch-out photo' })
   async checkOutSelfie(@CurrentBusinessUser() auth: BusinessAuthContext, @Param('recordId', ParseUUIDPipe) recordId: string, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<StreamableFile> {
     return sendPrivateFile(res, await this.attendance.selfie(auth, recordId, 'check-out', getClientMeta(req)), 'inline');
+  }
+
+  // Enters attendance for a staff member; Admins and Managers only (owner request 2026-12-22).
+  @Post('records/manual')
+  @RequirePermissions('attendance.review')
+  @ApiOperation({ summary: 'Enter attendance manually for a staff member' })
+  addManual(@CurrentBusinessUser() auth: BusinessAuthContext, @Body() body: ManualAttendanceDto, @Req() req: Request): Promise<AttendanceRecordSummary> {
+    return this.attendance.addManual(auth, body, getClientMeta(req));
   }
 
   // Closes a forgotten check-in.

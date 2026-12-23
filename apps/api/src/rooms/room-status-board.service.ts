@@ -41,7 +41,7 @@ export class RoomStatusBoardService {
     const [rooms, bookings, tasks] = await this.prisma.$transaction([
       this.prisma.room.findMany({
         where: roomWhere,
-        include: { floor: { select: { id: true, name: true, sortOrder: true } }, roomType: { select: { id: true, name: true } } },
+        include: { floor: { select: { id: true, name: true, sortOrder: true } }, roomType: { select: { id: true, name: true, cooling: true, bedType: true } } },
         orderBy: [{ floor: { sortOrder: 'asc' } }, { roomNumber: 'asc' }],
       }),
       this.prisma.reservationRoom.findMany({

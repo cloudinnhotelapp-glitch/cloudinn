@@ -140,7 +140,8 @@ export function resolveAllInOne(content: AllInOneContent, context: { slug: strin
 }
 
 // The business as a contact card (vCard 3.0) for "Save contact": name, phones, email, address, and its link.
-export function allInOneVCard(content: AllInOneContent, pageUrl: string): string {
+// The hotel website's "Add to Contact" uses it too.
+export function allInOneVCard(content: Pick<AllInOneContent, 'hotelName' | 'phone' | 'whatsapp' | 'email' | 'address' | 'city'> & { websiteUrl?: string }, pageUrl: string): string {
   const escape = (value: string) => value.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
   const phone = (value: string) => (digits(value) ? `+${digits(value)}` : '');
   const lines = ['BEGIN:VCARD', 'VERSION:3.0', `FN:${escape(content.hotelName)}`, `ORG:${escape(content.hotelName)}`];

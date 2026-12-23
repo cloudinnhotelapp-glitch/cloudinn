@@ -54,6 +54,10 @@ test.describe('Check-outs today notification', () => {
     // Escape closes the panel; the Check out button opens that room's checkout and closes it too.
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
+    // The close button closes it as well (owner request 2026-12-22).
+    await bell(page).click();
+    await panel.getByRole('button', { name: 'Close check-outs today' }).click();
+    await expect(panel).toHaveCount(0);
     await bell(page).click();
     await panel.getByRole('link', { name: `Check out room ${dueToday.roomNumber}` }).click();
     await expect(page).toHaveURL(/\/check-out\/stays\/[0-9a-f-]{36}$/);

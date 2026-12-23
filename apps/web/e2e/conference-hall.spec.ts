@@ -8,6 +8,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { openAccountMenu } from './helpers';
 import { fixture, type FixtureUser } from './fixture';
 
+// A 1 × 1 PNG picture, used as the business logo.
+const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
 // Short unique text for records created in this run.
 const runId = randomBytes(3).toString('hex').toUpperCase();
 
@@ -139,16 +142,42 @@ test.describe.serial('Conference halls', () => {
     await expect(receptionist).toHaveURL(/\/conference-hall\/[0-9a-f-]{36}$/);
     bookingUrl = new URL(receptionist.url()).pathname;
     const bill = receptionist.getByRole('article', { name: /Hall bill CH-\d+/ });
+    // No CloudMyHotel logo or name on the printed hall bill (owner request 2026-12-22).
+    await expect(bill).not.toContainText('CloudMyHotel');
     await expect(bill).toContainText(guest);
     await expect(bill).toContainText(`${hallName} · 50 seats`);
     await expect(bill).toContainText('9:00 am–6:00 pm');
     await expect(bill).toContainText('Tax (12%)');
     await expect(bill).toContainText('6,160');
     await expect(receptionist.getByTestId('hall-balance')).toContainText('5,160');
+
+    // The business logo from Settings is printed on the hall bill like every invoice (owner request 2026-12-22 "add business
+    // logo to all invoices"): none yet, then the Admin uploads one, and it is removed again afterwards.
+    await expect(bill.getByTestId('hall-bill-logo')).toHaveCount(0);
+    const admin = await receptionist.context().browser()!.newPage({ viewport: { width: 1440, height: 900 } });
+    await signIn(admin, fixture().halls.users.ADMIN);
+    await admin.goto('/settings');
+    const logoCard = admin.getByRole('region', { name: 'Business Logo' });
+    await logoCard.getByLabel('Logo file').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(TINY_PNG, 'base64') });
+    await expect(admin.getByText('Logo saved.')).toBeVisible();
+    await admin.goto(bookingUrl);
+    const logo = admin.getByTestId('hall-bill-logo');
+    await expect(logo).toBeVisible();
+    await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+    await admin.goto('/settings');
+    await logoCard.getByRole('button', { name: 'Remove logo' }).click();
+    await admin.getByRole('dialog', { name: 'Remove the logo?' }).getByRole('button', { name: 'Remove logo' }).click();
+    await expect(admin.getByText('Logo removed.')).toBeVisible();
+    await admin.close();
     // Receptionists cannot cancel.
     await expect(receptionist.getByRole('button', { name: 'Edit booking' }).or(receptionist.getByRole('link', { name: 'Edit booking' }))).toBeVisible();
     await expect(receptionist.getByRole('button', { name: 'Cancel booking' })).toHaveCount(0);
     await receptionist.screenshot({ path: testInfo.outputPath('hall-bill.png'), fullPage: true });
+    // Printed, the hall bill fits one A4 sheet (owner request 2026-12-22 "all invoices fit in one page").
+    await receptionist.emulateMedia({ media: 'print' });
+    const hallPdf = await receptionist.pdf({ format: 'A4', printBackground: true, path: testInfo.outputPath('hall-bill.pdf') });
+    expect(hallPdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)).toHaveLength(1);
+    await receptionist.emulateMedia({ media: 'screen' });
 
     // The same hall at an overlapping time is refused.
     await receptionist.goto('/conference-hall/new');

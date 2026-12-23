@@ -25,6 +25,23 @@ import { FilterSelect, HeaderDate, PersonCell, StaffPageHeader } from './staff-p
 // "5h 23m" from a number of minutes.
 const hours = (minutes: number) => `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
 
+// A short note under the late deduction naming the rule used (owner request 2026-12-22 "show late deduction on salary
+// report"): the late days cut per day, the time cut per hour, or the day shares cut. A finalized month shows its own rule.
+function lateRuleNote(row: SalaryReport['rows'][number]): string | null {
+  const mode = row.statement?.lateDeductionMode ?? row.settings?.lateDeductionMode;
+  if (!mode) return null;
+  const allowed = row.settings?.lateAllowedDays ?? 0;
+  if (mode === 'DAY_SHARE') {
+    const every = row.statement ? row.statement.lateCutEveryDays : row.settings?.lateCutEveryDays;
+    const share = row.statement ? row.statement.lateCutDayShare : row.settings?.lateCutDayShare;
+    if (!every || !share) return 'Day’s pay';
+    const rule = `${Number(share) === 1 ? '1 day' : '½ day'} per ${every} late`;
+    return row.statement ? rule : `${row.calculation?.lateCuts ?? 0} × ${rule}`;
+  }
+  if (mode === 'PER_HOUR') return row.statement ? 'Per hour late' : `${hours(row.calculation?.chargedLateMinutes ?? 0)} cut`;
+  return row.statement ? 'Per late day' : `Per late day${allowed > 0 ? `, ${allowed} free` : ''}`;
+}
+
 // The month name of a "YYYY-MM" month.
 const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -181,6 +198,7 @@ function SalaryReportBody({ startMonth }: { startMonth: string }) {
                     <th>Present</th>
                     <th>Absent</th>
                     <th>Late</th>
+                    <th>Late deduction</th>
                     <th>Incomplete</th>
                     <th>DA + allowance</th>
                     <th>Total deduction</th>
@@ -204,6 +222,10 @@ function SalaryReportBody({ startMonth }: { startMonth: string }) {
                         <td className="tabular-nums">{row.statement?.presentDays ?? row.attendedDays}</td>
                         <td className="tabular-nums">{figures ? (row.statement?.absentDays ?? row.calculation!.absentDays) : '—'}</td>
                         <td className="tabular-nums">{row.statement?.lateDays ?? row.lateDays}</td>
+                        <td className="whitespace-nowrap tabular-nums" data-testid="salary-late-deduction">
+                          {figures ? formatMoney(figures.lateDeduction, data.currencyCode) : '—'}
+                          {figures && lateRuleNote(row) ? <span className="block text-xs text-slate-500">{lateRuleNote(row)}</span> : null}
+                        </td>
                         <td className="tabular-nums">{row.incompleteDays}</td>
                         <td className="whitespace-nowrap tabular-nums">{figures ? formatMoney(figures.additions, data.currencyCode) : '—'}</td>
                         <td className="whitespace-nowrap tabular-nums">{figures ? formatMoney(figures.totalDeduction, data.currencyCode) : '—'}</td>

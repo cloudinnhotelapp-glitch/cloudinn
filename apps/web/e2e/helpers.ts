@@ -30,8 +30,14 @@ export async function shownUiStyle(page: Page): Promise<string> {
   return classic === 'true' ? 'CLASSIC' : 'MODERN';
 }
 
-// Opens a table row's action menu (the "more" button named "Actions for …") and chooses one item.
+// Opens a table row's action menu (the "more" button named "Actions for …") and chooses one item. Rows whose actions
+// are icon buttons (a group named "Actions for …", such as the guests list) have the item clicked directly.
 export async function rowAction(page: Page, rowLabel: string, item: string) {
+  const icons = page.getByRole('group', { name: rowLabel, exact: true });
+  if ((await icons.count()) > 0) {
+    await icons.getByRole('button', { name: item, exact: true }).or(icons.getByRole('link', { name: item, exact: true })).click();
+    return;
+  }
   const trigger = page.getByRole('button', { name: rowLabel, exact: true });
   // The menu closes when the page scrolls, so the button is brought to the middle of the screen first (a row near the
   // bottom edge would otherwise be scrolled again to reach the menu item).

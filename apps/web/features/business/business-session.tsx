@@ -41,6 +41,9 @@ interface BusinessSession {
   locationEpoch: number;
   setInfo: (info: BusinessSessionInfo) => void;
   can: (permission: Permission) => boolean;
+  /** True when the user would hold the permission but a feature the Super Admin switched off takes it away: its Pro menu is
+   *  shown locked with an upgrade message (owner request 2026-12-22). It grants nothing. */
+  locked: (permission: Permission) => boolean;
   /** Whether the Super Admin has the feature on for this business; sections of a feature that is off are left out for
    *  every role (owner request 2026-12-21). */
   hasFeature: (feature: BusinessFeatureKey) => boolean;
@@ -275,9 +278,11 @@ export function BusinessSessionProvider({ children, initialInfo = null }: { chil
   const can = (permission: Permission) => (info ? info.user.permissions.includes(permission) : false);
   // An API from before 2026-12-21 (the web app and the API are deployed separately) does not send the list; everything is
   // shown then, as before.
+  // An API from before 2026-12-22 does not send lockedPermissions; nothing is shown locked then.
+  const locked = (permission: Permission) => (info ? !info.user.permissions.includes(permission) && ((info.user.lockedPermissions as Permission[] | undefined)?.includes(permission) ?? false) : false);
   const hasFeature = (feature: BusinessFeatureKey) => (info ? ((info.features as BusinessFeatureKey[] | undefined)?.includes(feature) ?? true) : false);
   return (
-    <SessionContext.Provider value={{ info, status, loadError, retry, locationEpoch, setInfo, can, hasFeature, switchLocation, darkTheme, toggleTheme, uiStyle, setUiStyle, setLanguage, logout }}>
+    <SessionContext.Provider value={{ info, status, loadError, retry, locationEpoch, setInfo, can, locked, hasFeature, switchLocation, darkTheme, toggleTheme, uiStyle, setUiStyle, setLanguage, logout }}>
       {/* The user's language while the business app is open (the browser's last choice until the session loads). */}
       <LanguageScope language={info?.user.language} />
       {children}

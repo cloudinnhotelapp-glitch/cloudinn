@@ -98,14 +98,19 @@ describe('Phase 6 workflows (e2e)', () => {
     const checkIn = await ok<{ stays: { stayId: string; grcNumber: string }[] }>(as('RECEPTIONIST').post(`/check-in/reservations/${made.id}`, { noPaymentReceived: true }), 201);
     expect(await board(r[0]!)).toBe('OCCUPIED');
     expect((await tonight(r[0]!, true)).available).toBe(false);
-    const cards = await ok<{ grcNumber: string }[]>(as('RECEPTIONIST').get(`/registration-cards?reservationId=${made.id}`), 200);
+    const cards = await ok<{ grcNumber: string; stay: { checkedOutAt: string | null } }[]>(as('RECEPTIONIST').get(`/registration-cards?reservationId=${made.id}`), 200);
     expect(cards.map((c) => c.grcNumber)).toEqual([checkIn.stays[0]!.grcNumber]);
+    // In house: no checkout time on the card yet (owner request 2026-12-22).
+    expect(cards[0]!.stay.checkedOutAt).toBeNull();
 
     const out = await ok<{ billId: string; balance: string; reservationStatus: string; housekeepingTaskId: string }>(
       as('RECEPTIONIST').post(`/check-out/stays/${checkIn.stays[0]!.stayId}`, { payments: [{ amount: '3360', method: 'CASH' }] }),
       201,
     );
     expect(out).toMatchObject({ balance: '0.00', reservationStatus: 'CHECKED_OUT' });
+    // After checkout the card carries the real checkout time.
+    const after = await ok<{ stay: { checkedOutAt: string | null } }[]>(as('RECEPTIONIST').get(`/registration-cards?reservationId=${made.id}`), 200);
+    expect(after[0]!.stay.checkedOutAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(await prisma.room.findUniqueOrThrow({ where: { id: r[0] } })).toMatchObject({ occupancyStatus: 'VACANT', housekeepingStatus: 'DIRTY' });
     expect(await board(r[0]!)).toBe('NEEDS_CLEANING');
     // After checkout the room can be booked again (cleaning never blocks a booking; it is shown as a notice).

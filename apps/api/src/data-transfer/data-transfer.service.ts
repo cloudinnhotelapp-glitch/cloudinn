@@ -40,6 +40,8 @@ import { ImportedGuestDto } from '../guests/dto/guest.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { toCsv } from './csv.js';
 import { toXlsx } from './xlsx.js';
+import { InHouseTransferService } from './in-house-transfer.service.js';
+import { ReservationTransferService } from './reservation-transfer.service.js';
 import { StayTransferService } from './stay-transfer.service.js';
 import {
   ID_TYPE_WORDS,
@@ -107,6 +109,8 @@ export class DataTransferService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogService,
     private readonly stays: StayTransferService,
+    private readonly reservations: ReservationTransferService,
+    private readonly inHouse: InHouseTransferService,
   ) {}
 
   // Builds the template of one kind: the headers and one example row (notes left out for roles that may not write them).
@@ -147,7 +151,9 @@ export class DataTransferService {
           ? await this.roomRows(access)
           : kind === 'stays'
             ? await this.stays.stayRows(access)
-            : await this.stays.inHouseRows(access);
+            : kind === 'reservations'
+              ? await this.reservations.reservationRows(access)
+              : await this.stays.inHouseRows(access);
     await this.audit.record({
       ...actor,
       businessId: access.businessId,
@@ -174,6 +180,8 @@ export class DataTransferService {
     if (!importable(kind)) throw new BadRequestException(['This list can only be exported.']);
     const sheet = readSheet(kind, access, file);
     if (kind === 'stays') return this.stays.importStays(access, sheet, dryRun, actor);
+    if (kind === 'in-house') return this.inHouse.importInHouse(access, sheet, dryRun, actor);
+    if (kind === 'reservations') return this.reservations.importReservations(access, sheet, dryRun, actor);
     return kind === 'guests' ? this.importGuests(access, sheet, dryRun, actor) : this.importRooms(access, sheet, dryRun, actor);
   }
 

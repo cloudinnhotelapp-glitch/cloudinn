@@ -12,8 +12,9 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass, RequiredFields } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
-import { chosenFiles, DocumentUpload, type DocumentFiles } from '@/features/documents/document-upload';
+import { chosenFiles, DocumentUpload, filesWithSides, type DocumentFiles } from '@/features/documents/document-upload';
 import { checkFile } from './guest-documents-panel';
+import { UploadedIdFiles } from './uploaded-id-files';
 import { PhoneInput } from '@/components/ui/phone-input';
 
 // The "Agrees to receive offers on WhatsApp" tick box is hidden for now (owner request 2026-11-30 "hide this on guest
@@ -91,6 +92,8 @@ function problems(values: GuestFormValues): string[] {
   if (values.email.trim() && !EMAIL.test(values.email.trim())) list.push('Enter a valid email address.');
   // The mobile number is required (owner request 2026-11-19).
   if (!values.phone.trim()) list.push('Enter the guest’s mobile number.');
+  // The address is required too (owner request 2026-12-22 "add address is mandatory").
+  if (!values.addressLine.trim()) list.push('Enter the guest’s address.');
   else if (!PHONE.test(values.phone.trim())) list.push('Enter a valid mobile number (digits, with an optional leading +).');
   if (values.gstin.trim() && !GSTIN_PATTERN.test(values.gstin.trim().toUpperCase())) list.push('Enter a valid GST No: 15 characters, for example 29ABCDE1234F1Z5.');
   if (values.dateOfBirth && values.dateOfBirth > new Date().toISOString().slice(0, 10)) list.push('The date of birth cannot be in the future.');
@@ -117,12 +120,16 @@ export interface GuestFormDialogProps {
   /** Offer "Upload from computer" and "Scan using printer" for the ID files (at check-in; owner request 2026-11-30
    *  "use two options for guest id upload on checkin" / "add on checkin"). Otherwise only the file chooser. */
   printerScan?: boolean;
+  /** May remove uploaded ID files from the Edit popup (Admin, Manager: guestDocuments.delete; owner request 2026-12-22). */
+  canDeleteFiles?: boolean;
+  /** Runs after an uploaded ID file is removed from the Edit popup. */
+  onFilesChanged?: () => void;
   onClose: () => void;
   onSaved: (guest: GuestDetail, failedUploads: string[]) => void;
 }
 
 // Renders the guest form inside the shared form dialog and saves it through the API.
-export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, printerScan = false, onClose, onSaved }: GuestFormDialogProps) {
+export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, printerScan = false, canDeleteFiles = false, onFilesChanged, onClose, onSaved }: GuestFormDialogProps) {
   const [values, setValues] = useState<GuestFormValues>(() => initialValues(guest));
   // More IDs besides the main one, added with the + button.
   const [otherIds, setOtherIds] = useState<OtherIdRow[]>(() => guest?.otherIds ?? []);
@@ -188,14 +195,15 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
     // Uploads the chosen ID files one by one; a failed file is reported but does not undo the saved guest.
     const failed: string[] = [];
     const documentType = values.idDocumentType || 'OTHER';
-    for (const [index, file] of chosen.entries()) {
+    for (const [index, { file, side }] of filesWithSides(files, true).entries()) {
       const form = new FormData();
       form.append('documentType', documentType);
+      if (side) form.append('side', side);
       form.append('file', file);
       try {
         await apiUpload(`/guests/${saved.id}/documents`, form, (percent) => setUploadStatus(`Uploading ID file ${index + 1} of ${chosen.length}: ${percent}%`));
       } catch (error) {
-        failed.push(`${file.name} was not uploaded: ${errorMessages(error).join(' ')}`);
+        failed.push(`${file.name} was not uploaded: ${errorMessages(error).join(' ')} The guest is saved; add the ID again from the guest's page.`);
       }
     }
     setUploadStatus(null);
@@ -240,8 +248,8 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
             state, postal code and country stay in the Address part. */}
         {/* A little taller than one line (owner request 2026-12-18 "add little height to address field"). */}
         <div className="sm:col-span-2">
-          <Field id={`${uid}-addressLine`} label="Address">
-            <textarea id={`${uid}-addressLine`} className={`${inputClass} min-h-20 resize-y`} rows={2} maxLength={300} autoComplete="off" value={values.addressLine} onChange={(e) => set('addressLine')(e.target.value)} />
+          <Field id={`${uid}-addressLine`} label="Address" required>
+            <textarea id={`${uid}-addressLine`} required className={`${inputClass} min-h-20 resize-y`} rows={2} maxLength={300} autoComplete="off" value={values.addressLine} onChange={(e) => set('addressLine')(e.target.value)} />
           </Field>
         </div>
         <Field id={`${uid}-idDocumentType`} label="ID type" required>
@@ -330,6 +338,8 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
         ))}
         {canUpload && (
           <div className="sm:col-span-2">
+            {/* Files already uploaded, when editing (owner request 2026-12-22). */}
+            {editing && open && <UploadedIdFiles guestId={guest!.id} canDelete={canDeleteFiles} onDeleted={onFilesChanged} />}
             <DocumentUpload
               id={`${uid}-files`}
               label={filesRequired ? 'ID files' : 'ID files (optional)'}

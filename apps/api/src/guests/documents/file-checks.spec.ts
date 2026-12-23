@@ -32,13 +32,21 @@ describe('verifyUploadedFile', () => {
     expect(verifyUploadedFile(file(PDF, 'scan.pdf', 'application/pdf'))).toBe('application/pdf');
   });
 
+  // Proves a JPG named or typed as a PNG (and the other way round) is accepted as what it really is (owner report 2026-12-22).
+  it('accepts a JPG saved with a PNG name, and a PNG saved with a JPG name, as their real type', () => {
+    expect(verifyUploadedFile(file(JPG, '3907.png', 'image/png'))).toBe('image/jpeg');
+    expect(verifyUploadedFile(file(PNG, 'a.jpg', 'image/jpeg'))).toBe('image/png');
+    expect(verifyUploadedFile(file(PNG, 'a.png', 'image/jpeg'))).toBe('image/png');
+  });
+
   // Proves disguised, mismatched, empty, missing, and oversized files are refused.
   it('refuses disguised, mismatched, empty, missing, and oversized files', () => {
     expect(() => verifyUploadedFile(undefined)).toThrow(BadRequestException);
     expect(() => verifyUploadedFile(file(Buffer.alloc(0), 'a.pdf', 'application/pdf'))).toThrow(BadRequestException);
     expect(() => verifyUploadedFile(file(Buffer.from('MZ....'), 'a.pdf', 'application/pdf'))).toThrow(BadRequestException);
-    expect(() => verifyUploadedFile(file(PNG, 'a.jpg', 'image/jpeg'))).toThrow(BadRequestException);
-    expect(() => verifyUploadedFile(file(PNG, 'a.png', 'image/jpeg'))).toThrow(BadRequestException);
+    expect(() => verifyUploadedFile(file(PDF, 'a.jpg', 'image/jpeg'))).toThrow(BadRequestException);
+    expect(() => verifyUploadedFile(file(JPG, 'a.pdf', 'application/pdf'))).toThrow(BadRequestException);
+    expect(() => verifyUploadedFile(file(PNG, 'a.png', 'application/pdf'))).toThrow(BadRequestException);
     expect(() => verifyUploadedFile(file(PDF, 'a.pdf.exe', 'application/pdf'))).toThrow(BadRequestException);
     expect(() => verifyUploadedFile(file(Buffer.concat([PDF, Buffer.alloc(GUEST_DOCUMENT_MAX_BYTES)]), 'a.pdf', 'application/pdf'))).toThrow(
       PayloadTooLargeException,

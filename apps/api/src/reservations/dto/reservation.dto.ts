@@ -279,6 +279,13 @@ export class ListReservationsQueryDto extends PaginationQueryDto {
   @IsUUID()
   roomTypeId?: string;
 
+  /** One guest's bookings, for the guest page's booking history (owner request 2026-12-22). */
+  @ApiPropertyOptional({ format: 'uuid', description: "Only this guest's bookings" })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsUUID()
+  guestId?: string;
+
   @ApiPropertyOptional({ enum: RESERVATION_SORTS, default: 'newest' })
   @IsOptional()
   @IsIn(RESERVATION_SORTS)

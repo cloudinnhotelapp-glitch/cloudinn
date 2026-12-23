@@ -9,8 +9,10 @@ import {
   WEBSITE_IMAGE_MAX_BYTES,
   WEBSITE_SECTIONS,
   WEBSITE_COLOR_KEYS,
+  allInOneVCard,
   WEBSITE_TABS,
   websiteTabOrder,
+  businessFeaturesOn,
   resolveWebsite,
   slugifyHotelName,
   websiteFileIds,
@@ -21,9 +23,11 @@ import {
   type WebsiteFileView,
   type WebsiteRoomOption,
   type WebsiteView,
+  roomFeaturesText,
 } from '@hms/shared';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import type { BusinessAuthContext } from '../auth/auth-context.js';
+import { onlineRoomsReserved } from '../channel-manager/online-rooms.js';
 import { isUniqueViolation } from '../common/database/prisma-errors.js';
 import type { ClientMeta } from '../common/http/client-meta.js';
 import type { PrivateFile } from '../common/http/private-file.js';
@@ -34,6 +38,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { DISPLAY_WEBP, toWebp, webpFileName } from '../common/files/webp.js';
 import { verifyUploadedFile, type UploadedFileInput, displayFileName } from '../guests/documents/file-checks.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SubscriptionAccessService } from '../subscriptions/subscription-access.service.js';
 import type { SaveWebsiteDto } from './dto/website.dto.js';
 
 // Most images one website may keep (logo, cover, about photo, gallery, and a margin for replaced ones).
@@ -55,6 +60,7 @@ export class WebsiteService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogService,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
+    private readonly subscriptions: SubscriptionAccessService,
     config: ConfigService<Env, true>,
   ) {
     this.baseUrl = config.get('WEBSITE_BASE_URL', { infer: true }) ?? config.get('FRONTEND_ORIGIN', { infer: true });
@@ -66,7 +72,7 @@ export class WebsiteService {
     if (!website) {
       const content = await this.defaultContent(auth.businessId, roomTypes);
       const slug = await this.freeSlug(content.hotelName, null);
-      return { exists: false, slug, url: websiteUrl(slug, this.baseUrl), status: 'DRAFT', publishedAt: null, updatedAt: null, hasUnpublishedChanges: false, content, files: [], roomTypes };
+      return { exists: false, slug, url: websiteUrl(slug, this.baseUrl), status: 'DRAFT', publishedAt: null, updatedAt: null, hasUnpublishedChanges: false, content, files: [], roomTypes, bookingAllowed: await this.bookingAllowed(auth.businessId) };
     }
     return this.toView(website, roomTypes);
   }
@@ -129,7 +135,7 @@ export class WebsiteService {
     const roomTypes = await this.roomOptions(auth.businessId);
     const content = website ? (website.draft as unknown as WebsiteContent) : await this.defaultContent(auth.businessId, roomTypes);
     const slug = website?.slug ?? (await this.freeSlug(content.hotelName, null));
-    return resolveWebsite(content, { slug, url: websiteUrl(slug, this.baseUrl), rooms: roomTypes, fileUrl: builderFileUrl });
+    return resolveWebsite(content, { slug, url: websiteUrl(slug, this.baseUrl), rooms: roomTypes, fileUrl: builderFileUrl, bookingAllowed: await this.bookingAllowed(auth.businessId) });
   }
 
   // Stores an uploaded image for the website (the website must have been saved once, which fixes its address).
@@ -169,7 +175,13 @@ export class WebsiteService {
   async publicSite(slug: string): Promise<PublicWebsite> {
     const website = await this.findPublished(slug);
     const roomTypes = await this.roomOptions(website.businessId);
-    return resolveWebsite(website.published as unknown as WebsiteContent, { slug: website.slug, url: websiteUrl(website.slug, this.baseUrl), rooms: roomTypes, fileUrl: (id) => publicFileUrl(website.slug, id) });
+    return resolveWebsite(website.published as unknown as WebsiteContent, { slug: website.slug, url: websiteUrl(website.slug, this.baseUrl), rooms: roomTypes, fileUrl: (id) => publicFileUrl(website.slug, id), bookingAllowed: await this.bookingOpen(website.businessId) });
+  }
+
+  // The hotel as a contact card for "Add to Contact" (owner request 2026-12-21): only what the website shows.
+  async contactCard(slug: string): Promise<{ fileName: string; content: string }> {
+    const website = await this.findPublished(slug);
+    return { fileName: `${website.slug}.vcf`, content: allInOneVCard(website.published as unknown as WebsiteContent, websiteUrl(website.slug, this.baseUrl)) };
   }
 
   // An image of a published website, only when the published website uses it.
@@ -184,8 +196,19 @@ export class WebsiteService {
     return this.readFile(row);
   }
 
+  // Whether the Super Admin allowed "Book from Website" for the business (owner request 2026-12-21).
+  private async bookingAllowed(businessId: string): Promise<boolean> {
+    const business = await this.prisma.business.findUnique({ where: { id: businessId }, select: { disabledFeatures: true, enabledFeatures: true } });
+    return business !== null && businessFeaturesOn(business.disabledFeatures, business.enabledFeatures).includes('websiteBooking');
+  }
+
+  // Whether visitors can book now: allowed, and the business's plan is running (nobody could see the booking otherwise).
+  async bookingOpen(businessId: string): Promise<boolean> {
+    return (await this.bookingAllowed(businessId)) && (await this.subscriptions.hasAccess(businessId));
+  }
+
   // Loads a published website of an active, not archived business, or answers 404 (the same for every reason).
-  private async findPublished(slug: string) {
+  async findPublished(slug: string) {
     const website = await this.prisma.website.findFirst({ where: { slug: slug.toLowerCase(), status: 'PUBLISHED', business: { status: 'ACTIVE', archivedAt: null } } });
     if (!website || website.published === null) throw new NotFoundException('Website not found.');
     return website;
@@ -205,13 +228,20 @@ export class WebsiteService {
   }
 
   // Room types the website can show: the business's current, active room types at its active locations.
+  // Room numbers leave out the Channel Manager's Online rooms while it is on, because the website does not sell them (owner
+  // question 2026-12-22 "moved rooms showing on website why?").
   private async roomOptions(businessId: string): Promise<WebsiteRoomOption[]> {
+    const keepOnline = await onlineRoomsReserved(this.prisma, businessId);
     const rows = await this.prisma.roomType.findMany({
       where: { businessId, isActive: true, archivedAt: null, location: { status: 'ACTIVE', archivedAt: null } },
-      include: { location: { select: { name: true, currencyCode: true, standardCheckInTime: true, standardCheckOutTime: true } } },
+      include: {
+        rooms: { where: { archivedAt: null, operationalStatus: 'ACTIVE', ...(keepOnline ? { salesPool: 'DIRECT' as const } : {}) }, select: { roomNumber: true } },
+        location: { select: { name: true, currencyCode: true, taxRatePercent: true, standardCheckInTime: true, standardCheckOutTime: true } },
+      },
       orderBy: [{ location: { name: 'asc' } }, { name: 'asc' }],
     });
-    return rows.map((row) => ({ id: row.id, name: row.name, description: row.description, capacity: row.defaultCapacity, rate: row.defaultStandardRate.toFixed(2), currencyCode: row.location.currencyCode, locationName: row.location.name, checkInTime: row.location.standardCheckInTime, checkOutTime: row.location.standardCheckOutTime }));
+    const collator = new Intl.Collator('en', { numeric: true });
+    return rows.map((row) => ({ id: row.id, roomNumbers: row.rooms.map((room) => room.roomNumber).sort(collator.compare), features: roomFeaturesText(row), name: row.name, description: row.description, capacity: row.defaultCapacity, rate: row.defaultStandardRate.toFixed(2), currencyCode: row.location.currencyCode, taxed: row.location.taxRatePercent.greaterThan(0), locationName: row.location.name, checkInTime: row.location.standardCheckInTime, checkOutTime: row.location.standardCheckOutTime }));
   }
 
   // Content for a business that has no website yet, filled in from its CloudMyHotel details (nothing is copied until saved).
@@ -237,7 +267,9 @@ export class WebsiteService {
       heroFileId: null,
       bannerFileIds: [],
       hiddenBannerFileIds: [],
-      ctaLabel: 'Book Now',
+      ctaLabel: '',
+      onlineBooking: true,
+      showRoomNumbers: true,
       sections: Object.fromEntries(WEBSITE_SECTIONS.map((section) => [section, true])) as WebsiteContent['sections'],
       aboutTitle: 'About Our Hotel',
       aboutText: '',
@@ -313,6 +345,7 @@ export class WebsiteService {
       content: { ...(website.draft as unknown as WebsiteContent), roomPhotos: (website.draft as unknown as WebsiteContent).roomPhotos ?? [] },
       files: files.map((row) => ({ id: row.id, kind: row.kind, url: builderFileUrl(row.id), name: row.originalFileName })),
       roomTypes,
+      bookingAllowed: await this.bookingAllowed(website.businessId),
     };
   }
 }
@@ -358,6 +391,8 @@ function normalizeContent(dto: SaveWebsiteDto['content']): WebsiteContent {
     // photo is the first active banner.
     ...normalizeBanners(dto),
     ctaLabel: dto.ctaLabel,
+    onlineBooking: dto.onlineBooking ?? true,
+    showRoomNumbers: dto.showRoomNumbers ?? true,
     sections: Object.fromEntries(WEBSITE_SECTIONS.map((section) => [section, dto.sections[section]])) as WebsiteContent['sections'],
     aboutTitle: dto.aboutTitle,
     aboutText: dto.aboutText,
@@ -371,7 +406,7 @@ function normalizeContent(dto: SaveWebsiteDto['content']): WebsiteContent {
       ...new Map(
         (dto.roomDetails ?? []).map((details) => [
           details.roomTypeId,
-          { roomTypeId: details.roomTypeId, fileIds: [...new Set(details.fileIds)], name: details.name, description: details.description, rate: details.rate ? Number(details.rate).toFixed(2) : '', capacity: details.capacity ?? null },
+          { roomTypeId: details.roomTypeId, fileIds: [...new Set(details.fileIds)], name: details.name, description: details.description, rate: details.rate ? Number(details.rate).toFixed(2) : '', capacity: details.capacity ?? null, ...(details.oldRate ? { oldRate: Number(details.oldRate).toFixed(2) } : {}) },
         ]),
       ).values(),
     ],

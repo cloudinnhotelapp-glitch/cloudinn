@@ -73,6 +73,10 @@ export class GuestsService {
               { email: { contains: search, mode: 'insensitive' } },
               { phone: { contains: search } },
               { idDocumentNumber: { contains: search.toUpperCase() } },
+              // A GRC number finds its guest (owner request 2026-12-22).
+              // Scoped to the business, so PostgreSQL searches only its cards (index businessId, grcNumber); without it the
+              // search read every business's cards (found in the 2026-12-23 load test).
+              { registrationCards: { some: { businessId: access.businessId, grcNumber: { contains: search, mode: 'insensitive' } } } },
             ],
           }
         : {}),
@@ -80,11 +84,48 @@ export class GuestsService {
     const orderBy: Prisma.GuestOrderByWithRelationInput[] =
       query.sort === 'name' ? [{ fullName: 'asc' }, { createdAt: 'desc' }] : [{ createdAt: 'desc' }, { fullName: 'asc' }];
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.guest.findMany({ where, include: WITH_COUNTS, orderBy, ...pageArgs(query) }),
+      // Counts are fetched for this page only (below): Prisma's _count here made PostgreSQL count the bookings and
+      // documents of every guest first (found in the 2026-12-23 load test).
+      this.prisma.guest.findMany({ where, orderBy, ...pageArgs(query) }),
       this.prisma.guest.count({ where }),
     ]);
-    const paid = await this.paidByGuest(access.businessId, rows.map((row) => row.id));
-    return toPage(rows.map((row) => ({ ...toSummary(row), documentCount: row._count.documents, totalPaid: paid.get(row.id) ?? [] })), total, query);
+    const ids = rows.map((row) => row.id);
+    const [paid, grcs, counts] = await Promise.all([this.paidByGuest(access.businessId, ids), this.latestGrcByGuest(access.businessId, ids), this.countsByGuest(access.businessId, ids)]);
+    return toPage(
+      rows.map((row) => {
+        const _count = counts.get(row.id) ?? { reservations: 0, documents: 0 };
+        return { ...toSummary({ ...row, _count }), documentCount: _count.documents, totalPaid: paid.get(row.id) ?? [], latestGrcNumber: grcs.get(row.id) ?? null };
+      }),
+      total,
+      query,
+    );
+  }
+
+  // Bookings and ID documents (not deleted) of each listed guest, counted with the guestId indexes.
+  private async countsByGuest(businessId: string, guestIds: string[]): Promise<Map<string, GuestWithCounts['_count']>> {
+    const counts = new Map<string, GuestWithCounts['_count']>();
+    if (guestIds.length === 0) return counts;
+    const where = { businessId, guestId: { in: guestIds }, deletedAt: null };
+    const [bookings, documents] = await Promise.all([
+      this.prisma.reservation.groupBy({ by: ['guestId'], where, _count: { _all: true } }),
+      this.prisma.guestDocument.groupBy({ by: ['guestId'], where, _count: { _all: true } }),
+    ]);
+    const entry = (guestId: string) => counts.get(guestId) ?? counts.set(guestId, { reservations: 0, documents: 0 }).get(guestId)!;
+    for (const row of bookings) entry(row.guestId).reservations = row._count._all;
+    for (const row of documents) entry(row.guestId).documents = row._count._all;
+    return counts;
+  }
+
+  // Each guest's latest GRC number, at any location of the business (owner request 2026-12-22 "add grcno").
+  private async latestGrcByGuest(businessId: string, guestIds: string[]): Promise<Map<string, string>> {
+    if (guestIds.length === 0) return new Map();
+    const cards = await this.prisma.guestRegistrationCard.findMany({
+      where: { businessId, guestId: { in: guestIds } },
+      orderBy: [{ guestId: 'asc' }, { issuedAt: 'desc' }],
+      distinct: ['guestId'],
+      select: { guestId: true, grcNumber: true },
+    });
+    return new Map(cards.map((card) => [card.guestId, card.grcNumber]));
   }
 
   // What each guest paid for their bookings, at every location of the business: payments less reversals and refunds

@@ -70,9 +70,12 @@ export interface RegistrationCard {
   grcNumber: string;
   issuedAt: string;
   issuedBy: string;
-  property: { businessName: string; locationName: string; locationCode: string; address: string | null; phone: string | null; timezone: string };
+  /** email, taxNumber and logoUpdatedAt print the card like the checkout invoice (owner request 2026-12-22). */
+  property: { businessName: string; locationName: string; locationCode: string; address: string | null; phone: string | null; email: string | null; taxNumber: string | null; logoUpdatedAt: string | null; timezone: string };
   reservation: { id: string; reservationNumber: string; source: BookingSource | null; walkIn: boolean };
   guest: {
+    /** The reservation's guest, whose ID files "Print with ID proofs" adds (owner request 2026-12-22). */
+    id: string;
     fullName: string;
     phone: string | null;
     email: string | null;
@@ -87,6 +90,9 @@ export interface RegistrationCard {
     checkedInAt: string;
     expectedCheckOutDate: string;
     expectedCheckOutTime: string | null;
+    /** When the guest checked out; null while in house (owner request 2026-12-22: the card shows the real checkout, and no
+     *  expected checkout while the guest is staying). */
+    checkedOutAt: string | null;
     adults: number;
     children: number;
     extraBeds: number;

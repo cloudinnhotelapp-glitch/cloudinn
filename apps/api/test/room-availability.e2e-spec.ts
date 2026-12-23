@@ -319,7 +319,8 @@ describe('Room availability and conflicts (e2e)', () => {
     await move(r[5]!).expect(404);
     await move(tenant.locations[1]!.roomIds[0]!).expect(404);
     await move(r[0]!).expect(400);
-    await move(r[4]!, { nightlyRate: '3000.00', rateOverrideReason: 'Regular guest' }).expect(403);
+    // A Receptionist may change the rate (since 2026-12-22), with a reason.
+    await move(r[4]!, { nightlyRate: '3000.00' }).expect(400);
     await move(r[4]!, { extraBeds: 3 }).expect(400);
     await request(app.getHttpServer()).post(`/api/v1/reservations/${made.body.id}/rooms/${allocation}/reassign`).set(sessionHeaders(sessions.RECEPTIONIST)).send({ roomId: r[4] }).expect(403);
     await as(otherAdmin).post(`/reservations/${made.body.id}/rooms/${allocation}/reassign`, { roomId: r[4] }).expect(404);

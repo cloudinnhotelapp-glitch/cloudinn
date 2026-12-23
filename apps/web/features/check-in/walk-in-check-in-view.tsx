@@ -885,22 +885,39 @@ function WalkInForm({ locationId }: { locationId: string }) {
                     New guest
                   </Button>
                 </div>
+                {/* The matches stand out as a list to choose from (owner request 2026-12-22 "this search list is not visible"):
+                    a tinted panel with a count, each guest with initials, details, and a "Select" button. */}
                 {guestSearch.data && guestQuery.trim().length >= 2 && (
-                  <ul aria-label="Matching guests" className="m-0 flex list-none flex-col gap-1 p-0">
-                    {guestSearch.data.items.length === 0 && <li className="text-sm text-slate-500">No guests found. Add a new guest.</li>}
-                    {guestSearch.data.items.map((g) => (
-                      <li key={g.id}>
-                        <button
-                          type="button"
-                          onClick={() => setGuest({ id: g.id, fullName: g.fullName })}
-                          className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-left hover:border-emerald-300 hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-900"
-                        >
-                          <span className="text-sm font-semibold text-slate-900 dark:text-white">{g.fullName}</span>
-                          <span className="truncate text-xs text-slate-500">{[g.phone, g.email].filter(Boolean).join(' · ')}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3 dark:border-emerald-900 dark:bg-emerald-950/30">
+                    <p className="m-0 mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                      {guestSearch.data.items.length === 0
+                        ? 'No guests found'
+                        : `${guestSearch.data.items.length} guest${guestSearch.data.items.length === 1 ? '' : 's'} found: choose one`}
+                    </p>
+                    <ul aria-label="Matching guests" className="m-0 flex list-none flex-col gap-2 p-0">
+                      {guestSearch.data.items.length === 0 && <li className="px-1 text-sm text-slate-600 dark:text-slate-300">Add a new guest with the New guest button.</li>}
+                      {guestSearch.data.items.map((g) => (
+                        <li key={g.id}>
+                          <button
+                            type="button"
+                            onClick={() => setGuest({ id: g.id, fullName: g.fullName })}
+                            className="group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left shadow-sm transition-colors hover:border-emerald-400 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-emerald-950"
+                          >
+                            <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
+                              {g.fullName.trim().charAt(0).toUpperCase()}
+                            </span>
+                            <span className="flex min-w-0 flex-1 flex-col">
+                              <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">{g.fullName}</span>
+                              <span className="truncate text-xs text-slate-500">{[g.phone, g.email].filter(Boolean).join(' · ') || 'No contact details'}</span>
+                            </span>
+                            <span aria-hidden="true" className="shrink-0 rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white group-hover:bg-emerald-700">
+                              Select
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </div>
             ) : (
@@ -922,7 +939,7 @@ function WalkInForm({ locationId }: { locationId: string }) {
 
           <Step number={4} title="Stay details and billing">
             <div className="mb-4">
-              <CheckInOptionsFields value={options} onChange={setOptions} hourly={hourly} timing={false} canComplimentary={canOverride} />
+              <CheckInOptionsFields value={options} onChange={setOptions} hourly={hourly} timing={false} />
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {!group && !hourly && (

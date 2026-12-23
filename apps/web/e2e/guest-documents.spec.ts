@@ -55,6 +55,8 @@ test.describe.serial('Guest ID documents', () => {
     await page.getByRole('button', { name: 'New guest' }).click();
     const popup = page.getByRole('dialog', { name: 'Add guest' });
     await popup.getByLabel('Full name').fill(guestName);
+    // The address is required (owner request 2026-12-22 "add address is mandatory").
+    await popup.getByLabel(/^Address( \*)?$/).fill('12 MG Road, Kochi');
     await popup.getByLabel('Mobile number').fill('+91 98450 70005');
     await popup.getByLabel('ID type').selectOption('PASSPORT');
     // The ID number is required (owner request 2026-12-18 "make id number required").
@@ -71,7 +73,20 @@ test.describe.serial('Guest ID documents', () => {
     const panel = page.getByRole('region', { name: 'ID documents' });
     await expect(panel.getByRole('list', { name: 'Uploaded ID documents' }).getByRole('listitem')).toHaveCount(1);
     await expect(panel).toContainText('Passport · passport-front.webp');
+    // The file chosen in the front box is labelled "Front" (owner request 2026-12-22).
+    await expect(panel.getByRole('listitem').first()).toContainText('Front');
     await expect(page.getByRole('region', { name: 'Identification' })).toContainText('Uploaded ID files1');
+
+    // The Edit guest popup shows the files already uploaded, with their side (owner request 2026-12-22).
+    await page.getByRole('button', { name: 'Edit guest' }).click();
+    const edit = page.getByRole('dialog', { name: 'Edit guest' });
+    const uploaded = edit.getByRole('region', { name: 'Uploaded ID files' });
+    await expect(uploaded.getByRole('listitem')).toHaveCount(1);
+    await expect(uploaded.getByRole('img', { name: 'Passport: passport-front.webp' })).toBeVisible();
+    await expect(uploaded).toContainText('Front');
+    await page.screenshot({ path: test.info().outputPath('edit-guest-uploaded-files.png') });
+    await edit.getByRole('button', { name: 'Cancel' }).click();
+    await expect(edit).toBeHidden();
   });
 
   // Proves the upload popup checks files in the browser, shows the server's content check, and uploads with progress.
@@ -88,7 +103,7 @@ test.describe.serial('Guest ID documents', () => {
     // Named like a PNG but actually a PDF: only the server can tell.
     await popup.getByLabel('File').setInputFiles({ name: 'licence.png', mimeType: 'image/png', buffer: PDF });
     await popup.getByRole('button', { name: 'Upload', exact: true }).click();
-    await expect(popup.getByText('The file’s content does not match its name or type. Upload the original JPG, PNG, or PDF file.')).toBeVisible();
+    await expect(popup.getByText('The file’s content does not match its file type. Upload the original JPG, PNG, or PDF file.')).toBeVisible();
 
     await popup.getByLabel('File').setInputFiles({ name: 'licence.pdf', mimeType: 'application/pdf', buffer: PDF });
     await expect(popup.getByTestId('document-box').first()).toContainText('licence.pdf');
@@ -134,6 +149,12 @@ test.describe.serial('Guest ID documents', () => {
     const icons = receptionist.getByRole('group', { name: 'Actions for document licence.pdf', exact: true });
     await expect(icons.getByRole('button', { name: 'Preview', exact: true })).toBeVisible();
     await expect(icons.getByRole('button', { name: 'Delete document' })).toHaveCount(0);
+    // Nor a × remove button on the files in the Edit guest popup (owner request 2026-12-22).
+    await receptionist.getByRole('button', { name: 'Edit guest' }).click();
+    const edit = receptionist.getByRole('dialog', { name: 'Edit guest' });
+    await expect(edit.getByRole('region', { name: 'Uploaded ID files' }).getByRole('listitem')).toHaveCount(2);
+    await expect(edit.getByRole('button', { name: /^Remove / })).toHaveCount(0);
+    await edit.getByRole('button', { name: 'Cancel' }).click();
     await receptionist.keyboard.press('Escape');
     await receptionist.close();
   });
@@ -225,5 +246,60 @@ test.describe.serial('Guest ID documents', () => {
     expect(await page.evaluate(() => document.querySelectorAll('video').length)).toBe(0);
     // The camera itself is turned off, not just hidden.
     expect(await page.evaluate(() => (window as unknown as { __liveTracks: () => number }).__liveTracks())).toBe(0);
+  });
+
+  // Proves the Edit guest popup shows the files with Front/Back labels, and a Manager removes one with its × button after
+  // confirming (owner requests 2026-12-22 "front and back label", "edit form add close button to remove").
+  test('removes an uploaded file from the Edit guest popup', async () => {
+    await page.goto(guestUrl);
+    const panel = page.getByRole('region', { name: 'ID documents' });
+    const listed = panel.getByRole('list', { name: 'Uploaded ID documents' }).getByRole('listitem');
+    await expect(listed.first()).toBeVisible();
+    const before = await listed.count();
+    await page.getByRole('button', { name: 'Edit guest' }).click();
+    const edit = page.getByRole('dialog', { name: 'Edit guest' });
+    const tiles = edit.getByRole('region', { name: 'Uploaded ID files' }).getByRole('listitem');
+    await expect(tiles).toHaveCount(before);
+    const back = tiles.filter({ hasText: 'Back' });
+    await expect(back).toHaveCount(1);
+    await back.getByRole('button', { name: /^Remove / }).click();
+    const confirm = page.getByRole('dialog', { name: 'Delete this ID document?' });
+    await confirm.getByRole('button', { name: 'Delete document' }).click();
+    await expect(confirm).toBeHidden();
+    await expect(tiles).toHaveCount(before - 1);
+    await expect(edit.getByRole('region', { name: 'Uploaded ID files' })).not.toContainText('Back');
+    await edit.getByRole('button', { name: 'Cancel' }).click();
+    await expect(listed).toHaveCount(before - 1);
+  });
+
+  // The same "Print with ID proofs" popup as on the registration card (owner request 2026-12-22): a guest details sheet
+  // with only the filled fields, and the ID photos below it, printed from the popup.
+  test('prints the guest details with ID proofs from the guest page', async ({}, testInfo) => {
+    await page.goto(guestUrl);
+    await page.evaluate(() => {
+      (window as unknown as { printed: number }).printed = 0;
+      window.print = () => void ((window as unknown as { printed: number }).printed += 1);
+    });
+    await page.getByRole('button', { name: 'Print with ID proofs' }).click();
+    const adjust = page.getByRole('dialog', { name: 'Adjust ID proofs' });
+    const preview = adjust.getByRole('article', { name: /^Print preview of / });
+    await expect(preview.getByRole('heading', { name: 'GUEST DETAILS' })).toBeVisible();
+    await expect(preview).toContainText('Name');
+    // Blank fields are left out of the sheet.
+    await expect(preview).not.toContainText('—');
+    await expect(adjust.getByTestId('proof-tile').first()).toBeVisible();
+    await expect(preview.getByTestId('proof-box').first()).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('guest-adjust-id-proofs.png') });
+    await adjust.getByRole('button', { name: 'Print', exact: true }).click();
+    await expect(adjust).toBeHidden();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    // On paper only the sheet prints, with the photos.
+    await page.emulateMedia({ media: 'print' });
+    const sheet = page.getByRole('article', { name: /^Guest details of / });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole('img', { name: /of the guest$/ }).first()).toBeVisible();
+    const pdf = await page.pdf({ format: 'A4', printBackground: true, path: testInfo.outputPath('guest-id-proofs.pdf') });
+    expect(pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)).toHaveLength(1);
+    await page.emulateMedia({ media: 'screen' });
   });
 });

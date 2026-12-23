@@ -231,7 +231,8 @@ describe('Hotel website builder (e2e)', () => {
     await put(admin, '/website', { content: { ...saved.content, colors: {} } }).expect(200);
     const reset = (await get(admin, '/website/preview').expect(200)).body as PublicWebsite;
     expect(reset.colors.iconBackground).toBe(reset.accentColor);
-    expect(reset.colors).toMatchObject({ icon: '#ffffff', title: '#4caf50', text: '#333333' });
+    expect(reset.colors).toMatchObject({ icon: '#ffffff', title: '#f7941d', text: '#333333' });
+    expect(reset.accentColor).toBe('#2c9390');
   });
 
   // Proves several photos per room and room details changed for the website only (owner request 2026-12-01).
@@ -242,14 +243,15 @@ describe('Hotel website builder (e2e)', () => {
     const [one, two] = [await photo(), await photo()];
     const roomTypeId = view.content.roomTypeIds[0]!;
     const cloudinn = view.roomTypes.find((room) => room.id === roomTypeId)!;
-    const roomDetails = [{ roomTypeId, fileIds: [two, one, two], name: ' Deluxe Sea View ', description: 'Sea-facing', rate: '3500', capacity: 3 }];
+    const roomDetails = [{ roomTypeId, fileIds: [two, one, two], name: ' Deluxe Sea View ', description: 'Sea-facing', rate: '3500', capacity: 3, oldRate: '4000' }];
     await put(admin, '/website', { content: { ...view.content, roomDetails } }).expect(200);
     const saved = (await get(admin, '/website').expect(200)).body as WebsiteView;
-    expect(saved.content.roomDetails).toEqual([{ roomTypeId, fileIds: [two, one], name: 'Deluxe Sea View', description: 'Sea-facing', rate: '3500.00', capacity: 3 }]);
+    expect(saved.content.roomDetails).toEqual([{ roomTypeId, fileIds: [two, one], name: 'Deluxe Sea View', description: 'Sea-facing', rate: '3500.00', capacity: 3, oldRate: '4000.00' }]);
     await post(admin, '/website/publish').expect(201);
     const site = (await publicGet(`/${saved.slug}`).expect(200)).body as PublicWebsite;
     const fileUrl = (id: string) => `/api/v1/public/websites/${saved.slug}/files/${id}`;
-    expect(site.rooms[0]).toMatchObject({ name: 'Deluxe Sea View', description: 'Sea-facing', rate: '3500.00', capacity: 3, images: [fileUrl(two), fileUrl(one)], imageUrl: fileUrl(two) });
+    expect(site.rooms[0]).toMatchObject({ name: 'Deluxe Sea View', description: 'Sea-facing', rate: '3500.00', oldRate: '4000.00', roomNumbers: cloudinn.roomNumbers, capacity: 3, images: [fileUrl(two), fileUrl(one)], imageUrl: fileUrl(two) });
+    expect(cloudinn.roomNumbers.length).toBeGreaterThan(0);
     await publicGet(`/${saved.slug}/files/${one}`).expect(200);
     // CloudMyHotel's own room type is unchanged.
     const again = (await get(admin, '/website').expect(200)).body as WebsiteView;
@@ -261,6 +263,7 @@ describe('Hotel website builder (e2e)', () => {
     // Checks: a bad rate, too many guests, too many photos, an image that is not this website's, a room that is not the business's.
     const bad = (details: object) => put(admin, '/website', { content: { ...saved.content, roomDetails: [{ roomTypeId, fileIds: [], name: '', description: '', rate: '', capacity: null, ...details }] } }).expect(400);
     await bad({ rate: '35.555' });
+    await bad({ oldRate: 'cheap' });
     await bad({ capacity: 51 });
     await bad({ fileIds: Array.from({ length: 11 }, () => randomUUID()) });
     await bad({ fileIds: [randomUUID()] });

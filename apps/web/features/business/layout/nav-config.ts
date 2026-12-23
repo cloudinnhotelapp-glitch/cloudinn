@@ -1,7 +1,7 @@
 // Sidebar structure of the business app. Each item names the permission it needs (from the shared permission matrix);
 // items of later phases are marked unavailable and shown disabled with a "Soon" badge, never as working links.
 // Hiding or disabling a link is only for clarity: the API enforces every permission on its own.
-import type { Permission } from '@hms/shared';
+import type { BusinessRole, Permission } from '@hms/shared';
 import type { IconName } from '@/components/ui/icons';
 
 // One sidebar entry.
@@ -16,6 +16,10 @@ export interface NavItem {
   exact?: boolean;
   /** Sub-menu entries: the item becomes an expandable main menu (its own href is not a page). */
   children?: NavItem[];
+  /** Shows a "PRO" tag beside the name (owner request 2026-12-22); a label only, it changes no access. */
+  pro?: boolean;
+  /** Roles that do not get this menu entry even with its permission (the page itself still opens). */
+  hiddenForRoles?: BusinessRole[];
 }
 
 // A titled group of sidebar entries.
@@ -65,7 +69,7 @@ export const NAV_GROUPS: NavGroup[] = [
       // Conference hall bookings: list, day view, and the hall bill (owner request 2026-11-27).
       { label: 'Conference Hall', href: '/conference-hall', icon: 'hall', permission: 'reservations.manage', available: true },
       // Channel Manager (owner request 2026-12-18): online and direct rooms of one central inventory, channels, and sync log.
-      { label: 'Channel Manager', href: '/channel-manager', icon: 'sync', permission: 'channels.view', available: true },
+      { label: 'Channel Manager', href: '/channel-manager', icon: 'sync', permission: 'channels.view', available: true, pro: true },
       // Check-in and Check-out are not menu items (owner decision 2026-11-10): they are opened from the dashboard's room
       // cards, from reservations, and from favourites.
     ],
@@ -95,6 +99,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Revenue', href: '/reports/revenue', icon: 'insights', permission: 'reports.view', available: true },
       { label: 'Monthly GST Statement', href: '/reports/gst-statement', icon: 'receipt', permission: 'reports.view', available: true },
       { label: 'Guest Rate Report', href: '/reports/guest-rates', icon: 'tag', permission: 'reports.view', available: true },
+      // Staff Performance on its own page (owner request 2026-12-22 "add new menu under reports to view staff perfomance").
+      { label: 'Staff Performance', href: '/reports/staff-performance', icon: 'award', permission: 'reports.view', available: true },
       { label: 'Expense Report', href: '/reports/payouts', icon: 'wallet', permission: 'payouts.manage', available: true },
       { label: 'Subscription', href: '/my-subscription', icon: 'payments', permission: 'subscription.view', available: true },
     ],
@@ -102,8 +108,10 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Staff',
     items: [
-      { label: 'Attendance', href: '/attendance', icon: 'badge', permission: 'attendance.self', available: true, exact: true },
-      { label: 'My Attendance', href: '/attendance/history', icon: 'calendarCheck', permission: 'attendance.self', available: true },
+      { label: 'Attendance', href: '/attendance', icon: 'badge', permission: 'attendance.self', available: true, pro: true, exact: true },
+      // Not for Receptionists or Managers (owner requests 2026-12-22 "reception role remove my attendance because my attendance details
+      // also in attendance page", "remove my attendance for managers too"): the Attendance page shows the same history; /attendance/history still opens.
+      { label: 'My Attendance', href: '/attendance/history', icon: 'calendarCheck', permission: 'attendance.self', available: true, hiddenForRoles: ['RECEPTIONIST', 'MANAGER'] },
     ],
   },
   // Its own section (owner request 2026-12-04: "section heading as staff management and under staff management add
@@ -118,7 +126,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Staff Permissions', href: '/staff-management/permissions', icon: 'shield', permission: 'staffPermissions.manage', available: true },
       // Logins are set in Staff Registration (owner request 2026-11-27); there is no separate Add Staff Login page.
       // Two tabs: Daily Attendance and Attendance Report (/attendance/manage/report; owner request 2026-12-21).
-      { label: 'Staff Attendance', href: '/attendance/manage', icon: 'clipboard', permission: 'attendance.viewStaff', available: true },
+      { label: 'Staff Attendance', href: '/attendance/manage', icon: 'clipboard', permission: 'attendance.viewStaff', available: true, pro: true },
       // Shorter names without 'Staff', which the section heading already says (owner request 2026-11-27).
       // Two tabs: Salary Details and Salary Report (/salary/report; owner request 2026-12-21).
       { label: 'Salary', href: '/salary', icon: 'payments', permission: 'salary.manage', available: true },
@@ -130,11 +138,11 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Ads', href: '/ads', icon: 'campaign', permission: 'ads.view', available: true },
       // Promotions (named Offers until owner request 2026-12-12 "change offer to promotion"; the address stays /offers) sent one
       // by one on WhatsApp with click to chat, with a sent / not sent list (owner request 2026-12-07).
-      { label: 'Promotions', href: '/offers', icon: 'offer', permission: 'offers.view', available: true },
+      { label: 'Promotions', href: '/offers', icon: 'offer', permission: 'offers.view', available: true, pro: true },
       // The hotel's public website, for Admins only (owner request 2026-11-29).
-      { label: 'Create Website', href: '/website', icon: 'globe', permission: 'website.manage', available: true },
+      { label: 'Create Website', href: '/website', icon: 'globe', permission: 'website.manage', available: true, pro: true },
       // The All-in-One QR page builder, beside Create Website (owner request 2026-12-10).
-      { label: 'All-in-One QR', href: '/all-in-one', icon: 'qrCode', permission: 'allInOne.manage', available: true },
+      { label: 'All-in-One QR', href: '/all-in-one', icon: 'qrCode', permission: 'allInOne.manage', available: true, pro: true },
       // Refer & Earn (owner request 2026-12-12): the business's referral code, link, cashback wallet and referrals.
       { label: 'Refer & Earn', href: '/refer-earn', icon: 'gift', permission: 'referrals.view', available: true },
     ],
@@ -164,7 +172,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Guest Engagement',
     items: [
-      { label: 'Spin Wheel Offers', href: '/spin-wheel', icon: 'gift', permission: 'spinWheel.manage', available: true },
+      { label: 'Spin Wheel Offers', href: '/spin-wheel', icon: 'gift', permission: 'spinWheel.manage', available: true, pro: true },
     ],
   },
   // The Help Center (video tutorials and help articles, English and Malayalam) for Admins, Managers, and Receptionists (owner request 2026-12-05).
@@ -184,7 +192,7 @@ const CLASSIC_LAYOUT: { title: string; hrefs: string[] }[] = [
   { title: 'Front Desk', hrefs: ['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries', '/payouts'] },
   { title: 'Rooms', hrefs: ['/availability', '/conference-hall', '/channel-manager'] },
   { title: 'Housekeeping & Inventory', hrefs: ['/housekeeping', '/inventory', '/maintenance', '/assets'] },
-  { title: 'Reports', hrefs: ['/reports', '/reports/revenue', '/reports/gst-statement', '/reports/guest-rates', '/reports/payouts', '/my-subscription'] },
+  { title: 'Reports', hrefs: ['/reports', '/reports/revenue', '/reports/gst-statement', '/reports/guest-rates', '/reports/staff-performance', '/reports/payouts', '/my-subscription'] },
   { title: 'Staff', hrefs: ['/attendance', '/attendance/history'] },
   { title: 'Staff Management', hrefs: ['/staff-management', '/staff-management/settings', '/staff-management/permissions', '/attendance/manage', '/salary'] },
   { title: 'Marketing', hrefs: ['/ads', '/offers', '/website', '/all-in-one', '/refer-earn'] },

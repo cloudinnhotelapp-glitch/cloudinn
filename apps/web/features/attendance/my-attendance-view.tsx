@@ -7,7 +7,7 @@ import { ATTENDANCE_CORRECTION_LABELS, ATTENDANCE_CORRECTION_TYPES, type Attenda
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass } from '@/components/ui/fields';
-import { Icon } from '@/components/ui/icons';
+import { Icon, type IconName } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -44,12 +44,28 @@ export function MyAttendanceView() {
   return <MyAttendance key={info.activeLocationId} timezone={timezone} />;
 }
 
-// One total of the month.
-function Total({ label, value }: { label: string; value: string }) {
+// Colours of the month totals, from the owner's design (owner request 2026-12-22).
+const TOTAL_TONES = {
+  green: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+  teal: 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300',
+  blue: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+  amber: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+  red: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+  violet: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
+  orange: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
+} as const;
+
+// One total of the month, with a round tinted icon.
+function Total({ label, value, icon, tone }: { label: string; value: string; icon: IconName; tone: keyof typeof TOTAL_TONES }) {
   return (
-    <div className="rounded-xl border border-slate-100 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      <dt className="text-[11px] font-medium text-slate-500">{label}</dt>
-      <dd className="m-0 text-lg font-black tabular-nums text-slate-900 dark:text-white">{value}</dd>
+    <div className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <span aria-hidden="true" className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${TOTAL_TONES[tone]}`}>
+        <Icon name={icon} className="h-[18px] w-[18px]" />
+      </span>
+      <div className="min-w-0">
+        <dt className="text-[11px] font-medium text-slate-500">{label}</dt>
+        <dd className="m-0 text-lg font-black tabular-nums text-slate-900 dark:text-white">{value}</dd>
+      </div>
     </div>
   );
 }
@@ -69,35 +85,55 @@ export function MyAttendance({ timezone, embedded = false }: { timezone: string;
   const lead = body ? new Date(`${body.days[0]!.date}T00:00:00Z`).getUTCDay() : 0;
 
   return (
-    <section className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          {embedded ? <h2 className="ui-page-title">My Attendance</h2> : <h1 className="ui-page-title">My Attendance</h1>}
+    <section className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+      <div className="flex flex-col gap-4 rounded-3xl border border-slate-100 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+              <Icon name="calendar" className="h-5 w-5" />
+            </span>
+            {embedded ? <h2 className="ui-page-title m-0">My Attendance</h2> : <h1 className="ui-page-title m-0">My Attendance</h1>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white" onClick={() => setRequesting(selected ?? today)}>
+              <Icon name="edit" className="h-4 w-4" />
+              Request correction
+            </button>
+            <div role="radiogroup" aria-label="Attendance view" className="flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+              {(['calendar', 'list'] as const).map((option) => (
+                <button key={option} type="button" role="radio" aria-checked={view === option} onClick={() => setView(option)} className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold capitalize ${view === option ? 'bg-white text-emerald-700 shadow-sm dark:bg-slate-900 dark:text-emerald-300' : 'text-slate-600 dark:text-slate-300'}`}>
+                  <Icon name={option === 'calendar' ? 'calendar' : 'list'} className="h-4 w-4" />
+                  {option}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
-        <Button variant="secondary" className="min-h-11" onClick={() => setRequesting(selected ?? today)}>
-          Request correction
-        </Button>
-      </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-center gap-2">
           <Button variant="secondary" size="sm" aria-label="Previous month" onClick={() => { setMonth(shiftMonth(month, -1)); setSelected(null); }}>
             <Icon name="chevronLeft" className="h-[18px] w-[18px]" />
           </Button>
-          <span className="min-w-32 text-center text-sm font-bold text-slate-800 dark:text-slate-100" data-testid="attendance-month">
+          <span className="min-w-36 text-center text-base font-bold text-slate-800 dark:text-slate-100" data-testid="attendance-month">
             {new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}
           </span>
           <Button variant="secondary" size="sm" aria-label="Next month" onClick={() => { setMonth(shiftMonth(month, 1)); setSelected(null); }}>
             <Icon name="chevronRight" className="h-[18px] w-[18px]" />
           </Button>
         </div>
-        <div role="radiogroup" aria-label="Attendance view" className="flex flex-wrap gap-2">
-          {(['calendar', 'list'] as const).map((option) => (
-            <button key={option} type="button" role="radio" aria-checked={view === option} onClick={() => setView(option)} className="ui-filter-pill capitalize">
-              {option}
-            </button>
-          ))}
-        </div>
+
+        {body && (
+          <dl className="m-0 grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Month totals">
+            <Total label="Total Hours" value={formatDuration(body.stats.totalMinutes)} icon="schedule" tone="green" />
+            <Total label="Total Punches" value={String(body.stats.punches)} icon="checkCircle" tone="teal" />
+            <Total label="On-Time Arrivals" value={String(body.stats.onTime)} icon="arrivals" tone="blue" />
+            <Total label="Late Arrivals" value={String(body.stats.late)} icon="alertTriangle" tone="amber" />
+            <Total label="Present Days" value={String(body.stats.presentDays)} icon="calendarCheck" tone="green" />
+            <Total label="Absent Days" value={String(body.stats.absentDays)} icon="close" tone="red" />
+            <Total label="Approved Leave Days" value={String(body.stats.leaveDays)} icon="calendar" tone="violet" />
+            <Total label="Missing Punches" value={String(body.stats.missingPunches)} icon="error" tone="orange" />
+          </dl>
+        )}
       </div>
 
       {data.error ? <ErrorState error={data.error} onRetry={data.reload} /> : null}
@@ -105,19 +141,18 @@ export function MyAttendance({ timezone, embedded = false }: { timezone: string;
 
       {body && (
         <>
-          <dl className="m-0 grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Month totals">
-            <Total label="Total Hours" value={formatDuration(body.stats.totalMinutes)} />
-            <Total label="Total Punches" value={String(body.stats.punches)} />
-            <Total label="On-Time Arrivals" value={String(body.stats.onTime)} />
-            <Total label="Late Arrivals" value={String(body.stats.late)} />
-            <Total label="Present Days" value={String(body.stats.presentDays)} />
-            <Total label="Absent Days" value={String(body.stats.absentDays)} />
-            <Total label="Approved Leave Days" value={String(body.stats.leaveDays)} />
-            <Total label="Missing Punches" value={String(body.stats.missingPunches)} />
-          </dl>
 
           {view === 'calendar' ? (
             <Panel title="Calendar" icon="calendar">
+              {/* Date boxes have a fixed height so they stay small on wide screens (owner request 2026-12-22 "reduce calender date box"). */}
+              {/* The colour key above the calendar (owner request 2026-12-22 "move these to top of calendar"). */}
+              <ul aria-label="Legend" className="m-0 flex list-none flex-wrap gap-2 p-0">
+                {(Object.keys(DAY_STYLES) as AttendanceDayStatus[]).filter((status) => status !== 'NONE').map((status) => (
+                  <li key={status} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${DAY_STYLES[status].cell}`}>
+                    {DAY_STYLES[status].label}
+                  </li>
+                ))}
+              </ul>
               <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-slate-500" aria-hidden="true">
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((name) => (
                   <span key={name}>{name}</span>
@@ -134,19 +169,12 @@ export function MyAttendance({ timezone, embedded = false }: { timezone: string;
                     aria-label={`${formatDay(candidate.date)}: ${DAY_STYLES[candidate.status].label}`}
                     aria-pressed={selected === candidate.date}
                     onClick={() => setSelected(candidate.date)}
-                    className={`flex aspect-square min-h-9 items-center justify-center rounded-lg border-0 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 ${DAY_STYLES[candidate.status].cell} ${selected === candidate.date ? 'ring-2 ring-brand-500' : ''} ${candidate.date === body.today ? 'underline' : ''}`}
+                    className={`flex h-10 items-center justify-center rounded-lg sm:h-11 border-0 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 ${DAY_STYLES[candidate.status].cell} ${selected === candidate.date ? 'ring-2 ring-brand-500' : ''} ${candidate.date === body.today ? 'underline' : ''}`}
                   >
                     {Number(candidate.date.slice(8))}
                   </button>
                 ))}
               </div>
-              <ul aria-label="Legend" className="m-0 flex list-none flex-wrap gap-2 p-0">
-                {(Object.keys(DAY_STYLES) as AttendanceDayStatus[]).filter((status) => status !== 'NONE').map((status) => (
-                  <li key={status} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${DAY_STYLES[status].cell}`}>
-                    {DAY_STYLES[status].label}
-                  </li>
-                ))}
-              </ul>
               {day && <DayDetails day={day} timezone={timezone} onRequest={() => setRequesting(day.date)} />}
             </Panel>
           ) : (

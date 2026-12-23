@@ -1,6 +1,7 @@
 // Root layout that wraps every page with the HTML shell, the theme font, global styles, and page metadata.
 import type { Metadata } from 'next';
 import { DM_Sans, Google_Sans } from 'next/font/google';
+import { DrawerCloseAnimation } from '@/components/drawer-close-animation';
 import { FormCapitalize } from '@/components/form-capitalize';
 import { FormKeyboard } from '@/components/form-keyboard';
 import { PageScrollbar } from '@/components/layout/page-scrollbar';
@@ -62,6 +63,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <FormCapitalize />
         {/* Enter and the arrow keys move to the next field (see components/form-keyboard.tsx). */}
         <FormKeyboard />
+        <DrawerCloseAnimation />
       </body>
     </html>
   );

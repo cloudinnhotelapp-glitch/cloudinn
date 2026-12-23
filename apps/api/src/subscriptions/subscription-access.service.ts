@@ -72,13 +72,13 @@ export class SubscriptionAccessService {
     if (demoEnd) {
       return { access: true, state: 'ACTIVE', message: null, startDate: subscriptionToday(now), endDate: dateOnly(demoEnd), previousEndDate: null, daysLeft: null, renewalDue: false };
     }
-    await this.expireLapsed(businessId, now);
-    const rows = await this.prisma.businessSubscription.findMany({
-      where: coverageOf(businessId, locationId),
-      select: { id: true, status: true, startDate: true, endDate: true },
-    });
-    const periods: SubscriptionPeriod[] = rows.map((row) => ({ id: row.id, status: row.status, startDate: dateOnly(row.startDate), endDate: dateOnly(row.endDate) }));
     const today = subscriptionToday(now);
+    const load = () =>
+      this.prisma.businessSubscription.findMany({ where: coverageOf(businessId, locationId), select: { id: true, status: true, startDate: true, endDate: true } });
+    let rows = await load();
+    // Writes only when an Active row has really lapsed (not on every "me" call), then reads the rows again.
+    if (rows.some((row) => row.status === 'ACTIVE' && dateOnly(row.endDate) < today) && (await this.expireLapsed(businessId, now)) > 0) rows = await load();
+    const periods: SubscriptionPeriod[] = rows.map((row) => ({ id: row.id, status: row.status, startDate: dateOnly(row.startDate), endDate: dateOnly(row.endDate) }));
     const { state, current, previousEndDate } = subscriptionStateOf(periods, today, businessSuspended);
     return {
       access: state === 'ACTIVE',

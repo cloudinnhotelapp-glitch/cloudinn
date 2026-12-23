@@ -27,9 +27,11 @@ describe('permission matrix', () => {
     }
   });
 
-  // Proves sensitive actions (rate overrides, payment reversals, cancellations, notes, audit logs) exclude Receptionists.
+  // Proves sensitive actions (payment reversals, cancellations, notes, audit logs) exclude Receptionists; a different room
+  // rate is open to them since 2026-12-22 (owner request "access to receptionist").
   it('keeps sensitive actions away from Receptionists', () => {
-    for (const permission of ['billing.rateOverride', 'payments.reverse', 'reservations.cancel', 'guests.notes.view', 'auditLogs.view', 'reports.view'] as const) {
+    expect(hasPermission('RECEPTIONIST', 'billing.rateOverride')).toBe(true);
+    for (const permission of ['payments.reverse', 'reservations.cancel', 'guests.notes.view', 'auditLogs.view', 'reports.view'] as const) {
       expect(hasPermission('RECEPTIONIST', permission)).toBe(false);
       expect(hasPermission('MANAGER', permission)).toBe(true);
       expect(hasPermission('ADMIN', permission)).toBe(true);

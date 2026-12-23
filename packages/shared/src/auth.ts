@@ -75,7 +75,10 @@ export interface BusinessSessionInfo {
   /** "theme" is the user's chosen colour theme, or null for the default; "uiStyle" is the chosen interface style, or null for Modern.
    *  "permissions" are the user's own: the role's defaults with the Super Admin's changes for this user (2026-12-05). */
   /** "language" is the user's chosen language (owner request 2026-12-08), or null for English. */
-  user: { id: string; email: string; name: string; role: BusinessRole; theme: ThemePreference | null; uiStyle: UiStyle | null; language: AppLanguage | null; permissions: Permission[] };
+  user: { id: string; email: string; name: string; role: BusinessRole; theme: ThemePreference | null; uiStyle: UiStyle | null; language: AppLanguage | null; permissions: Permission[];
+    /** Permissions the user would hold but a feature the Super Admin has switched off takes away (owner request 2026-12-22):
+     *  their Pro menus are shown locked with an upgrade message. They grant nothing; the API still refuses them. */
+    lockedPermissions: Permission[] };
   business: { id: string; name: string };
   locations: AssignedLocation[];
   activeLocationId: string | null;

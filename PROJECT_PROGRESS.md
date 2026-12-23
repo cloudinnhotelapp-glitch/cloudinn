@@ -4935,6 +4935,315 @@ Owner request "remove this logic". The tick is gone from the checkout confirmati
 
 Owner report "why this left" (Register staff on the live site). The live pages were new, but the CSS file was an old one: no `dialog.ui-drawer` rule (right-side panel), no new dropdown list, no scroll lock. The code was right; the build had taken the stylesheet from Turbopack's saved build cache, which Vercel keeps between deployments (the same happened once locally). `experimental.turbopackFileSystemCacheForBuild` is now false in `apps/web/next.config.ts`, so every build starts fresh. The live site is right only after the next deployment.
 
+## 556. Hotel website: "Book on WhatsApp" and "Book from Website" (2026-12-21)
+
+Owner request: two buttons on each room; "book from website button click to add reservation form details to book room and list on reservations".
+
+- **Feature switch:** `websiteBooking` ("Book from Website", permission `websiteBooking.manage`, Admin), hidden until the Super Admin allows it, like every new feature. The Admin can also switch it off in Create Website → Homepage (`content.onlineBooking`, missing means on). It is closed too when the plan has ended.
+- **Buttons:** the WhatsApp button now says "Book on WhatsApp" unless the hotel typed its own text ("Book Now", the old default, counts as not typed). In the builder's preview the form does not open.
+- **Form:** `features/website/booking-dialog.tsx`, right-side panel: dates, rooms (up to 5), adults, children, live free rooms and price with tax, name, mobile, email, message; then the booking number. No payment is taken.
+- **API:** `GET /public/websites/:slug/booking` (quote) and `POST /public/websites/:slug/bookings`, no sign-in, limited per address (120 and 20 a minute). `website-booking.service.ts` uses the front desk's room locks and availability rules; the price is the website's own rate. Only online rooms are sold where the Channel Manager is in use, otherwise any free room of the type. The form's request id is the reservation id, so sending it twice books once.
+- **Reservation:** Confirmed at once, source Website, with a note of what the visitor typed. A guest with the same email or mobile number is reused.
+- No database change (the settings are in the website's JSON content and `enabledFeatures`).
+
+Checked: API website-booking (new, 6 tests), website, all-in-one, channel-manager, reservations, user-permissions, business-features-invoices; 285 unit tests; browser website (books on a phone, seen in Reservations, switched off again), all-in-one, channel-manager, business-features-invoices.
+
+## 557. Staff alert for new website bookings (2026-12-21)
+
+Owner answer "yes" to: "Do you want an alert for staff when a website booking comes in?"
+- A message appears once per booking on each device ("New website booking from …"), and a blue globe tab with the count sits on the right edge of every page until a staff member marks the booking as seen. That clears it for everyone at the location. The tab is only there while bookings are new. The panel lists guest, booking number, dates, rooms, a call link, and "Mark as seen".
+- Shown to users with `reservations.manage`, for the active location. Checked on every page change, every minute, and when the window regains focus; no sound, SMS, email or phone push.
+- GET `/website-bookings/new` and POST `/website-bookings/:reservationId/seen` (website-booking-alerts.*). "Seen" is an audit entry (`reservation.website_booking_seen`), also shown in the reservation's history. No migration. Cancelled, checked-in, and past bookings leave the list; reservations typed in by staff with the source Website never alert.
+- Tests: website-booking.e2e-spec.ts (API) and website.spec.ts (browser, computer and phone). Not committed, pushed or deployed.
+
+## 558. Hotel website lists only the rooms that are free (2026-12-21)
+
+Owner request: "website only display avilable rooms".
+- Where "Book from Website" is on, check-in and check-out dates sit above the rooms, starting with tonight at the hotel. Only room types with a free room on every night of those dates are listed; with none, a message asks for other dates. Dates were added because hiding what is full tonight would also hide rooms that are free later.
+- The dates carry into the booking form and the WhatsApp message. The list is checked again when the booking form closes. If the check itself fails, all rooms stay listed (the booking form checks once more).
+- GET `/public/websites/:slug/availability` (120 a minute per visitor; same rules as the booking: online rooms only with the Channel Manager, no rooms out of service). Websites without online booking, and the builder's preview, list all chosen rooms as before. No migration.
+- features/website/available-rooms.tsx. Tests: website-booking.e2e-spec.ts (API), website.spec.ts (browser, computer and phone). Not committed, pushed or deployed.
+
+## 559. Hotel website design like bloomaxresidency.com, computer and phone (2026-12-21)
+
+Owner request: "https://bloomaxresidency.com/ website design like this deskto and mobile". Layout only; none of that hotel's photos, logo or texts are used.
+- Full-width white page; cover photo up to 700px high on a computer, 210px on a phone; logo, name and round filled icons on the left with "Google Review"; bordered pill tabs. Room cards: four in a row on a computer, three or two on smaller screens, one on a phone, with a tall photo, dots, dashed lines and the price in the title colour, "/night (+tax)" where the location adds tax. Fixed Share and "Add to Contact" (contact card, GET `/public/websites/:slug/contact.vcf`).
+- With one location its rooms are a "Rooms" tab; with several, the location drop-down stays.
+- Default colours changed for websites where none was picked: theme teal #2c9390 (was brown), titles orange #f7941d (was green). Picked colours are kept. Applies to websites already published.
+- Sizes follow the website's own width, so the builder's narrow preview shows the phone layout. Icons shared with the All-in-One page moved to features/website/site-marks.tsx.
+- Not copied: room numbers and crossed-out old prices on the cards (CloudMyHotel websites do not have these fields). No migration. Not committed, pushed or deployed.
+
+## 560. Hotel website: room numbers and crossed-out old price (2026-12-21)
+
+Owner answer "yes" to adding the room numbers and old price that bloomaxresidency.com shows.
+- Room numbers ("Room: 201") under each room name: all rooms of the type that are in use (not archived or out of service), first 6 then "+N more". They are not limited to the free ones, so the website never tells which room is occupied. Shown by default, also on websites already published; Create Website → Rooms → "Show room numbers" hides them (after publishing).
+- Old price: Create Website → Rooms → Edit details → "Old price (optional)", crossed out above the rate, only while it is higher than the rate. It is display only; bookings use the rate.
+- Stored in the website content (`showRoomNumbers`, `roomDetails[].oldRate`), no migration. Tests: website-rules.spec.ts, website.e2e-spec.ts, website.spec.ts (browser). Not committed, pushed or deployed.
+
+## 561. Hotel website sells the front desk rooms, not only Online rooms (2026-12-22)
+
+Owner question: "why suite rooms not displaying on website" (City Central Bengaluru, Channel Manager on, only Deluxe 105 and 106 set as Online). The website sold only Online rooms wherever a location had some, so Suite and Standard looked full. Owner decision "option 1": the hotel's own website sells any free room like the front desk; the Channel Manager's Online rooms stay kept for the booking sites (while that feature is on). Replaces the rule in notes 556 and 558.
+- Room numbers on the website leave out the Online rooms too while the Channel Manager is on (owner question 2026-12-22 "moved rooms showing on website why?"), so they match what the website sells.
+- website-booking.service.ts (candidates), website.service.ts (roomOptions). Test: website-booking.e2e-spec.ts. No migration. Not committed, pushed or deployed.
+
+## 562. Print the registration card with the guest's ID proofs on one sheet (2026-12-22)
+
+Owner request: "after checkin guest details print button to print that print includes guest details with id proofs in one sheet". The registration card page (opened right after check-in) has a new "Print with ID proofs" button next to "Print", for users who may see ID documents (Admin, Manager, Receptionist: guestDocuments.manage).
+- It loads the guest's newest ID photos (up to 4) under the card, through the same private documents API (each read is audited), waits until they are drawn, then opens the print window. In print the card text and spacing are smaller so card and photos fit one A4 sheet. PDF ID files cannot be drawn on the card; they are named with "Print them from the guest page". The plain "Print" still prints the card without IDs.
+- The registration card now carries the guest's id (guest.id) so the page knows whose files to load; the ID number stays masked.
+- The sidebar is left out of every print (an open menu group could show through on the sheet).
+- id-proofs.tsx (new), registration-cards-view.tsx, globals.css (print rules), check-in.service.ts, shared stays.ts. Tests: check-in.e2e-spec.ts, check-in.spec.ts. No migration. Not committed, pushed or deployed.
+
+---
+
+## 563. ID photos saved with the wrong picture name are accepted (2026-12-22)
+
+Owner report (screenshot while adding a guest): "3907.png was not uploaded: The file's content does not match its name or type…", and the popup closed. The photo was really a JPG saved with a ".png" name (phones and WhatsApp often do this), and the server refused any name/content mismatch.
+- Now a JPG named or typed as a PNG (or the other way round) is accepted and kept as what it really is. A PDF named as a picture, a picture named as a PDF, and any other kind of file are still refused. This one check is used by every upload (guest and staff IDs, bills, asset files, receipts, logos, website, offers, ads, tutorial thumbnails).
+- If an ID file still fails after the guest is saved, the warning now says "The guest is saved; add the ID again from the guest's page."
+- file-checks.ts, guest-form-dialog.tsx. Tests: file-checks.spec.ts, guest-documents.e2e-spec.ts, staff-features.e2e-spec.ts (the disguised ad image is now a PDF named .jpg). No migration. Not committed, pushed or deployed.
+
+---
+
+## 564. Guest ID files: Front/Back labels, shown and removable in Edit guest (2026-12-22)
+
+Owner requests (screenshots): "when edit guest not showing uploaded files here", "here also shows uploaded files with front and back label", "edit form add close button to remove".
+- Each guest ID file now keeps which side it shows: the file chosen in the "front" box is Front, the "back" box is Back (extra files and older files have none). Shown as a small Front/Back label in the guest page's ID documents list, on the Edit guest tiles, and under the photos of "Print with ID proofs".
+- The Edit guest popup shows the files already uploaded as picture tiles above the upload boxes. Admins and Managers (guestDocuments.delete) get a × button on each tile, which removes the file after the usual delete confirmation; Receptionists do not.
+- The guest page's ID documents list now loads again whenever the guest's file count changes, so files added or removed in the Edit guest popup show there too (owner report 2026-12-22 "here i uploaded 4 but here shows only 2"); same on the check-in guest step.
+- Database: migration `20261222100000_guest_document_side` (additive: new type `GuestDocumentSide`, empty column `guest_documents.side`). Applied to the local dev and test databases only. **Not applied to Neon (live)**: it needs the owner's approval before this code is deployed.
+- Files: uploaded-id-files.tsx and side-badge.tsx (new), guest-form-dialog.tsx, guest-documents-panel.tsx, document-upload.tsx (filesWithSides), id-proofs.tsx, guest-documents service/controller/dto, shared guests.ts, schema.prisma. Tests: guest-documents.e2e-spec.ts, guest-documents.spec.ts. Not committed, pushed or deployed.
+
+---
+
+## 565. Dropdown spacing, Classic dropdown corners, payment cards, required address, Receptionist rates and complimentary rooms (2026-12-22)
+
+Owner requests (screenshots, same day):
+- "fix left and right side spacing issue" (open dropdown list): the list kept 12px free on its right for a scrollbar even when nothing scrolled; now the same 8px on both sides, no reserved scrollbar room. "remove selectbox and dropdown space", then "add small spacing": the list opens 2px below the box (was 6px).
+- "on classic theme remove border radius to match classic theme style": in Classic the list has the theme's 3px corners, square rows, and a plainer shadow.
+- "this section is not visible high light like with our logic" (check-in Payment): "Payment received" and "No payment received" are now two cards with a short line each; the chosen card is clearly highlighted in green. Nothing is chosen at first, on purpose.
+- "add address is mandatory": the guest popup (Add and Edit) requires the address. Browser check only; guests made by the website, Channel Manager or a reservation's new-guest form are not affected. Editing an older guest without an address now asks for one.
+- "admin manager receptionist can acess this" (Complimentary at check-in): any user who can check a guest in may give a complimentary room; a reason is still required and audited.
+- "access to receptionist" (Given rate): Receptionists now hold `billing.rateOverride` by default, so they can give a different rate at check-in and agree one on reservations and room changes, always with a reason (audited). docs/permissions.md updated. The Super Admin can still take it away from one user.
+- "this search liost is not visible" (walk-in guest search): the matches now sit in a tinted panel with a count ("1 guest found: choose one"), each guest with initials, phone/email, and a green "Select" button.
+- Files: walk-in-check-in-view.tsx, globals.css, check-in-parts.tsx, reservation-check-in-view.tsx, walk-in-check-in-view.tsx, guest-form-dialog.tsx, check-in-options.ts, shared permissions.ts. Tests updated to the new rules (Receptionist rate/complimentary cases now prove the reason check instead of a 403): permissions.spec.ts, check-in.e2e-spec.ts, check-in-options.e2e-spec.ts, reservations.e2e-spec.ts, security-matrix.e2e-spec.ts, room-availability.e2e-spec.ts, and the browser tests that add or edit guests (address). No migration. Not committed, pushed or deployed.
+
+---
+
+## 566. AC / Non-AC and bed type on room types (2026-12-22)
+
+Owner request: "add ac/non-ac and bed type in room management choose where to add these to understand easily". Chosen place: the **room type** (for example "Deluxe: AC, King bed"), so every room of that type shares them and owners set them once.
+- Room type form: "AC / Non-AC" as two buttons (AC with a snowflake, Non-AC with a fan; press again to clear) and "Bed type" (Single, Double, Queen, King, Twin beds), right below the name. Room Types list: new "AC / Bed" column ("AC · King bed", or "Not set").
+- Shown with the room type on the room status board (Modern tiles, Classic cards, room details: "Deluxe · AC · King bed") and on the hotel website's room cards.
+- Database: migration `20261222110000_room_type_cooling_bed` (additive: types `RoomCooling`, `RoomBedType`; empty columns `room_types.cooling`, `room_types.bedType`). Applied to the local dev and test databases only. **Not applied to Neon (live)**: needs the owner's approval before deploying.
+- Files: schema.prisma, shared property.ts (labels, roomFeaturesText) and website.ts, room-type dto/service, room-status-board.service.ts, website.service.ts, room-types-manager.tsx, room-status-board-view.tsx, hotel-site.tsx, icons.tsx. Tests: business-property.e2e-spec.ts, business.spec.ts. Not committed, pushed or deployed.
+
+---
+
+## 567. No CloudMyHotel logo on printed pages (2026-12-22)
+
+Owner request (screenshot of the registration card header): "no need cloudmyhotel logos in any of prints". The CloudMyHotel logo and "Hotel operations platform" line are removed from the two printable pages that still had them: the Guest Registration Card (also with ID proofs) and the conference hall bill. They now start with the hotel's own name, location, address and phone. Room bills already had no CloudMyHotel name (note of 2026-12-18). The Super Admin's subscription invoices keep "CloudMyHotel" because CloudMyHotel is the company issuing them.
+- registration-cards-view.tsx, hall-booking-detail.tsx. Tests: check-in.spec.ts, conference-hall.spec.ts (the printed card and hall bill do not contain "CloudMyHotel"). No migration. Not committed, pushed or deployed.
+
+---
+
+## 568. Guest Registration Card in the checkout invoice layout (2026-12-22)
+
+Owner request (screenshot of the GRC): "checking invoice like chefcckout template format". The registration card now uses the same layout as the checkout invoice: the hotel centred on top (business logo from Settings when uploaded, name, location, GSTIN / Tax No., address, "Mob:", "Email:"), the title GUEST REGISTRATION CARD, a dashed line with "GRC No:" and "Date:", the guest on the left and the stay on the right as bold label/value pairs (Name, Mobile No., Email, Address, Nationality, ID Proof, GST No, company; Check In, Expected Check Out, Room, Occupants, Booked By, arriving from / going to, purpose), the room charges as a bordered table (Room No, Particulars, Days, Rate, Amount), then a totals box (estimated total with tax, paid so far with the payments, outstanding balance), the ID proofs when printed with them, and the signature lines. No CloudMyHotel name (note 567). With ID proofs it still prints on one A4 sheet.
+- The card's data now includes the hotel's email, tax number and logo (the business phone when the location has none), like the bill.
+- check-in.service.ts, shared stays.ts, registration-cards-view.tsx. Tests: check-in.e2e-spec.ts, check-in.spec.ts. No migration. Not committed, pushed or deployed.
+
+---
+
+## 569. "Print with ID proofs" opens an "Adjust ID proofs" popup (2026-12-22)
+
+Owner request: "click on this button to adjust id proofs in popup before print".
+
+- The button on the Guest Registration Card page now opens the **Adjust ID proofs** popup instead of printing at once. It shows every uploaded ID photo of each guest (one block per guest when a reservation has several rooms).
+- On each photo: a **Print** tick (the newest four are ticked at first; at most four per card so the sheet stays one page), **Rotate** (turns it clockwise; a turned copy is printed), and **Move earlier / later** to change the order.
+- **Photo size**: Small, Medium or Large (Medium when more than two photos are ticked, otherwise Large at first). A warning shows when Large is chosen with more than two photos (may need two pages).
+- **Print** in the popup puts the chosen photos under the card and prints once they are drawn. Choices stay if the popup is opened again. The plain **Print** button still prints without photos. PDFs are still named with a note.
+- Files: apps/web/features/check-in/id-proofs.tsx (IdProofsDialog, IdProofs now shows the chosen photos), registration-cards-view.tsx. Test: e2e/check-in.spec.ts (popup, rotate, size, untick, print).
+- Checks run: web tsc and eslint clean; browser check-in + business-logo 7 passed.
+
+## 570. ID proofs print preview, simpler WhatsApp message, new guest page, guest list icons, menu search (2026-12-22)
+
+Owner requests (2026-12-22), in order:
+
+- **"Adjust ID proofs" popup is a print preview** ("show popup with guest details and uploaded id in fixed width and columns fit for print then can move and adjust ids position inside column"): the popup shows the card at the printed width (190 mm) with the ID photos in fixed boxes. Choose Columns (1/2/3) and Photo size (Small 40 mm / Medium 60 mm / Large 90 mm); drag a photo (or arrow keys) to move it inside its box; zoom in/out, rotate, move earlier/later, reset. Up to 6 photos; a warning shows when the rows may need two pages. Print uses exactly the same layout. (Replaces the first popup from note 569.)
+- **Drag to change order** ("drag to adjust order"): the photo tiles at the top of the popup can be dragged onto each other.
+- **ID-proof card shows only filled fields** ("id proof print only required fields data only display") and **no prices** ("only room details price no need"): rows with "—" and the charges table/totals are left out when printing with ID proofs; the plain Print is unchanged.
+- **GRC page buttons** ("buttons not in the same line of heading"): back link and buttons in one row, the heading on its own line below.
+- **WhatsApp check-in message** ("for our whatsapp change with given style simple"): bold "Label:" then the value, one per line (Property Name, Guest Name, GRC No, Reservation, Room, Check-In, Expected Check-Out, Guests, Room Rate, This Room, Estimated Total, Paid so far, Outstanding balance, Contact).
+- **Guest page "Print with ID proofs"** ("same print button with popup on guest view page", "this button print details is same on both after checkin and guest view"): the same popup; when the guest has stayed it prints the same registration card as after check-in (latest stay), otherwise a guest details sheet with only filled fields. The sheet prints alone (no blank pages from the long page behind it).
+- **Guest page layout** ("guest view page like this layout style"): summary card (name, In house badge, phone, address, joined date; Total bookings, Total spent, Nights stayed; Print with ID proofs and Edit guest), then tabs **Overview** (Personal information with Contact / Address / Identification groups and an Edit button, Booking summary with first/last booking, ID documents, Bills, Restricted notes) and **Booking History** (a card per booking: number, status, dates and nights, guest info, rooms & type, occupancy, advance paid, total amount; opens the booking). "Average per booking" removed ("no need this"). Totals are for the active location; money spent and nights count checked-in/checked-out bookings only.
+- **Guests list actions** ("remove 3 dots and shows edit and view icons"): View and Edit (and Delete when allowed) are icon buttons on the row (new RowIconActions in components/ui/row-actions.tsx).
+- **Menu search** ("add search bar on left menu to acess menus fast"): a "Search menu…" box above the sidebar menu filters pages by name or group (sub-menu pages included); Enter opens the first match, Escape clears, Ctrl+K / ⌘K jumps to the box. Hidden on the collapsed icon rail.
+- API: GET /reservations accepts `guestId` (only that guest's bookings), used by the guest page. No database change.
+- Admin logo on invoices: checked; the guest bill and registration card show the logo locally (logo test passes). Hall booking invoices have no hotel logo yet; waiting for the owner to say which invoice/site.
+
+Files: apps/web/features/check-in/id-proofs.tsx, registration-cards-view.tsx, grc-whatsapp.tsx; apps/web/features/guests/guest-detail-view.tsx, guest-id-proofs-print.tsx (new), guests-list-view.tsx; apps/web/components/ui/confirm-dialog.tsx (size "full"), row-actions.tsx, layout/sidebar-shell.tsx; apps/web/app/globals.css (preview and print-alone rules); apps/api/src/reservations (guestId filter). Tests: e2e check-in, guest-documents, reservations, guests, business-ui, helpers.ts (rowAction clicks icon buttons); API reservations.e2e-spec.
+
+Checks run: web/API tsc and eslint clean; API reservations 17 passed; browser check-in, grc-numbering, guest-documents, reservations, guests, form-capitalize, ad-whatsapp, business-ui, mobile-layout, classic-theme all passed (two room-collision failures in shared runs passed when re-run alone).
+
+## 571. Neon: Front/Back ID side and room type AC/bed migrations applied (2026-12-22)
+
+With the owner's approval ("yes", 2026-12-22), the two additive migrations were applied to the Neon database with `prisma migrate deploy`: `20261222100000_guest_document_side` (note 564) and `20261222110000_room_type_cooling_bed` (note 566). Status before: exactly these two pending; after: "Database schema is up to date!". No data was changed or removed. The code using them still needs to be deployed by the owner.
+
+## 572. Guests list: GRC No column and search by GRC number (2026-12-22)
+
+Owner request: "add grcno" (on the Guests list).
+
+- New **GRC No** column after Guest: the guest's latest Guest Registration Card number (any location of the business); "—" before any check-in.
+- The search box also finds a guest by GRC number (placeholder "Name, email, phone, ID or GRC number").
+- Menu search alignment fix (same day): each result's group name is a second line inside the entry, so it lines up with the highlight.
+- API: GuestListItem.latestGrcNumber (shared), GuestsService.latestGrcByGuest, search on registrationCards.grcNumber. No database change.
+- Tests: API check-in.e2e-spec (GRC search and latestGrcNumber), browser guests.spec (column), business-ui.spec (result hint inside the link).
+- Checks run: shared build; API/web tsc and eslint clean; API check-in + guests 23 passed; browser guests 6 passed, business-ui 17 passed.
+
+## 573. Card checkout row, guest-page print details, popup slide-out, Sl No columns (2026-12-22)
+
+Owner requests (2026-12-22):
+
+- **Registration card checkout** ("remove expected checkout if that guest not checkout .if guest checkout display checkout not expected"): no "Expected Check Out" row; after checkout a "Check Out" row shows the real checkout time. RegistrationCard.stay.checkedOutAt (shared, API).
+- **Guest page "Print with ID proofs"** ("print include guest added details"): the registration card printed from the guest page shows the details saved on the guest (name, mobile, email, full address, date of birth, nationality, ID with full number, more IDs, GSTIN, company), only the filled ones.
+- **Side popups slide out on close** ("when side popup close slideout like popup comes apply effect to when close popup all side popups"): components/drawer-close-animation.tsx wraps dialog.close() once site wide for `dialog.ui-drawer`: data-closing plays a 220 ms slide to the right with the backdrop fading, then the dialog closes; opening again meanwhile cancels. Reduced motion and centred popups are unchanged.
+- **Sl No column** ("add slno to checkin checkout guest table lists"): first column on Check-in arrivals, Check-out (checked-out guests) and Guests lists, counting on across pages. PagedRows passes the page offset to its children.
+
+Tests: API check-in.e2e-spec, phase6-flows.e2e-spec (checkedOutAt null in house, set after checkout); browser check-in (no checkout row in house, guest-page card details, Sl No), check-out (Sl No), guests (Sl No, slide-out marker then hidden).
+Checks run: shared build; API/web tsc and eslint clean; API 19 + 23 passed; browser check-out 5, check-in + guests + guest-documents 21 passed (an earlier shared run failed only for lack of free rooms).
+
+## 574. Guest editing roles, reserved-only Reservations list, slide-out fix, GRC "Room Type" column (2026-12-22, local only)
+
+- **Edit guests permission.** New `guests.edit` permission (label "Edit guests") guards `PATCH /guests/:id` and the Edit buttons on the guests list, guest page, and check-in guest step. Owner first asked for Admin and Manager only, then changed it to "admin manager receptionist can edit guest", so all three roles have it by default; an Admin can turn it off for a user. docs/permissions.md updated.
+- **Reservations list shows reserved bookings only.** With no status picked, `GET /reservations?kind=BOOKED` returns only CONFIRMED bookings (checked-in/checked-out already left the list on 2026-12-14). The status filter's first option is now "Reserved"; Cancelled and No-show are still choices. Owner request: "here only display reservations only reserved guest checkedin remove from this list".
+- **Side popups slide out when closed.** While a side popup closes it is marked `aria-hidden` and `inert`, so the closing copy no longer clashes with the next popup.
+- **GRC card.** The room charges column "Particulars" is now "Room Type" and shows just the type (e.g. "Deluxe"), without "Room rent".
+- Checks run: API permissions unit 7 passed; API reservation-kinds, guests, check-in, reservations, security-matrix 49 passed; browser reservations, guests, inventory, property-setup, staff-features 71 passed; browser check-in and guest-documents 15 passed.
+
+## 575. Import/export on Reservations and Check-in, hall bill logo, popup fixes, payment errors beside the fields (2026-12-22, local only)
+
+- **Import and export on the four front-desk lists** (owner request "import and export data to these list tables"). Guests and Check-out already had both. New:
+  - **Reservations**: export of the reserved bookings (one row per room, with rate, source and advance), and import of bookings from an old system for today or later. Each row becomes a confirmed reservation checked with the same room rules as the reservation form. The old number goes into the notes, the guest is matched or added, the rate is the room's own unless the file gives one, and repeats are skipped. Advances are not imported.
+  - **Check-in**: import of guests already staying (go-live day). Each row becomes a checked-in walk-in booking with an in-house stay from the file's check-in date and time, and the room is marked occupied, so checkout works as usual. No GRC number is issued for these old stays. The in-house export gains a "Rate per night" column.
+  - The check step runs every row in a transaction that is rolled back, so it reports exactly what the import would do. Up to 1,000 rows. Admins and Managers only (`data.transfer`). Code: apps/api/src/data-transfer/reservation-transfer.service.ts, in-house-transfer.service.ts.
+- **Business logo on the conference hall bill** too (owner request "add business logo to all invoices"). The guest bill and GRC already had it. Subscription invoices from CloudMyHotel are left without the hotel logo.
+- **Side popups**: close buttons on Check-outs today and Enquiry follow-ups. Arrival reminders only shows while bookings are due.
+- **Confirm popups**: the buttons no longer blink after confirming. The busy look waits 150 ms, the buttons are not reset while the popup slides away, and the location check stays visible while the popup closes.
+- **Payment errors beside the fields**: at checkout, payment and balance messages show in the Payment step, and the reason message under the reason field. On check-in, "Record the payment received…" shows under the payment choice.
+- **Room board**: more padding below the last row of room boxes.
+- **Upload message**: "does not match its name or type" became "does not match its file type", so the form no longer places it under the Name field. A JPG saved as .png is already accepted (note 573), which the live site does not have yet.
+
+### 576. Old error display back on check-in/check-out, popups usable at once after closing, invoices print on one page (2026-12-22)
+
+- Owner: "previous error message showing is better for checkin and checout". The payment and balance messages are back in the list under the form (check-out view restored; check-in payment choice no longer a FormErrors field), with the earlier reason text.
+- Side popups: the slide-out kept the closing popup modal for ~220 ms, so a click or typing right after closing was lost (room dashboard and staff registration tests failed). Now the popup closes at once and a still, inert copy (`.ui-drawer-ghost`) slides out and is removed (components/drawer-close-animation.tsx, globals.css).
+- Owner: "all invoices fit in one page" and "adjust these section spaces". Guest bill and hall bill carry `data-invoice`; print rules shrink text and spacing, and the lines table no longer scrolls sideways. Bill header lines are closer together, with a smaller logo.
+- Owner: "adjust to fit in a4 size". On screen the guest bill is shown at A4 width (210 mm); the header first had the logo on the left; the owner asked "change to first type of display", then "change to previous print layout before i ask to adjust space": the bill header and screen width are back to the original; the one-page print rules stay (owner chose "Keep one-page print"). check-out + business-logo 6 passed.
+- Tests: check-out and conference-hall print each bill to PDF and expect one page; guests.spec checks the ghost copy. Browser runs: room-dashboard/classic-theme/staff-portal/guests/location-confirm 33 passed; check-in 6 passed; check-out + conference-hall 11 passed.
+
+### 577. Staff Performance menu under Reports (2026-12-22)
+
+- Owner: "add new menu under reports to view staff perfomance". New sidebar item Reports → Staff Performance (/reports/staff-performance, Reports permission, award icon) opens the Staff Performance report on its own page with the same quick ranges and From / To dates. It stays on the Reports page as well.
+- The range picker moved to features/reports/report-range.tsx and is shared by the Reports page and the new page (no change in behaviour). StaffPerformanceSection takes `ownPage` (no second heading). With Attendance off for the business, the page says the report needs staff attendance.
+- Tests: reports.spec opens the page from the sidebar, checks the top collector, check-ins and a quick range; feature-sections.spec checks the note when Attendance is off. reports + feature-sections 9 passed; reports again 7 passed after shortening the subtitle.
+
+### 578. Staff Performance new look, Present/Absent/Late on Daily Attendance, month hours include today's open shift (2026-12-22)
+
+- Owner: "change ui style with modern attractive clean" (Staff Performance). Totals on top (total collected, payments, check-ins, staff on duty), two winner cards with initials (emerald for amount, violet for check-ins), and a leaderboard table sorted by amount with each person's share of the total as a bar, check-ins as a pill, hours with "h", and the rule note in a muted box with an info icon. Shared by the Reports page and the Staff Performance page. Test ids and table name kept.
+- Owner: "display prest absent late" (Daily Attendance). Five cards: Total staff, Present, Absent (red; today it counts who is not in yet, with the note "Not in yet"), Late (records marked late), Attendance rate. New red tile tone in staff-page.tsx.
+- Owner: "here shows 2 hours but here shows 0". My Attendance month total counted only punched-out shifts; today's open shift now counts up to now, like the Attendance page. An open shift of an earlier day (missing punch-out) still adds nothing (attendance.service.ts month()).
+- Tests: API staff-features e2e 54 passed (new: open shift today counts ~150 min). Browser: reports + feature-sections 9 passed; report-charts + staff-features 41 passed (5 attendance cards, Absent with "Not in yet", Late and Present values).
+
+### 579. Attendance: punch-in/punch-out wording, late re-measured when the shift changes, legend above the calendar, 12-hour times in messages (2026-12-22)
+
+- Owner: "for attendance case use punchin punchout terms". Attendance screens say Punch-in / Punch-out (status badges Not Punched In / Punched In / Punched Out, the Attendance stats, the record card, Daily Attendance columns, "Close punch-in").
+- Owner: "shift starts 9 am but punchin 5.17 but shows on time why". Lateness was measured only at punch-in; the 9:00 shift was assigned after the punch-in. Assigning, changing or removing a shift day now measures the punch-ins of those days again (refreshLateMinutes in attendance.service.ts, called from staff-settings assign/unassign). An existing record changes when its shift day is saved again.
+- Owner: "move these to top of calendar". My Attendance colour key sits above the calendar.
+- Owner: "times shows 12 hours with am or pm site wide". The punch-in reminder, the "Punch-in is allowed from … to …" message and the Super Admin fixed check-in/out text use the 12-hour clock. New shared shiftLabel() stops "Night shift shift".
+- Found while checking: the local machine runs in Arabian Standard Time, and reading attendance times straight from the dev database (outside the app) showed them 4 hours earlier than the app does. The app's own reads and writes agree. Not changed.
+- Tests: API staff-settings + staff-features 61 passed (re-measure on assign/unassign; reminder "Your Night shift started at 12:00 am."); format-clock unit 5 passed. Browser: staff-features + staff-portal + staff-layout 57 passed after the wording and legend change.
+
+### 580. Attendance page redesign and Staff app sidebar (2026-12-22, local only)
+- Owner request: "for attendance page ui dektop and mobile like this exclude banner image" and "remove top tabs and use left sidebar layout like other business users".
+- `/attendance` now shows the punch control and the month on one page: a title card "Staff Attendance" (no banner photo), a name/business/date strip, a green day card with notices beside it, a ringed PUNCH IN / PUNCH OUT button, four figures with coloured round icons, then My Attendance (dark Request correction button, Calendar/List switch, month totals with icons, calendar with legend on top, Correction Requests). Pages are wider (max-w-5xl).
+- Staff app: from desktop width (1024 px) the menu is a left sidebar like the business app; phones and tablets keep the header and the bottom menu.
+- Files: apps/web/features/attendance/attendance-view.tsx, my-attendance-view.tsx, apps/web/features/staff-portal/staff-pages.tsx.
+- Follow-ups the same day ("use this ui", "reduce calender date box", "use other pages font size", "staff page use other users page style"): one header with the page title at the normal size and a white who-and-when strip; one green day card with the notice on its right; sound-wave arcs beside the punch button; smaller fixed-height calendar boxes; the Staff app shows its employee strip (with office choice and clock) inside the same header.
+- Tests: browser staff-features + staff-portal + staff-layout + housekeeping + feature-sections 63 passed; tsc and eslint clean.
+
+### 581. Attendance manual entry for Admins and Managers (2026-12-22, local only)
+- Owner request: "Attendance manual entry only admin & manager" (chosen: a new "Add attendance" entry).
+- Attendance → Manage has an **Add attendance** button for Admins and Managers (permission `attendance.review`): employee, date (today or up to the usual range back), punch-in, punch-out (needed for a past day) and reason. No photo or location check. Receptionists and Staff get 403; nobody can enter their own attendance; a day that already has attendance is refused (use Close punch-in or a correction).
+- The record is saved with source `MANUAL`, who entered it and the reason; late minutes use the assigned shift; audit action `attendance.manual_entry`. Record cards say "Manual entry by an Admin or Manager" and "Reason: …".
+- API: `POST /attendance/records/manual` (`ManualAttendanceDto`), `AttendanceService.addManual`.
+- **Database:** migration `20261222120000_attendance_manual_entry`, additive only (enum value `AttendanceSource.MANUAL`). Applied with `prisma migrate deploy` to local `hotel_management_dev` and `hotel_management_test` (no reset). **Not applied to Neon (needs the owner's approval).**
+- Tests: API staff-features 55 passed (new manual-entry test); browser staff-features + staff-portal 51 passed (Manage page form, own name not listed, missing-field messages); tsc and eslint clean.
+
+### 582. Late-coming salary cut as a share of a day's pay (2026-12-22, local only)
+- Owner request: "salary deduction for late coming / Attendance bases" (chosen: "Late days = day's salary", beside the existing per-day and per-hour late rules).
+- Staff Settings → Basic Salary → Late deduction has a third rule, **Day's pay per late days**: "Late days for one cut" (1–31, default 3) and "Each cut" (half or a full day's pay, default half). After the "Late days allowed", every N late days cut that share of a day's pay; leftover late days below N cost nothing. A day's pay is the monthly salary ÷ expected working days, or the daily wage. Rounded half up and never more than the pay earned.
+- Salary details label: "Late deduction (2 × 1 day's pay per 2 late days)"; a finalized month keeps the rule it used (statement columns `lateCutEveryDays`, `lateCutDayShare`).
+- API: `lateDeductionMode: 'DAY_SHARE'`, `lateCutEveryDays`, `lateCutDayShare` ('0.50' | '1.00') on `PUT /salary/staff/:id`; report adds `settings.lateCutEveryDays/lateCutDayShare`, `calculation.lateCuts`, and the statement's rule. Calculation in `salary-rules.ts`.
+- **Database:** migration `20261222130000_salary_late_day_share`, additive only (2 columns with defaults on `staff_salaries`, 2 nullable columns on `salary_statements`). Applied with `prisma migrate deploy` to local `hotel_management_dev` and `hotel_management_test` (no reset). **Not applied to Neon (needs the owner's approval).**
+- Tests: unit staff-rules 24 passed (new day's-pay test); API staff-features 56 passed (new test: validation, defaults, full day, finalize keeps the rule, switching back); browser staff-features + staff-portal 52 passed (new form test); API and web tsc and eslint clean.
+
+### 583. Late deduction on the Salary Report (2026-12-22, local only)
+- Owner request: "show late deduction on salary report".
+- Salary → Salary Report table has a **Late deduction** column after Late: the amount the server calculated (the finalized figure once a month is finalized), with a short note on the rule: "2 × ½ day per 3 late" (day's pay), "2h 15m cut" (per hour), or "Per late day, 1 free" (per day). A finalized month shows its own rule. Web only (`staff-reports-view.tsx`, `lateRuleNote`); no API or database change.
+- Tests: browser staff-features + staff-portal 52 passed (the day's-pay test now also checks the report column); web tsc and eslint clean.
+
+### 584. PRO tag on premium menus; locked with an upgrade message when switched off (2026-12-22, local only)
+- Owner requests: "add pro text beside menus promotions, create website, ai assistant, all in one qr, channel manager, attendance, spin wheel offers", then "when i hide these features from super admin shows business users with these menus shows pro text and lock icon when click that pro locked menus to show upgrade".
+- Sidebar: a **PRO** tag (amber) beside Promotions, Create Website, All-in-One QR, Channel Manager, Attendance, Staff Attendance and Spin Wheel Offers (`pro: true` in `nav-config.ts`, `ProTag` in `sidebar-shell.tsx`; white on the active entry; hidden from screen readers so link names do not change). The AI Assistant (floating button, not a menu) shows PRO in its hover label.
+- When the Super Admin has the feature off (or a new feature not allowed), users whose role would otherwise see the menu get it **locked**: a PRO tag with a lock inside it, and clicking opens a centred **Upgrade to Pro** popup ("X is a Pro feature and is not included in your current plan"); Admins/Managers get **View subscription** (→ /my-subscription), others are told to ask their Admin. The AI Assistant button turns grey with a "PRO" lock badge and opens the same dialog. Nothing is granted: the API still refuses the feature.
+- API: the business session's user has `lockedPermissions` (the role's permissions removed by switched-off features). Web: `locked(permission)` in the session, `ShellNavItem.locked`, `showProUpgrade` / `PRO_LOCKED_EVENT`, `features/business/pro-upgrade-dialog.tsx`.
+- Note: features added after 2026-12-12 start hidden, so by default every business now sees Channel Manager, All-in-One QR and the AI Assistant locked (Admins) until the Super Admin allows them.
+- No database change.
+- Tests: API business-features-invoices 6 passed (session lists `lockedPermissions`, never granted); browser business-features-invoices + staff-features 40 passed (locked Channel Manager → upgrade popup → View subscription; locked AI Assistant button), and a wider run of 20 menu/feature specs had 72 passed with 2 flaky failures (ai-assistant, business-ui) that passed when rerun alone (20 passed). Web/API tsc and eslint clean.
+
+### 585. Staff app header like the business app (2026-12-22, local only)
+- Owner request: "staff header like other business users" (screenshots of the business account chip and menu).
+- The Staff app header (`StaffShell` in `staff-pages.tsx`) now ends with the business app's account chip (`ProfileMenu`): avatar initials, name and role (only the avatar on phones). Its menu: "Signed in as" name, Employee ID, role · business, **Zoom**, and **Log out**. The separate Zoom control and Log out button left the header. Staff have no theme switch or password change, so those are not in the menu. Zoom is now also in the phone menu, the same as the business app.
+- Tests: staff-portal browser tests updated to the new menu (account chip, menu contents, zoom from the menu, log out from the menu) and the Staff Management menu check allows the new PRO tag on Staff Attendance (from note 584): staff-portal 13 passed; staff-layout, staff-features and housekeeping passed in the same run (56 passed apart from staff-portal before its fixes). Web tsc and eslint clean.
+
+### 586. No "My Attendance" menu for Receptionists (2026-12-22, local only)
+- Owner request: "reception role remove my attendance because my attendance details also in attendance page".
+- The Staff → My Attendance menu entry is hidden for Receptionists (`hiddenForRoles: ['RECEPTIONIST']` in `nav-config.ts`, applied in `sidebar.tsx`). The Attendance page already shows their history; /attendance/history still opens (History link). Managers keep the entry.
+- Tests: business-ui receptionist menu check updated (Attendance shown, My Attendance not); business-ui + staff-features 56 passed; web tsc and eslint clean.
+
+### 587. Managers' and Receptionists' Attendance under the Dashboard (2026-12-23, local only)
+- Owner requests: "remove my attendance for managers too" and "for managers and receptionist attendance below dashboard no need staff toggle".
+- My Attendance is now hidden for Managers as well as Receptionists (`hiddenForRoles: ['RECEPTIONIST', 'MANAGER']`); /attendance/history still opens from the Attendance page.
+- For Managers and Receptionists, Attendance sits in the top group right under Dashboard, so the "Staff" section (and its open/close toggle) is gone for them (`sidebar.tsx`, `topAttendance`). A starred Attendance stays in Favourites. Admins have no Attendance menu, as before.
+- Tests: business-ui (Receptionist) and staff-features (Manager) check that My Attendance is not in the menu, there is no Staff section, and the first two links are Dashboard then Attendance. business-ui + staff-features + staff-portal 69 passed. An earlier run had 4 failures from a slow server (pages not loading in time, a database transaction timeout); the rerun passed. Web tsc and eslint clean.
+
+### 588. Load test and site-wide query optimization (2026-12-23)
+
+Owner request: "check load test site wide query optimization", then "fix any issue found". Local only; the test database (hotel_management_test, about 96k businesses, 177k guests, 123k reservations) plus one seeded hotel (60 rooms, 2,000 guests, 3,040 reservations).
+
+Found and fixed:
+- **Guest list**: Prisma `_count` (bookings, ID documents) made PostgreSQL count the rows of every guest in the database before taking the 25-row page. Counts are now fetched for the page's guests only (`countsByGuest`, groupBy on the guestId indexes).
+- **Guest search by GRC**: scoped to the business, so only its cards are searched (33 ms → 8 ms).
+- **Reservation and check-in search**: guest name and phone were two joins to guests; now one.
+- **Calendar**: rooms-per-reservation `_count` replaced by one groupBy for the shown reservations. Also fixed: a search on the calendar could show deleted reservations (the search filter replaced `deletedAt: null`).
+- **Session check ("me")**: no longer runs an UPDATE on subscriptions on every call; it writes only when an Active subscription has really ended.
+- **New indexes** (migration `20261223100000_location_report_indexes`, additive): stays (locationId, checkedOutAt), bills (locationId, finalizedAt), credit_notes (locationId, createdAt), payments (locationId, receivedAt). Payments by location was a full table read.
+- **Optional settings**: `DATABASE_POOL_MAX` (database connections, default unchanged at 10) and `SLOW_QUERY_MS` (slow-query log, SQL text and time only, never values). Added to `.env.example`.
+
+Results (25 users mixed, 20 s, same machine): before 230 req/s, p50 108 ms, p95 174 ms; after 296 req/s, p50 85 ms, p95 132 ms; with DATABASE_POOL_MAX=20, 350 req/s, p50 66 ms. Guest search 207 → 59 ms, guest list 71 → 36 ms, /auth/me 50 → 32 ms (p50, 10 at once). 0 errors.
+
+Still slowest: reservation search with a common word (about 120 ms when thousands of bookings match, `contains` cannot use a normal index). Every request still runs about 5 sign-in/subscription queries; a bigger pool helps most there.
+
+Tests: API e2e (guests, calendar, reservations, check-in, check-out, checked-out list, subscriptions, ending soon, business features, guest documents) 96 passed; unit 289 passed; tsc clean.
+
+Migration applied to local dev and test only, **not Neon** (needs owner approval).
+
+### 589. Neon: three migrations applied (owner approval 2026-12-23, "yes")
+
+- Applied with `prisma migrate deploy`: `20261222120000_attendance_manual_entry`, `20261222130000_salary_late_day_share`, `20261223100000_location_report_indexes`. They were the only pending ones and are additive; this replaces the "not Neon" lines in notes 582 and 588.
+- After: 99 migrations, "Database schema is up to date!"; drift check from Neon to `schema.prisma`: empty migration. The code itself is not deployed.
+
 ---
 
 ## 15. Exact next task

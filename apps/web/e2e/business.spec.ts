@@ -165,8 +165,14 @@ test.describe.serial('Admin edits property setup', () => {
     const typeDialog = page.getByRole('dialog');
     await typeDialog.getByRole('textbox', { name: 'Name', exact: true }).fill(`Suite ${runId}`);
     await typeDialog.getByLabel('Nightly rate').fill('5200');
+    // AC / Non-AC and the bed type sit right below the name (owner request 2026-12-22).
+    await typeDialog.getByRole('radiogroup', { name: 'AC / Non-AC' }).getByRole('radio', { name: 'AC', exact: true }).click();
+    await expect(typeDialog.getByRole('radio', { name: 'AC', exact: true })).toHaveAttribute('aria-checked', 'true');
+    await typeDialog.getByLabel('Bed type').selectOption('KING');
+    await testInfo.attach('room-type-form', { body: await page.screenshot(), contentType: 'image/png' });
     await typeDialog.getByRole('button', { name: 'Add room type', exact: true }).click();
     await expect(page.getByRole('cell', { name: `Suite ${runId}`, exact: true })).toBeVisible();
+    await expect(page.getByRole('row', { name: new RegExp(`Suite ${runId}`) })).toContainText('AC · King bed');
     await expect(page.getByRole('button', { name: `Edit room type Suite ${runId}` })).toBeVisible();
 
     await openPropertyTab(page, 'Rooms');

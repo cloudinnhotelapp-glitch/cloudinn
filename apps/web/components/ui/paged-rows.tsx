@@ -33,11 +33,12 @@ export function PagedRowsFooter({ paged }: { paged: ReturnType<typeof usePagedRo
 }
 
 // Shows one page of a list loaded in full: `children` renders the rows of the current page, followed by the footer.
-export function PagedRows<T>({ items, children }: { items: readonly T[]; children: (rows: T[]) => ReactNode }) {
+// `offset` is how many rows come before this page (for a serial number column).
+export function PagedRows<T>({ items, children }: { items: readonly T[]; children: (rows: T[], offset: number) => ReactNode }) {
   const paged = usePagedRows(items);
   return (
     <>
-      {children(paged.rows)}
+      {children(paged.rows, (paged.page - 1) * paged.pageSize)}
       <PagedRowsFooter paged={paged as ReturnType<typeof usePagedRows<unknown>>} />
     </>
   );

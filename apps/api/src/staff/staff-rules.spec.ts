@@ -187,6 +187,29 @@ describe('salary calculation', () => {
     expect(calculateSalary(settings({ lateDeductionPerDay: D('100.00') }), 26, { lateDays: 2, lateMinutesByDay: [30, 30] })).toMatchObject({ chargedLateMinutes: 0 });
   });
 
+  // Proves the day's-pay late rule (owner request 2026-12-22 "late days = day's salary"): after the allowed late days, every
+  // N late days cut half or a full day's pay (monthly salary over the expected days, or the daily wage); leftovers cost
+  // nothing, amounts round half up, and the cut never exceeds the pay earned.
+  it("applies the day's-pay late rule", () => {
+    // 26,000 over 26 days = 1,000 a day. 8 late days, 1 allowed: 7 chargeable = 2 cuts of half a day = 1,000.
+    const half = calculateSalary(settings({ lateDeductionMode: 'DAY_SHARE', lateCutEveryDays: 3, lateCutDayShare: D('0.5'), lateAllowedDays: 1, lateDeductionPerDay: D('999.00') }), 26, { lateDays: 8 });
+    expect(half).toMatchObject({ lateCuts: 2, chargedLateMinutes: 0 });
+    expect(half.lateDeduction.toFixed(2)).toBe('1000.00');
+    expect(half.finalSalary.toFixed(2)).toBe('25000.00');
+    // A full day per cut doubles it.
+    expect(calculateSalary(settings({ lateDeductionMode: 'DAY_SHARE', lateCutEveryDays: 3, lateCutDayShare: D('1'), lateAllowedDays: 1 }), 26, { lateDays: 8 }).lateDeduction.toFixed(2)).toBe('2000.00');
+    // Too few late days for one cut: nothing.
+    expect(calculateSalary(settings({ lateDeductionMode: 'DAY_SHARE', lateCutEveryDays: 3, lateCutDayShare: D('1'), lateAllowedDays: 1 }), 26, { lateDays: 3 })).toMatchObject({ lateCuts: 0 });
+    // Without a rule set it uses 3 late days for half a day.
+    expect(calculateSalary(settings({ lateDeductionMode: 'DAY_SHARE' }), 26, { lateDays: 6 }).lateDeduction.toFixed(2)).toBe('1000.00');
+    // Daily wages: the day's pay is the daily wage. 5 late days, every 2 = 2 cuts of half of 800 = 800.
+    expect(calculateSalary(settings({ salaryType: 'DAILY', baseSalary: D('800.00'), lateDeductionMode: 'DAY_SHARE', lateCutEveryDays: 2, lateCutDayShare: D('0.5') }), 26, { lateDays: 5 }).lateDeduction.toFixed(2)).toBe('800.00');
+    // Rounded half up: 10,000 / 26 / 2 = 192.307… → 192.31.
+    expect(calculateSalary(settings({ baseSalary: D('10000.00'), lateDeductionMode: 'DAY_SHARE', lateCutEveryDays: 1, lateCutDayShare: D('0.5') }), 26, { lateDays: 1 }).lateDeduction.toFixed(2)).toBe('192.31');
+    // Capped at the pay earned.
+    expect(calculateSalary(settings({ baseSalary: D('100.00'), lateDeductionMode: 'DAY_SHARE', lateCutEveryDays: 1, lateCutDayShare: D('1') }), 26, { lateDays: 30 }).finalSalary.toFixed(2)).toBe('0.00');
+  });
+
   // Proves an incomplete day is neither paid as present nor deducted as absent.
   it('holds back incomplete days', () => {
     const held = calculateSalary(settings(), 24, { incompleteDays: 2 });

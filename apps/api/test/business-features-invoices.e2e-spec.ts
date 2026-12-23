@@ -69,7 +69,7 @@ describe('Business features and invoices (e2e)', () => {
     expect(initial.features.map((feature) => feature.key)).toEqual(expect.arrayContaining(['enquiries', 'website', 'salary', 'referrals']));
     // The features that existed before 2026-12-12 are shown by default and on; features added later start hidden (owner
     // request 2026-12-12): Refer & Earn, the AI Assistant, and Google Business Profile (in the list from 2026-12-13).
-    const older = initial.features.filter((feature) => !['referrals', 'aiAssistant', 'allInOne', 'googleBusiness', 'channelManager'].includes(feature.key));
+    const older = initial.features.filter((feature) => !['referrals', 'aiAssistant', 'allInOne', 'googleBusiness', 'channelManager', 'websiteBooking'].includes(feature.key));
     expect(older.every((feature) => feature.shownByDefault && feature.enabled)).toBe(true);
     expect(initial.features.find((feature) => feature.key === 'referrals')).toMatchObject({ shownByDefault: false, enabled: false });
     expect(initial.features.find((feature) => feature.key === 'aiAssistant')).toMatchObject({ shownByDefault: false, enabled: false });
@@ -88,8 +88,8 @@ describe('Business features and invoices (e2e)', () => {
     // Off: the same session loses the permissions and the API refuses the feature; core work is untouched.
     // The request lists every feature to have off; Refer & Earn, the AI Assistant and Google Business Profile are listed
     // too, so they stay hidden.
-    const saved = (await saPut(`/businesses/${tenant.businessId}/features`, { disabledFeatures: ['enquiries', 'website', 'referrals', 'aiAssistant', 'googleBusiness', 'allInOne', 'channelManager'] }).expect(200)).body as BusinessFeatures;
-    expect(saved.features.filter((feature) => !feature.enabled).map((feature) => feature.key)).toEqual(['enquiries', 'website', 'aiAssistant', 'referrals', 'allInOne', 'channelManager', 'googleBusiness']);
+    const saved = (await saPut(`/businesses/${tenant.businessId}/features`, { disabledFeatures: ['enquiries', 'website', 'referrals', 'aiAssistant', 'googleBusiness', 'allInOne', 'channelManager', 'websiteBooking'] }).expect(200)).body as BusinessFeatures;
+    expect(saved.features.filter((feature) => !feature.enabled).map((feature) => feature.key)).toEqual(['enquiries', 'website', 'aiAssistant', 'referrals', 'allInOne', 'websiteBooking', 'channelManager', 'googleBusiness']);
     // Older features are stored as switched off; the hidden new feature is simply not allowed.
     expect(await prisma.business.findUniqueOrThrow({ where: { id: tenant.businessId }, select: { disabledFeatures: true, enabledFeatures: true } })).toEqual({ disabledFeatures: ['enquiries', 'website'], enabledFeatures: [] });
     await http().get('/api/v1/enquiries/reminders').set(sessionHeaders(admin)).expect(403);
@@ -106,6 +106,15 @@ describe('Business features and invoices (e2e)', () => {
       for (const off of ['enquiries', 'website', 'referrals', 'googleBusiness', 'channelManager']) expect(on).not.toContain(off);
     }
     expect(await featuresOf(otherAdmin)).toEqual(expect.arrayContaining(['enquiries', 'website']));
+    // The session also lists what the switched-off features took away, so their Pro menus can be shown locked with an
+    // upgrade message (owner request 2026-12-22); they are never granted, and another business has none locked.
+    const me = async (s: SessionCookies) => ((await http().get('/api/v1/auth/me').set(sessionHeaders(s)).expect(200)).body as { user: { permissions: string[]; lockedPermissions: string[] } }).user;
+    const adminMe = await me(admin);
+    expect(adminMe.lockedPermissions).toEqual(expect.arrayContaining(['enquiries.manage', 'website.manage', 'channels.view', 'assistant.use', 'allInOne.manage']));
+    expect(adminMe.lockedPermissions.filter((permission) => adminMe.permissions.includes(permission))).toEqual([]);
+    expect(adminMe.lockedPermissions).not.toContain('reservations.manage');
+    await http().get('/api/v1/enquiries/reminders').set(sessionHeaders(admin)).expect(403);
+    expect((await me(otherAdmin)).lockedPermissions).not.toContain('enquiries.manage');
     // A Receptionist of the business too; another business keeps everything.
     expect(await permissionsOf(await login(tenant, 'RECEPTIONIST'))).not.toContain('enquiries.manage');
     await http().get('/api/v1/enquiries/reminders').set(sessionHeaders(otherAdmin)).expect(200);
@@ -114,13 +123,13 @@ describe('Business features and invoices (e2e)', () => {
     const audit = await prisma.auditLog.findMany({ where: { entityId: tenant.businessId, action: 'business.features_changed' } });
     expect(audit).toHaveLength(1);
     expect(audit[0]!.metadata).toMatchObject({ turnedOff: ['enquiries', 'website'], turnedOn: [] });
-    await saPut(`/businesses/${tenant.businessId}/features`, { disabledFeatures: ['website', 'referrals', 'aiAssistant', 'enquiries', 'googleBusiness', 'allInOne', 'channelManager'] }).expect(200);
+    await saPut(`/businesses/${tenant.businessId}/features`, { disabledFeatures: ['website', 'referrals', 'aiAssistant', 'enquiries', 'googleBusiness', 'allInOne', 'channelManager', 'websiteBooking'] }).expect(200);
     expect(await prisma.auditLog.count({ where: { entityId: tenant.businessId, action: 'business.features_changed' } })).toBe(1);
 
     // On again: restored; leaving Refer & Earn and Google Business Profile out of the list allows them (stored among the
     // allowed new features). The AI Assistant and All-in-One QR stay listed, so they stay hidden.
     // (All-in-One QR has its own switch from 2026-12-13; Create Website off no longer covers it.)
-    await saPut(`/businesses/${tenant.businessId}/features`, { disabledFeatures: ['website', 'aiAssistant', 'allInOne', 'channelManager'] }).expect(200);
+    await saPut(`/businesses/${tenant.businessId}/features`, { disabledFeatures: ['website', 'aiAssistant', 'allInOne', 'channelManager', 'websiteBooking'] }).expect(200);
     await http().get('/api/v1/enquiries/reminders').set(sessionHeaders(admin)).expect(200);
     expect(await permissionsOf(admin)).toContain('enquiries.manage');
     expect(await permissionsOf(admin)).not.toContain('website.manage');

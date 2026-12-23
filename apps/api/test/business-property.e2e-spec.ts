@@ -228,6 +228,17 @@ describe('Business property management (e2e)', () => {
       const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: suite.id, action: 'room_type.updated' } });
       expect(audit).toMatchObject({ actorType: 'SUPER_ADMIN', businessId: tenant.businessId, locationId: tenant.locations[0]!.id });
       expect(audit.metadata).toEqual({ changedFields: ['defaultStandardRate'], defaultStandardRate: { from: '9000.00', to: '9500.00' } });
+
+      // AC / Non-AC and the bed type (owner request 2026-12-22): empty until set, then saved, cleared, and checked.
+      expect(suite).toMatchObject({ cooling: null, bedType: null });
+      const set = (await sa.patch(`/room-types/${suite.id}`, { cooling: 'AC', bedType: 'KING' }).expect(200)).body;
+      expect(set).toMatchObject({ cooling: 'AC', bedType: 'KING' });
+      await sa.patch(`/room-types/${suite.id}`, { cooling: 'COLD' }).expect(400);
+      await sa.patch(`/room-types/${suite.id}`, { bedType: 'SOFA' }).expect(400);
+      const cleared = (await sa.patch(`/room-types/${suite.id}`, { bedType: null }).expect(200)).body;
+      expect(cleared).toMatchObject({ cooling: 'AC', bedType: null });
+      const made = (await sa.post('/room-types', { name: 'Budget', defaultCapacity: 1, defaultStandardRate: '900', cooling: 'NON_AC', bedType: 'SINGLE' }).expect(201)).body;
+      expect(made).toMatchObject({ cooling: 'NON_AC', bedType: 'SINGLE' });
     });
   });
 
@@ -382,6 +393,8 @@ describe('Business property management (e2e)', () => {
       const board = (await receptionist.get('/rooms/status-board').expect(200)).body as RoomStatusBoard;
 
       expect(board.rows).toHaveLength(5);
+      // Each row carries its room type's AC / bed (owner request 2026-12-22), empty until set.
+      expect(board.rows[0]!.roomType).toMatchObject({ cooling: null, bedType: null });
       expect(board.counts).toEqual({ AVAILABLE: 1, RESERVED: 1, OCCUPIED: 1, NEEDS_CLEANING: 1, OUT_OF_SERVICE: 1, INACTIVE: 0 });
       const reservedRow = board.rows.find((row) => row.boardStatus === 'RESERVED')!;
       // The given rate and booking source for the Classic room cards (owner request 2026-11-20).

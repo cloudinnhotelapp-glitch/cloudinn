@@ -48,6 +48,14 @@ describe('Reservation list kinds (e2e)', () => {
     expect(await list('?kind=BOOKED')).toEqual([phone, noSource].sort());
     expect(await list('?kind=WALK_IN')).toEqual([walkInNumber]);
     expect(await list('')).toEqual([phone, noSource, walkInNumber].sort());
+
+    // The Reservations page shows only bookings still reserved; a cancelled one is listed only under its own status
+    // (owner request 2026-12-22).
+    const phoneId = (await prisma.reservation.findFirstOrThrow({ where: { reservationNumber: phone, businessId: tenant.businessId } })).id;
+    await prisma.reservation.update({ where: { id: phoneId }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancellationReason: 'Guest changed plans' } });
+    expect(await list('?kind=BOOKED')).toEqual([noSource]);
+    expect(await list('?kind=BOOKED&status=CANCELLED')).toEqual([phone]);
+    expect(await list('?kind=BOOKED&status=CONFIRMED')).toEqual([noSource]);
     await server.get('/api/v1/reservations?kind=OTHER').set(sessionHeaders(session)).expect(400);
   });
 });

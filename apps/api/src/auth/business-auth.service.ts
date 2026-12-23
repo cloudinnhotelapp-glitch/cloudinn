@@ -462,9 +462,11 @@ function toSessionInfo(
   activeLocationId: string | null,
   subscription: SubscriptionAccess,
 ): BusinessSessionInfo {
+  const own = effectivePermissions(user.role, user);
+  const permissions = withBusinessFeatures(own, business.disabledFeatures, business.enabledFeatures);
   return {
     // Only management roles ever reach a business session, and they always have an email.
-    user: { id: user.id, email: user.email ?? '', name: user.name, role: user.role as BusinessRole, theme: user.themePreference, uiStyle: user.uiStyle, language: user.language, permissions: withBusinessFeatures(effectivePermissions(user.role, user), business.disabledFeatures, business.enabledFeatures) },
+    user: { id: user.id, email: user.email ?? '', name: user.name, role: user.role as BusinessRole, theme: user.themePreference, uiStyle: user.uiStyle, language: user.language, permissions, lockedPermissions: own.filter((permission) => !permissions.includes(permission)) },
     business: { id: business.id, name: business.name },
     locations,
     activeLocationId,

@@ -76,7 +76,7 @@ describe('Guest documents (e2e)', () => {
   it('uploads, lists, previews, and downloads JPG, PNG, and PDF files', async () => {
     const guestId = await newGuest(tenant);
     const jpg = await upload(sessions.RECEPTIONIST, guestId, JPG, 'C:\\Users\\me\\Passport scan.JPEG', 'image/jpeg').expect(201);
-    expect(jpg.body).toMatchObject({ documentType: 'PASSPORT', fileName: 'Passport scan.webp', contentType: 'image/webp' });
+    expect(jpg.body).toMatchObject({ documentType: 'PASSPORT', side: null, fileName: 'Passport scan.webp', contentType: 'image/webp' });
     expect(jpg.body.sizeBytes).toBeGreaterThan(0);
     expect(jpg.body.uploadedBy.id).toBe(tenant.users.RECEPTIONIST.id);
     expect(jpg.body).not.toHaveProperty('storageKey');
@@ -141,6 +141,31 @@ describe('Guest documents (e2e)', () => {
     await request(app.getHttpServer()).post(`/api/v1/guests/${guestId}/documents`).set(sessionHeaders(sessions.ADMIN, true)).field('documentType', 'PASSPORT').expect(400);
     await upload(sessions.ADMIN, guestId, PDF, 'ok.pdf', 'application/pdf', 'LIBRARY_CARD').expect(400);
     expect(await prisma.guestDocument.count({ where: { guestId } })).toBe(0);
+  });
+
+  // Proves each file keeps the side of the ID it shows (owner request 2026-12-22), and an unknown side is refused.
+  it('keeps the front or back side of an ID file', async () => {
+    const guestId = await newGuest(tenant);
+    const front = await upload(sessions.RECEPTIONIST, guestId, JPG, 'front.jpg', 'image/jpeg').field('side', 'FRONT').expect(201);
+    expect(front.body.side).toBe('FRONT');
+    await upload(sessions.RECEPTIONIST, guestId, PNG, 'back.png', 'image/png').field('side', 'BACK').expect(201);
+    await upload(sessions.RECEPTIONIST, guestId, PNG, 'top.png', 'image/png').field('side', 'TOP').expect(400);
+    const list = await get(sessions.RECEPTIONIST, `/guests/${guestId}/documents`).expect(200);
+    expect(list.body.map((d: { fileName: string; side: string | null }) => [d.fileName, d.side])).toEqual([
+      ['back.webp', 'BACK'],
+      ['front.webp', 'FRONT'],
+    ]);
+  });
+
+  // Proves a phone photo that is really a JPG but saved as "3907.png" is accepted and stored as a picture (owner report
+  // 2026-12-22), while a PDF named as a picture is still refused.
+  it('accepts a JPG saved with a PNG name', async () => {
+    const guestId = await newGuest(tenant);
+    const saved = await upload(sessions.RECEPTIONIST, guestId, JPG, '3907.png', 'image/png').expect(201);
+    const content = await request(app.getHttpServer()).get(`/api/v1/guests/${guestId}/documents/${saved.body.id}/content`).set(sessionHeaders(sessions.RECEPTIONIST)).buffer(true).expect(200);
+    expect(isWebp(content.body as Buffer)).toBe(true);
+    await upload(sessions.RECEPTIONIST, guestId, PDF, 'scan.png', 'image/png').expect(400);
+    expect(await prisma.guestDocument.count({ where: { guestId } })).toBe(1);
   });
 
   // Proves one guest can hold at most the configured number of files.

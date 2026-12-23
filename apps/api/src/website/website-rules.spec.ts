@@ -68,10 +68,18 @@ describe('reserved website addresses', () => {
 
 describe('resolveWebsite', () => {
   const rooms = [
-    { id: 'deluxe', name: 'Deluxe', description: null, capacity: 2, rate: '3000.00', currencyCode: 'AED', locationName: 'Main', checkInTime: '14:00', checkOutTime: '11:00' },
-    { id: 'suite', name: 'Suite', description: 'Sea view', capacity: 4, rate: '9000.00', currencyCode: 'AED', locationName: 'Main', checkInTime: '14:00', checkOutTime: '11:00' },
+    { id: 'deluxe', name: 'Deluxe', description: null, capacity: 2, rate: '3000.00', currencyCode: 'AED', taxed: false, roomNumbers: ['101', '102'], locationName: 'Main', checkInTime: '14:00', checkOutTime: '11:00' },
+    { id: 'suite', name: 'Suite', description: 'Sea view', capacity: 4, rate: '9000.00', currencyCode: 'AED', taxed: false, roomNumbers: ['101', '102'], locationName: 'Main', checkInTime: '14:00', checkOutTime: '11:00' },
   ];
   const site = resolveWebsite(content, { slug: 'grand-palace-hotel', url: 'https://cloudinn-frontend.vercel.app/grand-palace-hotel', rooms, fileUrl: (id) => `/files/${id}` });
+
+  it('shows room numbers unless hidden, and an old price only while it is higher', () => {
+    const rules = (over: Partial<WebsiteContent>) => resolveWebsite({ ...content, ...over }, { slug: 's', url: 'u', rooms, fileUrl: (id) => id }).rooms.find((room) => room.roomTypeId === 'deluxe')!;
+    const old = (oldRate?: string) => rules({ roomDetails: [{ roomTypeId: 'deluxe', fileIds: [], name: '', description: '', rate: '', capacity: null, oldRate }] }).oldRate;
+    expect(rules({}).roomNumbers).toEqual(['101', '102']);
+    expect(rules({ showRoomNumbers: false }).roomNumbers).toEqual([]);
+    expect([old('3500.00'), old('3000.00'), old('2000.00'), old()]).toEqual(['3500.00', null, null, null]);
+  });
 
   it('shows the chosen rooms that still exist, in the chosen order', () => {
     expect(site.rooms.map((room) => room.name)).toEqual(['Suite', 'Deluxe']);

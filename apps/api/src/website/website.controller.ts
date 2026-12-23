@@ -4,10 +4,11 @@
 // the session's business.
 // /api/v1/public/websites/:slug: the published website for visitors (no sign-in); only published websites of active
 // businesses, and only the images they use.
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Req, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, Req, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiConsumes, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import { SESSION_COOKIES, WEBSITE_IMAGE_MAX_BYTES, type PublicWebsite, type WebsiteFileView, type WebsiteView } from '@hms/shared';
+import { SESSION_COOKIES, WEBSITE_IMAGE_MAX_BYTES, type PublicWebsite, type WebsiteAvailability, type WebsiteBookingQuote, type WebsiteBookingResult, type WebsiteFileView, type WebsiteView } from '@hms/shared';
 import type { BusinessAuthContext } from '../auth/auth-context.js';
 import { BusinessSessionGuard } from '../auth/business-session.guard.js';
 import { CurrentBusinessUser, RequirePermissions } from '../auth/decorators/auth.decorators.js';
@@ -15,6 +16,8 @@ import { getClientMeta } from '../common/http/client-meta.js';
 import { sendPrivateFile, singleFileUpload } from '../common/http/private-file.js';
 import type { UploadedFileInput } from '../guests/documents/file-checks.js';
 import { SaveWebsiteDto, UploadWebsiteFileDto } from './dto/website.dto.js';
+import { WebsiteAvailabilityDto, WebsiteBookingDto, WebsiteBookingQuoteDto } from './dto/website-booking.dto.js';
+import { WebsiteBookingService } from './website-booking.service.js';
 import { WebsiteService } from './website.service.js';
 
 // Website addresses as they appear in public routes (anything else is simply not found).
@@ -79,12 +82,53 @@ export class WebsiteController {
 @ApiTags('public websites')
 @Controller('public/websites')
 export class PublicWebsiteController {
-  constructor(private readonly website: WebsiteService) {}
+  constructor(
+    private readonly website: WebsiteService,
+    private readonly booking: WebsiteBookingService,
+  ) {}
 
   @Get(':slug')
   @ApiOperation({ summary: 'A published hotel website' })
   site(@Param('slug') slug: string): Promise<PublicWebsite> {
     return this.website.publicSite(checkSlug(slug));
+  }
+
+  // Booking a room (owner request 2026-12-21). Limited per address, because anyone can call these.
+  @Get(':slug/availability')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ login: { limit: 120, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Room types of the website with a free room for the dates (tonight without dates)' })
+  available(@Param('slug') slug: string, @Query() query: WebsiteAvailabilityDto): Promise<WebsiteAvailability> {
+    return this.booking.available(checkSlug(slug), query);
+  }
+
+  @Get(':slug/booking')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ login: { limit: 120, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Free rooms and price of a room type for the dates' })
+  quote(@Param('slug') slug: string, @Query() query: WebsiteBookingQuoteDto): Promise<WebsiteBookingQuote> {
+    return this.booking.quote(checkSlug(slug), query);
+  }
+
+  @Post(':slug/bookings')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ login: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Book a room on the hotel website; it is listed in Reservations' })
+  book(@Param('slug') slug: string, @Body() body: WebsiteBookingDto, @Req() req: Request): Promise<WebsiteBookingResult> {
+    return this.booking.book(checkSlug(slug), body, getClientMeta(req));
+  }
+
+  // "Add to Contact": the hotel as a contact card (vCard).
+  @Get(':slug/contact.vcf')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ login: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'The hotel of a published website as a contact card (vCard)' })
+  async contact(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response): Promise<string> {
+    const card = await this.website.contactCard(checkSlug(slug));
+    res.setHeader('Content-Type', 'text/vcard; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${card.fileName}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return card.content;
   }
 
   @Get(':slug/files/:fileId')

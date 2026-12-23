@@ -2,7 +2,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AttendanceAction, AttendanceLocationCheck, AttendanceToday, AttendanceTodayStatus } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { FormErrors } from '@/components/ui/fields';
@@ -11,17 +11,18 @@ import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
-import { formatDay } from '@/features/reservations/reservation-format';
+import { formatDateTimeIn, formatDay } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { ApiError, apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
-import { formatClock as formatClock12 } from '@hms/shared';
+import { formatClock as formatClock12, shiftLabel } from '@hms/shared';
 import { cameraMessage, formatClock, formatDuration, PositionError, readPosition, type LocationStatus } from './attendance-parts';
+import { MyAttendance } from './my-attendance-view';
 
 // Steps of the punch flow.
 type Stage = 'idle' | 'locating' | 'camera' | 'preview' | 'saving';
 
 // How today's state is named on screen.
-const STATUS_LABELS: Record<AttendanceTodayStatus, string> = { NOT_CHECKED_IN: 'Not Checked In', CHECKED_IN: 'Checked In', CHECKED_OUT: 'Checked Out', PENDING_VERIFICATION: 'Pending Verification' };
+const STATUS_LABELS: Record<AttendanceTodayStatus, string> = { NOT_CHECKED_IN: 'Not Punched In', CHECKED_IN: 'Punched In', CHECKED_OUT: 'Punched Out', PENDING_VERIFICATION: 'Pending Verification' };
 
 // Waits for the session, then renders the page for the active location.
 export function AttendanceView() {
@@ -29,26 +30,43 @@ export function AttendanceView() {
   if (!info) return <LoadingState />;
   if (!can('attendance.self')) return <EmptyState message="You do not have access to attendance." />;
   const timezone = info.locations.find((location) => location.id === info.activeLocationId)?.timezone ?? 'UTC';
-  return <AttendanceDashboard key={info.activeLocationId} timezone={timezone} showManageLink={can('attendance.viewStaff')} />;
+  // The punch control with the month below it on one page, like the Staff app (owner request 2026-12-22, from a design).
+  return (
+    <div key={info.activeLocationId} className="flex flex-col gap-6">
+      <AttendanceDashboard timezone={timezone} showManageLink={can('attendance.viewStaff')} who={{ name: info.user.name, business: info.business.name }} />
+      <MyAttendance timezone={timezone} embedded />
+    </div>
+  );
 }
 
+// Colours of the four figures of the day.
+const STAT_TONES = {
+  green: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+  teal: 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300',
+  blue: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+  violet: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
+} as const;
+
 // One figure of the day.
-function Stat({ label, value, icon }: { label: string; value: string; icon: IconName }) {
+function Stat({ label, value, icon, tone }: { label: string; value: string; icon: IconName; tone: keyof typeof STAT_TONES }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-950 dark:text-brand-300">
+    <div className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${STAT_TONES[tone]}`}>
         <Icon name={icon} className="h-5 w-5" />
       </span>
       <div className="min-w-0">
-        <dt className="text-[11px] font-medium text-slate-500">{label}</dt>
-        <dd className="m-0 text-sm font-bold tabular-nums text-slate-900 dark:text-white">{value}</dd>
+        <dt className="text-xs font-medium text-slate-500">{label}</dt>
+        <dd className="m-0 text-base font-bold tabular-nums text-slate-900 dark:text-white">{value}</dd>
       </div>
     </div>
   );
 }
 
-// The attendance dashboard for the active location; "embedded" is the Staff app, where history sits on the same page.
-export function AttendanceDashboard({ timezone, showManageLink = false, embedded = false }: { timezone: string; showManageLink?: boolean; embedded?: boolean }) {
+// The attendance dashboard for the active location; "embedded" is the Staff app, where history sits on the same page and
+// the employee card above names the person. `who` names them in the business app.
+// A clean look from the owner's design (owner request 2026-12-22 "for attendance page ui dektop and mobile like this"):
+// a title card, who and when, the day card with notices beside it, a ringed punch button, and four figures in a row.
+export function AttendanceDashboard({ timezone, showManageLink = false, embedded = false, who, whoSlot }: { timezone: string; showManageLink?: boolean; embedded?: boolean; who?: { name: string; business: string }; whoSlot?: ReactNode }) {
   const notify = useNotify();
   const today = useApiQuery<AttendanceToday>('/attendance/today');
   const [stage, setStage] = useState<Stage>('idle');
@@ -219,21 +237,53 @@ export function AttendanceDashboard({ timezone, showManageLink = false, embedded
   const punchLabel = action === 'CHECK_IN' ? 'punch in' : 'punch out';
 
   return (
-    <section className="mx-auto flex w-full max-w-2xl flex-col gap-5">
-      <div className="flex items-end justify-between gap-3">
-        <h1 className="ui-page-title">Attendance</h1>
-        <div className="flex gap-3">
-          {!embedded && (
-            <Link href="/attendance/history" className="text-sm font-semibold text-brand-700 hover:underline dark:text-emerald-300">
-              History
-            </Link>
-          )}
-          {showManageLink && (
-            <Link href="/attendance/manage" className="text-sm font-semibold text-brand-700 hover:underline dark:text-emerald-300">
-              Manage
-            </Link>
+    <section className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+      {/* The page header from the owner's design (2026-12-22 "use this ui matches our theme"): icon chip, big title,
+          subtitle, then who and when in a white strip. The design's photo on the right is left out ("exclude banner image"). */}
+      <div className="flex flex-col gap-4 rounded-3xl bg-gradient-to-r from-white via-emerald-50/60 to-emerald-100/70 p-5 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/60">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-emerald-100 bg-emerald-50 text-emerald-600 shadow-sm dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
+              <Icon name="calendar" className="h-6 w-6" />
+            </span>
+            <div className="min-w-0">
+              {embedded ? <h2 className="ui-page-title m-0">Staff Attendance</h2> : <h1 className="ui-page-title m-0">Staff Attendance</h1>}
+              <p className="m-0 mt-0.5 text-sm text-slate-600 dark:text-slate-300">Track your working hours and attendance details</p>
+            </div>
+          </div>
+          {(!embedded || showManageLink) && (
+            <div className="flex gap-3">
+              {!embedded && (
+                <Link href="/attendance/history" className="text-sm font-semibold text-brand-700 hover:underline dark:text-emerald-300">
+                  History
+                </Link>
+              )}
+              {showManageLink && (
+                <Link href="/attendance/manage" className="text-sm font-semibold text-brand-700 hover:underline dark:text-emerald-300">
+                  Manage
+                </Link>
+              )}
+            </div>
           )}
         </div>
+
+        {/* The Staff app puts its own employee strip (with the office choice) here. */}
+        {whoSlot}
+        {who && (
+          <div aria-label="Who and when" role="group" className="flex w-fit max-w-full flex-wrap items-center gap-x-10 gap-y-3 rounded-2xl border border-slate-100 bg-white px-5 py-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex min-w-0 items-center gap-3">
+              <Icon name="building" className="h-5 w-5 shrink-0 text-emerald-600" />
+              <div className="min-w-0">
+                <p className="m-0 truncate text-sm font-bold text-slate-900 dark:text-white">{who.name}</p>
+                <p className="m-0 truncate text-xs text-slate-500">{who.business}</p>
+              </div>
+            </div>
+            <div className="flex min-w-0 items-center gap-3">
+              <Icon name="calendar" className="h-5 w-5 shrink-0 text-emerald-600" />
+              <p className="m-0 text-sm font-semibold text-slate-700 dark:text-slate-200">{formatDateTimeIn(new Date(now).toISOString(), timezone)}</p>
+            </div>
+          </div>
+        )}
       </div>
 
       {today.error ? <ErrorState error={today.error} onRetry={today.reload} /> : null}
@@ -241,31 +291,41 @@ export function AttendanceDashboard({ timezone, showManageLink = false, embedded
 
       {state && (
         <>
-          <div className="rounded-2xl bg-brand-700 p-4 text-white shadow-sm">
-            <p className="m-0 text-lg font-bold">{new Date(`${state.date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}</p>
-            <p className="m-0 text-sm">{formatDay(state.date)}</p>
-            <p className="m-0 mt-1 flex items-center gap-1 text-sm">
-              <Icon name="mapPin" className="h-4 w-4" />
-              {state.location.name}
-            </p>
-            {state.shift && (
-              <p data-testid="today-shift" className="m-0 mt-1 flex items-center gap-1 text-sm">
-                <Icon name="calendarCheck" className="h-4 w-4" />
-                {state.shift.name} shift · {formatClock12(state.shift.startTime)}–{formatClock12(state.shift.endTime)}
-              </p>
+          {/* One green day card; today's notices sit on its right behind a thin divider on wide screens, below on phones. */}
+          <div className="grid gap-4 rounded-3xl bg-gradient-to-r from-emerald-700 via-emerald-600 to-emerald-500 p-5 text-white shadow-md lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center lg:gap-0">
+            <div className="flex items-center gap-4 lg:pe-8">
+              <span aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/15">
+                <Icon name="calendarCheck" className="h-9 w-9" />
+              </span>
+              <div className="min-w-0">
+                <p className="m-0 text-xl font-bold">{new Date(`${state.date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}</p>
+                <p className="m-0 text-sm text-emerald-50">{formatDay(state.date)}</p>
+                <p className="m-0 mt-1 flex items-center gap-1.5 text-sm">
+                  <Icon name="mapPin" className="h-4 w-4 shrink-0" />
+                  {state.location.name}
+                </p>
+                {state.shift && (
+                  <p data-testid="today-shift" className="m-0 mt-1 flex items-center gap-1.5 text-sm">
+                    <Icon name={/night/i.test(state.shift.name) ? 'darkMode' : 'schedule'} className="h-4 w-4 shrink-0" />
+                    {shiftLabel(state.shift.name)} - {formatClock12(state.shift.startTime)} - {formatClock12(state.shift.endTime)}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {state.notices.length > 0 && (
+              <ul aria-label="Attendance notices" className="m-0 flex list-none flex-col gap-2 border-white/30 p-0 lg:border-s lg:ps-8">
+                {state.notices.map((notice) => (
+                  <li key={notice.kind} className="flex items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950 shadow-sm">
+                    <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-200 text-amber-700">
+                      <Icon name="schedule" className="h-[18px] w-[18px]" />
+                    </span>
+                    {notice.message}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
-
-          {state.notices.length > 0 && (
-            <ul aria-label="Attendance notices" className="m-0 flex list-none flex-col gap-2 p-0">
-              {state.notices.map((notice) => (
-                <li key={notice.kind} className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
-                  <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" />
-                  {notice.message}
-                </li>
-              ))}
-            </ul>
-          )}
 
           <div className="flex flex-wrap items-center justify-center gap-2" data-testid="attendance-status">
             <StatusBadge status={state.status === 'PENDING_VERIFICATION' ? 'PENDING' : state.status} label={STATUS_LABELS[state.status]} />
@@ -321,32 +381,55 @@ export function AttendanceDashboard({ timezone, showManageLink = false, embedded
           )}
 
           {(stage === 'idle' || stage === 'locating') && usable && (
-            <div className="flex flex-col items-center gap-2 py-2">
+            <div className="flex flex-col items-center gap-3 py-2">
               {(canPunchIn || openHere) && (
-                <button
-                  type="button"
-                  disabled={stage === 'locating'}
-                  onClick={() => void startPunch(canPunchIn ? 'CHECK_IN' : 'CHECK_OUT')}
-                  className={`flex h-44 w-44 flex-col items-center justify-center gap-1 rounded-full border-8 text-white shadow-lg transition-transform focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/50 active:scale-95 disabled:opacity-70 ${canPunchIn ? 'border-emerald-200 bg-emerald-700 dark:border-emerald-900' : 'border-rose-200 bg-rose-700 dark:border-rose-900'}`}
-                >
-                  <Icon name={stage === 'locating' ? 'spinner' : 'camera'} className={`h-10 w-10 ${stage === 'locating' ? 'animate-spin' : ''}`} />
-                  <span className="text-base font-black tracking-wide">{stage === 'locating' ? 'CHECKING…' : canPunchIn ? 'PUNCH IN' : 'PUNCH OUT'}</span>
-                </button>
+                // The button in a soft halo with sound-wave arcs on both sides, as in the owner's design.
+                <div className={`flex items-center gap-2 ${canPunchIn ? 'text-emerald-500' : 'text-rose-500'}`}>
+                  <PunchWaves />
+                  <span className={`rounded-full p-3 ${canPunchIn ? 'bg-emerald-100/70 dark:bg-emerald-900/40' : 'bg-rose-100/70 dark:bg-rose-900/40'}`}>
+                    <button
+                      type="button"
+                      disabled={stage === 'locating'}
+                      onClick={() => void startPunch(canPunchIn ? 'CHECK_IN' : 'CHECK_OUT')}
+                      className={`flex h-36 w-36 flex-col items-center justify-center gap-1 rounded-full border-4 border-white text-white shadow-xl transition-transform focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/50 active:scale-95 disabled:opacity-70 dark:border-slate-900 ${canPunchIn ? 'bg-gradient-to-br from-emerald-600 to-emerald-800' : 'bg-gradient-to-br from-rose-500 to-rose-700'}`}
+                    >
+                      <Icon name={stage === 'locating' ? 'spinner' : 'camera'} className={`h-10 w-10 ${stage === 'locating' ? 'animate-spin' : ''}`} />
+                      <span className="text-base font-black tracking-wide">{stage === 'locating' ? 'CHECKING…' : canPunchIn ? 'PUNCH IN' : 'PUNCH OUT'}</span>
+                    </button>
+                  </span>
+                  <PunchWaves mirrored />
+                </div>
               )}
               {state.today?.checkOutAt && <p className="m-0 text-sm font-semibold text-slate-600 dark:text-slate-300">Your attendance for today is complete.</p>}
-              {open && !openHere && !state.earlierOpen && <p className="m-0 text-center text-sm text-slate-600 dark:text-slate-300">You are checked in at {open.location.name}. Switch to that location to punch out.</p>}
-              {canPunchIn && state.location.radiusMeters !== null && <p className="m-0 text-center text-xs text-slate-500">You must be within {state.location.radiusMeters} m of this property.</p>}
+              {open && !openHere && !state.earlierOpen && <p className="m-0 text-center text-sm text-slate-600 dark:text-slate-300">You are punched in at {open.location.name}. Switch to that location to punch out.</p>}
+              {canPunchIn && state.location.radiusMeters !== null && (
+                <p className="m-0 flex items-center justify-center gap-1 text-center text-xs text-slate-500">
+                  <Icon name="mapPin" className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  You must be within {state.location.radiusMeters} m of this property.
+                </p>
+              )}
             </div>
           )}
 
-          <dl className="m-0 grid grid-cols-2 gap-3" aria-label="Today">
-            <Stat label="Total Hours" value={formatDuration(working)} icon="calendar" />
-            <Stat label="Total Punches" value={String(state.punches)} icon="check" />
-            <Stat label="Check-in" value={formatClock(state.today?.checkInAt, timezone)} icon="arrivals" />
-            <Stat label="Check-out" value={formatClock(state.today?.checkOutAt, timezone)} icon="departures" />
+          <dl className="m-0 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Today">
+            <Stat label="Total Hours" value={formatDuration(working)} icon="schedule" tone="green" />
+            <Stat label="Total Punches" value={String(state.punches)} icon="checkCircle" tone="teal" />
+            <Stat label="Punch-in" value={formatClock(state.today?.checkInAt, timezone)} icon="arrivals" tone="blue" />
+            <Stat label="Punch-out" value={formatClock(state.today?.checkOutAt, timezone)} icon="departures" tone="violet" />
           </dl>
         </>
       )}
     </section>
+  );
+}
+
+// Three fading arcs beside the punch button; mirrored for the right side. Decoration only.
+function PunchWaves({ mirrored = false }: { mirrored?: boolean }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 48 120" className={`h-28 w-11 shrink-0 ${mirrored ? '-scale-x-100' : ''}`} fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="3">
+      <path d="M42 38 Q30 60 42 82" opacity="0.55" />
+      <path d="M30 26 Q14 60 30 94" opacity="0.35" />
+      <path d="M18 14 Q-2 60 18 106" opacity="0.2" />
+    </svg>
   );
 }

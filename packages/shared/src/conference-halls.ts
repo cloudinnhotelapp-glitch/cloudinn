@@ -76,7 +76,7 @@ export interface HallBookingView {
 // A booking with what the printed hall bill needs.
 export interface HallBookingDetail extends HallBookingView {
   currencyCode: string;
-  property: { businessName: string; locationName: string; address: string | null; phone: string | null; taxNumber: string | null; timezone: string };
+  property: { businessName: string; locationName: string; address: string | null; phone: string | null; taxNumber: string | null; timezone: string; /** When the business logo last changed; null when there is none. */ logoUpdatedAt: string | null };
 }
 
 // What the booking form needs to show the tax and total before saving: the location's tax rate, currency, and today.

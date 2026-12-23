@@ -72,18 +72,23 @@ export function GuestCheckPanel({ guestId, onChanged }: { guestId: string; onCha
           <Item label="Nationality">{g.nationality ?? '—'}</Item>
           <Item label="Identification">{g.idDocumentType ? [GUEST_DOCUMENT_TYPE_LABELS[g.idDocumentType], g.idDocumentNumber].filter(Boolean).join(' · ') : '—'}</Item>
         </dl>
-        <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
-          <Icon name="edit" className="h-[18px] w-[18px]" />
-          Edit guest details
-        </Button>
+        {/* Only Admins and Managers edit a saved guest (owner request 2026-12-22). */}
+        {can('guests.edit') && (
+          <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+            <Icon name="edit" className="h-[18px] w-[18px]" />
+            Edit guest details
+          </Button>
+        )}
       </div>
       {!g.idDocumentType && (
         <Alert tone="warning" title="ID type missing">
-          The guest’s ID type is required before check-in. Use “Edit guest details” to add it.
+          {can('guests.edit') ? 'The guest’s ID type is required before check-in. Use “Edit guest details” to add it.' : 'The guest’s ID type is required before check-in. Ask someone allowed to edit guests to add it.'}
         </Alert>
       )}
       {can('guestDocuments.manage') && (
         <GuestDocumentsPanel
+          // Loads again when the file count changes (files added or removed in the Edit guest popup; owner report 2026-12-22).
+          key={g.documentCount}
           guestId={g.id}
           defaultType={g.idDocumentType}
           canDelete={can('guestDocuments.delete')}
@@ -100,6 +105,7 @@ export function GuestCheckPanel({ guestId, onChanged }: { guestId: string; onCha
         // ID files can be added while editing too (owner request 2026-12-01), from the computer or a printer scan.
         canUpload={can('guestDocuments.manage')}
         printerScan
+        canDeleteFiles={can('guestDocuments.delete')}
         onClose={() => setEditing(false)}
         onSaved={(saved, failedUploads) => {
           setEditing(false);
@@ -158,22 +164,35 @@ export function PaymentsEditor({ value, onChange, currency, outstanding }: { val
   const update = (index: number, patch: Partial<PaymentDraft>) => onChange({ ...value, entries: value.entries.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)) });
   return (
     <div className="flex flex-col gap-4">
-      <div role="radiogroup" aria-label="Payment at check-in" className="flex flex-wrap gap-2">
+      {/* Two cards with a short line each; the chosen one is clearly highlighted (owner request 2026-12-22 "this section is
+          not visible high light like with our logic", from a "Payment option" example). Nothing is chosen at first, on
+          purpose: the receptionist must decide. */}
+      <div role="radiogroup" aria-label="Payment at check-in" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {(
           [
-            ['received', 'Payment received'],
-            ['none', 'No payment received'],
+            ['received', 'Payment received', 'Enter what the guest paid now'],
+            ['none', 'No payment received', 'The guest pays later, on the bill'],
           ] as const
-        ).map(([mode, label]) => (
-          <label
-            key={mode}
-            htmlFor={`${uid}-${mode}`}
-            className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold ${value.mode === mode ? 'border-emerald-400 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200' : 'border-slate-200 dark:border-slate-700'}`}
-          >
-            <input id={`${uid}-${mode}`} type="radio" name={`${uid}-mode`} className="h-4 w-4 accent-emerald-600" checked={value.mode === mode} onChange={() => onChange({ ...value, mode })} />
-            {label}
-          </label>
-        ))}
+        ).map(([mode, label, line]) => {
+          const on = value.mode === mode;
+          return (
+            <label
+              key={mode}
+              htmlFor={`${uid}-${mode}`}
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 px-4 py-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-emerald-500/50 ${
+                on
+                  ? 'border-emerald-500 bg-emerald-50 dark:border-emerald-600 dark:bg-emerald-950'
+                  : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/40 dark:border-slate-700 dark:bg-slate-900'
+              }`}
+            >
+              <input id={`${uid}-${mode}`} type="radio" name={`${uid}-mode`} className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600" checked={on} onChange={() => onChange({ ...value, mode })} />
+              <span className="flex min-w-0 flex-col">
+                <span className={`text-sm font-semibold ${on ? 'text-emerald-800 dark:text-emerald-200' : 'text-slate-900 dark:text-white'}`}>{label}</span>
+                <span className={`text-xs ${on ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500'}`}>{line}</span>
+              </span>
+            </label>
+          );
+        })}
       </div>
       {value.mode === 'received' && (
         <div className="flex flex-col gap-3">
@@ -371,7 +390,8 @@ export function KeptWithoutGstNote({ reason }: { reason: string | null }) {
 }
 
 // Check-in options (owner request 2026-12-18, "add these option while checkin"): common check-out or 24 hours,
-// chargeable or complimentary, and who the guest came through. The server checks the permission for complimentary rooms.
+// chargeable or complimentary, and who the guest came through. Anyone who can check a guest in may give a complimentary
+// room, with a reason (owner request 2026-12-22 "admin manager receptionist can acess this").
 export interface CheckInOptions {
   stayTiming: StayTimingPolicy;
   complimentary: boolean;
@@ -433,7 +453,7 @@ export function StayTimingChoice({ value, onChange }: { value: StayTimingPolicy;
 }
 
 // The three option rows (the check-out row only when `timing`), with the complimentary reason and the agency, agent, or company name when they apply.
-export function CheckInOptionsFields({ value, onChange, hourly = false, timing = true, canComplimentary }: { value: CheckInOptions; onChange: (next: CheckInOptions) => void; hourly?: boolean; timing?: boolean; canComplimentary: boolean }) {
+export function CheckInOptionsFields({ value, onChange, hourly = false, timing = true, canComplimentary = true }: { value: CheckInOptions; onChange: (next: CheckInOptions) => void; hourly?: boolean; timing?: boolean; canComplimentary?: boolean }) {
   const set = (patch: Partial<CheckInOptions>) => onChange({ ...value, ...patch });
   return (
     <div data-testid="check-in-options" className="flex flex-col gap-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-700">

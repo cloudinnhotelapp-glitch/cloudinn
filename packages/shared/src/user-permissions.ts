@@ -80,6 +80,7 @@ export const PERMISSION_GROUPS: readonly { title: string; permissions: readonly 
     permissions: [
       { permission: 'guests.manage', label: 'Guests' },
       { permission: 'guests.notes.view', label: 'See guest notes' },
+      { permission: 'guests.edit', label: 'Edit guests' },
       { permission: 'guests.delete', label: 'Delete guests' },
       { permission: 'guestDocuments.manage', label: 'Upload and view guest ID documents' },
       { permission: 'guestDocuments.delete', label: 'Delete guest ID documents' },
@@ -156,6 +157,7 @@ export const PERMISSION_GROUPS: readonly { title: string; permissions: readonly 
       { permission: 'googleBusiness.view', label: 'View the Google Business Profile (reviews, photos, posts, performance)' },
       { permission: 'googleBusiness.manage', label: 'Manage the Google Business Profile (connect, edit, reply, upload, publish)' },
       { permission: 'website.manage', label: 'Hotel website' },
+      { permission: 'websiteBooking.manage', label: 'Room bookings on the hotel website' },
       { permission: 'allInOne.manage', label: 'All-in-One QR page' },
     ],
   },

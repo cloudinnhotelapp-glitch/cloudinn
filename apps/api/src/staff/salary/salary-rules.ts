@@ -20,6 +20,9 @@ export interface SalarySettings {
   /** PER_DAY (default): lateDeductionPerDay for each late day. PER_HOUR: lateDeductionPerHour for the time late, by the minute. */
   lateDeductionMode?: LateDeductionMode;
   lateDeductionPerHour?: Prisma.Decimal | null;
+  /** DAY_SHARE: every lateCutEveryDays chargeable late days cut lateCutDayShare (0.5 or 1) of a day's pay. */
+  lateCutEveryDays?: number;
+  lateCutDayShare?: Prisma.Decimal;
   /** Percentages (0 to 100) of the pay earned after absences. */
   percents?: Partial<Record<SalaryComponent, Prisma.Decimal>>;
 }
@@ -73,8 +76,10 @@ export interface SalaryCalculation {
   paidDays: number;
   deduction: Prisma.Decimal;
   lateDeduction: Prisma.Decimal;
-  /** The late minutes the deduction is for (PER_HOUR); 0 for PER_DAY. */
+  /** The late minutes the deduction is for (PER_HOUR); 0 for the other rules. */
   chargedLateMinutes: number;
+  /** How many day shares were cut (DAY_SHARE); 0 for the other rules. */
+  lateCuts: number;
   attendanceAmount: Prisma.Decimal;
   /** Each component's amount from its percentage, rounded half up to 2 decimals. */
   components: Record<SalaryComponent, Prisma.Decimal>;
@@ -119,7 +124,15 @@ export function calculateSalary(settings: SalarySettings, attendedDays: number, 
   // allowed ones (owner request 2026-12-14 "late hours connect to salary cut").
   let lateDeduction: Prisma.Decimal;
   let chargedLateMinutes = 0;
-  if (settings.lateDeductionMode === 'PER_HOUR') {
+  let lateCuts = 0;
+  if (settings.lateDeductionMode === 'DAY_SHARE') {
+    // Every N late days beyond the allowance cost half or a full day's pay (owner request 2026-12-22 "late days = day's
+    // salary"): the monthly salary over the expected working days, or the daily wage. Leftover late days below N cost nothing.
+    const chargeableLateDays = Math.max(0, (extras.lateDays ?? 0) - (settings.lateAllowedDays ?? 0));
+    lateCuts = Math.floor(chargeableLateDays / Math.max(1, settings.lateCutEveryDays ?? 3));
+    const dayPay = settings.salaryType === 'DAILY' ? settings.baseSalary : settings.baseSalary.div(monthDays);
+    lateDeduction = dayPay.mul(settings.lateCutDayShare ?? new Prisma.Decimal(0.5)).mul(lateCuts).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  } else if (settings.lateDeductionMode === 'PER_HOUR') {
     chargedLateMinutes = (extras.lateMinutesByDay ?? []).slice(settings.lateAllowedDays ?? 0).reduce((sum, minutes) => sum + minutes, 0);
     lateDeduction = (settings.lateDeductionPerHour ?? zero).mul(chargedLateMinutes).div(60).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
   } else {
@@ -132,5 +145,5 @@ export function calculateSalary(settings: SalarySettings, attendedDays: number, 
   const earned = attendanceAmount.minus(lateDeduction).plus(additions);
   let otherDeductions = components.esi.plus(components.pf).plus(components.advance);
   if (otherDeductions.greaterThan(earned)) otherDeductions = earned;
-  return { expectedDays, expectedDaysSoFar, notEmployedDays, absentDays, unpaidAbsentDays, paidDays, deduction, lateDeduction, chargedLateMinutes, attendanceAmount, components, additions, otherDeductions, totalDeduction: deduction.plus(lateDeduction).plus(otherDeductions), finalSalary: earned.minus(otherDeductions) };
+  return { expectedDays, expectedDaysSoFar, notEmployedDays, absentDays, unpaidAbsentDays, paidDays, deduction, lateDeduction, chargedLateMinutes, lateCuts, attendanceAmount, components, additions, otherDeductions, totalDeduction: deduction.plus(lateDeduction).plus(otherDeductions), finalSalary: earned.minus(otherDeductions) };
 }

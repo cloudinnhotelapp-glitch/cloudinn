@@ -266,12 +266,13 @@ describe('Cross-business and cross-location security matrix (e2e)', () => {
     }
   });
 
-  // Proves only Admins and Managers may give a changed room rate, and only with a reason.
-  it('keeps the room-rate override to Admin and Manager', async () => {
+  // Proves Admins, Managers and Receptionists (since 2026-12-22) may give a changed room rate, and only with a reason.
+  it('allows the room-rate override to the front office, with a reason', async () => {
     const tenant = await createTenant(prisma, { roomsPerLocation: 3 });
     const body = (roomIndex: number, extra: object) => ({ guestId: tenant.guestId, checkInDate: d(9), checkOutDate: d(10), adults: 1, rooms: [{ roomId: tenant.locations[0]!.roomIds[roomIndex], nightlyRate: '2500.00', ...extra }] });
     const reception = await login(tenant, 'RECEPTIONIST');
-    await ok(send(reception, { method: 'post', url: '/reservations', body: body(0, { rateOverrideReason: 'Regular guest' }) }), 403);
+    await ok(send(reception, { method: 'post', url: '/reservations', body: body(0, {}) }), 400);
+    await ok(send(reception, { method: 'post', url: '/reservations', body: body(0, { rateOverrideReason: 'Regular guest' }) }), 201);
     const manager = await login(tenant, 'MANAGER');
     await ok(send(manager, { method: 'post', url: '/reservations', body: body(1, {}) }), 400);
     await ok(send(manager, { method: 'post', url: '/reservations', body: body(1, { rateOverrideReason: 'Regular guest' }) }), 201);

@@ -8,6 +8,7 @@
 // Only actions the user may perform should be passed in; the server enforces permissions on every request regardless.
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { zoomFactor } from '@/lib/zoom';
@@ -49,6 +50,30 @@ export function RowEditButton({ label, onClick }: { label: string; onClick: () =
     >
       <Icon name="edit" className="h-4 w-4" />
     </button>
+  );
+}
+
+// The row's actions as icon buttons side by side instead of the "more" menu (owner request 2026-12-22 on the guests
+// list: "remove 3 dots and shows edit and view icons"). Each button is named by its action (shown on hover too); the
+// group is named by `label` ("Actions for guest Meera").
+export function RowIconActions({ label, actions }: { label: string; actions: RowAction[] }) {
+  const look = 'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-100 bg-white shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800';
+  return (
+    <div role="group" aria-label={label} className="inline-flex items-center gap-1.5">
+      {actions.map((action) => {
+        const tone = TONES[action.tone ?? 'slate'];
+        const icon = <Icon name={action.icon} className="h-[18px] w-[18px]" />;
+        return action.href && !action.disabled ? (
+          <Link key={action.label} href={action.href} aria-label={action.label} title={action.label} className={`${look} ${tone}`}>
+            {icon}
+          </Link>
+        ) : (
+          <button key={action.label} type="button" aria-label={action.label} title={action.label} disabled={action.disabled} onClick={action.onSelect} className={`${look} ${tone}`}>
+            {icon}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

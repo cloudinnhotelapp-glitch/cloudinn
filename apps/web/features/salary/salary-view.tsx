@@ -199,8 +199,14 @@ function Salary({ currentMonth }: { currentMonth: string }) {
 }
 
 // The late deduction's label: with the per-hour rule it names the time cut and the rate (owner request 2026-12-14);
-// a finalized month shows only the rule, as its rate may have changed since.
-function lateDeductionLabel(mode: LateDeductionMode, perHour: string | null, chargedMinutes: number, currency: string): string {
+// a finalized month shows only the rule, as its rate may have changed since. With the day-share rule (owner request
+// 2026-12-22) it names the share and how many late days make one cut, plus the cuts made while the month is open.
+function lateDeductionLabel(mode: LateDeductionMode, perHour: string | null, chargedMinutes: number, currency: string, dayShare: { every: number | null; share: string | null; cuts: number | null }): string {
+  if (mode === 'DAY_SHARE') {
+    if (!dayShare.every || !dayShare.share) return 'Late deduction (day’s pay)';
+    const rule = `${Number(dayShare.share) === 1 ? '1 day’s' : '½ day’s'} pay per ${dayShare.every} late day${dayShare.every === 1 ? '' : 's'}`;
+    return dayShare.cuts === null ? `Late deduction (${rule})` : `Late deduction (${dayShare.cuts} × ${rule})`;
+  }
   if (mode !== 'PER_HOUR') return 'Late deduction';
   return perHour ? `Late deduction (${hoursMinutes(chargedMinutes)} at ${formatMoney(perHour, currency)}/hour)` : 'Late deduction (per hour late)';
 }
@@ -256,7 +262,7 @@ function SalaryDetails({ row, currency, period, monthEnded, onFinalize, onClose 
           <Fact label="Valid working hours" value={hoursMinutes(row.workingMinutes)} />
           <Fact label="Attendance amount" value={formatMoney(statement?.attendanceAmount ?? calculation.attendanceAmount, currency)} />
           <Fact label="Deduction" value={formatMoney(statement?.deduction ?? calculation.deduction, currency)} />
-          <Fact label={lateDeductionLabel(statement?.lateDeductionMode ?? settings.lateDeductionMode, statement ? null : settings.lateDeductionPerHour, calculation.chargedLateMinutes, currency)} value={formatMoney(statement?.lateDeduction ?? calculation.lateDeduction, currency)} />
+          <Fact label={lateDeductionLabel(statement?.lateDeductionMode ?? settings.lateDeductionMode, statement ? null : settings.lateDeductionPerHour, calculation.chargedLateMinutes, currency, statement ? { every: statement.lateCutEveryDays, share: statement.lateCutDayShare, cuts: null } : { every: settings.lateCutEveryDays, share: settings.lateCutDayShare, cuts: calculation.lateCuts })} value={formatMoney(statement?.lateDeduction ?? calculation.lateDeduction, currency)} />
           {SALARY_COMPONENT_FIELDS.map(({ key, percent, label }) => (
             <Fact key={key} label={`${label} (${Number(statement?.[percent] ?? settings[percent])}%)`} value={formatMoney(statement?.[key] ?? calculation.components[key], currency)} />
           ))}

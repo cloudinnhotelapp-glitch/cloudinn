@@ -51,6 +51,9 @@ export const BUSINESS_FEATURES = [
   // All-in-One QR (built 2026-12-10, part of Create Website until then) got its own switch on owner request 2026-12-13
   // ("all in one qr option missing on features"); the owner chose to start it hidden like every new feature.
   { key: 'allInOne', label: 'All-in-One QR', description: 'One QR code for the hotel\'s page of links, menus, and files.', permissions: ['allInOne.manage'] },
+  // Book from Website (owner request 2026-12-21): new, so hidden until the Super Admin allows it for a business. While off,
+  // the website has only the WhatsApp button and the public booking endpoints answer 404.
+  { key: 'websiteBooking', label: 'Book from Website', description: 'Visitors book a room on the hotel website, and the booking is listed in Reservations.', permissions: ['websiteBooking.manage'] },
   // Channel Manager (owner request 2026-12-18): new, so hidden until the Super Admin allows it for a business.
   { key: 'channelManager', label: 'Channel Manager', description: 'One central room inventory for front desk, website, and OTA bookings, with online and direct allocation and availability sync.', permissions: ['channels.view', 'channels.manage'] },
   { key: 'googleBusiness', label: 'Google Business Profile', description: 'The hotel\'s Google profile, reviews, photos, posts, and performance through its own Google account.', permissions: ['googleBusiness.view', 'googleBusiness.manage'] },

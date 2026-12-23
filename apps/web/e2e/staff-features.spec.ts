@@ -266,7 +266,7 @@ test.describe('Attendance', () => {
       await signIn(page, attendance.users[role], location.name);
       await page.goto('/attendance');
       await expect(page.getByRole('heading', { name: 'Attendance', level: 1 })).toBeVisible();
-      await expect(page.getByTestId('attendance-status')).toContainText('Not Checked In');
+      await expect(page.getByTestId('attendance-status')).toContainText('Not Punched In');
       await expect(page.locator('main').getByText(location.name)).toBeVisible();
 
       await punchIn(page).click();
@@ -282,7 +282,7 @@ test.describe('Attendance', () => {
       expect(await fitsWidth(page)).toBe(true);
       await page.getByRole('button', { name: 'Confirm punch in' }).click();
       await expect(page.getByText('Punched in.', { exact: true })).toBeVisible();
-      await expect(page.getByTestId('attendance-status')).toContainText('Checked In');
+      await expect(page.getByTestId('attendance-status')).toContainText('Punched In');
       await expect(punchOut(page)).toBeVisible();
       await expect(punchIn(page)).toHaveCount(0);
       const today = page.getByRole('definition').filter({ hasText: /\d{1,2}:\d{2} [ap]m/i });
@@ -300,7 +300,7 @@ test.describe('Attendance', () => {
       await takePhoto(outPage);
       await outPage.getByRole('button', { name: 'Confirm punch out' }).click();
       await expect(outPage.getByText('Punched out.', { exact: true })).toBeVisible();
-      await expect(outPage.getByTestId('attendance-status')).toContainText('Checked Out');
+      await expect(outPage.getByTestId('attendance-status')).toContainText('Punched Out');
       await expect(outPage.getByText('Your attendance for today is complete.')).toBeVisible();
       await expect(punchIn(outPage)).toHaveCount(0);
       await expect(punchOut(outPage)).toHaveCount(0);
@@ -321,10 +321,17 @@ test.describe('Attendance', () => {
     await expect(totals).toContainText('Total Hours');
     await expect(totals).toContainText('Present Days');
 
+    // The colour key sits above the calendar (owner request 2026-12-22 "move these to top of calendar").
+    const legendBox = (await page.getByRole('list', { name: 'Legend' }).boundingBox())!;
+    const daysBox = (await page.getByRole('group', { name: 'Days of the month' }).boundingBox())!;
+    expect(legendBox.y + legendBox.height).toBeLessThanOrEqual(daysBox.y);
+
     const day = page.getByRole('button', { name: new RegExp(`: (Present|Late)$`) }).first();
     await day.click();
     const details = page.getByTestId('attendance-day');
-    await expect(details).toContainText('Check-in');
+    // Attendance says punch-in and punch-out (owner request 2026-12-22 "for attendance case use punchin punchout terms").
+    await expect(details).toContainText('Punch-in');
+    await expect(details).not.toContainText('Check-in');
     await details.getByRole('button', { name: 'View photo' }).click();
     await expect(details.getByRole('img', { name: 'Attendance photo' })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('my-attendance-calendar.png'), fullPage: true });
@@ -389,6 +396,13 @@ test.describe('Attendance', () => {
     const context = await deviceAt(browser, AT_FIRST);
     const manager = await context.newPage();
     await signIn(manager, attendance.users.MANAGER, location.name);
+    // Managers have Attendance but no My Attendance menu (owner request 2026-12-22): the Attendance page shows the same history.
+    const managerNav = manager.getByRole('navigation', { name: 'Main' });
+    await expect(managerNav.getByRole('link', { name: 'Attendance', exact: true })).toBeVisible();
+    await expect(managerNav.getByRole('link', { name: 'My Attendance', exact: true })).toHaveCount(0);
+    // Attendance sits right under the Dashboard, with no Staff section to open (owner request 2026-12-22).
+    await expect(managerNav.getByRole('group', { name: 'Staff', exact: true })).toHaveCount(0);
+    expect(await managerNav.getByRole('link').evaluateAll((links) => links.slice(0, 2).map((link) => link.getAttribute('href')))).toEqual(['/dashboard', '/attendance']);
     // The fixture's staff all joined today, so they have no past absences: two are added to the real answer to show the table.
     await manager.route('**/api/v1/attendance/management?**', async (route) => {
       const response = await route.fetch();
@@ -401,14 +415,20 @@ test.describe('Attendance', () => {
     await manager.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Staff Management' }).getByRole('link', { name: 'Staff Attendance', exact: true }).click();
     // One table of everybody's day: records, absences, leave, and who is not in yet (owner reference 2026-12-21).
     const table = manager.getByRole('table', { name: 'Staff attendance' });
-    await expect(table.getByRole('columnheader')).toHaveText(['Staff ID', 'Name', 'Department', 'Date', 'Check-in', 'Check-out', 'Hours', 'Status', 'Actions']);
+    await expect(table.getByRole('columnheader')).toHaveText(['Staff ID', 'Name', 'Department', 'Date', 'Punch-in', 'Punch-out', 'Hours', 'Status', 'Actions']);
     const row = table.getByRole('row').filter({ hasText: 'RECEPTIONIST User' }).filter({ hasNotText: 'Absent' }).first();
     await expect(row).toContainText(/Present|On duty/);
     // Somebody who has not punched in today is not in yet, and never "Absent" before the day is over.
     await expect(table.getByRole('row').filter({ hasText: 'Late Riser' })).toContainText('Not in yet');
     const figures = manager.getByRole('group', { name: 'Attendance figures' });
-    await expect(figures.getByTestId('staff-stat')).toHaveCount(4);
-    await expect(figures).toContainText('Not in yet');
+    // Total staff, Present, Absent, Late, and Attendance rate (owner request 2026-12-22 "display present absent late");
+    // today the Absent figure counts who is not in yet, and says so.
+    await expect(figures.getByTestId('staff-stat')).toHaveCount(5);
+    const absentTile = figures.getByTestId('staff-stat').filter({ hasText: 'Absent' });
+    await expect(absentTile).toContainText('Not in yet');
+    await expect(absentTile.locator('dd')).toHaveText(/^[1-9]\d*$/);
+    await expect(figures.getByTestId('staff-stat').filter({ hasText: 'Late' }).locator('dd')).toHaveText(/^\d+$/);
+    await expect(figures.getByTestId('staff-stat').filter({ hasText: 'Present' }).locator('dd')).toHaveText(/^[1-9]\d*$/);
     // The row's menu opens the full record with its photo.
     await row.getByRole('button', { name: /^Actions for RECEPTIONIST User/ }).click();
     await manager.getByRole('menuitem', { name: 'View details' }).click();
@@ -426,6 +446,18 @@ test.describe('Attendance', () => {
     await expect(manager.locator('#manage-user option', { hasText: 'ADMIN User' })).toHaveCount(0);
     await manager.locator('#manage-user').selectOption({ label: 'MANAGER User' });
     await expect(table.getByRole('row').filter({ hasText: 'RECEPTIONIST User' }).filter({ hasNotText: 'Absent' })).toHaveCount(0);
+    // Managers (and Admins) enter attendance by hand, never their own (owner request 2026-12-22). Nothing is saved here,
+    // so the shared fixture stays the same between runs; the API test saves entries.
+    await manager.getByRole('button', { name: 'Add attendance' }).click();
+    const manual = manager.getByRole('dialog', { name: 'Add attendance' });
+    await expect(manual).toContainText('manual entry');
+    await expect(manual.locator('#manual-user option', { hasText: 'RECEPTIONIST User' })).toHaveCount(1);
+    await expect(manual.locator('#manual-user option', { hasText: 'MANAGER User' })).toHaveCount(0);
+    await manual.getByRole('button', { name: 'Add attendance' }).click();
+    await expect(manual).toContainText('Choose a staff member.');
+    await expect(manual).toContainText('Enter the punch-in time.');
+    await manual.getByRole('button', { name: 'Cancel' }).click();
+    await expect(manual).toHaveCount(0);
     await context.close();
 
     const other = await deviceAt(browser, AT_FIRST);
@@ -519,7 +551,7 @@ test.describe('Attendance', () => {
     await expect(page.getByLabel('Camera')).toBeVisible();
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByLabel('Camera')).toHaveCount(0);
-    await expect(page.getByTestId('attendance-status')).toContainText('Not Checked In');
+    await expect(page.getByTestId('attendance-status')).toContainText('Not Punched In');
     await closeCameraDevice(context);
   });
 
@@ -842,6 +874,60 @@ test.describe('Salary', () => {
     await expect(card.getByText('Time late', { exact: true }).locator('..')).toContainText(/\d+h \d{2}m/);
     await expect(card.getByText(/^Late deduction \(\d+h \d{2}m at ₹60\.00\/hour\)$/)).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('salary-late-card.png'), fullPage: true });
+  });
+
+  // Proves the day's-pay late rule can be chosen (owner request 2026-12-22 "late days = day's salary"): the amount field gives
+  // way to "late days for one cut" and "each cut", the hint explains it, the values read back after a reload, and the salary
+  // card names the rule. The arithmetic is covered by the API tests.
+  test("sets the late deduction as a day's pay per late days", async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { office } = fixture();
+    const name = `${office.users.RECEPTIONIST.role} User`;
+    await signIn(page, office.users.ADMIN, office.locations[0]!.name);
+    await page.goto('/staff-management/settings?tab=basic-salary');
+    const panel = page.getByRole('region', { name: 'Basic Salary' });
+    await page.getByRole('button', { name: 'Set salary', exact: true }).click();
+    await panel.locator('#salary-staff').selectOption({ label: name });
+    await panel.locator('#salary-base').fill('26000');
+    await panel.getByLabel('Late deduction', { exact: true }).selectOption('DAY_SHARE');
+    await expect(panel.getByLabel(/^Late deduction per /)).toHaveCount(0);
+    await expect(panel.getByLabel('Late days for one cut')).toHaveValue('3');
+    await expect(panel.getByLabel('Each cut')).toHaveValue('0.50');
+    await expect(panel.getByTestId('salary-late-hint')).toContainText('every 3 late days cut half a day’s pay (the monthly salary ÷ the expected working days)');
+    // A wrong number is refused next to the form before anything is sent.
+    await panel.getByLabel('Late days for one cut').fill('0');
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(panel.getByText('Enter how many late days make one cut, from 1 to 31.')).toBeVisible();
+    await panel.getByLabel('Late days for one cut').fill('2');
+    await panel.getByLabel('Each cut').selectOption({ label: 'A full day’s pay' });
+    await panel.getByLabel('Late days allowed').fill('1');
+    await expect(panel.getByTestId('salary-late-hint')).toContainText('every 2 late days cut a full day’s pay');
+    await page.screenshot({ path: testInfo.outputPath('salary-late-day-share.png'), fullPage: true });
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText(`Salary saved for ${name}.`)).toBeVisible();
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Set salary', exact: true }).click();
+    await panel.locator('#salary-staff').selectOption({ label: name });
+    await expect(panel.getByLabel('Late deduction', { exact: true })).toHaveValue('DAY_SHARE');
+    await expect(panel.getByLabel('Late days for one cut')).toHaveValue('2');
+    await expect(panel.getByLabel('Each cut')).toHaveValue('1.00');
+    await expect(panel.getByLabel('Late days allowed')).toHaveValue('1');
+
+    await page.goto('/salary');
+    await page.getByRole('button', { name: `Details for ${name}` }).click();
+    const card = page.getByRole('region', { name: `Salary details: ${name}` });
+    await expect(card.getByText(/^Late deduction \(\d+ × 1 day’s pay per 2 late days\)$/)).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('salary-late-day-share-card.png'), fullPage: true });
+
+    // The Salary Report shows the late deduction with its rule (owner request 2026-12-22).
+    await page.goto('/salary/report');
+    const report = page.getByRole('table', { name: 'Salary report' });
+    await expect(report.getByRole('columnheader', { name: 'Late deduction', exact: true })).toBeVisible();
+    const cell = report.getByRole('row').filter({ hasText: name }).getByTestId('salary-late-deduction');
+    await expect(cell).toContainText(/₹[\d,]+\.\d{2}/);
+    await expect(cell).toContainText(/^.*\d+ × 1 day per 2 late$/);
+    await page.screenshot({ path: testInfo.outputPath('salary-report-late.png'), fullPage: true });
   });
 
   // Proves a Manager has access, and a Receptionist has neither the link nor the data.

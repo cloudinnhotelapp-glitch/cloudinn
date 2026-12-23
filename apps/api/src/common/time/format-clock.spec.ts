@@ -1,5 +1,5 @@
 // Unit tests for the 12-hour clock used wherever a time is shown (owner request 2026-12-12: "time use 12hr site wide").
-import { formatClock, formatClockRange } from '@hms/shared';
+import { formatClock, formatClockRange, shiftLabel } from '@hms/shared';
 
 describe('formatClock', () => {
   it('writes a 24-hour time on the 12-hour clock', () => {
@@ -26,5 +26,15 @@ describe('formatClock', () => {
 
   it('writes a range', () => {
     expect(formatClockRange('13:00', '17:30')).toBe('1:00 pm–5:30 pm');
+  });
+});
+
+// A shift's name is followed by "shift" only once (owner report 2026-12-22, "Night shift shift").
+describe('shiftLabel', () => {
+  it('adds "shift" unless the name already ends with it', () => {
+    expect(shiftLabel('Night')).toBe('Night shift');
+    expect(shiftLabel('Night shift')).toBe('Night shift');
+    expect(shiftLabel('Day Shift ')).toBe('Day Shift');
+    expect(shiftLabel('Shiftwork')).toBe('Shiftwork shift');
   });
 });

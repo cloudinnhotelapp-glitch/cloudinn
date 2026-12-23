@@ -31,11 +31,11 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
   const features = page.getByRole('list', { name: 'Features' });
   const enquiries = features.getByRole('switch', { name: 'Enquiries' });
   await expect(enquiries).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByTestId('features-summary')).toHaveText('5 features switched off (5 new, not allowed yet).');
+  await expect(page.getByTestId('features-summary')).toHaveText('6 features switched off (6 new, not allowed yet).');
   // New features start hidden until allowed per business (owner request 2026-12-12): Refer & Earn and the AI Assistant
   // (hidden by default, owner "yes" 2026-12-12).
   await expect(page.getByText('New features are hidden from every business until you switch them on here for that business.')).toBeVisible();
-  await expect(features.getByText('New', { exact: true })).toHaveCount(5);
+  await expect(features.getByText('New', { exact: true })).toHaveCount(6);
   // All-in-One QR has its own switch (owner request 2026-12-13), hidden until allowed.
   await expect(features.getByRole('switch', { name: 'All-in-One QR' })).toHaveAttribute('aria-checked', 'false');
   // So does the Channel Manager (added 2026-12-18).
@@ -51,7 +51,7 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
   await expect(page.getByRole('button', { name: 'Save features' })).toBeDisabled();
   await enquiries.click();
   await expect(enquiries).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByTestId('features-summary')).toHaveText('6 features switched off (5 new, not allowed yet).');
+  await expect(page.getByTestId('features-summary')).toHaveText('7 features switched off (6 new, not allowed yet).');
   await page.getByRole('button', { name: 'Save features' }).click();
   const confirm = page.getByRole('dialog', { name: `Save features for ${featureSwitches.businessName}?` });
   await expect(confirm.getByRole('list', { name: 'Changes' })).toHaveText('Switch off: Enquiries');
@@ -61,7 +61,7 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
   // Saved: still off after a reload.
   await page.reload();
   await expect(page.getByRole('list', { name: 'Features' }).getByRole('switch', { name: 'Enquiries' })).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByTestId('features-summary')).toHaveText('6 features switched off (5 new, not allowed yet).');
+  await expect(page.getByTestId('features-summary')).toHaveText('7 features switched off (6 new, not allowed yet).');
 
   // The business's Admin no longer has Enquiries in the menu; Guests (not switchable) is still there.
   const admin = featureSwitches.users.ADMIN;
@@ -75,6 +75,22 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
   const menu = adminPage.getByRole('navigation');
   await expect(menu.getByRole('link', { name: 'Guests' }).first()).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Enquiries' })).toHaveCount(0);
+  // A Pro feature the business does not have stays in the menu with PRO and a lock, and opens the upgrade message instead
+  // of the page (owner request 2026-12-22); the Channel Manager starts hidden for every business.
+  await expect(menu.getByRole('link', { name: 'Channel Manager' })).toHaveCount(0);
+  const lockedChannels = menu.getByRole('button', { name: 'Channel Manager (Pro feature, locked)' });
+  await expect(lockedChannels).toBeVisible();
+  await expect(lockedChannels.getByTestId('pro-tag')).toHaveText(/Pro$/);
+  await adminPage.getByRole('navigation', { name: 'Main' }).screenshot({ path: testInfo.outputPath('pro-locked-menu.png') });
+  await lockedChannels.click();
+  const upgrade = adminPage.getByRole('dialog', { name: 'Upgrade to Pro' });
+  await expect(upgrade.getByTestId('pro-upgrade-message')).toContainText('Channel Manager is a Pro feature');
+  await adminPage.screenshot({ path: testInfo.outputPath('pro-locked-upgrade.png') });
+  await upgrade.getByRole('button', { name: 'View subscription' }).click();
+  await expect(adminPage).toHaveURL(/\/my-subscription$/);
+  // The AI Assistant (hidden by default) keeps its button, locked, with the same message.
+  await adminPage.getByTestId('assistant-launcher-locked').click();
+  await expect(adminPage.getByRole('dialog', { name: 'Upgrade to Pro' }).getByTestId('pro-upgrade-message')).toContainText('AI Assistant is a Pro feature');
   await adminContext.close();
 
   // Invoices are generated from the subscription payment (owner request 2026-12-09: "no need seperate invoice menu invoice

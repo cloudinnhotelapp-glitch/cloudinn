@@ -19,6 +19,10 @@ export type DocumentFiles = (File | null)[];
 // The files really chosen, in box order.
 export const chosenFiles = (files: DocumentFiles): File[] => files.filter((file): file is File => file !== null);
 
+// The chosen files with the side of the box each came from (front and back boxes only; extra files have none).
+export const filesWithSides = (files: DocumentFiles, sides: boolean): { file: File; side: 'FRONT' | 'BACK' | null }[] =>
+  files.flatMap((file, index) => (file ? [{ file, side: sides && index === 0 ? ('FRONT' as const) : sides && index === 1 ? ('BACK' as const) : null }] : []));
+
 const same = (a: File, b: File | null) => b !== null && a.name === b.name && a.size === b.size;
 
 export interface DocumentUploadProps {

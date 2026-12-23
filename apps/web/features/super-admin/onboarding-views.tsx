@@ -24,6 +24,7 @@ import {
   type BusinessApplicationRow,
   type BusinessApplicationSetup,
   type BusinessApplicationStatus,
+  formatClock,
 } from '@hms/shared';
 import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
@@ -391,7 +392,7 @@ function SubmittedDetails({ app: a }: { app: BusinessApplicationDetail }) {
     f.stayTimingPolicy === 'TWENTY_FOUR_HOURS'
       ? 'Arrival time (24 hours)'
       : f.checkInTime && f.checkOutTime
-        ? `Fixed: check-in ${f.checkInTime}, check-out ${f.checkOutTime}`
+        ? `Fixed: check-in ${formatClock(f.checkInTime)}, check-out ${formatClock(f.checkOutTime)}`
         : '—';
   const sections: { title: string; rows: [string, ReactNode][] }[] = [
     {

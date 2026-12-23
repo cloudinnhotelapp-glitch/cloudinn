@@ -54,7 +54,7 @@ test('the business forms show their required fields first, in one box', async ({
   // Fields in the required box are white so they stand out (owner request 2026-12-18).
   const guestBox = page.getByRole('dialog', { name: 'Add guest' }).getByTestId('required-fields');
   await expect(guestBox.getByLabel('Full name')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-  await expect(guestBox.getByLabel('Address', { exact: true })).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(guestBox.getByLabel(/^Address( \*)?$/)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await page.getByRole('dialog', { name: 'Add guest' }).getByRole('button', { name: 'Cancel' }).click();
 
   await page.goto('/staff-management');

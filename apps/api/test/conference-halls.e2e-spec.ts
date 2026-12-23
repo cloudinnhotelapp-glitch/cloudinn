@@ -134,6 +134,8 @@ describe('Conference halls (e2e)', () => {
     });
     expect(created.bookingNumber).toMatch(/^CH-\d{4,}$/);
     expect(created.property.locationName).toBe(tenant.locations[0]!.name);
+    // No logo uploaded, so the hall bill prints none (owner request 2026-12-22 "add business logo to all invoices").
+    expect(created.property.logoUpdatedAt).toBeNull();
     expect(created.createdBy).toBeTruthy();
     expect((await as('RECEPTIONIST').get('/conference-hall-bookings/pricing').expect(200)).body).toEqual({ taxRatePercent: '12.00', currencyCode: 'INR', today });
 

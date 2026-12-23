@@ -243,7 +243,7 @@ function CheckInForm({ preview, reload }: { preview: CheckInPreview; reload: () 
 
           <Step number={3} title="Stay">
             <div className="mb-4">
-              <CheckInOptionsFields value={options} onChange={setOptions} hourly={Boolean(r.hourly)} canComplimentary={canGiveRate} />
+              <CheckInOptionsFields value={options} onChange={setOptions} hourly={Boolean(r.hourly)} />
             </div>
             <div className="ui-table-wrap mb-4">
               <table className="ui-table" aria-label="Guests per room">

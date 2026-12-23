@@ -200,17 +200,19 @@ describe('Check-in and check-out import and export (e2e)', () => {
 
     const inHouse = (await getText(sessions.MANAGER, '/data-transfer/in-house/export').expect(200)).body as string;
     const rows = inHouse.replace(/^﻿/, '').trim().split('\r\n');
-    expect(rows[0]).toBe('Booking no.,GRC no.,Guest name,Phone,Room,Room type,Checked in,Due out,Adults,Children,Type,Status');
+    expect(rows[0]).toBe('Booking no.,GRC no.,Guest name,Phone,Room,Room type,Checked in,Due out,Adults,Children,Rate per night,Type,Status');
     expect(rows).toHaveLength(2);
-    expect(rows[1]).toMatch(new RegExp(`^[A-Z0-9]+-R[1-9]\\d*,[A-Z0-9-]+-\\d{4}-\\d{4}/\\d+,Now ${s},\\+91 90000 00009,102,Deluxe,${today} \\d{2}:\\d{2},${d(2)},1,0,Walk-in,In house$`));
+    expect(rows[1]).toMatch(new RegExp(`^[A-Z0-9]+-R[1-9]\\d*,[A-Z0-9-]+-\\d{4}-\\d{4}/\\d+,Now ${s},\\+91 90000 00009,102,Deluxe,${today} \\d{2}:\\d{2},${d(2)},1,0,\\d+\\.\\d{2},Walk-in,In house$`));
   });
 
-  // Proves the in-house list is export only, the stays template has CloudMyHotel's headers, and Receptionists have no access.
+  // Proves the stays and in-house templates have CloudMyHotel's headers (the in-house list can be imported too, owner
+  // request 2026-12-22), and Receptionists have no access.
   it('limits templates, imports, and access', async () => {
     const template = (await getText(sessions.ADMIN, '/data-transfer/stays/template').expect(200)).body as string;
     expect(template.replace(/^﻿/, '').split('\r\n')[0]).toContain('Guest name,Phone,Email,ID type,ID number,Room,Check-in date,Check-out date');
-    await getText(sessions.ADMIN, '/data-transfer/in-house/template').expect(400);
-    await upload(sessions.ADMIN, 'in-house', 'Guest name\nA', true).expect(400);
+    const inHouseTemplate = (await getText(sessions.ADMIN, '/data-transfer/in-house/template').expect(200)).body as string;
+    expect(inHouseTemplate.replace(/^﻿/, '').split('\r\n')[0]).toContain('Guest name,Phone,Room,Room type,Checked in,Due out,Adults,Children,Rate per night');
+    await upload(sessions.RECEPTIONIST, 'in-house', 'Guest name\nA', true).expect(403);
     await getText(sessions.RECEPTIONIST, '/data-transfer/stays/export').expect(403);
     await getText(sessions.RECEPTIONIST, '/data-transfer/in-house/export').expect(403);
     await upload(sessions.RECEPTIONIST, 'stays', csv, true).expect(403);

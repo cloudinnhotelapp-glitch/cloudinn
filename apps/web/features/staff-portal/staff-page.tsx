@@ -41,6 +41,7 @@ const TILE_TONES = {
   green: { tile: 'border-emerald-100 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/40', icon: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900 dark:text-emerald-200' },
   orange: { tile: 'border-orange-100 bg-orange-50/60 dark:border-orange-900 dark:bg-orange-950/40', icon: 'bg-orange-100 text-orange-600 dark:bg-orange-900 dark:text-orange-200' },
   violet: { tile: 'border-violet-100 bg-violet-50/60 dark:border-violet-900 dark:bg-violet-950/40', icon: 'bg-violet-100 text-violet-600 dark:bg-violet-900 dark:text-violet-200' },
+  red: { tile: 'border-red-100 bg-red-50/60 dark:border-red-900 dark:bg-red-950/40', icon: 'bg-red-100 text-red-600 dark:bg-red-900 dark:text-red-200' },
 } as const;
 
 // One figure: a round icon, the value, its name, and an optional small note.

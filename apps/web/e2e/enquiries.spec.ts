@@ -131,6 +131,10 @@ test('records an enquiry, reminds when it is due, and follows it up on WhatsApp 
   await expect(panel).toContainText(`for ${shown(day(10))}`);
   await expect(panel).not.toContainText('Anil Menon');
   await page.screenshot({ path: testInfo.outputPath('enquiry-bell.png') });
+  // The close button closes the panel (owner request 2026-12-22).
+  await panel.getByRole('button', { name: 'Close enquiry follow-ups' }).click();
+  await expect(panel).toHaveCount(0);
+  await bell.click();
   await panel.getByRole('button', { name: 'Send WhatsApp to Priya Nair' }).click();
   const send = page.getByRole('dialog', { name: 'Send to Priya Nair on WhatsApp' });
   await expect(send.getByTestId('enquiry-whatsapp-message')).toContainText('Dear Priya Nair,');

@@ -248,6 +248,12 @@ enum NumberSequenceKind {
 }
 
 /// Type of identity document a guest provides.
+/// Which side of the ID a file shows (owner request 2026-12-22), from the box it was chosen in.
+enum GuestDocumentSide {
+  FRONT
+  BACK
+}
+
 enum GuestDocumentType {
   /// Aadhaar card (India), added 2026-11-19.
   AADHAAR
@@ -309,6 +315,8 @@ enum AttendanceCheckOutPolicy {
 enum AttendanceSource {
   PUNCH
   CORRECTION
+  /// Entered by an Admin or Manager on the Manage page.
+  MANUAL
 }
 
 /// What an attendance correction request is about.
@@ -824,24 +832,42 @@ model Floor {
 }
 
 /// Stores one room category of a location, with default capacity and rates for new rooms.
+/// AC or Non-AC room type (owner request 2026-12-22 "add ac/non-ac and bed type in room management").
+enum RoomCooling {
+  AC
+  NON_AC
+}
+
+/// The bed of a room type (owner request 2026-12-22).
+enum RoomBedType {
+  SINGLE
+  DOUBLE
+  QUEEN
+  KING
+  TWIN
+}
+
 model RoomType {
-  id                  String    @id @default(uuid(7)) @db.Uuid
-  businessId          String    @db.Uuid
-  locationId          String    @db.Uuid
-  name                String    @db.VarChar(80)
-  description         String?   @db.VarChar(500)
-  defaultCapacity     Int       @default(2)
-  defaultStandardRate Decimal   @db.Decimal(12, 2)
-  defaultExtraBedRate Decimal   @default(0) @db.Decimal(12, 2)
+  id                  String       @id @default(uuid(7)) @db.Uuid
+  businessId          String       @db.Uuid
+  locationId          String       @db.Uuid
+  name                String       @db.VarChar(80)
+  description         String?      @db.VarChar(500)
+  defaultCapacity     Int          @default(2)
+  defaultStandardRate Decimal      @db.Decimal(12, 2)
+  defaultExtraBedRate Decimal      @default(0) @db.Decimal(12, 2)
   /// Hourly booking (owner request 2026-12-10): the price of the first 3 hours (the minimum) and of each further hour.
   /// Both empty = the room type cannot be booked by the hour.
-  hourlyBaseRate      Decimal?  @db.Decimal(12, 2)
-  hourlyExtraRate     Decimal?  @db.Decimal(12, 2)
-  isActive            Boolean   @default(true)
+  hourlyBaseRate      Decimal?     @db.Decimal(12, 2)
+  hourlyExtraRate     Decimal?     @db.Decimal(12, 2)
+  /// AC or Non-AC, and the bed (owner request 2026-12-22); empty until set. Every room of the type shares them.
+  cooling             RoomCooling?
+  bedType             RoomBedType?
+  isActive            Boolean      @default(true)
   /// Set when the room type is deleted: it moves to the Archived list until it is deleted permanently.
-  archivedAt          DateTime? @db.Timestamptz(3)
-  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
+  archivedAt          DateTime?    @db.Timestamptz(3)
+  createdAt           DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime     @updatedAt @db.Timestamptz(3)
 
   location Location @relation(fields: [locationId, businessId], references: [id, businessId])
   rooms    Room[]
@@ -955,22 +981,24 @@ model Guest {
 
 /// Stores metadata for one uploaded guest identity file; the file itself lives in private storage, never in PostgreSQL.
 model GuestDocument {
-  id               String            @id @default(uuid(7)) @db.Uuid
-  businessId       String            @db.Uuid
-  guestId          String            @db.Uuid
+  id               String             @id @default(uuid(7)) @db.Uuid
+  businessId       String             @db.Uuid
+  guestId          String             @db.Uuid
   /// Location where the file was uploaded (for location authorization and audit).
-  locationId       String            @db.Uuid
+  locationId       String             @db.Uuid
   documentType     GuestDocumentType
+  /// Front or back of the ID (empty for files uploaded before 2026-12-22 or chosen as extra files).
+  side             GuestDocumentSide?
   /// Randomized private object key; never derived from the guest's name or the original file name.
-  storageKey       String            @unique @db.VarChar(255)
-  originalFileName String            @db.VarChar(255)
-  contentType      String            @db.VarChar(100)
+  storageKey       String             @unique @db.VarChar(255)
+  originalFileName String             @db.VarChar(255)
+  contentType      String             @db.VarChar(100)
   sizeBytes        Int
-  sha256           String?           @db.Char(64)
-  uploadedByUserId String            @db.Uuid
-  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  sha256           String?            @db.Char(64)
+  uploadedByUserId String             @db.Uuid
+  createdAt        DateTime           @default(now()) @db.Timestamptz(3)
   /// Soft deletion keeps the record for audit purposes.
-  deletedAt        DateTime?         @db.Timestamptz(3)
+  deletedAt        DateTime?          @db.Timestamptz(3)
 
   guest      Guest        @relation(fields: [guestId, businessId], references: [id, businessId])
   location   Location     @relation(fields: [locationId, businessId], references: [id, businessId])
@@ -1164,6 +1192,7 @@ model Stay {
   @@unique([id, locationId])
   @@unique([reservationRoomId, locationId])
   @@index([locationId, status])
+  @@index([locationId, checkedOutAt])
   @@map("stays")
 }
 
@@ -1316,6 +1345,7 @@ model Bill {
   @@unique([id, locationId])
   @@unique([stayId, locationId])
   @@unique([businessId, billNumber])
+  @@index([locationId, finalizedAt])
   @@map("bills")
 }
 
@@ -1340,6 +1370,7 @@ model CreditNote {
 
   @@unique([businessId, creditNoteNumber])
   @@index([billId])
+  @@index([locationId, createdAt])
   @@map("credit_notes")
 }
 
@@ -1412,6 +1443,7 @@ model Payment {
   @@index([reservationId])
   @@index([refundsPaymentId])
   @@index([billId])
+  @@index([locationId, receivedAt])
   @@map("payments")
 }
 
@@ -1617,6 +1649,9 @@ model SalaryStatement {
   /// The total time late over the late days, in minutes, and the rule used for the late deduction (PER_DAY or PER_HOUR).
   lateMinutes         Int      @default(0)
   lateDeductionMode   String   @default("PER_DAY") @db.VarChar(10)
+  /// The DAY_SHARE rule in effect for the month; empty for the other late rules.
+  lateCutEveryDays    Int?
+  lateCutDayShare     Decimal? @db.Decimal(3, 2)
   salaryType          String   @default("MONTHLY") @db.VarChar(10)
   paidLeaveDays       Int      @default(0)
   /// Amounts the month's percentages produced: DA and allowance added; ESI, PF, and advance deducted (never below zero).
@@ -1972,6 +2007,10 @@ model StaffSalary {
   lateDeductionMode    String              @default("PER_DAY") @db.VarChar(10)
   /// Amount per hour late, used by PER_HOUR; empty = lateness does not affect salary.
   lateDeductionPerHour Decimal?            @db.Decimal(12, 2)
+  /// DAY_SHARE: every lateCutEveryDays late days (after the allowed ones) cut lateCutDayShare of a day's pay (0.5 = half
+  /// a day, 1 = a full day). A day's pay is the monthly salary over the expected working days, or the daily wage.
+  lateCutEveryDays     Int                 @default(3)
+  lateCutDayShare      Decimal             @default(0.5) @db.Decimal(3, 2)
   /// "MONTHLY" (baseSalary is the month's salary) or "DAILY" (baseSalary is the pay per paid day).
   salaryType           String              @default("MONTHLY") @db.VarChar(10)
   /// Earlier fixed monthly amounts; no longer used since the percentages below (kept, never dropped).

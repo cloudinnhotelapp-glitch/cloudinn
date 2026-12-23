@@ -90,4 +90,10 @@ test('pops up advance bookings 2 days before check-in and sends the guest a What
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+
+  // Once the last guest has been reminded, the tab is gone (owner request 2026-12-22 "only show if any arrivals reminders there").
+  await panel.getByRole('button', { name: `Send arrival reminder to ${inTwoDays.guestName}` }).click();
+  await page.getByRole('dialog', { name: `Send to ${inTwoDays.guestName} on WhatsApp` }).getByRole('button', { name: 'Open WhatsApp' }).click();
+  await expect(page.getByText(`Arrival reminder sent to ${inTwoDays.guestName}.`)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Arrival reminders/ })).toHaveCount(0);
 });

@@ -446,7 +446,7 @@ export class ChannelBookingService {
 }
 
 // Finds the guest by email, then phone, within the business; otherwise adds a new guest.
-async function findOrCreateGuest(tx: Prisma.TransactionClient, businessId: string, guest: ChannelGuestDto): Promise<string> {
+export async function findOrCreateGuest(tx: Prisma.TransactionClient, businessId: string, guest: Pick<ChannelGuestDto, 'fullName' | 'email' | 'phone'>): Promise<string> {
   const email = guest.email?.trim().toLowerCase() || null;
   const phone = guest.phone?.trim() || null;
   const found =
@@ -459,7 +459,7 @@ async function findOrCreateGuest(tx: Prisma.TransactionClient, businessId: strin
 
 // The business's first active Admin: reservations need a creating user, and channel bookings are made on the business's
 // behalf. The audit entry (actor SYSTEM, with the channel) records who really made it.
-async function ownerUserId(tx: Prisma.TransactionClient, businessId: string): Promise<string> {
+export async function ownerUserId(tx: Prisma.TransactionClient, businessId: string): Promise<string> {
   const admin =
     (await tx.businessUser.findFirst({ where: { businessId, role: 'ADMIN', status: 'ACTIVE' }, orderBy: { createdAt: 'asc' }, select: { id: true } })) ??
     (await tx.businessUser.findFirst({ where: { businessId, role: 'ADMIN' }, orderBy: { createdAt: 'asc' }, select: { id: true } }));

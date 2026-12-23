@@ -73,7 +73,7 @@ export async function verifyVideoFile(file: DiskUploadedFile | undefined): Promi
   const extension = name.includes('.') ? name.slice(name.lastIndexOf('.')) : '';
   if (!detected || !Object.values(VIDEO_EXTENSIONS).some((list) => list.includes(extension))) throw new BadRequestException([VIDEO_ONLY]);
   if (!VIDEO_EXTENSIONS[detected].includes(extension) || !VIDEO_BROWSER_TYPES[detected].includes(file.mimetype.toLowerCase())) {
-    throw new BadRequestException(['The file’s content does not match its name or type. Upload the original MP4 or WebM file.']);
+    throw new BadRequestException(['The file’s content does not match its file type. Upload the original MP4 or WebM file.']);
   }
   return detected;
 }

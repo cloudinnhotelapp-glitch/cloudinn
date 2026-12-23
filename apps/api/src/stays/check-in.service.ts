@@ -113,8 +113,8 @@ export class CheckInService {
                 {
                   OR: [
                     { reservationNumber: { contains: search, mode: 'insensitive' } },
-                    { guest: { fullName: { contains: search, mode: 'insensitive' } } },
-                    { guest: { phone: { contains: search } } },
+                    // One guest join for both (Prisma joined guests twice; 2026-12-23 load test).
+                    { guest: { OR: [{ fullName: { contains: search, mode: 'insensitive' } }, { phone: { contains: search } }] } },
                   ],
                 },
               ],
@@ -569,13 +569,24 @@ export class CheckInService {
   }
 
   // Returns the printable GRCs of a reservation of the active location (one per checked-in room), with the ID number
-  // masked and no link to any ID file.
+  // masked and no link to any ID file ("Print with ID proofs" reads the guest's files through the documents API).
   async registrationCards(access: ReservationAccess, reservationId: string): Promise<RegistrationCard[]> {
     const row = await this.prisma.reservation.findFirst({
       where: { id: reservationId, ...scopeOf(access), deletedAt: null },
       include: {
         location: {
-          select: { name: true, code: true, address: true, phone: true, timezone: true, currencyCode: true, taxRatePercent: true, standardCheckOutTime: true, business: { select: { name: true } } },
+          select: {
+            name: true,
+            code: true,
+            address: true,
+            phone: true,
+            taxNumber: true,
+            timezone: true,
+            currencyCode: true,
+            taxRatePercent: true,
+            standardCheckOutTime: true,
+            business: { select: { name: true, contactEmail: true, contactPhone: true, logoStorageKey: true, logoUpdatedAt: true } },
+          },
         },
         rooms: {
           include: {
@@ -605,11 +616,17 @@ export class CheckInService {
           locationName: row.location.name,
           locationCode: row.location.code,
           address: row.location.address,
-          phone: row.location.phone,
+          // Printed like the checkout invoice (owner request 2026-12-22): the business's phone when the location has none,
+          // its email, the location's tax number, and the business logo.
+          phone: row.location.phone ?? row.location.business.contactPhone,
+          email: row.location.business.contactEmail,
+          taxNumber: row.location.taxNumber,
+          logoUpdatedAt: row.location.business.logoStorageKey ? (row.location.business.logoUpdatedAt?.toISOString() ?? null) : null,
           timezone: row.location.timezone,
         },
         reservation: { id: row.id, reservationNumber: row.reservationNumber, source: row.source as RegistrationCard['reservation']['source'], walkIn: row.source === 'WALK_IN' },
         guest: {
+          id: row.guestId,
           fullName: card.guestFullName,
           phone: card.phone,
           email: card.email,
@@ -624,6 +641,7 @@ export class CheckInService {
           checkedInAt: r.stay.checkedInAt.toISOString(),
           expectedCheckOutDate: formatDateOnly(r.stay.expectedCheckOutDate),
           expectedCheckOutTime: formatTime(row.checkOutTime) ?? row.location.standardCheckOutTime,
+          checkedOutAt: r.stay.checkedOutAt?.toISOString() ?? null,
           adults: r.stay.adults,
           children: r.stay.children,
           extraBeds: r.stay.extraBeds,

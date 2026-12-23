@@ -51,7 +51,7 @@ const NAV_HREFS = new Set(NAV_GROUPS.flatMap((group) => group.items.flatMap((ite
 
 // Renders the business sidebar; groups the user holds no permission for are left out entirely.
 export function Sidebar({ collapsed, isDesktop, mobileOpen, onCloseMobile, onToggle, ready }: SidebarProps) {
-  const { info, can } = useBusinessSession();
+  const { info, can, locked } = useBusinessSession();
   const t = useT();
   const pathname = usePathname();
   const notify = useNotify();
@@ -98,11 +98,13 @@ export function Sidebar({ collapsed, isDesktop, mobileOpen, onCloseMobile, onTog
   const sections: ShellNavGroup[] = classicNavGroups().map((group) => ({
     title: group.title,
     items: group.items
-      .filter((item) => can(item.permission) && navItemInUse(item, activeLocation))
+      // A Pro menu whose feature the Super Admin switched off stays, locked, for users who would otherwise see it: clicking it
+      // shows the upgrade message (owner request 2026-12-22).
+      .filter((item) => (can(item.permission) || (item.pro === true && locked(item.permission))) && navItemInUse(item, activeLocation) && !(info && item.hiddenForRoles?.includes(info.user.role)))
       .map((item): ShellNavItem => {
         // A main menu keeps only the sub-menus the user may open, and is active when one of them is.
         const children = item.children?.filter((child) => can(child.permission)).map((child): ShellNavItem => ({ ...child, children: undefined, active: isActive(pathname, child.href, child.exact) }));
-        return children ? { ...item, children, active: children.some((child) => child.active) } : { ...item, children: undefined, active: isActive(pathname, item.href, item.exact), ...(item.href === '/inventory' && outOfStock > 0 ? { badge: outOfStock, badgeNote: `${outOfStock} ${outOfStock === 1 ? 'item' : 'items'} out of stock` } : {}) };
+        return children ? { ...item, children, active: children.some((child) => child.active) } : { ...item, children: undefined, active: isActive(pathname, item.href, item.exact), ...(can(item.permission) ? {} : { locked: true }), ...(item.href === '/inventory' && outOfStock > 0 ? { badge: outOfStock, badgeNote: `${outOfStock} ${outOfStock === 1 ? 'item' : 'items'} out of stock` } : {}) };
       })
       .filter((item) => !item.children || item.children.length > 0),
   }));
@@ -123,15 +125,20 @@ export function Sidebar({ collapsed, isDesktop, mobileOpen, onCloseMobile, onTog
   // request 2026-12-04 "default hide this"), then the other sections (owner request 2026-12-04). The Favourites page is not a sidebar entry any more (it stays on
   // the phone bar). Each starred page leaves its own section (and a sub-menu left empty goes too).
   const dashboard = sidebarPages.get('/dashboard');
+  // Managers and Receptionists have Attendance right under the Dashboard, with no Staff section to open (owner request
+  // 2026-12-22 "for managers and receptionist attendance below dashboard no need staff toggle"); a starred one stays in Favourites.
+  const topAttendance = info && (info.user.role === 'MANAGER' || info.user.role === 'RECEPTIONIST') && !starredHrefs.has('/attendance') ? sidebarPages.get('/attendance') : undefined;
+  const topHrefs = topAttendance ? new Set([...TOP_HREFS, '/attendance']) : TOP_HREFS;
+  const topItems = [dashboard, topAttendance].filter((item): item is ShellNavItem => item !== undefined);
   const groups: ShellNavGroup[] = [
-    ...(dashboard ? [{ title: '', items: [dashboard] }] : []),
+    ...(topItems.length > 0 ? [{ title: '', items: topItems }] : []),
     ...(starredItems.length > 0 ? [{ title: 'Favourites', items: starredItems }] : []),
     ...sections
       .map((group) => ({
         title: group.title,
         items: group.items
           .map((item) => (item.children ? { ...item, children: item.children.filter((child) => !starredHrefs.has(child.href)) } : item))
-          .filter((item) => !TOP_HREFS.has(item.href) && (item.children ? item.children.length > 0 : !starredHrefs.has(item.href))),
+          .filter((item) => !topHrefs.has(item.href) && (item.children ? item.children.length > 0 : !starredHrefs.has(item.href))),
       }))
       .filter((group) => group.items.length > 0),
   ];

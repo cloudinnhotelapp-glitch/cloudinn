@@ -429,6 +429,38 @@ test.describe('sidebar and dashboard', () => {
 
   // Proves the Modern sidebar's section headings open and close their group (owner request 2026-12-04, replacing the
   // 2026-11-19 "no section headings"), the choice is remembered after a reload, and the collapsed rail shows every entry.
+  // A search box above the menu finds pages fast (owner request 2026-12-22 "add search bar on left menu to acess menus
+  // fast"): typing filters the pages, Enter opens the first match, Escape clears, Ctrl+K jumps to the box.
+  test('sidebar search finds and opens a page', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signInWithLocation(page, fixture().hotel.users.ADMIN);
+    const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
+    const search = sidebar.getByRole('searchbox', { name: 'Search menu' });
+    await expect(search).toBeVisible();
+    await search.fill('gue');
+    const results = sidebar.getByRole('group', { name: 'Menu search results' });
+    await expect(results.getByRole('link', { name: 'Guests' })).toBeVisible();
+    // The group name is a second line inside the entry, so it lines up with the highlight (owner request 2026-12-22).
+    await expect(results.getByRole('link', { name: 'Guests' })).toContainText('Front Desk');
+    await expect(results.getByRole('link', { name: 'Dashboard' })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('sidebar-search.png') });
+    await search.press('Enter');
+    await expect(page).toHaveURL(/\/guests$/);
+    await expect(search).toHaveValue('');
+    // A group name finds its pages too; clicking a result opens it.
+    await search.fill('front desk');
+    await results.getByRole('link', { name: 'Reservations' }).click();
+    await expect(page).toHaveURL(/\/reservations$/);
+    await search.fill('zzzz');
+    await expect(sidebar).toContainText('No menu matches “zzzz”.');
+    await search.press('Escape');
+    await expect(search).toHaveValue('');
+    await expect(sidebar.getByRole('link', { name: 'Dashboard' })).toBeVisible();
+    await page.locator('body').click({ position: { x: 900, y: 400 } });
+    await page.keyboard.press('Control+k');
+    await expect(search).toBeFocused();
+  });
+
   test('sidebar section headings open and close their group', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInWithLocation(page, fixture().hotel.users.MANAGER);
@@ -589,8 +621,14 @@ test.describe('sidebar and dashboard', () => {
     await expect(page.getByTestId('page-title')).toHaveText('Room Status');
     await expect(page.getByRole('list', { name: 'Status counts' }).filter({ visible: true })).toBeVisible();
     await expect(page.getByTestId(/^room-tile-/).filter({ visible: true }).first()).toBeVisible();
-    // Receptionists keep their own attendance.
-    for (const label of ['Attendance', 'My Attendance']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
+    // Receptionists keep their own attendance; My Attendance left their menu (owner request 2026-12-22), as the Attendance page
+    // shows the same history, but its page still opens.
+    await expect(nav.getByRole('link', { name: 'Attendance', exact: true })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'My Attendance', exact: true })).toHaveCount(0);
+    // Attendance sits right under the Dashboard, with no Staff section to open (owner request 2026-12-22).
+    await expect(nav.getByRole('group', { name: 'Staff', exact: true })).toHaveCount(0);
+    const topLinks = await nav.getByRole('link').evaluateAll((links) => links.slice(0, 2).map((link) => link.getAttribute('href')));
+    expect(topLinks).toEqual(['/dashboard', '/attendance']);
     for (const label of ['Floors', 'Room Types', 'Rooms']) await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0);
     await expect(nav.getByRole('link', { name: 'Property Setup', exact: true })).toHaveCount(0);
     await openPropertyTab(page, 'Room Types');

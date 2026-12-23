@@ -12,7 +12,7 @@
 // Audit entries hold the document type, content type, and size only: never file names, ID numbers, or contents.
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID, createHash } from 'node:crypto';
-import { GUEST_DOCUMENT_MAX_PER_GUEST, type GuestDocumentStoredType, type GuestDocumentSummary, type GuestDocumentType } from '@hms/shared';
+import { GUEST_DOCUMENT_MAX_PER_GUEST, type GuestDocumentStoredType, type GuestDocumentSummary, type GuestDocumentType, type GuestDocumentSide } from '@hms/shared';
 import { AuditLogService } from '../../audit-logs/audit-log.service.js';
 import type { AuditActor } from '../../common/tenancy/property-scope.js';
 import { FILE_STORAGE, type FileStorage } from '../../file-storage/file-storage.js';
@@ -65,6 +65,7 @@ export class GuestDocumentsService {
     documentType: GuestDocumentType,
     file: UploadedFileInput | undefined,
     actor: AuditActor & { businessUserId?: string | null },
+    side: GuestDocumentSide | null = null,
   ): Promise<GuestDocumentSummary> {
     await this.assertGuest(access, guestId);
     const checkedType = verifyUploadedFile(file);
@@ -85,6 +86,7 @@ export class GuestDocumentsService {
             guestId,
             locationId: access.locationId,
             documentType,
+            side,
             storageKey,
             originalFileName: fileName,
             contentType,
@@ -101,7 +103,7 @@ export class GuestDocumentsService {
             action: 'guest_document.uploaded',
             entityType: 'GuestDocument',
             entityId: created.id,
-            metadata: { guestId, documentType, contentType, sizeBytes: content.length },
+            metadata: { guestId, documentType, ...(side ? { side } : {}), contentType, sizeBytes: content.length },
           },
           tx,
         );
@@ -189,6 +191,7 @@ function tooMany(): ConflictException {
 function toSummary(document: {
   id: string;
   documentType: GuestDocumentType;
+  side: GuestDocumentSide | null;
   originalFileName: string;
   contentType: string;
   sizeBytes: number;
@@ -199,6 +202,7 @@ function toSummary(document: {
   return {
     id: document.id,
     documentType: document.documentType,
+    side: document.side,
     fileName: document.originalFileName,
     contentType: document.contentType as GuestDocumentStoredType,
     sizeBytes: document.sizeBytes,

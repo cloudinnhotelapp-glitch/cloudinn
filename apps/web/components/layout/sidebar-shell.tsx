@@ -6,10 +6,13 @@
 // a 24px round toggle on the edge (wide screens). No outer shadow (owner decision). The theme switch, Settings, and Log out
 // are in the top-right profile menu, not in a sidebar footer (owner request 2026-12-04).
 // Small screens: a drawer that slides in over a fading backdrop (inert while closed), opened from the header.
+// A search box above the menu (owner request 2026-12-22 "add search bar on left menu to acess menus fast") filters the
+// pages by name or group as you type; Enter opens the first match, Escape clears, and Ctrl+K (⌘K) jumps to the box.
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FocusEvent, type MouseEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent } from 'react';
 import { closedSidebarGroupsKey } from '@/lib/sidebar-groups';
 import { zoomFactor } from '@/lib/zoom';
 import { CloudInnLogo, CloudInnWordmark } from '@/components/brand/cloudinn-brand';
@@ -29,6 +32,16 @@ export interface ShellNavItem {
   badge?: number;
   /** What the count means, read out and shown in the tooltip (for example "2 items out of stock"); "2 new" when left out. */
   badgeNote?: string;
+  /** Shows a "PRO" tag beside the name (owner request 2026-12-22). */
+  pro?: boolean;
+  /** A Pro feature the business does not have: shown with a lock, and clicking it asks for the upgrade message instead of opening the page. */
+  locked?: boolean;
+}
+
+// The event a locked Pro entry sends; the business app's upgrade dialog listens for it (owner request 2026-12-22).
+export const PRO_LOCKED_EVENT = 'hms:pro-locked';
+export function showProUpgrade(feature: string) {
+  window.dispatchEvent(new CustomEvent<{ feature: string }>(PRO_LOCKED_EVENT, { detail: { feature } }));
 }
 
 // The star of one entry: whether it is a favourite, and what clicking it does (owner request 2026-12-04).
@@ -103,12 +116,52 @@ function tipHandlers(collapsed: boolean, label: string, onTip?: TipHandler) {
   };
 }
 
+// The "PRO" tag beside a premium menu entry (owner request 2026-12-22 "add pro text beside menus"). Screen readers hear
+// Visual only (hidden from screen readers), so each link keeps its plain name; on the active (green) entry the tag turns white.
+export function ProTag({ active = false, locked = false }: { active?: boolean; locked?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-testid="pro-tag"
+      className={`inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[9px] font-extrabold uppercase leading-none tracking-wider ${
+        active ? 'bg-white/90 text-emerald-700' : 'bg-gradient-to-r from-amber-400 to-orange-500 text-white shadow-sm shadow-amber-500/30'
+      }`}
+    >
+      {locked ? <Icon name="lock" className="h-2.5 w-2.5 shrink-0 leading-none" /> : null}
+      Pro
+    </span>
+  );
+}
+
 // One navigation entry: a link with the active page highlighted, or a disabled "Soon" entry (less padding inside a sub-menu).
-export function SidebarNavItem({ item, collapsed, nested = false, onTip, star }: { item: ShellNavItem; collapsed: boolean; nested?: boolean; onTip?: TipHandler; star?: ShellStar }) {
+// hint: a second, smaller line under the name inside the entry (the menu search shows each page's group there).
+export function SidebarNavItem({ item, collapsed, nested = false, onTip, star, hint }: { item: ShellNavItem; collapsed: boolean; nested?: boolean; onTip?: TipHandler; star?: ShellStar; hint?: string }) {
   const spacing = collapsed ? 'justify-center px-0' : nested ? 'px-2' : 'px-3';
   const showStar = star !== undefined && !collapsed && item.available;
   const badge = item.badge ?? 0;
   const badgeNote = badge ? (item.badgeNote ?? `${badge} new`) : undefined;
+  if (item.locked) {
+    // A locked Pro feature: the name, the PRO tag and a lock; it opens the upgrade message, never the page.
+    return (
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`${item.label} (Pro feature, locked)`}
+        data-testid={`nav-locked-${item.href}`}
+        onClick={() => showProUpgrade(item.label)}
+        {...tipHandlers(collapsed, `${item.label} (Pro, locked)`, onTip)}
+        className={`${ITEM} ${spacing} w-full border-none bg-transparent text-start font-[inherit] text-slate-700 hover:bg-amber-50 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 dark:text-slate-400 dark:hover:bg-amber-500/10`}
+      >
+        <span className="relative flex shrink-0 items-center justify-center">
+          <Icon name={item.icon} className="h-[18px] w-[18px] shrink-0" />
+          {collapsed ? <Icon name="lock" className="absolute -bottom-1 -end-1.5 h-3 w-3 rounded-full bg-white text-amber-600 dark:bg-slate-900" /> : null}
+        </span>
+        <span className={collapsed ? 'sr-only' : 'min-w-0 truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
+        {/* The lock sits inside the PRO tag, so long names (Channel Manager) still fit. */}
+        {!collapsed ? <ProTag locked /> : null}
+      </button>
+    );
+  }
   if (!item.available) {
     return (
       <span
@@ -135,8 +188,18 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star }:
         item.active ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/10' : 'text-slate-700 hover:bg-emerald-100/40 hover:text-slate-900 dark:text-slate-300'
       }`}
     >
-      <Icon name={item.icon} filled={item.active} className="h-[18px] w-[18px]" />
-      <span className={collapsed ? 'sr-only' : 'min-w-0 truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
+      <Icon name={item.icon} filled={item.active} className="h-[18px] w-[18px] shrink-0" />
+      {hint && !collapsed ? (
+        <span className="flex min-w-0 flex-col leading-tight">
+          <span className="truncate whitespace-nowrap text-[13px]">{item.label}</span>
+          <span aria-hidden="true" className={`truncate whitespace-nowrap text-[11px] font-normal ${item.active ? 'text-white/80' : 'text-slate-400'}`}>
+            {hint}
+          </span>
+        </span>
+      ) : (
+        <span className={collapsed ? 'sr-only' : 'min-w-0 truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
+      )}
+      {item.pro && !collapsed ? <ProTag active={item.active} /> : null}
       {badge ? (
         <span
           aria-hidden="true"
@@ -210,6 +273,34 @@ export function SidebarShell(props: SidebarShellProps) {
   const narrow = collapsed && isDesktop;
   const hiddenDrawer = !isDesktop && !mobileOpen;
   const [tip, setTip] = useState<Tip | null>(null);
+  const router = useRouter();
+  const [query, setQuery] = useState('');
+  const searchBox = useRef<HTMLInputElement>(null);
+  // Every page that can be opened, sub-menu pages included, with its group, for the search.
+  const pages = useMemo(() => {
+    const all: { item: ShellNavItem; group: string }[] = [];
+    for (const group of [...groups, ...(pinnedGroup ? [pinnedGroup] : [])]) {
+      for (const item of group.items) {
+        if (item.children) for (const child of item.children) all.push({ item: child, group: item.label });
+        else all.push({ item, group: group.heading ?? group.title });
+      }
+    }
+    return all.filter((page) => page.item.available);
+  }, [groups, pinnedGroup]);
+  const term = query.trim().toLowerCase();
+  const matches = term ? pages.filter((page) => page.item.label.toLowerCase().includes(term) || page.group.toLowerCase().includes(term)) : [];
+  // Ctrl+K (⌘K on a Mac) puts the cursor in the menu search.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && searchBox.current) {
+        event.preventDefault();
+        searchBox.current.focus();
+        searchBox.current.select();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   // Group headings closed by the user, remembered in this browser until log out (every login starts with all groups open).
   const storageKey = closedSidebarGroupsKey(id);
   const [closedGroups, setClosedGroups] = useState<string[]>([]);
@@ -292,8 +383,46 @@ export function SidebarShell(props: SidebarShellProps) {
           {showNav ? (
             // One navigation landmark holds the scrolling list and the pinned entries below it.
             <nav aria-label={navLabel} className="flex min-h-0 flex-1 flex-col">
+              {!narrow && (
+                <div className="shrink-0 px-3 pt-3">
+                  <label className="relative block">
+                    <span className="sr-only">Search menu</span>
+                    <Icon name="search" className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      ref={searchBox}
+                      type="search"
+                      value={query}
+                      placeholder="Search menu…"
+                      autoComplete="off"
+                      onChange={(event) => setQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                          event.stopPropagation();
+                          setQuery('');
+                        } else if (event.key === 'Enter' && matches[0]) {
+                          event.preventDefault();
+                          router.push(matches[0].item.href);
+                          setQuery('');
+                          if (!isDesktop) onCloseMobile();
+                        }
+                      }}
+                      className="h-9 w-full rounded-xl border border-shell-line bg-white ps-9 pe-3 text-[13px] text-slate-700 outline-none placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    />
+                  </label>
+                </div>
+              )}
               <div className="sidebar-scroll flex flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-3 py-4">
-                {groups.map((group, index) => {
+                {term && !narrow ? (
+                  matches.length === 0 ? (
+                    <p className="m-0 px-3 py-2 text-[13px] text-slate-500">No menu matches “{query.trim()}”.</p>
+                  ) : (
+                    <div role="group" aria-label="Menu search results" className="flex flex-col gap-0.5" onClick={() => setQuery('')}>
+                      {matches.map((page) => (
+                        <SidebarNavItem key={page.item.href} item={page.item} collapsed={false} nested hint={page.group || undefined} />
+                      ))}
+                    </div>
+                  )
+                ) : groups.map((group, index) => {
                   // A heading opens and closes its group (owner request 2026-12-04); the icon rail always shows every entry.
                   // A group without a title has no heading and is always open; untitled groups are told apart by position
                   // (the console has two, above and below Reseller Management).

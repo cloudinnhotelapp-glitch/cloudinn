@@ -71,6 +71,13 @@ export class WebsiteRoomDetailsDto {
   @Min(1, { message: 'Guests on the website: enter a whole number from 1 to 50, or leave it empty.' })
   @Max(50, { message: 'Guests on the website: enter a whole number from 1 to 50, or leave it empty.' })
   capacity?: number | null;
+  @ApiPropertyOptional({ example: '4000.00', description: 'Earlier price, shown crossed out while it is higher than the rate; "" for none' })
+  @IsOptional()
+  @Transform(textOrEmpty)
+  @IsString()
+  @ValidateIf((_, value) => value !== '' && value !== undefined)
+  @Matches(/^\d{1,10}(\.\d{1,2})?$/, { message: 'Old price on the website: enter an amount like 4000 or 4000.00, or leave it empty.' })
+  oldRate?: string;
 }
 
 // The whole website content (PUT /website).
@@ -113,6 +120,7 @@ export class WebsiteContentDto {
 
   @ApiPropertyOptional({ nullable: true }) @IsOptional() @IsUUID('all', { message: 'heroFileId must be an uploaded image' }) heroFileId!: string | null;
   @ApiProperty({ maxLength: 40 }) @Transform(textOrEmpty) @IsString() @MaxLength(40) ctaLabel!: string;
+  @ApiPropertyOptional({ description: 'Show "Book from Website" on the rooms (owner request 2026-12-21)' }) @IsOptional() @IsBoolean() onlineBooking?: boolean;
   @ApiProperty({ type: WebsiteSectionsDto }) @ValidateNested() @Type(() => WebsiteSectionsDto) sections!: WebsiteSectionsDto;
 
   @ApiProperty({ maxLength: 120 }) @Transform(textOrEmpty) @IsString() @MaxLength(120) aboutTitle!: string;
@@ -122,6 +130,7 @@ export class WebsiteContentDto {
   @ApiProperty({ type: [String] }) @IsArray() @ArrayMaxSize(100) @IsUUID('all', { each: true }) roomTypeIds!: string[];
   @ApiProperty({ type: [WebsiteRoomPhotoDto] }) @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => WebsiteRoomPhotoDto) roomPhotos!: WebsiteRoomPhotoDto[];
 
+  @ApiPropertyOptional({ description: 'Show the room numbers on each room (owner request 2026-12-21)' }) @IsOptional() @IsBoolean() showRoomNumbers?: boolean;
   @ApiPropertyOptional({ type: [WebsiteRoomDetailsDto], description: 'Room photos and website-only room details (owner request 2026-12-01)' })
   @IsOptional()
   @IsArray()

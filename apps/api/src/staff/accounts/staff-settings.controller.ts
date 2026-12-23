@@ -20,6 +20,7 @@ import { locationScope } from '../../common/tenancy/tenant-scope.js';
 import { dateOnly, formatDateOnly, todayInTimeZone } from '../../common/time/location-date.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { refreshLateMinutes } from '../attendance/attendance.service.js';
 
 // "HH:MM", 24-hour clock.
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -347,6 +348,8 @@ export class StaffSettingsService {
           });
         }
       }
+      // A punch-in already made on one of these days is measured again against the new shift.
+      await refreshLateMinutes(tx, auth.businessId, userIds, dates);
       await this.audit.record({ ...businessUserActor(auth, meta), ...scope, action: 'staff_settings.shift_assigned', entityType: 'StaffShift', entityId: shift.id, metadata: { staffUserIds: userIds, dates } }, tx);
     });
     return { assigned: userIds.length * dates.length };
@@ -360,6 +363,7 @@ export class StaffSettingsService {
     if (formatDateOnly(row.shiftDate) < (await this.today(auth))) throw new ConflictException('A past shift day cannot be changed.');
     await this.prisma.$transaction(async (tx) => {
       await tx.staffShiftAssignment.delete({ where: { id } });
+      await refreshLateMinutes(tx, auth.businessId, [row.userId], [formatDateOnly(row.shiftDate)]);
       await this.audit.record({ ...businessUserActor(auth, meta), ...locationScope(auth), action: 'staff_settings.shift_unassigned', entityType: 'StaffShiftAssignment', entityId: id, metadata: { staffUserId: row.userId, date: formatDateOnly(row.shiftDate) } }, tx);
     });
   }

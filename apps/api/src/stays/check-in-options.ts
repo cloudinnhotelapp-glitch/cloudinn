@@ -4,17 +4,18 @@
 import { BadRequestException } from '@nestjs/common';
 import type { GuestType, StayTimingPolicy } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
-import { requirePermission, type ReservationAccess } from '../reservations/reservations.service.js';
+import type { ReservationAccess } from '../reservations/reservations.service.js';
 
 // The location with the check-out rule chosen for this check-in (the location's own setting when none is sent).
 export function withStayTiming<T extends { stayTimingPolicy: StayTimingPolicy }>(location: T, chosen: StayTimingPolicy | undefined): T {
   return chosen ? { ...location, stayTimingPolicy: chosen } : location;
 }
 
-// A complimentary check-in: allowed to users who may change room rates, with a reason. Null when chargeable.
-export function complimentaryChoice(access: ReservationAccess, dto: { complimentary?: boolean; complimentaryReason?: string | null }): { reason: string } | null {
+// A complimentary check-in: allowed to everyone who may check a guest in (Admin, Manager, Receptionist; owner request
+// 2026-12-22 "admin manager receptionist can acess this", was rate-changers only), with a reason, audited with the
+// check-in. Null when chargeable.
+export function complimentaryChoice(_access: ReservationAccess, dto: { complimentary?: boolean; complimentaryReason?: string | null }): { reason: string } | null {
   if (!dto.complimentary) return null;
-  requirePermission(access, 'billing.rateOverride', 'You do not have permission to give complimentary rooms.');
   if (!dto.complimentaryReason) throw new BadRequestException(['Enter a reason for the complimentary stay (at least 3 characters).']);
   return { reason: dto.complimentaryReason };
 }

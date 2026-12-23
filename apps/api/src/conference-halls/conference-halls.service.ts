@@ -253,12 +253,18 @@ export class ConferenceHallsService {
     const booking = await this.findBooking(scope, bookingId);
     const location = await this.prisma.location.findUniqueOrThrow({
       where: { id: scope.locationId },
-      select: { name: true, address: true, phone: true, taxNumber: true, timezone: true, currencyCode: true, business: { select: { name: true } } },
+      select: { name: true, address: true, phone: true, taxNumber: true, timezone: true, currencyCode: true, business: { select: { name: true, logoStorageKey: true, logoUpdatedAt: true } } },
     });
     return {
       ...toBookingView(booking),
       currencyCode: location.currencyCode,
-      property: { businessName: location.business.name, locationName: location.name, address: location.address, phone: location.phone, taxNumber: location.taxNumber, timezone: location.timezone },
+      property: {
+        businessName: location.business.name,
+        locationName: location.name,
+        address: location.address, phone: location.phone, taxNumber: location.taxNumber, timezone: location.timezone,
+        // The business logo from Settings, printed on the hall bill like every invoice (owner request 2026-12-22 "add business logo to all invoices").
+        logoUpdatedAt: location.business.logoStorageKey ? (location.business.logoUpdatedAt?.toISOString() ?? null) : null,
+      },
     };
   }
 

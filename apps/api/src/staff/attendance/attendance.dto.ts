@@ -161,3 +161,30 @@ export class CreateLeaveDayDto {
   @MaxLength(300)
   note?: string;
 }
+
+// Attendance entered by an Admin or Manager for a staff member of the active location (owner request 2026-12-22
+// "Attendance manual entry only admin & manager"). Times are hotel time on the chosen date.
+export class ManualAttendanceDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  userId!: string;
+
+  @ApiProperty({ example: '2026-11-07' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'date must be a date (YYYY-MM-DD)' })
+  date!: string;
+
+  @ApiProperty({ example: '09:00', description: 'Hotel time' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'checkIn must be a time (HH:mm)' })
+  checkIn!: string;
+
+  @ApiPropertyOptional({ example: '18:00', description: 'Hotel time; may be left out only for today' })
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'checkOut must be a time (HH:mm)' })
+  checkOut?: string;
+
+  @ApiProperty({ minLength: 5, maxLength: 500 })
+  @IsString()
+  @MinLength(5)
+  @MaxLength(500)
+  reason!: string;
+}

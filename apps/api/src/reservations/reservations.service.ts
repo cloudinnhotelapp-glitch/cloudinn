@@ -151,7 +151,9 @@ export class ReservationsService {
       businessId: access.businessId,
       locationId: access.locationId,
       deletedAt: null,
-      ...(query.status ? { status: query.status } : {}),
+      // The Reservations page shows only bookings still reserved unless a status is picked (owner request 2026-12-22 "only
+      // display reservations only reserved guest"); cancelled and no-show bookings are one filter away.
+      ...(query.status ? { status: query.status } : query.kind === 'BOOKED' ? { status: 'CONFIRMED' as const } : {}),
       // Booked reservations, or walk-in check-ins (owner request 2026-11-12: each has its own page). A reservation with no
       // source recorded counts as booked (a plain "not walk-in" would also drop those, because SQL compares NULL as unknown).
       ...(query.kind === 'WALK_IN'
@@ -164,12 +166,13 @@ export class ReservationsService {
       ...(query.from ? { checkOutDate: { gt: dateOnly(query.from) } } : {}),
       ...(query.to ? { checkInDate: { lte: dateOnly(query.to) } } : {}),
       ...(query.roomTypeId ? { rooms: { some: { room: { roomTypeId: query.roomTypeId } } } } : {}),
+      ...(query.guestId ? { guestId: query.guestId } : {}),
       ...(search
         ? {
             OR: [
               { reservationNumber: { contains: search, mode: 'insensitive' } },
-              { guest: { fullName: { contains: search, mode: 'insensitive' } } },
-              { guest: { phone: { contains: search } } },
+              // One guest join for both (Prisma joined guests twice; 2026-12-23 load test).
+              { guest: { OR: [{ fullName: { contains: search, mode: 'insensitive' } }, { phone: { contains: search } }] } },
             ],
           }
         : {}),
@@ -973,6 +976,8 @@ function describe(action: string, metadata: Prisma.JsonValue): string[] {
       return ['Cancelled'];
     case 'reservation.no_show':
       return ['Marked as no-show'];
+    case 'reservation.website_booking_seen':
+      return ['Website booking marked as seen'];
     // Food & Services of a room (owner request 2026-11-20).
     case 'reservation.service_charge_added':
       return [`Room ${m.roomNumber}: ${m.description} added (${m.currencyCode} ${m.total})`];

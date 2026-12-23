@@ -245,6 +245,36 @@ describe('Staff Settings: shifts, leave, and basic salary (e2e)', () => {
     if (expected > 0) expect(((await staff.get('/attendance/today').expect(200)).body as AttendanceToday).timing).toBe('LATE');
   });
 
+  // Proves a shift assigned after the punch-in measures that punch-in again (owner report 2026-12-22 "shift starts 9 am
+  // but punchin 5.17 but shows on time why"), and removing the shift measures it again without it.
+  it('re-measures late arrival when the shift is assigned after the punch-in', async () => {
+    const tenant = await tenantWithArea();
+    const admin = await login(tenant.users.ADMIN, tenant.locations[0]!.id);
+    const { account, session } = await readyStaff(tenant);
+    const today = todayInTimeZone('Asia/Kolkata');
+    const staff = asStaff(session);
+    const token = ((await staff.post('/attendance/verify-location', AT_OFFICE).expect(200)).body as AttendanceLocationCheck).captureToken;
+    const record = (await staff.checkIn(token).expect(201)).body as { id: string; checkInAt: string; lateMinutes: number };
+    expect(record.lateMinutes).toBe(0);
+
+    // Before punching in, the reminder names the shift once and gives its start on the 12-hour clock (owner report
+    // 2026-12-22 "times shows 12 hours with am or pm site wide"; "Night shift shift").
+    const night = ((await as(admin).post('/staff-settings/shifts', { name: 'Night shift', startTime: '00:00', endTime: '08:00' }).expect(201)).body as StaffShiftSummary[]).find((s) => s.name === 'Night shift')!;
+    await as(admin).put('/staff-settings/shift-assignments', { shiftId: night.id, userIds: [tenant.users.MANAGER.id], dates: [today] }).expect(200);
+    const managerToday = (await as(await login(tenant.users.MANAGER, tenant.locations[0]!.id)).get('/attendance/today').expect(200)).body as AttendanceToday;
+    expect(managerToday.notices.map((notice) => notice.message)).toContain('Your Night shift started at 12:00 am. Remember to punch in.');
+
+    const shift = ((await as(admin).post('/staff-settings/shifts', { name: 'Early', startTime: '00:00', endTime: '08:00' }).expect(201)).body as StaffShiftSummary[]).find((s) => s.name === 'Early')!;
+    await as(admin).put('/staff-settings/shift-assignments', { shiftId: shift.id, userIds: [account.id], dates: [today] }).expect(200);
+    const expected = Math.max(0, Math.floor((Date.parse(record.checkInAt) - Date.parse(`${today}T00:00:00+05:30`)) / 60_000));
+    expect((await prisma.attendanceRecord.findUniqueOrThrow({ where: { id: record.id } })).lateMinutes).toBe(expected);
+    if (expected > 0) expect(((await staff.get('/attendance/today').expect(200)).body as AttendanceToday).timing).toBe('LATE');
+
+    const assigned = (await as(admin).get(`/staff-settings/shift-assignments?month=${today.slice(0, 7)}&userId=${account.id}`).expect(200)).body as StaffShiftAssignmentSummary[];
+    await as(admin).del(`/staff-settings/shift-assignments/${assigned.find((row) => row.date === today)!.id}`).expect(204);
+    expect((await prisma.attendanceRecord.findUniqueOrThrow({ where: { id: record.id } })).lateMinutes).toBe(0);
+  });
+
   // Proves Leave Settings set a designation's paid leave, which then replaces the person's own value in the salary calculation.
   it('applies leave per designation to salary', async () => {
     const tenant = await tenantWithArea();

@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui/states';
 import { useAppSidebar } from '@/hooks/use-app-sidebar';
 import { BUSINESS_PATHS, BusinessSessionGate, useBusinessSession } from './business-session';
 import { AssistantLauncher } from '@/features/ai-assistant/assistant-launcher';
+import { ProUpgradeDialog } from './pro-upgrade-dialog';
 import { MobileTabBar } from './layout/mobile-tab-bar';
 import { NotificationDock } from './layout/notification-dock';
 import { Sidebar } from './layout/sidebar';
@@ -61,6 +62,8 @@ export function BusinessShell({ children }: { children: ReactNode }) {
         {ready && !noLocations && <NotificationDock />}
         {/* The AI Assistant's floating button, bottom right (owner request 2026-12-12). */}
         {ready && !noLocations && <AssistantLauncher />}
+        {/* The upgrade message of locked Pro menus (owner request 2026-12-22). */}
+        {ready && <ProUpgradeDialog />}
       </div>
     </div>
   );

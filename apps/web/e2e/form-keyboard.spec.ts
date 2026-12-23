@@ -52,7 +52,7 @@ test('a popup form: Enter and the arrows move through the fields without saving'
   await page.keyboard.press('Enter');
   // The address box comes next (owner request 2026-12-18 "move address field below full name field"); in a text box
   // Enter starts a new line instead of moving on.
-  const address = popup.getByLabel('Address', { exact: true });
+  const address = popup.getByLabel(/^Address( \*)?$/);
   await expect(address).toBeFocused();
   await page.keyboard.type('12 MG Road');
   await page.keyboard.press('Enter');

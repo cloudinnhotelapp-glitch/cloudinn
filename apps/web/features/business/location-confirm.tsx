@@ -119,6 +119,8 @@ export function useLocationConfirm({ action, confirmLabel }: { action: string; c
   const [open, setOpen] = useState(false);
   const t = useT();
   const [choosingOther, setChoosingOther] = useState(false);
+  // Counts the openings, so the location check starts fresh each time.
+  const [opening, setOpening] = useState(0);
   const resolver = useRef<((ok: boolean) => void) | null>(null);
 
   const confirm = useCallback(() => {
@@ -126,6 +128,7 @@ export function useLocationConfirm({ action, confirmLabel }: { action: string; c
     return new Promise<boolean>((resolve) => {
       resolver.current = resolve;
       setChoosingOther(false);
+      setOpening((n) => n + 1);
       setOpen(true);
     });
   }, [several]);
@@ -138,7 +141,8 @@ export function useLocationConfirm({ action, confirmLabel }: { action: string; c
 
   const dialog = (
     <ConfirmDialog open={open} size="lg" title={t('Confirm the location')} confirmLabel={several && active ? t('{action} at {name}', { action: t(confirmLabel), name: active.name }) : t(confirmLabel)} confirmDisabled={choosingOther} onClose={() => finish(false)} onConfirm={async () => finish(true)}>
-      {open && <LocationCheck action={action} onChoosingOther={setChoosingOther} />}
+      {/* Kept while the popup slides away, so its buttons do not jump up as it closes (owner report 2026-12-22). */}
+      {opening > 0 && <LocationCheck key={opening} action={action} onChoosingOther={setChoosingOther} />}
     </ConfirmDialog>
   );
   return { confirm, dialog };

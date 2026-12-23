@@ -96,7 +96,7 @@ export function readSheet(kind: TransferKind, access: TransferAccess, file: Impo
   if (!file || !Buffer.isBuffer(file.buffer) || file.buffer.length === 0) throw new BadRequestException(['Choose a CSV or Excel file to import.']);
   const table = readTable(file);
   if (table.length < 2) throw new BadRequestException(['The file has no data rows below its header row.']);
-  const maxRows = kind === 'stays' ? DATA_IMPORT_MAX_STAY_ROWS : DATA_IMPORT_MAX_ROWS;
+  const maxRows = kind === 'stays' || kind === 'reservations' || kind === 'in-house' ? DATA_IMPORT_MAX_STAY_ROWS : DATA_IMPORT_MAX_ROWS;
   if (table.length - 1 > maxRows) throw new BadRequestException([`The file has ${table.length - 1} rows; import at most ${maxRows} at a time.`]);
 
   const columns = visibleColumns(kind, access);

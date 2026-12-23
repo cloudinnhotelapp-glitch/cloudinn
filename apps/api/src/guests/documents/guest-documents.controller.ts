@@ -82,7 +82,7 @@ export class GuestDocumentsController {
     schema: {
       type: 'object',
       required: ['file', 'documentType'],
-      properties: { file: { type: 'string', format: 'binary' }, documentType: { type: 'string', enum: ['PASSPORT', 'NATIONAL_ID', 'DRIVING_LICENSE', 'VISA', 'OTHER'] } },
+      properties: { file: { type: 'string', format: 'binary' }, documentType: { type: 'string', enum: ['PASSPORT', 'NATIONAL_ID', 'DRIVING_LICENSE', 'VISA', 'OTHER'] }, side: { type: 'string', enum: ['FRONT', 'BACK'] } },
     },
   })
   @ApiOperation({ summary: 'Upload an ID document (JPG, PNG, or PDF, up to 5 MB)' })
@@ -93,7 +93,7 @@ export class GuestDocumentsController {
     @UploadedFile() file: UploadedFileInput | undefined,
     @Req() req: Request,
   ): Promise<GuestDocumentSummary> {
-    return this.documents.upload(locationScope(auth), guestId, body.documentType, file, businessUserActor(auth, getClientMeta(req)));
+    return this.documents.upload(locationScope(auth), guestId, body.documentType, file, businessUserActor(auth, getClientMeta(req)), body.side ?? null);
   }
 
   // Streams the file for viewing in the browser.

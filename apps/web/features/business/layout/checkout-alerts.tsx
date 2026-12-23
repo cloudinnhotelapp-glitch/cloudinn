@@ -140,6 +140,10 @@ export function CheckoutAlerts() {
             <Icon name="departures" className="h-5 w-5 text-[#a3411c] dark:text-orange-300" />
             <h2 className="m-0 flex-1 text-sm font-extrabold text-slate-800 dark:text-white">Check-outs today</h2>
             <span className="text-xs font-semibold text-slate-500">{stays.data ? `${count} ${count === 1 ? 'room' : 'rooms'}` : '…'}</span>
+            {/* A close button like the other side popups (owner request 2026-12-22 "add close button to these"). */}
+            <button type="button" aria-label="Close check-outs today" onClick={() => setOpen(false)} className="grid h-7 w-7 place-items-center rounded-lg border-0 bg-transparent text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800">
+              <Icon name="close" className="h-4 w-4" />
+            </button>
           </header>
           <div className="max-h-[min(24rem,calc(100vh/var(--app-zoom,1)-9rem))] overflow-y-auto">
             {stays.error && !stays.data ? (

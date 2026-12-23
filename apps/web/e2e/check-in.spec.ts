@@ -78,15 +78,19 @@ test.describe.serial('Check-in', () => {
     await expect(page.getByRole('link', { name: /Walk-in check-in/ })).toBeVisible();
     await page.getByLabel('Search arrivals').fill(reservationNumber);
     await page.getByRole('button', { name: 'Search', exact: true }).click();
+    // Serial number column (owner request 2026-12-22 "add slno to checkin checkout guest table lists").
+    await expect(page.getByRole('columnheader', { name: 'Sl No' })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: reservationNumber }).getByRole('cell', { name: '1', exact: true })).toBeVisible();
     await page.getByRole('link', { name: `Check in ${reservationNumber}` }).click();
     await expect(page.getByRole('heading', { name: `Check in ${reservationNumber}`, level: 1 })).toBeVisible();
 
-    // The actual rate is shown read-only; a Receptionist (no rate override permission) cannot change the given rate either.
+    // The actual rate is shown read-only; a Receptionist may change the given rate (owner request 2026-12-22 "access to
+    // receptionist").
     await expect(page.getByLabel(/^Actual rate for room /)).toHaveAttribute('readonly', '');
     await expect(page.getByLabel(/^Actual rate for room /)).toHaveValue('3000.00');
     await expect(page.getByLabel(/^Actual rate for room /)).toHaveCSS('cursor', 'not-allowed');
-    await expect(page.getByLabel(/^Given rate for room /)).toHaveAttribute('readonly', '');
-    await expect(page.getByText('Only Admins and Managers can give a different rate.')).toBeVisible();
+    await expect(page.getByLabel(/^Given rate for room /)).not.toHaveAttribute('readonly', '');
+    await expect(page.getByText('Only Admins and Managers can give a different rate.')).toHaveCount(0);
 
     // Guest check: no ID type yet (required; the ID number is no longer asked for, owner request 2026-12-01), so a warning;
     // add it with the guest popup, then upload an ID file through the private document panel.
@@ -97,6 +101,8 @@ test.describe.serial('Check-in', () => {
     await expect(page.getByText('Add the guest’s ID type before check-in (Edit guest details).')).toBeVisible();
     await guestStep.getByRole('button', { name: 'Edit guest details' }).click();
     const editGuest = page.getByRole('dialog', { name: 'Edit guest' });
+    // The address is required (owner request 2026-12-22 "add address is mandatory").
+    await editGuest.getByLabel(/^Address( \*)?$/).fill('12 MG Road, Kochi');
     await editGuest.getByLabel('ID type').selectOption('PASSPORT');
     // The ID number is required (owner request 2026-12-18 "make id number required").
     await editGuest.getByLabel(/^ID number/).fill(`PA${Date.now()}`);
@@ -190,15 +196,130 @@ test.describe.serial('Check-in', () => {
     const card = page.getByRole('article', { name: /Registration card [A-Z0-9-]+-\d{4}-\d{4}\/\d+/ });
     await expect(card).toBeVisible();
     await expect(card).toContainText(guestName);
+    // No CloudMyHotel logo or name on the printed card (owner request 2026-12-22).
+    await expect(card).not.toContainText('CloudMyHotel');
+    // Laid out like the checkout invoice (owner request 2026-12-22): title, GRC No and date, and the room charges table.
+    await expect(card.getByRole('heading', { name: 'GUEST REGISTRATION CARD' })).toBeVisible();
+    await expect(card).toContainText(/GRC No: [A-Z0-9-]+-\d{4}-\d{4}\/\d+/);
+    await expect(card.getByRole('table', { name: 'Room charges' })).toContainText('Deluxe');
+    await expect(card.getByRole('table', { name: 'Room charges' }).getByRole('columnheader', { name: 'Room Type' })).toBeVisible();
+    await expect(card.getByRole('table', { name: 'Room charges' })).not.toContainText('Room rent');
     await expect(card).toContainText(`${checkedInRoom} · Deluxe`);
+    // Still in house: no expected checkout on the card (owner request 2026-12-22).
+    await expect(card).not.toContainText('Expected Check Out');
+    await expect(card).not.toContainText('Check Out');
     await expect(card).toContainText('Business');
     await expect(card).toContainText('GST No (guest GSTIN)29ABCDE1234F1Z5');
     await expect(card).toContainText('Company nameRao Traders');
     await expect(card).toContainText('Company address12 MG Road, Kochi');
     await expect(card).toContainText('Card ₹1,000.00');
     await expect(card).toContainText('Outstanding balance');
-    await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Print', exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('grc.png'), fullPage: true });
+
+    // "Print with ID proofs" (owner request 2026-12-22): the guest's uploaded ID photo is added under the card, and the
+    // page prints once it has loaded, card and photo on one sheet.
+    await expect(card.getByRole('region', { name: 'ID proofs' })).toHaveCount(0);
+    await page.evaluate(() => {
+      (window as unknown as { printed: number }).printed = 0;
+      window.print = () => void ((window as unknown as { printed: number }).printed += 1);
+    });
+    // The button opens the "Adjust ID proofs" popup (owner requests 2026-12-22): a print preview of the card at the printed
+    // width, with the photos in fixed columns; photos are chosen, moved inside their boxes, zoomed, turned and ordered,
+    // then printed from the popup.
+    await page.getByRole('button', { name: 'Print with ID proofs' }).click();
+    const adjust = page.getByRole('dialog', { name: 'Adjust ID proofs' });
+    const tiles = adjust.getByRole('list', { name: 'Uploaded ID photos' }).getByRole('listitem');
+    await expect(tiles.first()).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(0);
+    const preview = adjust.getByRole('article', { name: /^Print preview of card / });
+    await expect(preview).toContainText(guestName);
+    await expect(preview.getByRole('heading', { name: 'GUEST REGISTRATION CARD' })).toBeVisible();
+    // Printed width: 190 mm (A4 less the margins), about 718 px.
+    expect(Math.round((await preview.boundingBox())!.width)).toBeGreaterThan(700);
+    expect(Math.round((await preview.boundingBox())!.width)).toBeLessThan(730);
+    // Dragging a tile onto another changes the order (owner request 2026-12-22 "drag to adjust order").
+    const dragTiles = adjust.getByTestId('proof-tile');
+    expect(await dragTiles.count()).toBeGreaterThan(1);
+    const firstSrc = await dragTiles.nth(0).getByRole('img').getAttribute('src');
+    const secondSrc = await dragTiles.nth(1).getByRole('img').getAttribute('src');
+    await dragTiles.nth(1).dragTo(dragTiles.nth(0));
+    await expect(dragTiles.nth(0).getByRole('img')).toHaveAttribute('src', secondSrc!);
+    await expect(dragTiles.nth(1).getByRole('img')).toHaveAttribute('src', firstSrc!);
+    await expect(preview.getByTestId('proof-box').first().getByRole('img')).toHaveAttribute('src', secondSrc!);
+    // The ID-proof card shows the room details only, no prices (owner request 2026-12-22).
+    await expect(preview.getByRole('table', { name: 'Room charges' })).toHaveCount(0);
+    await expect(preview).not.toContainText('Outstanding balance');
+    await expect(preview).toContainText(`${checkedInRoom} · Deluxe`);
+    const tick = tiles.first().getByRole('checkbox');
+    await expect(tick).toBeChecked();
+    // Unticked photos are left off the card; ticked again here so the card shows it.
+    const chosen = async () => Number(/(\d+) of \d+ photos? chosen/.exec((await adjust.textContent()) ?? '')?.[1]);
+    const ticked = await chosen();
+    await tick.uncheck();
+    await expect.poll(chosen).toBe(ticked - 1);
+    await expect(preview.getByTestId('proof-box')).toHaveCount(ticked - 1);
+    await tick.check();
+    await expect(preview.getByTestId('proof-box')).toHaveCount(ticked);
+    // Columns and box size.
+    await adjust.getByRole('radio', { name: '1', exact: true }).check();
+    await adjust.getByRole('radio', { name: 'Small' }).check();
+    const box = preview.getByTestId('proof-box').first();
+    await expect(box).toHaveClass(/h-\[40mm\]/);
+    // Dragging moves the photo inside its box; the arrow keys move it too; zoom and turn.
+    await box.scrollIntoViewIfNeeded();
+    const area = (await box.boundingBox())!;
+    const boxImage = box.getByRole('img');
+    await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(area.x + area.width / 2 + 60, area.y + area.height / 2 + 10, { steps: 5 });
+    await page.mouse.up();
+    await expect(boxImage).toHaveAttribute('style', /translate\([1-9][0-9.]*%, [1-9][0-9.]*%\)/);
+    await box.focus();
+    await page.keyboard.press('ArrowLeft');
+    const name = (await boxImage.getAttribute('alt'))!.replace(/ of the guest$/, '');
+    await preview.getByRole('button', { name: new RegExp(`^Zoom in ${name}`) }).first().click();
+    await expect(boxImage).toHaveAttribute('style', /scale\(1\.25\)/);
+    const before = await boxImage.getAttribute('src');
+    await preview.getByRole('button', { name: new RegExp(`^Rotate ${name}`) }).first().click();
+    await expect(boxImage).not.toHaveAttribute('src', before!);
+    const placed = await boxImage.getAttribute('style');
+    await page.screenshot({ path: testInfo.outputPath('adjust-id-proofs.png') });
+    await adjust.getByRole('button', { name: 'Print', exact: true }).click();
+    await expect(adjust).toBeHidden();
+    const proofs = card.getByRole('region', { name: 'ID proofs' });
+    // The printed card keeps the layout chosen in the popup.
+    await expect(proofs.locator('.grc-proof-box').first()).toHaveClass(/h-\[40mm\]/);
+    await expect(proofs.getByRole('img').first()).toHaveAttribute('style', placed!);
+    // Printed with ID proofs, only rows with data are shown (owner request 2026-12-22): this guest gave no arrival place.
+    await expect(card).not.toContainText('Arriving from');
+    await expect(card).toContainText('Purpose of visitBusiness');
+    const photo = proofs.getByRole('img', { name: /of the guest$/ }).first();
+    await expect(photo).toBeVisible();
+    expect(await photo.evaluate((img) => (img as HTMLImageElement).src.startsWith('blob:'))).toBe(true);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    await page.emulateMedia({ media: 'print' });
+    await page.screenshot({ path: testInfo.outputPath('grc-with-id-proofs-print.png'), fullPage: true });
+    // One A4 sheet: card and ID photos print on a single page.
+    const pdf = await page.pdf({ format: 'A4', printBackground: true, path: testInfo.outputPath('grc-with-id-proofs.pdf') });
+    expect(pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)).toHaveLength(1);
+    await page.emulateMedia({ media: 'screen' });
+
+    // The guest page's "Print with ID proofs" prints the same registration card (owner request 2026-12-22).
+    const cardsUrl = page.url();
+    await page.goto('/guests');
+    await page.getByLabel('Search guests').fill(guestName);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByRole('link', { name: guestName }).click();
+    await page.getByRole('button', { name: 'Print with ID proofs' }).click();
+    const fromGuest = page.getByRole('dialog', { name: 'Adjust ID proofs' });
+    const sameCard = fromGuest.getByRole('article', { name: /^Print preview of card / });
+    await expect(sameCard.getByRole('heading', { name: 'GUEST REGISTRATION CARD' })).toBeVisible();
+    await expect(sameCard).toContainText(/GRC No: [A-Z0-9-]+-\d{4}-\d{4}\/\d+/);
+    // With the details saved on the guest (owner request 2026-12-22 "print include guest added details").
+    await expect(sameCard).toContainText(`Name${guestName}`);
+    await fromGuest.getByRole('button', { name: 'Cancel' }).click();
+    await page.goto(cardsUrl);
 
     // "Send on WhatsApp" (owner request 2026-11-20): the check-in details and the bill, to the guest's number.
     await page.getByRole('button', { name: 'Send on WhatsApp' }).click();
@@ -214,6 +335,10 @@ test.describe.serial('Check-in', () => {
     await expect(message).toContainText(`Room: ${checkedInRoom} · Deluxe`);
     await expect(message).toContainText('Paid so far: ₹1,000.00 (Card ₹1,000.00)');
     await expect(message).toContainText('Outstanding balance: ₹');
+    // Simple booking-message style (owner request 2026-12-22): a bold label, then the value, one per line.
+    await expect(message).toContainText(`Guest Name: ${guestName}`);
+    await expect(message).toContainText(/GRC No: [A-Z0-9-]+-\d{4}-\d{4}\/\d+/);
+    await expect(message.locator('strong', { hasText: 'Guest Name:' })).toHaveCount(1);
     // The country code comes from the picker (owner request 2026-12-01): a local number is sent with it, and a number
     // too short to be real cannot be used.
     await number.fill('98470 55555');
@@ -229,7 +354,7 @@ test.describe.serial('Check-in', () => {
     await tab.waitForLoadState();
     const link = new URL(tab.url());
     expect(link.origin + link.pathname).toBe('https://wa.me/919847055555');
-    expect(link.searchParams.get('text')).toContain('Outstanding balance: *₹');
+    expect(link.searchParams.get('text')).toContain('*Outstanding balance:* ₹');
     await tab.close();
     await expect(whatsapp).toBeHidden();
 
@@ -336,11 +461,11 @@ test.describe.serial('Check-in', () => {
     await expect(selected).toContainText(room);
     await expect(selected).toContainText('Standard rate');
     await expect(selected).toContainText('₹3,000.00');
-    // The actual rate cannot be changed, and a Receptionist cannot give another rate: both look fixed (owner request 2026-12-18).
-    for (const label of [/^Actual rate \/ night/, /^Given rate \/ night/]) {
-      await expect(page.getByLabel(label)).toHaveAttribute('readonly', '');
-      await expect(page.getByLabel(label)).toHaveCSS('cursor', 'not-allowed');
-    }
+    // The actual rate cannot be changed and looks fixed (owner request 2026-12-18); a Receptionist may give another rate
+    // since 2026-12-22 (owner request "access to receptionist").
+    await expect(page.getByLabel(/^Actual rate \/ night/)).toHaveAttribute('readonly', '');
+    await expect(page.getByLabel(/^Actual rate \/ night/)).toHaveCSS('cursor', 'not-allowed');
+    await expect(page.getByLabel(/^Given rate \/ night/)).not.toHaveAttribute('readonly', '');
     // Started from the Check-in page (no room chosen on the dashboard), the list stays visible.
     await expect(free).toBeVisible();
     await expect(page.getByRole('button', { name: 'Change room' })).toHaveCount(0);
@@ -348,6 +473,8 @@ test.describe.serial('Check-in', () => {
     await page.getByRole('button', { name: 'New guest' }).click();
     const add = page.getByRole('dialog', { name: 'Add guest' });
     await add.getByLabel('Full name').fill(walkInName);
+    // The address is required (owner request 2026-12-22 "add address is mandatory").
+    await add.getByLabel(/^Address( \*)?$/).fill('12 MG Road, Kochi');
     await add.getByLabel('Mobile number').fill('+91 98470 66666');
     await add.getByLabel('ID type').selectOption('NATIONAL_ID');
     // The ID number is required (owner request 2026-12-18 "make id number required").
@@ -495,6 +622,8 @@ test('checks in a group of walk-in guests in several rooms', async ({ browser },
   await page.getByRole('button', { name: 'New guest' }).click();
   const add = page.getByRole('dialog', { name: 'Add guest' });
   await add.getByLabel('Full name').fill(leader);
+  // The address is required (owner request 2026-12-22 "add address is mandatory").
+  await add.getByLabel(/^Address( \*)?$/).fill('12 MG Road, Kochi');
   await add.getByLabel('Mobile number').fill('+91 98470 88888');
   await add.getByLabel('ID type').selectOption('AADHAAR');
   // The ID number is required (owner request 2026-12-18 "make id number required").
@@ -583,6 +712,8 @@ test('gives a group check-in a percentage or fixed-amount discount', async ({ br
   await page.getByRole('button', { name: 'New guest' }).click();
   const add = page.getByRole('dialog', { name: 'Add guest' });
   await add.getByLabel('Full name').fill(`Discount Group ${runId}`);
+  // The address is required (owner request 2026-12-22 "add address is mandatory").
+  await add.getByLabel(/^Address( \*)?$/).fill('12 MG Road, Kochi');
   await add.getByLabel('Mobile number').fill('+91 98470 77777');
   await add.getByLabel('ID type').selectOption('AADHAAR');
   // The ID number is required (owner request 2026-12-18 "make id number required").
@@ -607,17 +738,19 @@ test('gives a group check-in a percentage or fixed-amount discount', async ({ br
 });
 
 // Check-in options (owner request 2026-12-18, "add these option while checkin"): Nights, 24 hours, or Hours as one
-// Stay type, Chargeable or Complimentary (Admins and Managers, with a reason), and the guest type with its name; the review
+// Stay type, Chargeable or Complimentary (Admins, Managers and Receptionists, with a reason), and the guest type with its name; the review
 // and the reservation show them, and a complimentary room costs nothing.
 test('checks a walk-in in with the check-in options', async ({ browser }, testInfo) => {
   const reception = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await signIn(reception, fixture().hotel.users.RECEPTIONIST);
   await reception.goto('/check-in/walk-in');
-  // A Receptionist cannot change rates, so cannot give a complimentary room.
+  // A Receptionist may give a complimentary room too (owner request 2026-12-22 "admin manager receptionist can acess this").
   const receptionCharges = reception.getByRole('radiogroup', { name: 'Charges' });
   await expect(receptionCharges.getByRole('radio', { name: 'Chargeable' })).toHaveAttribute('aria-checked', 'true');
-  await expect(receptionCharges.getByRole('radio', { name: 'Complimentary' })).toBeDisabled();
-  await expect(reception.getByTestId('check-in-options-hint')).toHaveText('Only users who can change room rates can give a complimentary room.');
+  await expect(receptionCharges.getByRole('radio', { name: 'Complimentary' })).toBeEnabled();
+  await expect(reception.getByText('Only users who can change room rates can give a complimentary room.')).toHaveCount(0);
+  await receptionCharges.getByRole('radio', { name: 'Complimentary' }).click();
+  await expect(reception.getByTestId('check-in-options-hint')).toHaveText('Complimentary: the room and extra beds are free; food and services are still charged.');
   await reception.close();
 
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -673,6 +806,8 @@ test('checks a walk-in in with the check-in options', async ({ browser }, testIn
   await page.getByRole('button', { name: 'New guest' }).click();
   const add = page.getByRole('dialog', { name: 'Add guest' });
   await add.getByLabel('Full name').fill(`Options Guest ${runId}`);
+  // The address is required (owner request 2026-12-22 "add address is mandatory").
+  await add.getByLabel(/^Address( \*)?$/).fill('12 MG Road, Kochi');
   await add.getByLabel('Mobile number').fill('+91 98470 55555');
   await add.getByLabel('ID type').selectOption('AADHAAR');
   // The ID number is required (owner request 2026-12-18 "make id number required").

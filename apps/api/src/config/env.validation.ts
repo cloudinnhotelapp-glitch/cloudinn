@@ -46,6 +46,12 @@ export const envSchema = z
     SESSION_ABSOLUTE_TIMEOUT_HOURS: z.coerce.number().int().min(1).max(72).default(12),
     // Login attempts allowed per IP address per minute on each login endpoint.
     LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(10),
+    // Logs every database query that takes at least this many milliseconds (query text and time only, never the values);
+    // unset = off. For finding slow queries during load tests (2026-12-23).
+    SLOW_QUERY_MS: z.preprocess(blankToUndefined, z.coerce.number().int().min(0).max(600_000).optional()),
+    // Most database connections the API keeps open at once; unset = the driver's default (10). Raise it when many people
+    // use the app at the same time and requests wait for a free connection (load test 2026-12-23).
+    DATABASE_POOL_MAX: z.preprocess(blankToUndefined, z.coerce.number().int().min(1).max(200).optional()),
 
     // Guest-document storage: "local" for development; "s3" requires the S3 settings below.
     STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),

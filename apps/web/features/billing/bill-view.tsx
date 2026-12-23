@@ -126,7 +126,7 @@ export function BillView() {
             right, one row per line with its GST split into CGST and SGST, then Grand Total, Less Advance, Net Pay, and the
             invoice value in figures and in words. A hotel room is supplied where the hotel is, so GST is always CGST + SGST
             (half the rate each) and IGST stays 0. */}
-        <article aria-label={`Bill ${b.billNumber ?? ''}`} className="grc-card ui-card p-6 text-sm text-slate-800 dark:text-slate-100">
+        <article aria-label={`Bill ${b.billNumber ?? ''}`} data-invoice="" className="grc-card ui-card p-6 text-sm text-slate-800 dark:text-slate-100">
           <header className="flex flex-col items-center gap-1 text-center">
             {/* The business logo from Settings (owner request 2026-12-18). */}
             {b.property.logoUpdatedAt && (
@@ -181,7 +181,7 @@ export function BillView() {
             </dl>
           </div>
 
-          <div className="mt-5 overflow-x-auto">
+          <div className="mt-5 overflow-x-auto print:overflow-visible">
             <table className="w-full border-collapse text-xs" aria-label="Bill lines">
               <thead>
                 <tr className="text-left">

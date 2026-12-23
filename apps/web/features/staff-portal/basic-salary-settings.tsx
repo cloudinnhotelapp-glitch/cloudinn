@@ -7,7 +7,7 @@
 import { useState, type FormEvent } from 'react';
 import { DataTable } from '@/components/ui/data-table';
 import { PagedRows } from '@/components/ui/paged-rows';
-import { SALARY_COMPONENT_FIELDS, SALARY_DEDUCTION_LABELS, SALARY_DEDUCTION_MODES, SALARY_TYPE_LABELS, SALARY_TYPES, type LateDeductionMode, type SalaryDeductionMode, type SalaryReport, type SalaryRow, type SalaryType, type StaffDepartmentSummary } from '@hms/shared';
+import { SALARY_COMPONENT_FIELDS, SALARY_DEDUCTION_LABELS, SALARY_DEDUCTION_MODES, SALARY_TYPE_LABELS, SALARY_TYPES, type LateDayShare, type LateDeductionMode, type SalaryDeductionMode, type SalaryReport, type SalaryRow, type SalaryType, type StaffDepartmentSummary } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { FormDrawer } from '@/components/ui/form-drawer';
@@ -28,7 +28,9 @@ type ComponentKey = (typeof COMPONENTS)[number]['key'];
 const PERCENT = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
 
 // How late arrivals cut the salary (owner request 2026-12-14 "late hours connect to salary cut").
-const LATE_MODE_LABELS: Record<LateDeductionMode, string> = { PER_DAY: 'Per late day', PER_HOUR: 'Per hour late (counted by the minute)' };
+// The day's-pay rule (owner request 2026-12-22 "late days = day's salary") cuts half or a full day's pay for every N late days.
+const LATE_MODE_LABELS: Record<LateDeductionMode, string> = { PER_DAY: 'Per late day', PER_HOUR: 'Per hour late (counted by the minute)', DAY_SHARE: 'Day’s pay per late days (e.g. 3 late days = ½ day)' };
+const LATE_SHARE_LABELS: Record<LateDayShare, string> = { '0.50': 'Half a day’s pay', '1.00': 'A full day’s pay' };
 
 // Shows a stored percentage without needless zeros ("12.00" → "12", "0.75" stays).
 const shortPercent = (value: string) => String(Number(value));
@@ -44,6 +46,8 @@ interface SalaryForm {
   lateMode: LateDeductionMode;
   lateAmount: string;
   lateAllowed: string;
+  lateEvery: string;
+  lateShare: LateDayShare;
   amounts: Record<ComponentKey, string>;
 }
 
@@ -61,6 +65,8 @@ function formFor(row: SalaryRow | undefined): SalaryForm {
     lateMode: settings?.lateDeductionMode ?? 'PER_DAY',
     lateAmount: (settings?.lateDeductionMode === 'PER_HOUR' ? settings.lateDeductionPerHour : settings?.lateDeductionPerDay) ?? '',
     lateAllowed: String(settings?.lateAllowedDays ?? 0),
+    lateEvery: String(settings?.lateCutEveryDays ?? 3),
+    lateShare: settings?.lateCutDayShare ?? '0.50',
     amounts: { da: zero(settings?.daPercent), allowance: zero(settings?.allowancePercent), esi: zero(settings?.esiPercent), pf: zero(settings?.pfPercent), advance: zero(settings?.advancePercent) },
   };
 }
@@ -102,7 +108,8 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
     if (!/^\d{1,2}$/.test(form.expected) || Number(form.expected) < 1 || Number(form.expected) > 31) problems.push('Enter the expected working days, from 1 to 31.');
     if (designationLeave === null && (!/^\d{1,2}$/.test(form.paidLeave) || Number(form.paidLeave) > 31)) problems.push('Enter the paid leave days, from 0 to 31.');
     if (form.salaryType === 'MONTHLY' && form.mode === 'FIXED_PER_DAY' && !money.test(form.fixed.trim())) problems.push('Enter the amount to deduct per unpaid day.');
-    if (form.lateAmount.trim() && !money.test(form.lateAmount.trim())) problems.push('Enter the late deduction with up to 2 decimals, or leave it empty.');
+    if (form.lateMode === 'DAY_SHARE' && (!/^\d{1,2}$/.test(form.lateEvery) || Number(form.lateEvery) < 1 || Number(form.lateEvery) > 31)) problems.push('Enter how many late days make one cut, from 1 to 31.');
+    if (form.lateMode !== 'DAY_SHARE' && form.lateAmount.trim() && !money.test(form.lateAmount.trim())) problems.push('Enter the late deduction with up to 2 decimals, or leave it empty.');
     if (!/^\d{1,2}$/.test(form.lateAllowed) || Number(form.lateAllowed) > 31) problems.push('Enter the allowed late days, from 0 to 31.');
     for (const { key, label } of COMPONENTS) if (form.amounts[key].trim() && !PERCENT.test(form.amounts[key].trim())) problems.push(`Enter ${label} as a percentage from 0 to 100, with up to 2 decimals, or leave it empty.`);
     if (problems.length > 0 || !chosen) return setErrors(problems);
@@ -114,7 +121,8 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
       deductionMode: form.salaryType === 'DAILY' ? 'NONE' : form.mode,
       lateAllowedDays: Number(form.lateAllowed),
       lateDeductionMode: form.lateMode,
-      ...(form.lateAmount.trim() ? { [form.lateMode === 'PER_HOUR' ? 'lateDeductionPerHour' : 'lateDeductionPerDay']: form.lateAmount.trim() } : {}),
+      ...(form.lateMode === 'DAY_SHARE' ? { lateCutEveryDays: Number(form.lateEvery), lateCutDayShare: form.lateShare } : {}),
+      ...(form.lateMode !== 'DAY_SHARE' && form.lateAmount.trim() ? { [form.lateMode === 'PER_HOUR' ? 'lateDeductionPerHour' : 'lateDeductionPerDay']: form.lateAmount.trim() } : {}),
       ...(form.salaryType === 'MONTHLY' && form.mode === 'FIXED_PER_DAY' ? { fixedDeductionPerDay: form.fixed.trim() } : {}),
       ...Object.fromEntries(COMPONENTS.map(({ key, percent }) => [percent, form.amounts[key].trim() || '0'])),
     };
@@ -255,14 +263,33 @@ export function BasicSalarySettings({ departments }: { departments: StaffDepartm
                 ))}
               </select>
             </SettingRow>
-            <SettingRow id="salary-late-amount" label={`Late deduction per ${form.lateMode === 'PER_HOUR' ? 'hour' : 'day'} (${currency}, optional)`}>
-              <input id="salary-late-amount" inputMode="decimal" className={inputClass} value={form.lateAmount} onChange={(e) => set('lateAmount', cleanMoney(e.target.value))} />
-            </SettingRow>
+            {form.lateMode === 'DAY_SHARE' ? (
+              <>
+                <SettingRow id="salary-late-every" label="Late days for one cut">
+                  <input id="salary-late-every" inputMode="numeric" className={`${inputClass} max-w-32`} value={form.lateEvery} onChange={(e) => set('lateEvery', e.target.value)} />
+                </SettingRow>
+                <SettingRow id="salary-late-share" label="Each cut">
+                  <select id="salary-late-share" className={inputClass} value={form.lateShare} onChange={(e) => set('lateShare', e.target.value as LateDayShare)}>
+                    {(Object.keys(LATE_SHARE_LABELS) as LateDayShare[]).map((option) => (
+                      <option key={option} value={option}>
+                        {LATE_SHARE_LABELS[option]}
+                      </option>
+                    ))}
+                  </select>
+                </SettingRow>
+              </>
+            ) : (
+              <SettingRow id="salary-late-amount" label={`Late deduction per ${form.lateMode === 'PER_HOUR' ? 'hour' : 'day'} (${currency}, optional)`}>
+                <input id="salary-late-amount" inputMode="decimal" className={inputClass} value={form.lateAmount} onChange={(e) => set('lateAmount', cleanMoney(e.target.value))} />
+              </SettingRow>
+            )}
             <SettingRow id="salary-late-allowed" label="Late days allowed">
               <input id="salary-late-allowed" inputMode="numeric" className={`${inputClass} max-w-32`} value={form.lateAllowed} onChange={(e) => set('lateAllowed', e.target.value)} />
             </SettingRow>
             <p className="m-0 text-xs text-slate-500 md:pl-52" data-testid="salary-late-hint">
-              {form.lateMode === 'PER_HOUR'
+              {form.lateMode === 'DAY_SHARE'
+                ? `After the allowed late days, every ${Number(form.lateEvery) || 'N'} late day${form.lateEvery === '1' ? '' : 's'} cut ${form.lateShare === '1.00' ? 'a full' : 'half a'} day’s pay (${form.salaryType === 'DAILY' ? 'the daily wage' : 'the monthly salary ÷ the expected working days'}). Leftover late days below that number are not cut.`
+                : form.lateMode === 'PER_HOUR'
                 ? 'Minutes late are counted after the shift start and the late grace. The first allowed late days of the month are not cut; after that, every minute late is cut at the hourly amount (for example 30 minutes = half the amount).'
                 : 'Each late day beyond the allowed number is cut by the amount, however late it was.'}
             </p>

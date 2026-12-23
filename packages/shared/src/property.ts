@@ -23,6 +23,19 @@ export interface FloorDetail {
   updatedAt: string;
 }
 
+// AC or Non-AC, and the bed, of a room type (owner request 2026-12-22 "add ac/non-ac and bed type in room management").
+export const ROOM_COOLINGS = ['AC', 'NON_AC'] as const;
+export type RoomCooling = (typeof ROOM_COOLINGS)[number];
+export const ROOM_COOLING_LABELS: Readonly<Record<RoomCooling, string>> = { AC: 'AC', NON_AC: 'Non-AC' };
+export const ROOM_BED_TYPES = ['SINGLE', 'DOUBLE', 'QUEEN', 'KING', 'TWIN'] as const;
+export type RoomBedType = (typeof ROOM_BED_TYPES)[number];
+export const ROOM_BED_TYPE_LABELS: Readonly<Record<RoomBedType, string>> = { SINGLE: 'Single bed', DOUBLE: 'Double bed', QUEEN: 'Queen bed', KING: 'King bed', TWIN: 'Twin beds' };
+
+// "AC · King bed" for a room type, leaving out what is not set ('' when neither is).
+export function roomFeaturesText(type: { cooling?: RoomCooling | null; bedType?: RoomBedType | null }): string {
+  return [type.cooling ? ROOM_COOLING_LABELS[type.cooling] : null, type.bedType ? ROOM_BED_TYPE_LABELS[type.bedType] : null].filter(Boolean).join(' · ');
+}
+
 // One room type of a location, with default values for new rooms.
 export interface RoomTypeDetail {
   id: string;
@@ -35,6 +48,9 @@ export interface RoomTypeDetail {
   /** Hourly booking (owner request 2026-12-10): price of the first 3 hours and of each further hour; null = not sold by the hour. */
   hourlyBaseRate: string | null;
   hourlyExtraRate: string | null;
+  /** AC or Non-AC, and the bed; null until set (owner request 2026-12-22). */
+  cooling: RoomCooling | null;
+  bedType: RoomBedType | null;
   isActive: boolean;
   roomCount: number;
   updatedAt: string;
@@ -66,7 +82,7 @@ export interface RoomBoardRow {
   id: string;
   roomNumber: string;
   floor: { id: string; name: string; sortOrder: number } | null;
-  roomType: { id: string; name: string };
+  roomType: { id: string; name: string; cooling: RoomCooling | null; bedType: RoomBedType | null };
   boardStatus: RoomBoardStatus;
   /** Channel Manager allocation (owner request 2026-12-18): ONLINE rooms are also sold by the website and OTAs while free. */
   salesPool: RoomSalesPool;

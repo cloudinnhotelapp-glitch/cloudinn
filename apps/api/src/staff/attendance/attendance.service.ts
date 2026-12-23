@@ -1,7 +1,7 @@
 // Staff attendance at the active location. Who and where always come from the session; the device's position is only compared with the area the Super Admin set for that location. Raw coordinates are never stored or audited, and photos stay in private storage. A photo is attendance evidence only: no face recognition or liveness check is performed.
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
-import { attendanceRoles, type AttendanceAction, type AttendanceReport, type AttendanceCorrectionSummary, type AttendanceDay, type AttendanceLocationCheck, type AttendanceManagement, type AttendanceMonth, type AttendanceNotice, type AttendanceRecordSummary, type AttendanceToday } from '@hms/shared';
+import { attendanceRoles, formatClock, shiftLabel, type AttendanceAction, type AttendanceReport, type AttendanceCorrectionSummary, type AttendanceDay, type AttendanceLocationCheck, type AttendanceManagement, type AttendanceMonth, type AttendanceNotice, type AttendanceRecordSummary, type AttendanceToday } from '@hms/shared';
 import type { BusinessAuthContext } from '../../auth/auth-context.js';
 import { BusinessAuthService } from '../../auth/business-auth.service.js';
 import { SessionSettingsService } from '../../auth/session/session-settings.service.js';
@@ -16,9 +16,10 @@ import { addDays } from '../../reservations/reservation-rules.js';
 import { dateOnly, formatDateOnly, timeInTimeZone, todayInTimeZone, zonedDateTime } from '../../common/time/location-date.js';
 import { FILE_STORAGE, type FileStorage } from '../../file-storage/file-storage.js';
 import type { UploadedFileInput } from '../../guests/documents/file-checks.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { createCaptureToken, distanceMeters, isValidCaptureToken, maxAccuracyMeters, verifySelfie } from './attendance-checks.js';
-import type { AttendanceManagementQueryDto, AttendanceRangeDto, CreateCorrectionDto, CreateLeaveDayDto, PositionDto, PunchDto, ReviewCorrectionDto, StaffAttendanceQueryDto, VerifyLocationDto } from './attendance.dto.js';
+import type { AttendanceManagementQueryDto, AttendanceRangeDto, CreateCorrectionDto, CreateLeaveDayDto, ManualAttendanceDto, PositionDto, PunchDto, ReviewCorrectionDto, StaffAttendanceQueryDto, VerifyLocationDto } from './attendance.dto.js';
 
 // Names loaded with every record.
 const WITH_NAMES = { location: { select: { id: true, name: true } }, user: { select: { id: true, name: true, role: true } } } as const;
@@ -72,7 +73,7 @@ export class AttendanceService {
     const earlierOpen = open !== null && formatDateOnly(open.attendanceDate) < date;
     const notices: AttendanceNotice[] = [];
     if (earlierOpen) notices.push({ kind: 'MISSING_PUNCH_OUT', tone: 'warning', message: `You did not punch out on ${formatDateOnly(open.attendanceDate)}. Request a correction from My Attendance; until then that day is not counted for salary.` });
-    if (!today && !open && shiftStart && timeInTimeZone(location.timezone) >= shiftStart) notices.push({ kind: 'PUNCH_IN_REMINDER', tone: 'info', message: `Your ${shift ? `${shift.name} shift` : 'shift'} started at ${shiftStart}. Remember to punch in.` });
+    if (!today && !open && shiftStart && timeInTimeZone(location.timezone) >= shiftStart) notices.push({ kind: 'PUNCH_IN_REMINDER', tone: 'info', message: `Your ${shift ? shiftLabel(shift.name) : 'shift'} started at ${formatClock(shiftStart)}. Remember to punch in.` });
     if (today && today.lateMinutes > 0) notices.push({ kind: 'LATE_ARRIVAL', tone: 'warning', message: `You punched in ${today.lateMinutes} minutes late today.` });
     if (decided) notices.push({ kind: 'CORRECTION_DECISION', tone: decided.status === 'APPROVED' ? 'success' : 'error', message: `Your correction for ${formatDateOnly(decided.attendanceDate)} was ${decided.status === 'APPROVED' ? 'approved' : 'rejected'}.` });
     return {
@@ -214,7 +215,9 @@ export class AttendanceService {
       today,
       days,
       stats: {
-        totalMinutes: summaries.reduce((sum, record) => sum + (record.workingMinutes ?? 0), 0),
+        // Today's shift that is still open counts up to now, as on the Attendance page (owner report 2026-12-22 "here shows 2
+        // hours but here shows 0"); an open shift of an earlier day (a missing punch-out) adds nothing.
+        totalMinutes: records.reduce((sum, record) => sum + (record.checkOutAt ? workingMinutes(record.checkInAt, record.checkOutAt) : formatDateOnly(record.attendanceDate) === today ? workingMinutes(record.checkInAt, new Date()) : 0), 0),
         punches: summaries.reduce((sum, record) => sum + (record.checkOutAt ? 2 : 1), 0),
         onTime: summaries.filter((record) => !record.late).length,
         late: summaries.filter((record) => record.late).length,
@@ -364,6 +367,43 @@ export class AttendanceService {
     return toSummary(updated);
   }
 
+
+  // Enters attendance for a staff member of the active location, for Admins and Managers only (owner request 2026-12-22
+  // "Attendance manual entry only admin & manager"). No photo or location check; the record is marked MANUAL, keeps who
+  // entered it and why, and the audit log records it. A day that already has attendance is changed with Close punch-in or
+  // a correction instead, so nothing is overwritten.
+  async addManual(auth: BusinessAuthContext, dto: ManualAttendanceDto, meta: ClientMeta): Promise<AttendanceRecordSummary> {
+    const scope = locationScope(auth);
+    const location = await this.activeLocation(auth);
+    const today = todayInTimeZone(location.timezone);
+    assertRealDate(dto.date);
+    if (dto.userId === auth.userId) throw new ForbiddenException('You cannot enter your own attendance. Ask another Admin or Manager.');
+    if (!(await this.staffOfLocation(scope)).some((user) => user.id === dto.userId)) throw new NotFoundException('Staff member not found.');
+    if (dto.date > today) throw new BadRequestException(['Choose today or an earlier date.']);
+    if (dto.date < addDays(today, -MAX_RANGE_DAYS)) throw new BadRequestException([`Manual entries can go back ${MAX_RANGE_DAYS} days.`]);
+    if (!dto.checkOut && dto.date < today) throw new BadRequestException(['Enter the punch-out time for a past day.']);
+    const checkInAt = zonedDateTime(dto.date, dto.checkIn, location.timezone);
+    const checkOutAt = dto.checkOut ? zonedDateTime(dto.date, dto.checkOut, location.timezone) : null;
+    if (checkOutAt && checkOutAt <= checkInAt) throw new BadRequestException(['The punch-out time must be after the punch-in time.']);
+    if (checkInAt > new Date() || (checkOutAt && checkOutAt > new Date())) throw new BadRequestException(['The time cannot be in the future.']);
+    const existing = await this.prisma.attendanceRecord.findFirst({ where: { userId: dto.userId, ...scope, attendanceDate: dateOnly(dto.date) }, select: { id: true } });
+    if (existing) throw new ConflictException('This staff member already has attendance on that day. Use Close punch-in or a correction to change it.');
+    const shift = await this.assignedShift(dto.userId, scope.businessId, dto.date);
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        const row = await tx.attendanceRecord.create({
+          data: { ...scope, userId: dto.userId, attendanceDate: dateOnly(dto.date), checkInAt, checkOutAt, source: 'MANUAL', locationVerified: false, lateMinutes: lateMinutes(location, dto.date, checkInAt, shift?.startTime), closedByUserId: auth.userId, closeReason: dto.reason.trim() },
+          include: WITH_NAMES,
+        });
+        await this.audit.record({ ...businessUserActor(auth, meta), ...scope, action: 'attendance.manual_entry', entityType: 'AttendanceRecord', entityId: row.id, metadata: { staffUserId: dto.userId, date: dto.date, checkInAt: checkInAt.toISOString(), checkOutAt: checkOutAt?.toISOString() ?? null } }, tx);
+        return row;
+      });
+      return toSummary(created);
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new ConflictException('This staff member has another open attendance. Close that first.');
+      throw error;
+    }
+  }
   // Files a correction request for the signed-in user at the active location; nothing changes until it is approved.
   async requestCorrection(auth: BusinessAuthContext, dto: CreateCorrectionDto, meta: ClientMeta): Promise<AttendanceCorrectionSummary> {
     const location = await this.activeLocation(auth);
@@ -495,7 +535,7 @@ export class AttendanceService {
   private assertWithinWindow(location: AttendanceLocation): void {
     if (!location.attendanceCheckInFrom || !location.attendanceCheckInUntil) return;
     const now = timeInTimeZone(location.timezone);
-    if (now < location.attendanceCheckInFrom || now > location.attendanceCheckInUntil) throw new ForbiddenException(`Punch-in is allowed from ${location.attendanceCheckInFrom} to ${location.attendanceCheckInUntil}.`);
+    if (now < location.attendanceCheckInFrom || now > location.attendanceCheckInUntil) throw new ForbiddenException(`Punch-in is allowed from ${formatClock(location.attendanceCheckInFrom)} to ${formatClock(location.attendanceCheckInUntil)}.`);
   }
 
   // Finds the user's open attendance when it can be punched out here today, or explains why it cannot.
@@ -631,7 +671,7 @@ function toSummary(row: {
   checkOutLocationVerified: boolean | null;
   checkInDistanceMeters: number | null;
   checkOutDistanceMeters: number | null;
-  source: 'PUNCH' | 'CORRECTION';
+  source: 'PUNCH' | 'CORRECTION' | 'MANUAL';
   lateMinutes: number;
   selfieStorageKey: string | null;
   checkOutSelfieStorageKey: string | null;
@@ -694,4 +734,18 @@ function toCorrection(row: {
     location: row.location,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+// Works out again how late the given people were on the given days, after their shift for those days was assigned,
+// changed or removed (owner report 2026-12-22 "shift starts 9 am but punchin 5.17 but shows on time why": the shift was
+// assigned after the punch-in, so the punch-in had been measured without it). Uses each record's own location.
+export async function refreshLateMinutes(tx: Prisma.TransactionClient, businessId: string, userIds: string[], dates: string[]): Promise<void> {
+  if (userIds.length === 0 || dates.length === 0) return;
+  const records = await tx.attendanceRecord.findMany({ where: { businessId, userId: { in: userIds }, attendanceDate: { in: dates.map(dateOnly) } }, include: { location: true } });
+  for (const record of records) {
+    const date = formatDateOnly(record.attendanceDate);
+    const assigned = await tx.staffShiftAssignment.findUnique({ where: { userId_shiftDate: { userId: record.userId, shiftDate: record.attendanceDate } }, include: { shift: { select: { startTime: true } } } });
+    const late = lateMinutes(record.location, date, record.checkInAt, assigned?.shift.startTime);
+    if (late !== record.lateMinutes) await tx.attendanceRecord.update({ where: { id: record.id }, data: { lateMinutes: late } });
+  }
 }

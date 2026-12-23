@@ -45,7 +45,7 @@ test('a new guest typed in lowercase is saved with capital first letters', async
   // Pasted or filled text too.
   await popup.getByLabel('Nationality').fill('indian');
   await expect(popup.getByLabel('Nationality')).toHaveValue('Indian');
-  await popup.getByLabel('Address', { exact: true }).fill('12 beach road');
+  await popup.getByLabel(/^Address( \*)?$/).fill('12 beach road');
   await popup.getByLabel('City').fill('kochi');
   await expect(popup.getByLabel('City')).toHaveValue('Kochi');
   await popup.getByLabel('Notes').fill('prefers a quiet room.');

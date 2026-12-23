@@ -87,7 +87,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
     // Staff Permissions (owner request 2026-12-05).
     const section = nav.getByRole('group', { name: 'Staff Management' });
     await expect(section.getByRole('button', { name: 'Staff Management', exact: true })).toHaveAttribute('aria-expanded', 'true');
-    await expect(section.getByRole('link')).toHaveText([/Staff Registration$/, /Staff Settings$/, /Staff Permissions$/, /Staff Attendance$/, /Salary$/]);
+    await expect(section.getByRole('link')).toHaveText([/Staff Registration$/, /Staff Settings$/, /Staff Permissions$/, /Staff Attendance(Pro)?$/, /Salary$/]);
     await expect(nav.getByRole('button', { name: 'Staff Management', exact: true })).toHaveCount(1);
     // The Staff section keeps only the user's own attendance pages (an Admin has none, so it is not shown).
     await expect(nav.getByRole('group', { name: 'Staff', exact: true })).toHaveCount(0);
@@ -384,13 +384,22 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await page.screenshot({ path: testInfo.outputPath('staff-attendance.png'), fullPage: true });
     expect(await fitsWidth(page)).toBe(true);
 
-    // On a phone the Staff app looks like a mobile app (owner request 2026-11-16): a compact header with a round Log out
-    // button and no zoom control (phones zoom with a pinch), and the menu fixed at the bottom of the screen.
+    // On a phone the Staff app looks like a mobile app (owner request 2026-11-16): a compact header and the menu fixed at
+    // the bottom of the screen. The header ends with the account chip of the business app (owner request 2026-12-22): on a
+    // phone only the avatar, and its menu has who is signed in, Zoom and Log out, the same as the business app's menu.
     const zoom = page.getByRole('group', { name: 'Zoom' });
-    await expect(zoom).toBeHidden();
-    const logOut = page.getByRole('button', { name: 'Log out' });
-    await expect(logOut).toBeInViewport();
-    expect((await logOut.boundingBox())!.width).toBeLessThanOrEqual(44);
+    const account = page.getByRole('banner').getByRole('button', { name: new RegExp(staff.name) });
+    await expect(account).toBeInViewport();
+    expect((await account.boundingBox())!.width).toBeLessThanOrEqual(96);
+    await account.click();
+    const accountMenu = page.getByRole('menu', { name: 'Account' });
+    await expect(accountMenu).toContainText('Signed in as');
+    await expect(accountMenu).toContainText(`Employee ID ${staff.employeeCode}`);
+    await expect(accountMenu.getByRole('menuitem', { name: 'Log out' })).toBeVisible();
+    await expect(accountMenu.getByRole('group', { name: 'Zoom' })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('staff-mobile-account.png') });
+    await page.keyboard.press('Escape');
+    await expect(accountMenu).toHaveCount(0);
     const menu = page.getByRole('navigation', { name: 'Staff pages' });
     const menuBox = (await menu.boundingBox())!;
     expect(Math.round(menuBox.y + menuBox.height)).toBe(844);
@@ -404,15 +413,17 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await page.screenshot({ path: testInfo.outputPath('staff-mobile-footer.png') });
     await page.evaluate(() => window.scrollTo(0, 0));
 
-    // From tablet width up, the header has the zoom control and a labelled Log out, and the menu sits under the header.
+    // From tablet width up the account chip shows the name and role, its menu has Zoom, and the menu sits under the header.
     await page.setViewportSize({ width: 1024, height: 800 });
-    await zoom.getByRole('button', { name: 'Zoom in' }).click();
+    await expect(account).toContainText(staff.name);
+    await account.click();
+    await zoom.getByRole('menuitem', { name: 'Zoom in' }).click();
     await expect(zoom.getByTestId('zoom-level')).toHaveText('110%');
     await expect(page.locator('html')).toHaveCSS('zoom', '1.1');
     await page.screenshot({ path: testInfo.outputPath('staff-zoomed.png'), fullPage: true });
     await zoom.getByTestId('zoom-level').click();
     await expect(zoom.getByTestId('zoom-level')).toHaveText('100%');
-    await expect(logOut).toContainText('Log out');
+    await page.keyboard.press('Escape');
     expect((await menu.boundingBox())!.y).toBeLessThan(150);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await fitsWidth(page)).toBe(true);
@@ -432,7 +443,9 @@ test.describe.serial('Staff accounts and Staff login', () => {
   test('logs Staff out to the sign-in choice', async ({ page }) => {
     await staffSignIn(page, staff.username, staff.temporary);
     await expect(page).toHaveURL(/\/staff\/attendance$/);
-    await page.getByRole('button', { name: 'Log out' }).click();
+    // Log out is in the account menu, like the business app (owner request 2026-12-22).
+    await page.getByRole('banner').getByRole('button', { name: new RegExp(staff.name) }).click();
+    await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Log out' }).click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' })).toBeVisible();
     // The session is over: a staff page sends the visitor to the Staff sign-in again.
@@ -457,7 +470,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await expect(page.getByRole('img', { name: 'Your photo' })).toBeVisible();
     await page.getByRole('button', { name: 'Confirm punch in' }).click();
     await expect(page.getByText('Punched in.', { exact: true })).toBeVisible();
-    await expect(page.getByTestId('attendance-status')).toContainText('Checked In');
+    await expect(page.getByTestId('attendance-status')).toContainText('Punched In');
     await expect(page.getByRole('button', { name: 'PUNCH OUT' })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('staff-punched-in.png'), fullPage: true });
     const own = context.browser();

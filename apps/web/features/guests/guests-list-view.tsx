@@ -17,7 +17,7 @@ import { compactInputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { Pagination } from '@/components/ui/pagination';
-import { RowActions } from '@/components/ui/row-actions';
+import { RowIconActions } from '@/components/ui/row-actions';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
 import { DataTransferButtons } from '@/features/data-transfer/data-transfer-buttons';
@@ -97,7 +97,7 @@ export function GuestsListView() {
               <input
                 id="guest-search"
                 className={searchInputClass}
-                placeholder="Name, email, phone, or ID number"
+                placeholder="Name, email, phone, ID or GRC number"
                 maxLength={100}
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
@@ -141,7 +141,10 @@ export function GuestsListView() {
             <DataTable bulkDelete={bulkDelete}>
               <thead>
                 <tr>
+                  {/* Serial number (owner request 2026-12-22 "add slno to checkin checkout guest table lists"). */}
+                  <th className="w-14 text-center">Sl No</th>
                   <th>Guest</th>
+                  <th>GRC No</th>
                   <th>Email</th>
                   <th>City / Country</th>
                   <th>ID document</th>
@@ -152,8 +155,9 @@ export function GuestsListView() {
                 </tr>
               </thead>
               <tbody>
-                {guests.data.items.map((guest) => (
+                {guests.data.items.map((guest, index) => (
                   <tr key={guest.id}>
+                    <td className="text-center tabular-nums text-slate-500">{(guests.data!.page - 1) * guests.data!.pageSize + index + 1}</td>
                     <td>
                       <div className="flex items-center gap-3">
                         <Avatar name={guest.fullName} size="lg" />
@@ -170,6 +174,8 @@ export function GuestsListView() {
                         </div>
                       </div>
                     </td>
+                    {/* The latest registration card number (owner request 2026-12-22 "add grcno"). */}
+                    <td className="whitespace-nowrap font-mono text-xs">{guest.latestGrcNumber ?? '—'}</td>
                     <td className="break-all">{guest.email ?? '—'}</td>
                     <td>{[guest.city, guest.country].filter(Boolean).join(', ') || '—'}</td>
                     <td className="whitespace-nowrap">
@@ -188,11 +194,13 @@ export function GuestsListView() {
                     </td>
                     <td className="whitespace-nowrap">{formatDateTime(guest.createdAt)}</td>
                     <td className="text-right">
-                      <RowActions
+                      {/* View and Edit as icons, no "more" menu (owner request 2026-12-22). */}
+                      <RowIconActions
                         label={`Actions for guest ${guest.fullName}`}
                         actions={[
                           { label: 'View guest', icon: 'eye', tone: 'blue', href: `/guests/${guest.id}` },
-                          { label: 'Edit guest', icon: 'edit', tone: 'emerald', onSelect: () => void openEdit(guest.id) },
+                          // Only Admins and Managers edit a saved guest (owner request 2026-12-22).
+                          ...(can('guests.edit') ? [{ label: 'Edit guest', icon: 'edit' as const, tone: 'emerald' as const, onSelect: () => void openEdit(guest.id) }] : []),
                           ...rowDelete.actions(guest.id),
                         ]}
                       />
@@ -225,6 +233,7 @@ export function GuestsListView() {
         canUpload={can('guestDocuments.manage')}
         // Upload from the computer or a printer scan, when adding and when editing (owner request 2026-12-01).
         printerScan
+        canDeleteFiles={can('guestDocuments.delete')}
         onClose={() => setEditing(null)}
         onSaved={(guest, failedUploads) => {
           setEditing(null);

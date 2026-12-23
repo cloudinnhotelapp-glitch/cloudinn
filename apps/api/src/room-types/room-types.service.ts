@@ -185,6 +185,8 @@ function toDetail(row: RoomTypeWithCount): RoomTypeDetail {
     defaultExtraBedRate: row.defaultExtraBedRate.toFixed(2),
     hourlyBaseRate: row.hourlyBaseRate?.toFixed(2) ?? null,
     hourlyExtraRate: row.hourlyExtraRate?.toFixed(2) ?? null,
+    cooling: row.cooling,
+    bedType: row.bedType,
     isActive: row.isActive,
     roomCount: row._count.rooms,
     updatedAt: row.updatedAt.toISOString(),

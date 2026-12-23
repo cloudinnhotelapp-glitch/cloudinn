@@ -4,7 +4,7 @@ import { ApiCookieAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags 
 import { Transform, Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import type { Request } from 'express';
-import { LATE_DEDUCTION_MODES, SALARY_DEDUCTION_MODES, attendanceRoles, SALARY_TYPES, SESSION_COOKIES, type LateDeductionMode, type SalaryDeductionMode, type SalaryReport, type SalaryRow, type SalaryType } from '@hms/shared';
+import { LATE_DAY_SHARES, LATE_DEDUCTION_MODES, type LateDayShare, SALARY_DEDUCTION_MODES, attendanceRoles, SALARY_TYPES, SESSION_COOKIES, type LateDeductionMode, type SalaryDeductionMode, type SalaryReport, type SalaryRow, type SalaryType } from '@hms/shared';
 import { AuditLogService } from '../../audit-logs/audit-log.service.js';
 import type { BusinessAuthContext } from '../../auth/auth-context.js';
 import { BusinessSessionGuard } from '../../auth/business-session.guard.js';
@@ -104,7 +104,7 @@ export class SaveSalaryDto {
   @Max(31)
   lateAllowedDays?: number;
 
-  @ApiPropertyOptional({ enum: LATE_DEDUCTION_MODES, description: 'PER_DAY (default): lateDeductionPerDay for each late day beyond the allowance. PER_HOUR: lateDeductionPerHour for the time late, by the minute, on the late days after the first allowed ones.' })
+  @ApiPropertyOptional({ enum: LATE_DEDUCTION_MODES, description: 'PER_DAY (default): lateDeductionPerDay for each late day beyond the allowance. PER_HOUR: lateDeductionPerHour for the time late, by the minute, on the late days after the first allowed ones. DAY_SHARE: lateCutDayShare of a day’s pay for every lateCutEveryDays late days after the allowed ones.' })
   @IsOptional()
   @IsIn(LATE_DEDUCTION_MODES)
   lateDeductionMode?: LateDeductionMode;
@@ -114,6 +114,20 @@ export class SaveSalaryDto {
   @IsOptional()
   @Matches(MONEY_PATTERN, { message: `lateDeductionPerHour ${MONEY_MESSAGE}` })
   lateDeductionPerHour?: string | null;
+
+  @ApiPropertyOptional({ example: 3, minimum: 1, maximum: 31, description: 'DAY_SHARE: the number of late days (after the allowed ones) that make one cut; kept unchanged when left out' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(31)
+  lateCutEveryDays?: number;
+
+  @ApiPropertyOptional({ enum: LATE_DAY_SHARES, description: 'DAY_SHARE: the share of a day\u2019s pay each cut costs, 0.50 (half a day) or 1.00 (a full day); kept unchanged when left out' })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'number' || typeof value === 'string') && /^\d+(\.\d+)?$/.test(String(value)) ? Number(value).toFixed(2) : value)
+  @IsIn(LATE_DAY_SHARES, { message: 'lateCutDayShare must be 0.50 (half a day) or 1.00 (a full day)' })
+  lateCutDayShare?: LateDayShare;
 
   @ApiPropertyOptional({ example: '10', description: 'Dearness allowance, added, a percentage (0 to 100) of the pay earned after absences' })
   @Transform(moneyInput)
@@ -203,6 +217,8 @@ export class SalaryService {
                 lateAllowedDays: row.lateAllowedDays,
                 lateDeductionMode: row.lateDeductionMode as LateDeductionMode,
                 lateDeductionPerHour: row.lateDeductionPerHour?.toFixed(2) ?? null,
+                lateCutEveryDays: row.lateCutEveryDays,
+                lateCutDayShare: row.lateCutDayShare.toFixed(2) as LateDayShare,
                 ...percentStrings(row),
               }
             : null,
@@ -226,6 +242,7 @@ export class SalaryService {
               deduction: calculation.deduction.toFixed(2),
               lateDeduction: calculation.lateDeduction.toFixed(2),
               chargedLateMinutes: calculation.chargedLateMinutes,
+              lateCuts: calculation.lateCuts,
               components: { da: calculation.components.da.toFixed(2), allowance: calculation.components.allowance.toFixed(2), esi: calculation.components.esi.toFixed(2), pf: calculation.components.pf.toFixed(2), advance: calculation.components.advance.toFixed(2) },
               additions: calculation.additions.toFixed(2),
               otherDeductions: calculation.otherDeductions.toFixed(2),
@@ -252,6 +269,8 @@ export class SalaryService {
               lateDays: statement.lateDays,
               lateMinutes: statement.lateMinutes,
               lateDeductionMode: statement.lateDeductionMode as LateDeductionMode,
+              lateCutEveryDays: statement.lateCutEveryDays,
+              lateCutDayShare: (statement.lateCutDayShare?.toFixed(2) ?? null) as LateDayShare | null,
               baseSalary: statement.baseSalary.toFixed(2),
               attendanceAmount: statement.attendanceAmount.toFixed(2),
               deduction: statement.attendanceDeduction.toFixed(2),
@@ -302,6 +321,8 @@ export class SalaryService {
       lateAllowedDays: dto.lateAllowedDays ?? 0,
       lateDeductionMode,
       lateDeductionPerHour: lateDeductionMode === 'PER_HOUR' && dto.lateDeductionPerHour ? new Prisma.Decimal(dto.lateDeductionPerHour) : null,
+      ...(dto.lateCutEveryDays !== undefined ? { lateCutEveryDays: dto.lateCutEveryDays } : {}),
+      ...(dto.lateCutDayShare !== undefined ? { lateCutDayShare: new Prisma.Decimal(dto.lateCutDayShare) } : {}),
       ...Object.fromEntries(SALARY_COMPONENTS.map((key) => [percentField(key), new Prisma.Decimal(dto[percentField(key)] || 0)])),
       updatedByUserId: auth.userId,
     };
@@ -361,6 +382,8 @@ export class SalaryService {
         lateDays: days.lateDays,
         lateMinutes: days.lateMinutes,
         lateDeductionMode: stored.lateDeductionMode,
+        lateCutEveryDays: stored.lateDeductionMode === 'DAY_SHARE' ? stored.lateCutEveryDays : null,
+        lateCutDayShare: stored.lateDeductionMode === 'DAY_SHARE' ? stored.lateCutDayShare : null,
         attendanceAmount: result.attendanceAmount,
         attendanceDeduction: result.deduction,
         lateDeduction: result.lateDeduction,

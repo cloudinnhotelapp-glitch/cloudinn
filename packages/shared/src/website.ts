@@ -41,8 +41,9 @@ export const WEBSITE_AMENITY_KEYS = WEBSITE_AMENITIES.map((amenity) => amenity.k
 // Accent colours the Admin can choose (fixed presets, so no free CSS reaches the public page). "Blue" is the reference
 // design's brand blue.
 export const WEBSITE_ACCENTS = {
-  // The brown of the hotel-website reference (owner request 2026-11-29); the default for new websites.
-  BROWN: { label: 'Brown', color: '#5a4a42' },
+  // The default colour. Its key is stored with every website, so it kept its name when the default changed from the first
+  // reference's brown to the teal of bloomaxresidency.com (owner request 2026-12-21). A picked theme colour wins over it.
+  BROWN: { label: 'Default', color: '#2c9390' },
   BLUE: { label: 'Blue', color: '#2f5bea' },
   TEAL: { label: 'Teal', color: '#00998a' },
   RED: { label: 'Red', color: '#dc3b2f' },
@@ -76,7 +77,7 @@ export function websiteColors(content: Pick<WebsiteContent, 'accent' | 'colors'>
     theme,
     icon: ok(picked.icon) ?? '#ffffff',
     iconBackground: ok(picked.iconBackground) ?? theme,
-    title: ok(picked.title) ?? '#4caf50',
+    title: ok(picked.title) ?? '#f7941d',
     text: ok(picked.text) ?? '#333333',
   };
 }
@@ -151,7 +152,11 @@ export interface WebsiteContent {
   bannerFileIds?: string[];
   /** Banners kept but not shown ("Active" unticked). */
   hiddenBannerFileIds?: string[];
+  /** Text of the WhatsApp button; "" means "Book on WhatsApp". */
   ctaLabel: string;
+  /** "Book from Website" on each room (owner request 2026-12-21); missing means shown. It also needs the business's
+   *  "Book from Website" feature. */
+  onlineBooking?: boolean;
   sections: Record<WebsiteSection, boolean>;
   // About
   aboutTitle: string;
@@ -163,6 +168,8 @@ export interface WebsiteContent {
   /** Per room type: its photos, and details changed for the website only (owner request 2026-12-01). Missing for websites
    *  saved before then (roomPhotos then gives one photo per room). */
   roomDetails?: WebsiteRoomDetails[];
+  /** Room numbers on each room card (owner request 2026-12-21); missing means shown. */
+  showRoomNumbers?: boolean;
   // Amenities
   amenities: WebsiteAmenityKey[];
   customAmenities: string[];
@@ -196,6 +203,8 @@ export interface WebsiteRoomDetails {
   rate: string;
   /** Guests shown, or null for the room type's capacity. */
   capacity: number | null;
+  /** The earlier price, shown crossed out beside the rate while it is higher (owner request 2026-12-21); missing for none. */
+  oldRate?: string;
 }
 
 // Most photos one room can have.
@@ -218,6 +227,12 @@ export interface WebsiteRoomOption {
   rate: string;
   currencyCode: string;
   locationName: string;
+  /** The location adds tax to its rates, so the website says "+tax". */
+  taxed: boolean;
+  /** Numbers of the type's rooms in use, in order. */
+  roomNumbers: string[];
+  /** "AC · King bed" from the room type ('' when not set; owner request 2026-12-22). */
+  features?: string;
   /** The location's standard check-in and check-out times ("HH:mm"). */
   checkInTime: string;
   checkOutTime: string;
@@ -246,10 +261,13 @@ export interface WebsiteView {
   content: WebsiteContent;
   files: WebsiteFileView[];
   roomTypes: WebsiteRoomOption[];
+  /** The business may take bookings on its website (the "Book from Website" feature). */
+  bookingAllowed: boolean;
 }
 
 // One room on the public website.
 export interface PublicWebsiteRoom {
+  roomTypeId: string;
   name: string;
   imageUrl: string | null;
   /** All the room's photos in order (owner request 2026-12-01); the first is imageUrl. */
@@ -258,6 +276,13 @@ export interface PublicWebsiteRoom {
   capacity: number;
   rate: string;
   currencyCode: string;
+  /** The crossed-out earlier price, or null. */
+  oldRate: string | null;
+  /** Empty when the Admin hides them. */
+  roomNumbers: string[];
+  /** "AC · King bed" from the room type ('' when not set). */
+  features: string;
+  taxed: boolean;
   locationName: string;
   checkInTime: string;
   checkOutTime: string;
@@ -280,6 +305,8 @@ export interface PublicWebsite {
   /** The active homepage banners, in order (the website rotates through them); the first is heroUrl. */
   banners: string[];
   ctaLabel: string;
+  /** Rooms have a "Book from Website" button that opens the booking form. */
+  onlineBooking: boolean;
   sections: Record<WebsiteSection, boolean>;
   about: { title: string; text: string; imageUrl: string | null };
   rooms: PublicWebsiteRoom[];
@@ -290,6 +317,62 @@ export interface PublicWebsite {
   seo: { title: string; description: string };
   /** Link of the main button: WhatsApp when a WhatsApp number is set, else a phone call, else the contact section. */
   bookUrl: string;
+}
+
+// Most rooms one website booking may hold, and most people per room the form offers.
+export const WEBSITE_BOOKING_MAX_ROOMS = 5;
+
+// The free rooms and price of a stay in one room type (GET /public/websites/:slug/booking).
+export interface WebsiteBookingQuote {
+  roomName: string;
+  checkInDate: string;
+  checkOutDate: string;
+  nights: number;
+  /** Rooms free on every night. */
+  available: number;
+  rooms: number;
+  /** Guests (adults and children) allowed in the rooms asked for. */
+  maxGuests: number;
+  currencyCode: string;
+  nightlyRate: string;
+  roomCharges: string;
+  taxRatePercent: string;
+  tax: string;
+  total: string;
+}
+
+// The website's room types with a free room on every night (GET /public/websites/:slug/availability).
+export interface WebsiteAvailability {
+  checkInDate: string;
+  checkOutDate: string;
+  roomTypeIds: string[];
+}
+
+// A booking made on the website (POST /public/websites/:slug/bookings).
+export interface WebsiteBookingResult extends WebsiteBookingQuote {
+  reservationNumber: string;
+  hotelName: string;
+  locationName: string;
+  phone: string;
+}
+
+// A website booking that no staff member has marked as seen yet (GET /website-bookings/new).
+export interface NewWebsiteBooking {
+  reservationId: string;
+  reservationNumber: string;
+  guestName: string;
+  phone: string | null;
+  /** "YYYY-MM-DD" */
+  checkInDate: string;
+  checkOutDate: string;
+  /** Room numbers with their type, for example "101 (Deluxe)". */
+  rooms: string[];
+  bookedAt: string;
+}
+
+export interface NewWebsiteBookings {
+  items: NewWebsiteBooking[];
+  total: number;
 }
 
 // Turns a hotel name into a website address part: lower-case letters, digits and single hyphens, 3 to 50 characters.
@@ -337,7 +420,7 @@ function phoneDigits(value: string): string {
 // `rooms` is the business's current room types (only the chosen ones that still exist are shown, in the chosen order).
 export function resolveWebsite(
   content: WebsiteContent,
-  context: { slug: string; url: string; rooms: WebsiteRoomOption[]; fileUrl: (fileId: string) => string },
+  context: { slug: string; url: string; rooms: WebsiteRoomOption[]; fileUrl: (fileId: string) => string; bookingAllowed?: boolean },
 ): PublicWebsite {
   const file = (id: string | null) => (id ? context.fileUrl(id) : null);
   const roomsById = new Map(context.rooms.map((room) => [room.id, room]));
@@ -361,7 +444,9 @@ export function resolveWebsite(
     logoUrl: file(content.logoFileId),
     heroUrl: activeBanners(content).map((id) => context.fileUrl(id))[0] ?? null,
     banners: activeBanners(content).map((id) => context.fileUrl(id)),
-    ctaLabel: content.ctaLabel || 'Book Now',
+    // "Book Now" was the earlier default text, so it counts as not chosen (owner request 2026-12-21, two buttons).
+    ctaLabel: whatsapp && (!content.ctaLabel || content.ctaLabel === 'Book Now') ? 'Book on WhatsApp' : content.ctaLabel || 'Book Now',
+    onlineBooking: context.bookingAllowed === true && content.onlineBooking !== false,
     sections: content.sections,
     about: { title: content.aboutTitle || 'About Our Hotel', text: content.aboutText, imageUrl: file(content.aboutFileId) },
     rooms: content.roomTypeIds.flatMap((id) => {
@@ -370,15 +455,21 @@ export function resolveWebsite(
       // Website-only details win over CloudMyHotel's (owner request 2026-12-01).
       const details = websiteRoomDetails(content, id);
       const images = details.fileIds.map((fileId) => context.fileUrl(fileId));
+      const rate = details.rate || room.rate;
       return [
         {
+          roomTypeId: id,
           name: details.name.trim() || room.name,
           imageUrl: images[0] ?? null,
           images,
           description: details.description.trim() || room.description,
           capacity: details.capacity ?? room.capacity,
-          rate: details.rate || room.rate,
+          rate,
+          oldRate: details.oldRate && Number(details.oldRate) > Number(rate) ? details.oldRate : null,
+          roomNumbers: content.showRoomNumbers === false ? [] : room.roomNumbers,
+          features: room.features ?? '',
           currencyCode: room.currencyCode,
+          taxed: room.taxed,
           locationName: room.locationName,
           checkInTime: room.checkInTime,
           checkOutTime: room.checkOutTime,

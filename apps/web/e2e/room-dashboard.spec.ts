@@ -117,6 +117,8 @@ test.describe.serial('Room Dashboard', () => {
     await page.getByRole('button', { name: 'New guest' }).click();
     const add = page.getByRole('dialog', { name: 'Add guest' });
     await add.getByLabel('Full name').fill(guestName);
+    // The address is required (owner request 2026-12-22 "add address is mandatory").
+    await add.getByLabel(/^Address( \*)?$/).fill('12 MG Road, Kochi');
     await add.getByLabel('Mobile number').fill('+91 98470 77777');
     await add.getByLabel('ID type').selectOption('PASSPORT');
     // The ID number is required (owner request 2026-12-18 "make id number required").

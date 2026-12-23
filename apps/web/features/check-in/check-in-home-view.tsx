@@ -100,7 +100,7 @@ export function CheckInHomeView() {
         {arrivals.data && arrivals.data.length === 0 && <EmptyState message={search ? 'No arrivals match this search.' : 'No reservations are due to check in today.'} />}
         {arrivals.data && arrivals.data.length > 0 && (
           <PagedRows items={arrivals.data}>
-            {(pageRows) => (
+            {(pageRows, offset) => (
               <div className="ui-table-wrap">
                 <DataTable
                   bulkDelete={
@@ -116,6 +116,8 @@ export function CheckInHomeView() {
                 >
                   <thead>
                     <tr>
+                      {/* Serial number (owner request 2026-12-22 "add slno to checkin checkout guest table lists"). */}
+                      <th className="w-14 text-center">Sl No</th>
                       <th>Reservation</th>
                       <th>Guest</th>
                       <th>Rooms</th>
@@ -126,10 +128,11 @@ export function CheckInHomeView() {
                     </tr>
                   </thead>
                   <tbody>
-                    {pageRows.map((a) => {
+                    {pageRows.map((a, index) => {
                       const badge = advanceBadge(a.estimate.advanceStatus);
                       return (
                         <tr key={a.id}>
+                          <td className="text-center tabular-nums text-slate-500">{offset + index + 1}</td>
                           <td className="font-semibold">{a.reservationNumber}</td>
                           <td>
                             <div className="font-semibold">{a.guest.fullName}</div>

@@ -89,6 +89,8 @@ test.describe.serial('Guest management', () => {
     await expect(boxes.nth(0)).toContainText('passport-front.png');
 
     await popup.getByLabel('Full name').fill(guestName);
+    // The address is required (owner request 2026-12-22 "add address is mandatory").
+    await popup.getByLabel(/^Address( \*)?$/).fill('12 MG Road, Kochi');
     await popup.getByLabel('Email address').fill(email);
     // The mobile number has a country code picker, India first (owner request 2026-12-01): pick the UAE, type the rest.
     // The flag and code sit inside the box and open a list of flags, countries, and codes, the chosen one highlighted.
@@ -113,7 +115,7 @@ test.describe.serial('Guest management', () => {
     await expect(popup.getByLabel('Mobile number')).toHaveValue('50 123 4567');
     await popup.getByLabel('Date of birth').fill('1990-04-21');
     await popup.getByLabel('Nationality').fill('Indian');
-    await popup.getByLabel('Address', { exact: true }).fill('12 Beach Road');
+    await popup.getByLabel(/^Address( \*)?$/).fill('12 Beach Road');
     await popup.getByLabel('City').fill('Kochi');
     await popup.getByLabel('Country').fill('India');
     await popup.getByLabel('ID type').selectOption('PASSPORT');
@@ -184,6 +186,8 @@ test.describe.serial('Guest management', () => {
     await page.getByRole('button', { name: 'New guest' }).click();
     const popup = page.getByRole('dialog', { name: 'Add guest' });
     await popup.getByLabel('Full name').fill(`Someone Else ${runId}`);
+    // The address is required (owner request 2026-12-22 "add address is mandatory").
+    await popup.getByLabel(/^Address( \*)?$/).fill('12 MG Road, Kochi');
     await popup.getByLabel('Email address').fill(email.toUpperCase());
     await popup.getByLabel('Mobile number').fill('+91 98765 00001');
     await popup.getByLabel('ID type').selectOption('VISA');
@@ -193,7 +197,12 @@ test.describe.serial('Guest management', () => {
     await popup.getByRole('button', { name: 'Add guest' }).click();
     await expect(popup.getByText(`A guest with this email address already exists: ${guestName}.`)).toBeVisible();
     await popup.getByRole('button', { name: 'Cancel' }).click();
+    // Side popups slide out when they close (owner request 2026-12-22): the popup itself closes at once, so the page can be
+    // used straight away, while a still copy of it slides out and is then removed.
     await expect(popup).toBeHidden();
+    await expect(page.locator('dialog.ui-drawer-ghost')).toHaveCount(1);
+    await expect(page.locator('dialog.ui-drawer-ghost')).toHaveCount(0);
+    await expect(page.locator('dialog.ui-drawer:modal')).toHaveCount(0);
   });
 
   // Proves the row menu opens the Edit popup, which saves only the changed details.
@@ -201,6 +210,15 @@ test.describe.serial('Guest management', () => {
     await page.goto('/guests');
     await page.getByLabel('Search guests').fill(runId);
     await page.getByRole('button', { name: 'Search', exact: true }).click();
+    // A GRC No column with the latest registration card number (owner request 2026-12-22); this guest has none yet.
+    await expect(page.getByRole('columnheader', { name: 'GRC No' })).toBeVisible();
+    // Serial number column (owner request 2026-12-22 "add slno to checkin checkout guest table lists").
+    await expect(page.getByRole('columnheader', { name: 'Sl No' })).toBeVisible();
+    // View and Edit are icon buttons on the row, with no "more" menu (owner request 2026-12-22).
+    const rowIcons = page.getByRole('group', { name: `Actions for guest ${guestName}` });
+    await expect(rowIcons.getByRole('link', { name: 'View guest' })).toBeVisible();
+    await expect(rowIcons.getByRole('button', { name: 'Edit guest' })).toBeVisible();
+    await expect(page.getByRole('button', { name: `Actions for guest ${guestName}`, exact: true })).toHaveCount(0);
     await rowAction(page, `Actions for guest ${guestName}`, 'Edit guest');
     const popup = page.getByRole('dialog', { name: 'Edit guest' });
     await expect(popup.getByLabel('Full name')).toHaveValue(guestName);
@@ -233,6 +251,8 @@ test.describe.serial('Guest management', () => {
     // The ID number sits next to the type and is required (owner requests 2026-12-18).
     await expect(popup.getByLabel(/^ID number/)).toBeVisible();
     await popup.getByLabel('Full name').fill(name);
+    // The address is required (owner request 2026-12-22 "add address is mandatory").
+    await popup.getByLabel(/^Address( \*)?$/).fill('12 MG Road, Kochi');
     await popup.getByLabel('Mobile number').fill('+91 98450 70007');
     await popup.getByLabel('ID files').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PNG });
     await popup.getByRole('button', { name: 'Add guest' }).click();

@@ -20,7 +20,8 @@ import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import type { RowAction } from '@/components/ui/row-actions';
 import { ErrorState, LoadingState } from '@/components/ui/states';
-import { chosenFiles, DocumentUpload, type DocumentFiles } from '@/features/documents/document-upload';
+import { chosenFiles, DocumentUpload, filesWithSides, type DocumentFiles } from '@/features/documents/document-upload';
+import { SideBadge } from './side-badge';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiBlob, apiRequest, apiUpload, errorMessages, FormValidationError } from '@/lib/api-client';
 import { formatBytes, formatDateTime } from '@/lib/format';
@@ -126,6 +127,7 @@ export function GuestDocumentsPanel({ guestId, defaultType, canDelete, onChanged
                   <p className="m-0 truncate text-sm font-semibold text-slate-900 dark:text-white">
                     {GUEST_DOCUMENT_TYPE_LABELS[document.documentType]}
                     <span className="font-normal text-slate-500"> · {document.fileName}</span>
+                    <SideBadge side={document.side} className="ml-2" />
                   </p>
                   <p className="m-0 mt-0.5 text-xs text-slate-500">
                     {kindLabel(document.contentType)} · {formatBytes(document.sizeBytes)} · Uploaded by {document.uploadedBy.name} at {document.location.name},{' '}
@@ -224,9 +226,10 @@ function UploadDialog({
     let saved: GuestDocumentSummary | null = null;
     setProgress(0);
     try {
-      for (const [index, file] of chosen.entries()) {
+      for (const [index, { file, side }] of filesWithSides(files, true).entries()) {
         const form = new FormData();
         form.append('documentType', type);
+        if (side) form.append('side', side);
         form.append('file', file);
         saved = await apiUpload<GuestDocumentSummary>(base, form, (percent) => setProgress(Math.round((index * 100 + percent) / chosen.length)));
         setFiles((current) => current.map((item) => (item === file ? null : item)));

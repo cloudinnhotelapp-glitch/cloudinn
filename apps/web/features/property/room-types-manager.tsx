@@ -3,7 +3,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { RoomTypeDetail } from '@hms/shared';
+import { ROOM_BED_TYPE_LABELS, ROOM_BED_TYPES, ROOM_COOLING_LABELS, ROOM_COOLINGS, roomFeaturesText, type RoomBedType, type RoomCooling, type RoomTypeDetail } from '@hms/shared';
 import { DataTable } from '@/components/ui/data-table';
 import { Pagination } from '@/components/ui/pagination';
 import { Icon } from '@/components/ui/icons';
@@ -37,6 +37,8 @@ interface RoomTypeForm {
   defaultExtraBedRate: string;
   hourlyBaseRate: string;
   hourlyExtraRate: string;
+  cooling: RoomCooling | '';
+  bedType: RoomBedType | '';
 }
 
 // Converts a room type (or nothing) into form values.
@@ -49,6 +51,8 @@ function toForm(type: RoomTypeDetail | null): RoomTypeForm {
     defaultExtraBedRate: type?.defaultExtraBedRate ?? '0',
     hourlyBaseRate: type?.hourlyBaseRate ?? '',
     hourlyExtraRate: type?.hourlyExtraRate ?? '',
+    cooling: type?.cooling ?? '',
+    bedType: type?.bedType ?? '',
   };
 }
 
@@ -82,6 +86,8 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
     else if (hourlyBase && (!MONEY.test(hourlyBase) || !MONEY.test(hourlyExtra))) problems.push('Enter the hourly prices, for example 800 and 200.');
     if (problems.length > 0) throw new FormValidationError(problems);
     const body = {
+      cooling: form.cooling || null,
+      bedType: form.bedType || null,
       hourlyBaseRate: hourlyBase || null,
       hourlyExtraRate: hourlyExtra || null,
       name: form.name.trim(),
@@ -147,6 +153,7 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
             <thead>
               <tr>
                 <th>Room type</th>
+                <th>AC / Bed</th>
                 <th>Capacity</th>
                 <th>Nightly rate</th>
                 <th>Extra bed</th>
@@ -163,6 +170,7 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
                     <span className="font-medium">{type.name}</span>
                     {type.description && <span className="block text-xs text-slate-500">{type.description}</span>}
                   </td>
+                  <td>{roomFeaturesText(type) || <span className="text-slate-400">Not set</span>}</td>
                   <td className="tabular-nums">{type.defaultCapacity}</td>
                   <td className="tabular-nums">{type.defaultStandardRate}</td>
                   <td className="tabular-nums">{type.defaultExtraBedRate}</td>
@@ -238,6 +246,41 @@ export function RoomTypesManager({ apiBase, canManage, canDelete = canManage, ed
         <Field id="type-name" label="Name" required>
           <input id="type-name" className={inputClass} maxLength={80} value={form.name} onChange={(e) => set('name')(e.target.value)} />
         </Field>
+        {/* AC or Non-AC, and the bed, right below the name so the type reads at a glance (owner request 2026-12-22 "add
+            ac/non-ac and bed type in room management"); every room of this type shares them. */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div role="radiogroup" aria-label="AC / Non-AC" className="flex flex-col gap-1.5">
+            <span className="ui-field-label text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">AC / Non-AC</span>
+            <div className="grid grid-cols-2 gap-2">
+              {ROOM_COOLINGS.map((cooling) => {
+                const on = form.cooling === cooling;
+                return (
+                  <button
+                    key={cooling}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setForm((current) => ({ ...current, cooling: on ? '' : cooling }))}
+                    className={`flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 text-sm font-semibold transition-colors ${on ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:border-emerald-600 dark:bg-emerald-950 dark:text-emerald-200' : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'}`}
+                  >
+                    <Icon name={cooling === 'AC' ? 'snowflake' : 'fan'} className="h-[18px] w-[18px]" />
+                    {ROOM_COOLING_LABELS[cooling]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <Field id="type-bed" label="Bed type">
+            <select id="type-bed" className={inputClass} value={form.bedType} onChange={(e) => setForm((current) => ({ ...current, bedType: e.target.value as RoomBedType | '' }))}>
+              <option value="">Not set</option>
+              {ROOM_BED_TYPES.map((bed) => (
+                <option key={bed} value={bed}>
+                  {ROOM_BED_TYPE_LABELS[bed]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
         <div className="grid grid-cols-3 gap-3">
           <Field id="type-capacity" label="Capacity" required>
             <input id="type-capacity" inputMode="numeric" className={inputClass} value={form.defaultCapacity} onChange={(e) => set('defaultCapacity')(e.target.value)} />

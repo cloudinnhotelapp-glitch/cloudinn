@@ -86,16 +86,16 @@ export function RecordCard({ record, timezone, showName = false, onClose }: { re
         </div>
         <div className="flex flex-wrap justify-end gap-1">
           {record.late && <StatusBadge status="LATE" label={`Late ${record.lateMinutes}m`} />}
-          <StatusBadge status={record.checkOutAt ? 'CHECKED_OUT' : 'CHECKED_IN'} label={record.checkOutAt ? 'Checked out' : 'In progress'} />
+          <StatusBadge status={record.checkOutAt ? 'CHECKED_OUT' : 'CHECKED_IN'} label={record.checkOutAt ? 'Punched out' : 'In progress'} />
         </div>
       </div>
       <dl className="m-0 grid grid-cols-3 gap-2 text-xs">
         <div>
-          <dt className="text-slate-500">Check-in</dt>
+          <dt className="text-slate-500">Punch-in</dt>
           <dd className="m-0 font-medium text-slate-800 dark:text-slate-100">{formatClock(record.checkInAt, timezone)}</dd>
         </div>
         <div>
-          <dt className="text-slate-500">Check-out</dt>
+          <dt className="text-slate-500">Punch-out</dt>
           <dd className="m-0 font-medium text-slate-800 dark:text-slate-100">{formatClock(record.checkOutAt, timezone)}</dd>
         </div>
         <div>
@@ -105,10 +105,10 @@ export function RecordCard({ record, timezone, showName = false, onClose }: { re
       </dl>
       <p className="m-0 flex items-center gap-1 text-xs text-slate-500">
         <Icon name={record.locationVerified ? 'checkCircle' : 'info'} className={`h-4 w-4 ${record.locationVerified ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-300'}`} />
-        {record.source === 'CORRECTION' ? 'Added by an approved correction' : `Location verified · ${record.checkInDistanceMeters} m from the property`}
+        {record.source === 'MANUAL' ? 'Manual entry by an Admin or Manager' : record.source === 'CORRECTION' ? 'Added by an approved correction' : `Location verified · ${record.checkInDistanceMeters} m from the property`}
       </p>
       {record.checkOutLocationVerified === false && <p className="m-0 text-xs text-amber-700 dark:text-amber-300">Punched out outside the attendance area ({record.checkOutDistanceMeters} m away).</p>}
-      {record.closedByAdmin && <p className="m-0 text-xs text-amber-700 dark:text-amber-300">Closed by an Admin: {record.closeReason}</p>}
+      {record.closedByAdmin && <p className="m-0 text-xs text-amber-700 dark:text-amber-300">{record.source === 'MANUAL' ? 'Reason' : 'Closed by an Admin'}: {record.closeReason}</p>}
       <div className="flex flex-wrap gap-2">
         {record.hasCheckInPhoto && (
           <Button variant="secondary" size="sm" onClick={() => setPhoto((value) => (value === 'selfie' ? null : 'selfie'))}>
@@ -122,7 +122,7 @@ export function RecordCard({ record, timezone, showName = false, onClose }: { re
         )}
         {onClose && !record.checkOutAt && (
           <Button variant="secondary" size="sm" onClick={() => onClose(record)}>
-            Close check-in
+            Close punch-in
           </Button>
         )}
       </div>

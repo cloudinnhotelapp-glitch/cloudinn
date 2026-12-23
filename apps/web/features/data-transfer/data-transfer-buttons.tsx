@@ -42,7 +42,8 @@ const WORDS: Record<TransferKind, { noun: string; nouns: string; examples: strin
     nouns: 'past stays',
     examples: '“Guest Name”, “Room No”, “Arrival”, “Departure”, “Tariff”, or “Bill Amount”',
   },
-  'in-house': { noun: 'guest in house', nouns: 'guests in house', examples: '' },
+  'in-house': { noun: 'guest in house', nouns: 'guests in house', examples: '“Guest Name”, “Mobile No.”, “Room No”, “Arrival”, “Departure”, or “Tariff”' },
+  reservations: { noun: 'booking', nouns: 'bookings', examples: '“Guest Name”, “Mobile No.”, “Room No”, “Arrival”, “Departure”, or “Tariff”' },
   attendance: { noun: 'attendance day', nouns: 'attendance days', examples: '“Employee ID”, “Name”, “Date”, “In Time”, “Out Time”, or “Status” (Present or Leave)' },
   salary: { noun: 'salary', nouns: 'salaries', examples: '“Employee ID”, “Name”, “Salary type”, “Basic Salary”, “Working Days”, or “PF %”' },
 };
@@ -195,7 +196,7 @@ export function DataTransferButtons({ kind, onImported, exportOnly = false, mont
                 Excel or CSV file
               </label>
               <p className="m-0 mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Use the template, or a file from your old system: columns such as {examples} are recognised. Up to {kind === 'stays' ? DATA_IMPORT_MAX_STAY_ROWS : DATA_IMPORT_MAX_ROWS} rows. Excel workbooks (.xlsx) and CSV files are accepted.{' '}
+                Use the template, or a file from your old system: columns such as {examples} are recognised. Up to {kind === 'stays' || kind === 'reservations' || kind === 'in-house' ? DATA_IMPORT_MAX_STAY_ROWS : DATA_IMPORT_MAX_ROWS} rows. Excel workbooks (.xlsx) and CSV files are accepted.{' '}
                 <button type="button" className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-emerald-700 underline dark:text-emerald-300" onClick={() => void download('template')}>
                   Download template
                 </button>

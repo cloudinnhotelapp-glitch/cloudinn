@@ -84,12 +84,13 @@ describe('Check-in options (e2e)', () => {
     expect(list.items.find((item: { id: string }) => item.id === agency.reservationId)).toMatchObject({ guestType: 'TRAVEL_AGENCY', guestTypeName: 'Kerala Trips' });
   });
 
-  // Complimentary: refused without the rate permission or without a reason; otherwise the room and extra beds are free,
+  // Complimentary: open to Receptionists too (owner request 2026-12-22), refused without a reason; otherwise the room and extra beds are free,
   // the stay is billed 0 for the room, and a room shift keeps it free.
   it('checks a guest in free of charge', async () => {
-    const forbidden = await as('RECEPTIONIST').post('/check-in/walk-in', await walkIn(r[2]!, { complimentary: true, complimentaryReason: 'Owner guest' }));
-    expect(forbidden.status).toBe(403);
-    expect(forbidden.body.message).toMatch(/complimentary/);
+    // A Receptionist is no longer refused for permission: only the missing reason stops this one.
+    const noReason = await as('RECEPTIONIST').post('/check-in/walk-in', await walkIn(r[2]!, { complimentary: true }));
+    expect(noReason.status).toBe(400);
+    expect(JSON.stringify(noReason.body.message)).toMatch(/reason for the complimentary stay/);
     await as('MANAGER').post('/check-in/walk-in', await walkIn(r[2]!, { complimentary: true })).expect(400);
     await as('MANAGER').post('/check-in/walk-in', await walkIn(r[2]!, { complimentary: true, complimentaryReason: 'ab' })).expect(400);
 

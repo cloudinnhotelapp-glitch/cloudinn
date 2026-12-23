@@ -119,7 +119,8 @@ export function ArrivalReminderAlerts() {
     };
   }, [open]);
 
-  if (!allowed) return null;
+  // Shown only while bookings are due (owner request 2026-12-22 "only show if any arrivals reminders there"), like New website bookings.
+  if (!allowed || !data || count === 0) return null;
   const label = data ? `Arrival reminders: ${count} due` : 'Arrival reminders';
 
   return (

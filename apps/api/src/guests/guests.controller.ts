@@ -66,8 +66,9 @@ export class GuestsController {
     return this.guests.create(guestAccess(auth), body, businessUserActor(auth, getClientMeta(req)));
   }
 
-  // Edits a guest.
+  // Edits a guest (Admins and Managers only, owner request 2026-12-22).
   @Patch(':guestId')
+  @RequirePermissions('guests.manage', 'guests.edit')
   @ApiOperation({ summary: 'Edit a guest' })
   update(
     @CurrentBusinessUser() auth: BusinessAuthContext,

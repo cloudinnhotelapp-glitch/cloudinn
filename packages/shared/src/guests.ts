@@ -8,6 +8,11 @@ export const GUEST_DOCUMENT_TYPES = ['AADHAAR', 'PASSPORT', 'NATIONAL_ID', 'DRIV
 // One identity document kind.
 export type GuestDocumentType = (typeof GUEST_DOCUMENT_TYPES)[number];
 
+// Which side of the ID a file shows (owner request 2026-12-22 "shows uploaded files with front and back label").
+export const GUEST_DOCUMENT_SIDES = ['FRONT', 'BACK'] as const;
+export type GuestDocumentSide = (typeof GUEST_DOCUMENT_SIDES)[number];
+export const GUEST_DOCUMENT_SIDE_LABELS: Readonly<Record<GuestDocumentSide, string>> = { FRONT: 'Front', BACK: 'Back' };
+
 // Display labels for identity document kinds.
 export const GUEST_DOCUMENT_TYPE_LABELS: Readonly<Record<GuestDocumentType, string>> = {
   AADHAAR: 'Aadhaar',
@@ -41,6 +46,8 @@ export interface GuestListItem extends GuestSummary {
   documentCount: number;
   /** Money received for the guest's bookings, after reversals and refunds, per currency; empty when nothing was paid. */
   totalPaid: { currencyCode: string; amount: string }[];
+  /** The guest's latest Guest Registration Card number (owner request 2026-12-22 "add grcno"); null before any check-in. */
+  latestGrcNumber: string | null;
 }
 
 /** Most extra IDs a guest can have besides the main ID (owner request 2026-12-18). */
@@ -95,6 +102,8 @@ export const GUEST_DOCUMENT_ACCEPT = '.jpg,.jpeg,.png,.pdf,image/jpeg,image/png,
 export interface GuestDocumentSummary {
   id: string;
   documentType: GuestDocumentType;
+  /** Front or back of the ID; null for older files and extra files. */
+  side: GuestDocumentSide | null;
   /** The name the file had on the uploader's computer (cleaned up; shown for recognition only, never used for storage). */
   fileName: string;
   contentType: GuestDocumentStoredType;

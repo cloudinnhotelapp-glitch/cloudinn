@@ -1,29 +1,36 @@
 // A hotel's public website (owner requests 2026-11-29 "Create Website" and "website look like this", reference
 // dreams-residency.in), rendered from a PublicWebsite. The same component shows the live site (<CloudMyHotel address>/<slug>)
 // and the builder's preview, so the preview matches what visitors see.
-// Layout: cover photo → round logo, name, "Rooms: <places>" → round icons (call, WhatsApp, map) and "Write a review" →
-// sticky tabs: one per location (its rooms), Contact, Facilities, Gallery, About Us, Social Media.
+// Layout (owner request 2026-12-21, reference bloomaxresidency.com, computer and phone): full-width cover photo → round logo,
+// name, "Rooms: <places>" → round icons (call, WhatsApp, map) and "Google Review" → sticky pill tabs: Rooms (a drop-down
+// when there are several locations), Contact, Facilities, Gallery, About Us, Social Media → room cards, four in a row on a
+// computer → fixed Share and "Add to Contact" buttons.
 /* eslint-disable @next/next/no-img-element -- the hotel's own uploaded photos, served by the API with their own checks */
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { PublicWebsite, PublicWebsiteRoom } from '@hms/shared';
+import { StayDates, useAvailableRooms, type SiteStay } from './available-rooms';
+import { BookingDialog } from './booking-dialog';
 import { hotelFont } from './site-font';
+import { siteDate } from './site-format';
+import { Mark } from './site-marks';
 import './hotel-site.css';
 
 // Small line icons so the public site needs no icon font.
 const PATHS = {
   phone: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z',
-  chat: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z',
   pin: 'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z M12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
-  star: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
   mail: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M22 6l-10 7L2 6',
   globe: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M2 12h20 M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z',
+  calendar: 'M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M16 2v4 M8 2v4 M3 10h18',
   clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 2',
   link: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
   left: 'M15 18l-6-6 6-6',
   right: 'M9 18l6-6-6-6',
   close: 'M18 6L6 18 M6 6l12 12',
+  plus: 'M12 5v14 M5 12h14',
+  share: 'M8 7l4-4 4 4 M12 3v13 M7 11H5v10h14V11h-2',
 } as const;
 type IconName = keyof typeof PATHS;
 
@@ -100,6 +107,12 @@ export function HotelSite({ site, embedded = false }: HotelSiteProps) {
   const [chosen, setChosen] = useState<string | null>(null);
   const tab = chosen && tabs.some((t) => t.key === chosen) ? chosen : (tabs[0]?.key ?? null);
   const [photo, setPhoto] = useState<number | null>(null);
+  // The room whose "Book from Website" form is open (owner request 2026-12-21).
+  const [booking, setBooking] = useState<PublicWebsiteRoom | null>(null);
+  // With online booking, only the rooms free for the chosen dates are listed (owner request 2026-12-21). The builder's
+  // preview lists them all.
+  const rooms = useAvailableRooms(site.slug, site.onlineBooking && places.length > 0 && !embedded);
+  const listed = site.rooms.filter((room) => room.locationName === place && rooms.listed(room.roomTypeId));
   const id = (name: string) => `${embedded ? 'preview-' : ''}hs-${name.replace(/[^a-z0-9]+/gi, '-')}`;
   // The active banners in order (owner request 2026-12-01: several banners), or the first gallery photo when there is none.
   const banners = site.banners?.length ? site.banners : site.heroUrl ? [site.heroUrl] : site.gallery.slice(0, 1);
@@ -133,36 +146,36 @@ export function HotelSite({ site, embedded = false }: HotelSiteProps) {
               {phoneUrl && (
                 <li>
                   <a href={phoneUrl} className="hs-icon-btn" aria-label="Call" title="Call">
-                    <Svg name="phone" />
+                    <Mark name="phone" />
                   </a>
                 </li>
               )}
               {whatsappUrl && (
                 <li>
                   <a href={whatsappUrl} className="hs-icon-btn" aria-label="WhatsApp" title="WhatsApp" {...external}>
-                    <Svg name="chat" />
+                    <Mark name="whatsapp" />
                   </a>
                 </li>
               )}
               {mapsUrl && (
                 <li>
                   <a href={mapsUrl} className="hs-icon-btn" aria-label="Location" title="Location" {...external}>
-                    <Svg name="pin" />
+                    <Mark name="pin" />
                   </a>
                 </li>
               )}
               {contact.email && (
                 <li>
                   <a href={`mailto:${contact.email}`} className="hs-icon-btn" aria-label="Email" title="Email">
-                    <Svg name="mail" />
+                    <Mark name="mail" />
                   </a>
                 </li>
               )}
               {review && (
                 <li>
                   <a href={review.url} className="hs-icon-btn hs-review" {...external}>
-                    <Svg name="star" />
-                    <span>Write a review</span>
+                    <Mark name="google" />
+                    <span>Google Review</span>
                   </a>
                 </li>
               )}
@@ -173,7 +186,7 @@ export function HotelSite({ site, embedded = false }: HotelSiteProps) {
         {tabs.length > 0 && (
           <div className="hs-tabbar">
             <div className="hs-tabs">
-              {place !== null && (
+              {places.length > 1 && place !== null && (
                 <label className="hs-place" data-active={tab === 'rooms'}>
                   <Svg name="pin" />
                   <select
@@ -196,7 +209,7 @@ export function HotelSite({ site, embedded = false }: HotelSiteProps) {
               )}
               <div className="hs-tablist" role="tablist" aria-label="Sections">
                 {tabs
-                  .filter((t) => t.key !== 'rooms')
+                  .filter((t) => t.key !== 'rooms' || places.length <= 1)
                   .map((t) => (
                     <button key={t.key} type="button" role="tab" id={id(`tab-${t.key}`)} aria-selected={tab === t.key} aria-controls={id(`panel-${t.key}`)} className="hs-tab" onClick={() => setChosen(t.key)}>
                       {t.label}
@@ -210,11 +223,18 @@ export function HotelSite({ site, embedded = false }: HotelSiteProps) {
         <div className="hs-content">
           {tab === 'rooms' && place !== null && (
             <Panel id={id('panel-rooms')} labelledBy={id('tab-rooms')} title={place ? `Rooms : ${place}` : 'Rooms'}>
-              {site.rooms
-                .filter((room) => room.locationName === place)
-                .map((room, index) => (
-                  <RoomCard key={`${room.name}-${index}`} room={room} site={site} phoneUrl={phoneUrl} mapsUrl={mapsUrl} />
+              {rooms.stay && <StayDates stay={rooms.stay} minDay={rooms.minDay} onChange={rooms.choose} />}
+              {(rooms.checking || !rooms.datesOk || listed.length === 0) && (
+                <p className="hs-stay-note" role="status">
+                  {!rooms.datesOk ? 'Choose a check-in date from today, and a check-out date after it.' : rooms.checking ? 'Checking free rooms…' : 'No rooms are free on these dates. Please choose other dates, or contact the hotel.'}
+                </p>
+              )}
+              {/* Kept in the page while checking, so search engines still read the rooms. */}
+              <div className="hs-room-grid" hidden={rooms.checking}>
+                {listed.map((room) => (
+                  <RoomCard key={room.roomTypeId} room={room} site={site} stay={rooms.stay} phoneUrl={phoneUrl} mapsUrl={mapsUrl} onBook={embedded ? null : () => setBooking(room)} />
                 ))}
+              </div>
             </Panel>
           )}
 
@@ -224,7 +244,7 @@ export function HotelSite({ site, embedded = false }: HotelSiteProps) {
                 {contact.phone && <Row icon="phone" label="Mobile" value={contact.phone} href={phoneUrl!} />}
                 {contact.email && <Row icon="mail" label="Email" value={contact.email} href={`mailto:${contact.email}`} />}
                 <Row icon="globe" label="Website" value={site.url.replace(/^https?:\/\//, '')} href={site.url} />
-                {contact.whatsapp && <Row icon="chat" label="WhatsApp" value={contact.whatsapp} href={whatsappUrl ?? undefined} external />}
+                {contact.whatsapp && <Row icon="whatsapp" label="WhatsApp" value={contact.whatsapp} href={whatsappUrl ?? undefined} external />}
                 {site.sections.location && address && <Row icon="pin" label="Address" value={`${site.hotelName}\n${address}`} href={mapsUrl ?? undefined} external />}
                 {site.rooms[0] && <Row icon="clock" label="Hours" value={`Check-in ${clock(site.rooms[0].checkInTime)} · Check-out ${clock(site.rooms[0].checkOutTime)}`} />}
               </ul>
@@ -275,8 +295,65 @@ export function HotelSite({ site, embedded = false }: HotelSiteProps) {
           )}
         </div>
       </Main>
+      <SiteFooter site={site} embedded={embedded} />
       {photo !== null && <Lightbox photos={site.gallery} index={photo} onIndex={setPhoto} name={site.hotelName} />}
+      {booking && (
+        <BookingDialog
+          site={site}
+          room={booking}
+          stay={rooms.datesOk ? rooms.stay : null}
+          onClose={() => {
+            setBooking(null);
+            rooms.refresh();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+// Share (bottom left) and "Add to Contact" (bottom right), fixed while the page scrolls. In the builder's preview they show
+// but do nothing, because the website may not be published yet.
+function SiteFooter({ site, embedded }: { site: PublicWebsite; embedded: boolean }) {
+  const [copied, setCopied] = useState(false);
+  async function share() {
+    if (embedded) return;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: site.hotelName, url: window.location.href });
+        return;
+      }
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Cancelled by the visitor, or the browser refused: nothing to do.
+    }
+  }
+  const { phone, whatsapp, email } = site.contact;
+  return (
+    <footer className="hs-foot">
+      <button type="button" className="hs-share" onClick={() => void share()} aria-label="Share this website">
+        <Svg name="share" />
+      </button>
+      {copied && (
+        <span className="hs-copied" role="status">
+          Link copied
+        </span>
+      )}
+      {(phone || whatsapp || email) && (
+        <a href={embedded ? undefined : `/api/v1/public/websites/${site.slug}/contact.vcf`} className="hs-add-contact" download={embedded ? undefined : `${site.slug}.vcf`} aria-label="Add to Contact">
+          <span aria-hidden="true">
+            Add to
+            <br />
+            Contact
+          </span>
+          <span className="hs-add-plus" aria-hidden="true">
+            <Svg name="plus" />
+          </span>
+        </a>
+      )}
+    </footer>
   );
 }
 
@@ -299,7 +376,7 @@ function RoomPhotos({ name, images }: { name: string; images: string[] }) {
           </button>
           <div className="hs-room-dots">
             {images.map((image, i) => (
-              <button key={image} type="button" className="hs-banner-dot" aria-label={`Show photo ${i + 1} of ${images.length}`} aria-current={i === shown ? 'true' : undefined} onClick={() => setIndex(i)} />
+              <button key={image} type="button" className="hs-room-dot" aria-label={`Show photo ${i + 1} of ${images.length}`} aria-current={i === shown ? 'true' : undefined} onClick={() => setIndex(i)} />
             ))}
           </div>
         </>
@@ -308,11 +385,15 @@ function RoomPhotos({ name, images }: { name: string; images: string[] }) {
   );
 }
 
-// One room: its photo, name, place, facts with dashed lines between them, the price per night, and a bar with a green
-// WhatsApp "Book Now" (naming the room), a call icon, and a map icon.
-function RoomCard({ room, site, phoneUrl, mapsUrl }: { room: PublicWebsiteRoom; site: PublicWebsite; phoneUrl: string | null; mapsUrl: string | null }) {
+// Room numbers a card lists before "+N more".
+const ROOM_NUMBERS_SHOWN = 6;
+
+// One room: its photo, name, room numbers and crossed-out old price (owner request 2026-12-21), facts with dashed lines between them, the price per night, and a bar with a green
+// "Book on WhatsApp" (naming the room), "Book from Website" (the booking form; owner request 2026-12-21), a call icon, and
+// a map icon. onBook is null in the builder's preview, where the form does not open.
+function RoomCard({ room, site, stay, phoneUrl, mapsUrl, onBook }: { room: PublicWebsiteRoom; site: PublicWebsite; stay: SiteStay | null; phoneUrl: string | null; mapsUrl: string | null; onBook: (() => void) | null }) {
   const whatsapp = digits(site.contact.whatsapp);
-  const text = encodeURIComponent(`Hello ${site.hotelName}, I would like to book the ${room.name}.`);
+  const text = encodeURIComponent(`Hello ${site.hotelName}, I would like to book the ${room.name}${stay ? ` from ${siteDate(stay.checkInDate)} to ${siteDate(stay.checkOutDate)}` : ''}.`);
   const bookUrl = whatsapp ? `https://wa.me/${whatsapp}?text=${text}` : site.bookUrl;
   const facilities = site.amenities.slice(0, 4).map((amenity) => amenity.label);
   return (
@@ -321,7 +402,16 @@ function RoomCard({ room, site, phoneUrl, mapsUrl }: { room: PublicWebsiteRoom; 
       <div className="hs-room-details">
         <div className="hs-room-left">
           <h3>{room.name}</h3>
+          {room.roomNumbers.length > 0 && (
+            <ul className="hs-room-numbers" aria-label="Room numbers">
+              {room.roomNumbers.slice(0, ROOM_NUMBERS_SHOWN).map((number) => (
+                <li key={number}>Room: {number}</li>
+              ))}
+              {room.roomNumbers.length > ROOM_NUMBERS_SHOWN && <li>+{room.roomNumbers.length - ROOM_NUMBERS_SHOWN} more</li>}
+            </ul>
+          )}
           {room.description && <h6>{room.description}</h6>}
+          {room.features && <h5>{room.features}</h5>}
           <h5>
             {room.capacity} {room.capacity === 1 ? 'Person' : 'Persons'} Allowed
           </h5>
@@ -336,32 +426,46 @@ function RoomCard({ room, site, phoneUrl, mapsUrl }: { room: PublicWebsiteRoom; 
             </h5>
           )}
           <h5>
-            Check-in: {clock(room.checkInTime)} <span className="hs-divider">|</span> Check-out: {clock(room.checkOutTime)}
+            <span className="hs-nowrap">Check-in: {clock(room.checkInTime)}</span> <span className="hs-divider">|</span> <span className="hs-nowrap">Check-out: {clock(room.checkOutTime)}</span>
           </h5>
         </div>
         <div className="hs-room-right">
+          {room.oldRate && (
+            <s className="hs-old-price" aria-label={`Old price ${price(room.oldRate, room.currencyCode)}`}>
+              {price(room.oldRate, room.currencyCode)}
+            </s>
+          )}
           <span className="hs-price">{price(room.rate, room.currencyCode)}</span>
-          <span className="hs-per-night">/night</span>
+          <span className="hs-per-night">/night{room.taxed ? ' (+tax)' : ''}</span>
         </div>
       </div>
       <ul className="hs-room-bar">
-        <li>
-          <a href={bookUrl} className="hs-book" {...(bookUrl.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
-            <Svg name="chat" />
-            {site.ctaLabel}
-          </a>
+        <li className="hs-book-buttons">
+          {/* Without a WhatsApp number this button only calls, which the call icon does too when the form is on. */}
+          {(whatsapp || !site.onlineBooking) && (
+            <a href={bookUrl} className="hs-book" {...(bookUrl.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+              <Mark name="whatsapp" />
+              {site.ctaLabel}
+            </a>
+          )}
+          {site.onlineBooking && (
+            <button type="button" className="hs-book hs-book-site" aria-haspopup="dialog" title={onBook ? undefined : 'Opens the booking form on your published website'} onClick={() => onBook?.()}>
+              <Svg name="calendar" />
+              Book from Website
+            </button>
+          )}
         </li>
         {phoneUrl && (
           <li>
             <a href={phoneUrl} className="hs-bar-icon" aria-label={`Call about ${room.name}`}>
-              <Svg name="phone" />
+              <Mark name="phone" />
             </a>
           </li>
         )}
         {mapsUrl && (
           <li>
             <a href={mapsUrl} className="hs-bar-icon" aria-label="Location on the map" target="_blank" rel="noopener noreferrer">
-              <Svg name="pin" />
+              <Mark name="pin" />
             </a>
           </li>
         )}
@@ -381,7 +485,7 @@ function Panel({ id, labelledBy, title, plain = false, children }: { id: string;
 }
 
 // One contact row: a small grey label and the value on the left, a round icon on the right.
-function Row({ icon, label, value, href, external = false }: { icon: IconName; label: string; value: string; href?: string; external?: boolean }) {
+function Row({ icon, label, value, href, external = false }: { icon: IconName | 'whatsapp'; label: string; value: string; href?: string; external?: boolean }) {
   const inner = (
     <>
       <span>
@@ -389,7 +493,7 @@ function Row({ icon, label, value, href, external = false }: { icon: IconName; l
         <span className="hs-row-value">{value}</span>
       </span>
       <span className="hs-row-icon">
-        <Svg name={icon} />
+        {icon === 'whatsapp' ? <Mark name="whatsapp" /> : <Svg name={icon} />}
       </span>
     </>
   );

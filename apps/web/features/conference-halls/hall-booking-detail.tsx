@@ -7,12 +7,12 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { HALL_BOOKING_STATUS_LABELS, HALL_RATE_TYPE_LABELS, hallHours, type HallBookingDetail, formatClock } from '@hms/shared';
-import { BrandMark } from '@/components/brand/cloudinn-brand';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icons';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
+import { businessLogoUrl } from '@/features/business/business-logo-form';
 import { formatDateTimeIn, formatDay, formatMoney } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { CancelHallBookingDialog, CompleteHallBookingDialog } from './hall-booking-dialogs';
@@ -75,11 +75,16 @@ export function HallBookingDetailView() {
       )}
 
       <div className="print-area">
-        <article aria-label={`Hall bill ${b.bookingNumber}`} className="grc-card ui-card p-6 text-sm text-slate-800 dark:text-slate-100">
+        <article aria-label={`Hall bill ${b.bookingNumber}`} data-invoice="" className="grc-card ui-card p-6 text-sm text-slate-800 dark:text-slate-100">
           <header className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-700">
             <div>
-              <BrandMark />
-              <p className="m-0 mt-2 text-base font-bold">{b.property.businessName}</p>
+              {/* The hotel's own details only: no CloudMyHotel logo or name on printed pages (owner request 2026-12-22 "no need cloudmyhotel logos in any of prints"),
+                  with the business logo from Settings like every invoice (owner request 2026-12-22 "add business logo to all invoices"). */}
+              {b.property.logoUpdatedAt && (
+                // eslint-disable-next-line @next/next/no-img-element -- the logo is served by the API, not optimised by Next.
+                <img src={businessLogoUrl(b.property.logoUpdatedAt)} alt={`${b.property.businessName} logo`} className="mb-1 max-h-20 max-w-60 object-contain" data-testid="hall-bill-logo" />
+              )}
+              <p className="m-0 text-base font-bold">{b.property.businessName}</p>
               <p className="m-0">{b.property.locationName}</p>
               {b.property.address && <p className="m-0 text-slate-500">{b.property.address}</p>}
               {b.property.phone && <p className="m-0 text-slate-500">{b.property.phone}</p>}

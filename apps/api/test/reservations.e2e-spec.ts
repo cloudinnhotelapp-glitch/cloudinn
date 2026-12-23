@@ -223,11 +223,11 @@ describe('Reservations (e2e)', () => {
     expect(await prisma.reservation.count({ where: { guestId } })).toBe(0);
   });
 
-  // Proves a different agreed rate needs billing.rateOverride (Admin, Manager) and a reason.
-  it('only lets Admins and Managers agree a different rate, with a reason', async () => {
+  // Proves a different agreed rate needs billing.rateOverride (Admin, Manager, and Receptionist since 2026-12-22) and a reason.
+  it('lets the front office agree a different rate, with a reason', async () => {
     const guestId = await guest();
     const body = { ...booking(guestId, [roomA], 60, 61), rooms: [{ roomId: roomA, nightlyRate: '2500.00' }] };
-    await as('RECEPTIONIST').post('/reservations', { ...body, rooms: [{ roomId: roomA, nightlyRate: '2500.00', rateOverrideReason: 'Regular guest' }] }).expect(403);
+    await as('RECEPTIONIST').post('/reservations', body).expect(400);
     await as('ADMIN').post('/reservations', body).expect(400);
     const ok = await as('ADMIN').post('/reservations', { ...body, rooms: [{ roomId: roomA, nightlyRate: '2500.00', rateOverrideReason: 'Regular guest' }] }).expect(201);
     expect(ok.body.rooms[0]).toMatchObject({ nightlyRate: '2500.00', rateOverridden: true, rateOverrideReason: 'Regular guest' });
@@ -358,6 +358,12 @@ describe('Reservations (e2e)', () => {
     const roomTypeId = (await prisma.room.findUniqueOrThrow({ where: { id: roomB } })).roomTypeId;
     const byType = await as('ADMIN').get(`/reservations?roomTypeId=${roomTypeId}&search=${tag}&sort=checkInAsc`).expect(200);
     expect(byType.body.total).toBe(1);
+    // One guest's bookings, for the guest page (owner request 2026-12-22); another guest's are left out.
+    const byGuest = await as('ADMIN').get(`/reservations?guestId=${g.id}`).expect(200);
+    expect(byGuest.body.items.map((r: { id: string }) => r.id)).toEqual([made.body.id]);
+    const otherGuest = await as('ADMIN').get(`/reservations?guestId=${await guest()}&search=${tag}`).expect(200);
+    expect(otherGuest.body.total).toBe(0);
+    await as('ADMIN').get('/reservations?guestId=not-a-uuid').expect(400);
     const guestAfter = await as('ADMIN').get(`/guests/${g.id}`).expect(200);
     expect(guestAfter.body.reservationCount).toBe(1);
   });

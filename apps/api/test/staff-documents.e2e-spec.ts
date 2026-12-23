@@ -11,6 +11,8 @@ import { captureSession, sessionHeaders, type SessionCookies } from './support/h
 import { createTestApp } from './support/test-app.js';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+// A tiny real JPG picture.
+const JPG = Buffer.from('/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABv/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKkAZIX/2Q==', 'base64');
 const PDF = Buffer.from('%PDF-1.7\n1 0 obj << >> endobj\n%%EOF\n');
 const EXE = Buffer.from('MZ\x90\x00this program cannot be run');
 
@@ -106,6 +108,15 @@ describe('Staff ID proofs (e2e)', () => {
     for (let i = 0; i < STAFF_DOCUMENT_MAX_PER_STAFF; i++) await upload(admin, staff.id, PDF, `p${i}.pdf`, 'application/pdf').expect(201);
     const extra = await upload(admin, staff.id, PDF, 'extra.pdf', 'application/pdf').expect(409);
     expect(JSON.stringify(extra.body)).toContain(`${STAFF_DOCUMENT_MAX_PER_STAFF} ID proofs`);
+  });
+
+  // Proves a phone photo that is really a JPG but saved as "3907.png" is accepted for a staff member too (owner report
+  // 2026-12-22 "fix this issue while creating manager"), and a mismatch message never mentions the file's name.
+  it('accepts a JPG saved with a .png name', async () => {
+    const staff = await newStaff();
+    await upload(admin, staff.id, JPG, '3907.png', 'image/png').expect(201);
+    const pdfAsPicture = await upload(admin, staff.id, PDF, 'scan.png', 'image/png').expect(400);
+    expect(JSON.stringify(pdfAsPicture.body)).toContain('does not match its file type');
   });
 
   it('is limited to Admins and Managers of the business', async () => {

@@ -3,7 +3,7 @@
 // a logo and gallery photos, picks rooms and amenities, sees the live preview, publishes, and gets the address; a visitor
 // (no session) opens the public website at <CloudMyHotel address>/<slug> (owner request 2026-11-29), opens a gallery photo, and
 // on a phone the site fits the screen; CloudMyHotel pages keep their addresses; the Admin unpublishes and the site goes offline; a Manager has no Create Website menu.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { fixture, type FixtureUser } from './fixture';
 
@@ -97,6 +97,13 @@ test('the Admin builds and publishes the hotel website; visitors see it', async 
   await deluxe.getByLabel('Name on website').fill('Deluxe Sea View');
   await deluxe.getByLabel('Rate per night').fill('3500');
   await deluxe.getByLabel('Guests allowed').fill('3');
+  // An old price is shown crossed out while it is higher than the rate (owner request 2026-12-21).
+  await deluxe.getByLabel('Old price (optional)').fill('3000');
+  await expect(deluxe).toContainText('Not shown: it must be higher than the rate per night.');
+  await deluxe.getByLabel('Old price (optional)').fill('4000');
+  await expect(deluxe).toContainText('Shown crossed out beside the rate.');
+  const numbers = builder.getByRole('checkbox', { name: 'Show room numbers' });
+  await expect(numbers).toBeChecked();
   await deluxe.getByLabel('Description').fill('Sea-facing room with a balcony');
   await expect(builder.getByText('Edited for website')).toBeVisible();
   await expect(builder.getByText('up to 3 guests · ₹3,500')).toBeVisible();
@@ -125,7 +132,7 @@ test('the Admin builds and publishes the hotel website; visitors see it', async 
   await theme.getByRole('button', { name: 'Move Gallery up' }).click();
   await theme.getByRole('button', { name: 'Move Gallery up' }).click();
   await expect(order).toHaveText([/Rooms/, /Gallery/, /Contact/, /Facilities/, /About Us/, /Social Media/]);
-  await expect(preview.getByRole('tablist', { name: 'Sections' }).getByRole('tab')).toHaveText(['Gallery', 'Contact', 'Facilities', 'About Us']);
+  await expect(preview.getByRole('tablist', { name: 'Sections' }).getByRole('tab')).toHaveText(['Rooms', 'Gallery', 'Contact', 'Facilities', 'About Us']);
   // Reset puts the colours back to their defaults (the order is kept).
   await theme.getByRole('button', { name: 'Reset website colours' }).click();
   await expect(theme.getByLabel('Icon background colour')).not.toHaveValue('#2a9d8f');
@@ -163,11 +170,12 @@ test('the Admin builds and publishes the hotel website; visitors see it', async 
   const place = website.locations[0]!.name;
   await expect(site.getByRole('heading', { name: `Rooms:${place}` })).toBeVisible();
   const tabs = site.getByRole('tablist', { name: 'Sections' });
-  // The location is a drop-down at the start of the tab bar, not a tab (owner request 2026-11-29); its rooms show first.
-  const location = site.getByRole('combobox', { name: 'Location' });
-  await expect(location).toHaveValue(place);
+  // With one location its rooms are a "Rooms" tab (owner request 2026-12-21, bloomaxresidency.com); several locations are a
+  // drop-down (owner request 2026-11-29).
+  await expect(site.getByRole('combobox', { name: 'Location' })).toHaveCount(0);
   // In the order chosen in the builder (Gallery moved up), with the icon background colour picked there.
-  await expect(tabs.getByRole('tab')).toHaveText(['Gallery', 'Contact', 'Facilities', 'About Us']);
+  await expect(tabs.getByRole('tab')).toHaveText(['Rooms', 'Gallery', 'Contact', 'Facilities', 'About Us']);
+  await expect(tabs.getByRole('tab', { name: 'Rooms' })).toHaveAttribute('aria-selected', 'true');
   expect(await site.locator('.hs-icon-btn').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(42, 157, 143)');
   await expect(site.getByRole('heading', { name: `Rooms : ${place}` })).toBeVisible();
   const room = site.getByRole('article', { name: 'Deluxe' });
@@ -182,14 +190,28 @@ test('the Admin builds and publishes the hotel website; visitors see it', async 
   await expect(room).toContainText('Swimming pool');
   await expect(room).toContainText('Check-in: 2:00 PM');
   await expect(room).toContainText('₹3,500/night');
-  await expect(site.getByRole('link', { name: /Write a review/ })).toHaveAttribute('href', 'https://g.page/r/grand-palace/review');
-  await expect(room.getByRole('link', { name: 'Book Now' })).toHaveAttribute('href', /^https:\/\/wa\.me\/919845012345\?text=.*Deluxe/);
+  await expect(site.getByRole('link', { name: 'Google Review' })).toHaveAttribute('href', 'https://g.page/r/grand-palace/review');
+  // The design of bloomaxresidency.com (owner request 2026-12-21): the cover runs the full width, room cards sit four in a
+  // row on a computer, and Share and Add to Contact stay at the bottom of the screen.
+  await expect(room).toContainText('/night (+tax)');
+  await expect(room.getByRole('list', { name: 'Room numbers' }).getByRole('listitem')).toHaveText(['Room: 101', 'Room: 102']);
+  await expect(room.locator('s')).toHaveText('₹4,000');
+  expect((await site.getByRole('region', { name: 'Banners' }).boundingBox())!.width).toBeGreaterThan(1200);
+  expect((await room.boundingBox())!.width).toBeLessThan(330);
+  await expect(site.getByRole('button', { name: 'Share this website' })).toBeInViewport();
+  const contactCard = site.getByRole('link', { name: 'Add to Contact' });
+  await expect(contactCard).toBeInViewport();
+  expect((await visitor.request.get((await contactCard.getAttribute('href'))!)).headers()['content-type']).toContain('text/vcard');
+  // Two buttons (owner request 2026-12-21): WhatsApp, naming the room, and the website's own booking form.
+  await expect(room.getByRole('link', { name: 'Book on WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/919845012345\?text=.*Deluxe/);
+  await expect(room.getByRole('button', { name: 'Book from Website' })).toBeVisible();
+  // The dates above the rooms start with tonight, and go into the WhatsApp message.
+  await expect(site.getByRole('group', { name: 'Dates of your stay' }).getByLabel('Check-in')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(room.getByRole('link', { name: 'Book on WhatsApp' })).toHaveAttribute('href', /Deluxe.*%20from%20\d/);
   await tabs.getByRole('tab', { name: 'Facilities' }).click();
   await expect(site.getByRole('heading', { name: 'Our Facilities' })).toBeVisible();
   await expect(site.getByRole('article', { name: 'Deluxe' })).toHaveCount(0);
-  // Opening the location drop-down shows its rooms again.
-  await location.click();
-  await visitor.keyboard.press('Escape');
+  await tabs.getByRole('tab', { name: 'Rooms' }).click();
   await expect(site.getByRole('heading', { name: `Rooms : ${place}` })).toBeVisible();
   await expect(site.getByRole('article', { name: 'Deluxe' })).toBeVisible();
   await tabs.getByRole('tab', { name: 'Contact' }).click();
@@ -219,6 +241,119 @@ test('the Admin builds and publishes the hotel website; visitors see it', async 
   await expect(site.getByRole('heading', { name: hotelName, level: 1 })).toBeVisible();
   await expect.poll(() => visitor.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await visitor.screenshot({ path: test.info().outputPath('website-phone.png'), fullPage: true });
+
+  // Book from Website (owner request 2026-12-21), on the phone: the form shows the price, asks for name and mobile number,
+  // and gives the booking number; the hotel sees the booking in Reservations.
+  const card = site.getByRole('article', { name: 'Deluxe' });
+  await card.scrollIntoViewIfNeeded();
+  await visitor.screenshot({ path: test.info().outputPath('website-phone-buttons.png') });
+  await card.getByRole('button', { name: 'Book from Website' }).click();
+  const form = visitor.getByRole('dialog', { name: 'Book Deluxe Sea View' });
+  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  await form.getByLabel('Check-in').fill(day(20));
+  await form.getByLabel('Check-out').fill(day(22));
+  await expect(form.getByRole('status')).toContainText('₹3,500 × 2 nights');
+  await expect(form.getByRole('status')).toContainText('₹7,840');
+  await form.getByLabel('Rooms').selectOption('3');
+  await expect(form.getByRole('status')).toHaveText('Only 2 rooms are free on these dates.');
+  await expect(form.getByRole('button', { name: 'Confirm booking' })).toBeDisabled();
+  await form.getByLabel('Rooms').selectOption('1');
+  await form.getByLabel('Adults').selectOption('2');
+  await form.getByLabel('Children').selectOption('1');
+  await expect(form.getByRole('status')).toContainText('₹7,840');
+  await form.getByRole('button', { name: 'Confirm booking' }).click();
+  await expect(form.getByRole('alert')).toContainText('Enter your full name.');
+  await expect(form.getByRole('alert')).toContainText('Enter your mobile number.');
+  const guestName = `Web Guest ${runId}`;
+  await form.getByLabel(/^Full name/).fill(guestName);
+  await form.getByLabel(/^Mobile number/).fill('98470 12121');
+  // The messages go away once the visitor corrects the form.
+  await expect(form.getByRole('alert')).toHaveCount(0);
+  expect(await visitor.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await visitor.screenshot({ path: test.info().outputPath('booking-form-phone.png') });
+  await visitor.setViewportSize({ width: 1280, height: 900 });
+  await expect.poll(() => form.evaluate((el) => Math.round(window.innerWidth - el.getBoundingClientRect().right))).toBeLessThanOrEqual(20);
+  await visitor.screenshot({ path: test.info().outputPath('booking-form.png') });
+  await form.getByRole('button', { name: 'Confirm booking' }).click();
+  const confirmed = visitor.getByRole('dialog', { name: 'Booking confirmed' });
+  const number = await confirmed.getByRole('strong').textContent();
+  expect(number).toMatch(/-R\d+$/);
+  await visitor.screenshot({ path: test.info().outputPath('booking-confirmed.png') });
+  await confirmed.getByRole('button', { name: 'Done' }).click();
+  await expect(confirmed).toBeHidden();
+  // Only free rooms are listed (owner request 2026-12-21): with its second room booked too, the room type leaves the list
+  // for those dates, and comes back for others.
+  const dates = site.getByRole('group', { name: 'Dates of your stay' });
+  await dates.getByLabel('Check-in').fill(day(20));
+  await dates.getByLabel('Check-out').fill(day(22));
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Book from Website' }).click();
+  await expect(form.getByLabel('Check-in')).toHaveValue(day(20));
+  await expect(form.getByLabel('Check-out')).toHaveValue(day(22));
+  await visitor.screenshot({ path: test.info().outputPath('website-dates-form.png') });
+  await form.getByRole('button', { name: 'Close booking form' }).click();
+  await visitor.screenshot({ path: test.info().outputPath('website-dates.png') });
+  const roomTypeId = ((await (await visitor.request.get(`/api/v1/public/websites/${slug}`)).json()) as { rooms: { roomTypeId: string }[] }).rooms[0]!.roomTypeId;
+  const second = { requestId: randomUUID(), roomTypeId, checkInDate: day(20), checkOutDate: day(22), rooms: 1, adults: 1, children: 0, fullName: `Second Guest ${runId}`, phone: '+91 98470 34343' };
+  expect((await visitor.request.post(`/api/v1/public/websites/${slug}/bookings`, { data: second })).status()).toBe(201);
+  await visitor.reload();
+  await expect(card).toBeVisible();
+  await dates.getByLabel('Check-in').fill(day(20));
+  await dates.getByLabel('Check-out').fill(day(22));
+  await expect(site.getByRole('status')).toHaveText('No rooms are free on these dates. Please choose other dates, or contact the hotel.');
+  await expect(card).toHaveCount(0);
+  await visitor.setViewportSize({ width: 390, height: 844 });
+  await visitor.screenshot({ path: test.info().outputPath('website-no-rooms-phone.png') });
+  expect(await visitor.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await visitor.setViewportSize({ width: 1280, height: 900 });
+  await dates.getByLabel('Check-in').fill(day(22));
+  await expect(card).toBeVisible();
+  const staff = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await signIn(staff, website.users.RECEPTIONIST);
+  // Staff are alerted (owner request 2026-12-21): a message, and a tab on the right edge until the booking is marked as seen.
+  await expect(staff.getByText('2 new website bookings.')).toBeVisible();
+  // The arrival reminders open by themselves on the Dashboard; the alert is checked on another page too.
+  await staff.goto('/reservations');
+  await staff.getByRole('button', { name: 'New website bookings: 2' }).click();
+  const alerts = staff.getByRole('region', { name: 'New website bookings' });
+  await expect(alerts.getByRole('listitem')).toContainText([`Second Guest ${runId}`, guestName]);
+  await expect(alerts).toContainText(number!);
+  await expect(alerts.getByRole('link', { name: /98470 12121/ })).toHaveAttribute('href', /^tel:\+?\d+$/);
+  await staff.screenshot({ path: test.info().outputPath('website-booking-alert.png') });
+  await staff.setViewportSize({ width: 390, height: 844 });
+  const box = (await alerts.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await staff.screenshot({ path: test.info().outputPath('website-booking-alert-phone.png') });
+  await staff.setViewportSize({ width: 1440, height: 900 });
+  await alerts.getByRole('button', { name: `Mark ${guestName}'s booking as seen` }).click();
+  await expect(alerts.getByRole('listitem')).toHaveCount(1);
+  await alerts.getByRole('button', { name: `Mark Second Guest ${runId}'s booking as seen` }).click();
+  await expect(alerts).toHaveCount(0);
+  await expect(staff.getByRole('button', { name: /^New website bookings/ })).toHaveCount(0);
+  await staff.reload();
+  const row = staff.getByRole('row').filter({ hasText: number! });
+  await expect(row).toContainText(guestName);
+  await expect(row).toContainText('Website');
+  await staff.screenshot({ path: test.info().outputPath('reservations-website.png') });
+  await staff.close();
+
+  // The Admin can switch it off: after publishing, only the WhatsApp button is left.
+  const online = builder.getByRole('checkbox', { name: 'Guests can book rooms on the website' });
+  await expect(online).toBeChecked();
+  await expect(preview.getByRole('button', { name: 'Book from Website' })).toBeVisible();
+  await online.uncheck();
+  // The room numbers can be hidden too.
+  await expect(preview.getByRole('list', { name: 'Room numbers' })).toBeVisible();
+  await builder.getByRole('checkbox', { name: 'Show room numbers' }).uncheck();
+  await expect(preview.getByRole('list', { name: 'Room numbers' })).toHaveCount(0);
+  await expect(preview.getByRole('button', { name: 'Book from Website' })).toHaveCount(0);
+  await builder.getByRole('button', { name: 'Publish Website' }).click();
+  await expect(builder.getByText('You have changes that visitors do not see yet')).toHaveCount(0);
+  await expect(builder.getByRole('button', { name: 'Publish Website' })).toBeEnabled();
+  await visitor.goto(`/${slug}`);
+  await expect(card.getByRole('link', { name: 'Book on WhatsApp' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Book from Website' })).toHaveCount(0);
 
   // Unpublish takes it offline.
   await published.getByRole('button', { name: 'Unpublish' }).click();

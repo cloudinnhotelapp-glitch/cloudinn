@@ -139,6 +139,9 @@ const SYMBOLS = {
   package: 'package_2',
   currencies: 'currency_exchange',
   chevronUp: 'expand_less',
+  // AC / Non-AC room types (owner request 2026-12-22).
+  snowflake: 'ac_unit',
+  fan: 'mode_fan',
 } as const;
 
 // Every available icon name.

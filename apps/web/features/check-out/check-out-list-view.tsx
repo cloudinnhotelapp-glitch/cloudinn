@@ -104,6 +104,8 @@ export function CheckOutListView() {
             <table className="ui-table" aria-label="Checked-out guests">
               <thead>
                 <tr>
+                  {/* Serial number (owner request 2026-12-22 "add slno to checkin checkout guest table lists"). */}
+                  <th className="w-14 text-center">Sl No</th>
                   <th>Checked out</th>
                   <th>Room</th>
                   <th>Guest</th>
@@ -115,7 +117,7 @@ export function CheckOutListView() {
                 </tr>
               </thead>
               <tbody>
-                {stays.data.items.map((stay) => {
+                {stays.data.items.map((stay, index) => {
                   const due = stay.bill ? Number(stay.bill.balance) > 0 : false;
                   // View details after check-out (owner request 2026-12-14 "after checkout view details option to this list"):
                   // the stay's page with the guest, rooms, payments, and bills; and the bill itself when there is one.
@@ -123,6 +125,7 @@ export function CheckOutListView() {
                   if (stay.bill) actions.push({ label: 'View bill', icon: 'receipt', tone: 'emerald', href: `/bills/${stay.bill.id}` });
                   return (
                     <tr key={stay.stayId}>
+                      <td className="text-center tabular-nums text-slate-500">{(stays.data!.page - 1) * stays.data!.pageSize + index + 1}</td>
                       <td className="whitespace-nowrap text-sm">
                         {formatDateTimeIn(stay.checkedOutAt, timezone)}
                         <div className="text-xs text-slate-500">In {formatDateTimeIn(stay.checkedInAt, timezone)}</div>

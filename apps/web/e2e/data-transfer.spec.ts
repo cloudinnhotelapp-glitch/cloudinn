@@ -148,7 +148,7 @@ test.describe('Export and Import on the list pages', () => {
   // Proves Receptionists see neither button on the Guests or Rooms lists.
   test('shows no Export or Import to Receptionists', async ({ page }) => {
     await signIn(page, fixture().hotel.users.RECEPTIONIST);
-    for (const path of ['/guests', '/property/rooms', '/walk-ins', '/check-out']) {
+    for (const path of ['/guests', '/property/rooms', '/walk-ins', '/check-out', '/reservations']) {
       await page.goto(path);
       await expect(page.getByTestId('page-title').or(page.getByRole('heading', { level: 1 })).first()).toBeVisible();
       await page.waitForLoadState('networkidle');
@@ -193,8 +193,10 @@ test.describe('Export and Import on the list pages', () => {
     await expect(row).toContainText('4,480');
   });
 
-  // Proves the Check-in list (guests checked in now) exports the guests in house and offers no import.
-  test('exports the guests in house from the Check-in list', async ({ page }) => {
+  // Proves the Check-in list (guests checked in now) exports the guests in house and checks an import of guests already
+  // staying (owner request 2026-12-22 "import and export data to these list tables"). Only the check is run, so the shared
+  // test hotel's rooms are not left occupied; the import itself is covered by the API tests.
+  test('exports the guests in house and checks an import from the Check-in list', async ({ page }) => {
     await signIn(page, fixture().hotel.users.MANAGER);
     await page.goto('/walk-ins');
     // New check-in is as tall as Excel and PDF beside it (owner request 2026-12-01).
@@ -202,7 +204,45 @@ test.describe('Export and Import on the list pages', () => {
     const newHeight = await page.getByRole('link', { name: 'New check-in', exact: true }).evaluate((el) => el.getBoundingClientRect().height);
     expect(Math.abs(newHeight - excelHeight), `${newHeight} vs ${excelHeight}`).toBeLessThanOrEqual(1);
     await downloadsExcel(page, 'in-house');
-    await printsReport(page, 'Guests in house', 'Booking no.,GRC no.,Guest name,Phone,Room,Room type,Checked in,Due out,Adults,Children,Type,Status'.split(','));
-    await expect(page.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0);
+    await printsReport(page, 'Guests in house', 'Booking no.,GRC no.,Guest name,Phone,Room,Room type,Checked in,Due out,Adults,Children,Rate per night,Type,Status'.split(','));
+
+    // A guest arriving tomorrow is not staying yet, so the check refuses the row and nothing is imported.
+    const tomorrow = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    const later = new Date(Date.now() + 4 * 86_400_000).toISOString().slice(0, 10);
+    const csv = ['Guest Name,Room No,Arrival,Departure', `Not Yet ${runId},101,${tomorrow},${later}`].join('\r\n');
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Import guests in house' });
+    await dialog.getByLabel('Excel or CSV file').setInputFiles({ name: 'in-house.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    const check = dialog.getByTestId('import-check');
+    await expect(check).toContainText('Arrival → Checked in');
+    await expect(check).toContainText('is in the future');
+  });
+
+  // Proves the Reservations list exports its bookings and imports a future booking from an old-system file (owner request
+  // 2026-12-22). The booking is 1 to 1.5 years ahead, on a date unique to this run, so it never meets other tests' bookings.
+  test('exports bookings and imports a future booking from the Reservations list', async ({ page }) => {
+    await signIn(page, fixture().hotel.users.ADMIN);
+    await page.goto('/reservations');
+    await downloadsExcel(page, 'reservations');
+    await printsReport(page, 'Reservations', 'Booking no.,Guest name,Phone,Email,Room,Room type,Check-in date,Check-out date,Adults,Children,Rate per night,Source,Advance paid,Notes'.split(','));
+
+    const offset = 380 + (parseInt(runId, 16) % 180);
+    const day = (n: number) => new Date(Date.now() + (offset + n) * 86_400_000).toISOString().slice(0, 10);
+    const name = `Future Guest ${runId}`;
+    const csv = ['Booking ID,Guest Name,Mobile,Room No,Arrival,Departure,Pax,Booked Via', `OLD-${runId},${name},+91 98765 11111,101,${day(0)},${day(2)},1,Phone`].join('\r\n');
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Import bookings' });
+    await dialog.getByLabel('Excel or CSV file').setInputFiles({ name: 'bookings.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    const check = dialog.getByTestId('import-check');
+    await expect(check.getByText('New bookings').locator('..')).toContainText('1');
+    await expect(check).toContainText('Arrival → Check-in date');
+    await dialog.getByRole('button', { name: 'Import 1 booking' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(/Import finished: 1 booking added/).last()).toBeVisible();
+
+    // The booking is on the Reservations list.
+    await page.getByLabel('Search reservations').fill(name);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByRole('row').filter({ hasText: name })).toContainText('Confirmed');
   });
 });

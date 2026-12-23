@@ -20,8 +20,11 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
-import { BOOKING_SOURCE_LABELS, ROOM_BOARD_STATUSES, type RoomAvailability, type RoomBoardRow, type RoomBoardStatus, type RoomStatusBoard, type StayExtraBedResult, type StayRoomShiftResult, formatClock } from '@hms/shared';
+import { BOOKING_SOURCE_LABELS, ROOM_BOARD_STATUSES, roomFeaturesText, type RoomAvailability, type RoomBoardRow, type RoomBoardStatus, type RoomStatusBoard, type StayExtraBedResult, type StayRoomShiftResult, formatClock } from '@hms/shared';
 import { Button } from '@/components/ui/button';
+
+// The room type with its AC / bed ("Deluxe · AC · King bed"; owner request 2026-12-22).
+const withFeatures = (row: RoomBoardRow) => [row.roomType.name, roomFeaturesText(row.roomType)].filter(Boolean).join(' · ');
 import { compactInputClass, searchInputClass } from '@/components/ui/fields';
 import { Icon, type IconName } from '@/components/ui/icons';
 import { PastelTile, type PastelTone } from '@/components/ui/pastel-tile';
@@ -235,7 +238,8 @@ export function RoomStatusBoardView({ title = 'Dashboard', idPrefix = 'board' }:
         </ul>
       )}
 
-      <div className="ui-list-panel">
+      {/* Room for the last row of boxes above the panel edge (owner request 2026-12-22 "add padding to bottom"). */}
+      <div className="ui-list-panel pb-3">
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
           <form onSubmit={applySearch} role="search" className="flex min-w-[16rem] flex-1 gap-2 sm:max-w-[360px]">
             <label htmlFor={`${idPrefix}-search`} className="sr-only">
@@ -455,7 +459,7 @@ function ClassicRoomCard({
   const header = (
     <>
       <span className="classic-room-number">{row.roomNumber}</span>
-      <span className="classic-room-type">{row.roomType.name}</span>
+      <span className="classic-room-type">{withFeatures(row)}</span>
     </>
   );
   return (
@@ -622,7 +626,9 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <span className="block text-xl font-black leading-none tracking-tight text-slate-900 dark:text-white">{row.roomNumber}</span>
-          <span className="mt-1 block truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">{row.roomType.name}</span>
+          <span className="mt-1 block truncate text-[11px] font-medium text-slate-500 dark:text-slate-400" title={withFeatures(row)}>
+            {withFeatures(row)}
+          </span>
         </div>
         <span aria-hidden="true" className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${look.chip}`}>
           <Icon name={look.icon} className="h-[18px] w-[18px]" />
@@ -772,7 +778,7 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
             <div>
               <h2 className="m-0 text-xl font-bold">{t('Room')} {row.roomNumber}</h2>
               <p className="m-0 text-sm text-slate-500">
-                {row.roomType.name}
+                {withFeatures(row)}
                 {row.floor ? ` · ${row.floor.name}` : ''}
               </p>
             </div>

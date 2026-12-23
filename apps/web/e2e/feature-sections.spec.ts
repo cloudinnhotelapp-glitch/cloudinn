@@ -75,6 +75,11 @@ async function expectSections(admin: Page, desk: Page, stayId: string, shown: bo
   await admin.goto('/reports');
   await expect(admin.getByRole('heading', { name: 'Day by day' })).toBeVisible();
   await expect(admin.getByRole('heading', { name: 'Staff Performance' })).toHaveCount(n);
+  // Its own page (owner request 2026-12-22) explains why it is empty while attendance is off.
+  await admin.goto('/reports/staff-performance');
+  await expect(admin.getByRole('heading', { name: 'Staff Performance', level: 1 })).toBeVisible();
+  await expect(admin.getByText('Staff Performance is worked out from staff attendance, which is not turned on for this business.')).toHaveCount(1 - n);
+  await expect(admin.getByRole('region', { name: 'Staff Performance' })).toHaveCount(n);
 
   // Staff Settings: only the tabs that are still of use; an address of a hidden tab opens the first one.
   await admin.goto('/staff-management/settings?tab=shift');

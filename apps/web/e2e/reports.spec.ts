@@ -149,6 +149,22 @@ test('Staff Performance names the staff on duty who collected and checked in the
   await expect(section.getByTestId('top-check-ins')).toContainText(name);
   await section.scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('staff-performance.png'), fullPage: true });
+
+  // Its own menu item under Reports opens the same report on its own page (owner request 2026-12-22).
+  const reportsMenu = page.getByRole('navigation', { name: 'Main' }).getByRole('group', { name: 'Reports' });
+  await reportsMenu.getByRole('link', { name: 'Staff Performance', exact: true }).click();
+  await expect(page).toHaveURL(/\/reports\/staff-performance$/);
+  await expect(page.getByRole('heading', { name: 'Staff Performance', level: 1 })).toBeVisible();
+  await expect(reportsMenu.getByRole('link', { name: 'Staff Performance', exact: true })).toHaveAttribute('aria-current', 'page');
+  const own = page.getByRole('region', { name: 'Staff Performance' });
+  await expect(own.getByTestId('top-collector')).toContainText('₹2,000.00');
+  await expect(own.getByTestId('top-collector')).toContainText(name);
+  await expect(own.getByTestId('top-check-ins')).toContainText('1 check-in');
+  // The quick ranges work here too; today's check-in is within the last 7 days.
+  await page.getByRole('group', { name: 'Quick ranges' }).getByRole('button', { name: 'Last 7 days' }).click();
+  await expect(page.getByRole('group', { name: 'Quick ranges' }).getByRole('button', { name: 'Last 7 days' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(own.getByTestId('top-collector')).toContainText('₹2,000.00');
+  await page.screenshot({ path: test.info().outputPath('staff-performance-page.png'), fullPage: true });
   await page.close();
 });
 

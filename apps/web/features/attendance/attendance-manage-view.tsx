@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, inputClass } from '@/components/ui/fields';
 import { FormDrawer } from '@/components/ui/form-drawer';
+import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { RowActions, type RowAction } from '@/components/ui/row-actions';
@@ -87,6 +88,13 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
   const [addingLeave, setAddingLeave] = useState(false);
   const [leaveUser, setLeaveUser] = useState('');
   const [leaveDate, setLeaveDate] = useState(today);
+  // Manual entry of attendance, Admins and Managers only (owner request 2026-12-22 "Attendance manual entry only admin & manager").
+  const [manual, setManual] = useState(false);
+  const [manualUser, setManualUser] = useState('');
+  const [manualDate, setManualDate] = useState(today);
+  const [manualIn, setManualIn] = useState('');
+  const [manualOut, setManualOut] = useState('');
+  const [manualReason, setManualReason] = useState('');
   const body = data.data;
   const onActiveLocation = locationId === activeLocationId;
   const singleDay = from === to;
@@ -100,6 +108,8 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
   const isToday = singleDay && from === today;
   const missing = isToday ? notIn : absent;
   const rate = attendanceRate(present, missing);
+  // Late arrivals among the days worked (owner request 2026-12-22 "display present absent late").
+  const late = rows.filter((row) => row.record?.late).length;
 
   // Sets the first or last day, moving the other one along so the range never runs backwards.
   function chooseFrom(date: string) {
@@ -143,7 +153,29 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
     if (reason.trim().length < 5) problems.push('Enter a reason of at least 5 characters.');
     if (problems.length > 0) throw new FormValidationError(problems);
     await apiRequest('POST', `/attendance/records/${closing.id}/close`, { body: { reason: reason.trim(), checkOut: closeTime } });
-    notify('Check-in closed.');
+    notify('Punch-in closed.');
+    reload();
+  }
+
+  // Enters attendance by hand for a staff member (not for yourself); recorded in the audit log.
+  const canEnter = can('attendance.review') && onActiveLocation;
+  function openManual() {
+    setManualUser('');
+    setManualDate(today);
+    setManualIn('');
+    setManualOut('');
+    setManualReason('');
+    setManual(true);
+  }
+  async function addManual() {
+    const problems: string[] = [];
+    if (!manualUser) problems.push('Choose a staff member.');
+    if (!manualIn) problems.push('Enter the punch-in time.');
+    if (!manualOut && manualDate < today) problems.push('Enter the punch-out time for a past day.');
+    if (manualReason.trim().length < 5) problems.push('Enter a reason of at least 5 characters.');
+    if (problems.length > 0) throw new FormValidationError(problems);
+    await apiRequest('POST', '/attendance/records/manual', { body: { userId: manualUser, date: manualDate, checkIn: manualIn, ...(manualOut ? { checkOut: manualOut } : {}), reason: manualReason.trim() } });
+    notify('Attendance added.');
     reload();
   }
 
@@ -160,6 +192,12 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
       <StaffPageHeader title="Staff Attendance" subtitle="Track daily staff attendance">
         <HeaderDate id="manage-from" label="From" type="date" value={from} onChange={chooseFrom} />
         <HeaderDate id="manage-to" label="To" type="date" value={to} onChange={chooseTo} />
+        {canEnter && (
+          <Button className="min-h-10" onClick={openManual}>
+            <Icon name="plus" className="h-4 w-4" />
+            Add attendance
+          </Button>
+        )}
       </StaffPageHeader>
       <AttendanceTabs current="/attendance/manage" />
 
@@ -168,10 +206,13 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
 
       {body && (
         <>
-          <div role="group" aria-label="Attendance figures" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div role="group" aria-label="Attendance figures" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             <StatTile icon="users" tone="blue" value={userId ? 1 : body.staff.length} label="Total staff" />
             <StatTile icon="checkCircle" tone="green" value={present} label={singleDay ? 'Present' : 'Present days'} />
-            <StatTile icon="schedule" tone="orange" value={missing} label={isToday ? 'Not in yet' : singleDay ? 'Absent' : 'Absent days'} />
+            {/* Present, Absent and Late (owner request 2026-12-22 "display present absent late"). Today nobody is absent yet, so
+                the people not punched in yet are counted, with a note saying so. */}
+            <StatTile icon="close" tone="red" value={missing} label={singleDay ? 'Absent' : 'Absent days'} {...(isToday ? { note: 'Not in yet' } : {})} />
+            <StatTile icon="schedule" tone="orange" value={late} label={singleDay ? 'Late' : 'Late days'} />
             <StatTile icon="calendarCheck" tone="violet" value={rate === null ? '—' : `${rate}%`} label="Attendance rate" />
           </div>
 
@@ -229,8 +270,8 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
                           <th>Name</th>
                           <th>Department</th>
                           <th>Date</th>
-                          <th>Check-in</th>
-                          <th>Check-out</th>
+                          <th>Punch-in</th>
+                          <th>Punch-out</th>
                           <th>Hours</th>
                           <th>Status</th>
                           <th>Actions</th>
@@ -240,7 +281,7 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
                         {pageRows.map(({ key, date, user, status: dayStatus, record }) => {
                           const actions: RowAction[] = [];
                           if (record) actions.push({ label: 'View details', icon: 'eye', tone: 'blue', onSelect: () => setViewing(record) });
-                          if (record && !record.checkOutAt && canClose) actions.push({ label: 'Close check-in', icon: 'schedule', tone: 'amber', onSelect: () => askToClose(record) });
+                          if (record && !record.checkOutAt && canClose) actions.push({ label: 'Close punch-in', icon: 'schedule', tone: 'amber', onSelect: () => askToClose(record) });
                           return (
                             <tr key={key}>
                               <td className="whitespace-nowrap">{people.get(user.id)?.employeeCode ?? '—'}</td>
@@ -347,7 +388,7 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
           <input id="review-note" className={inputClass} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
       </ConfirmDialog>
-      <ConfirmDialog open={closing !== null} title="Close check-in" description={closing ? `Close the open check-in of ${closing.user.name} on ${formatDay(closing.date)}. Enter the time they actually left; it is recorded as the punch-out.` : ''} confirmLabel="Close check-in" onConfirm={close} onClose={() => setClosing(null)}>
+      <ConfirmDialog open={closing !== null} title="Close punch-in" description={closing ? `Close the open punch-in of ${closing.user.name} on ${formatDay(closing.date)}. Enter the time they actually left; it is recorded as the punch-out.` : ''} confirmLabel="Close punch-in" onConfirm={close} onClose={() => setClosing(null)}>
         <div className="flex flex-col gap-3">
           <Field id="attendance-close-time" label="Punch-out time (hotel time)">
             <input id="attendance-close-time" type="time" className={inputClass} value={closeTime} onChange={(e) => setCloseTime(e.target.value)} />
@@ -371,6 +412,34 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
           </Field>
           <Field id="leave-date" label="Date">
             <input id="leave-date" type="date" className={inputClass} value={leaveDate} onChange={(e) => e.target.value && setLeaveDate(e.target.value)} />
+          </Field>
+        </div>
+      </ConfirmDialog>
+      <ConfirmDialog open={manual} title="Add attendance" description="Enter attendance for a staff member by hand. No photo or location check is made; it is marked as a manual entry and recorded in the audit log." confirmLabel="Add attendance" onConfirm={addManual} onClose={() => setManual(false)}>
+        <div className="flex flex-col gap-3">
+          <Field id="manual-user" label="Employee">
+            <select id="manual-user" className={inputClass} value={manualUser} onChange={(e) => setManualUser(e.target.value)}>
+              <option value="">Choose…</option>
+              {body?.staff.filter((user) => user.id !== info?.user.id).map((user) => (
+                <option key={user.id} value={user.id}>
+                  {user.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field id="manual-date" label="Date">
+            <input id="manual-date" type="date" max={today} className={inputClass} value={manualDate} onChange={(e) => e.target.value && setManualDate(e.target.value)} />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field id="manual-in" label="Punch-in time">
+              <input id="manual-in" type="time" className={inputClass} value={manualIn} onChange={(e) => setManualIn(e.target.value)} />
+            </Field>
+            <Field id="manual-out" label={manualDate < today ? 'Punch-out time' : 'Punch-out time (optional)'}>
+              <input id="manual-out" type="time" className={inputClass} value={manualOut} onChange={(e) => setManualOut(e.target.value)} />
+            </Field>
+          </div>
+          <Field id="manual-reason" label="Reason">
+            <input id="manual-reason" className={inputClass} maxLength={500} value={manualReason} onChange={(e) => setManualReason(e.target.value)} />
           </Field>
         </div>
       </ConfirmDialog>

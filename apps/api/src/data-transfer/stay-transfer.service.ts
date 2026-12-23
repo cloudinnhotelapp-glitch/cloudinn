@@ -169,6 +169,7 @@ export class StayTransferService {
         registrationCard: { select: { grcNumber: true } },
         reservationRoom: {
           select: {
+            nightlyRate: true,
             room: { select: { roomNumber: true, roomType: { select: { name: true } } } },
             reservation: { select: { reservationNumber: true, source: true, guest: { select: { fullName: true, phone: true } } } },
           },
@@ -190,6 +191,7 @@ export class StayTransferService {
         due,
         String(stay.adults),
         String(stay.children),
+        stay.reservationRoom.nightlyRate.toFixed(2),
         reservation.source === 'WALK_IN' ? 'Walk-in' : 'Reservation',
         due < today ? 'Overdue' : due === today ? 'Due today' : 'In house',
       ];

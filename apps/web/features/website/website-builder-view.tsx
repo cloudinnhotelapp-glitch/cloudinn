@@ -106,7 +106,7 @@ function Builder({ initial }: { initial: WebsiteView }) {
   }
 
   // The website as visitors will see it with the current (unsaved) content.
-  const site = useMemo(() => resolveWebsite(content, { slug, url: `${base}${slug}`, rooms: view.roomTypes, fileUrl }), [content, slug, base, view.roomTypes]);
+  const site = useMemo(() => resolveWebsite(content, { slug, url: `${base}${slug}`, rooms: view.roomTypes, fileUrl, bookingAllowed: view.bookingAllowed }), [content, slug, base, view.roomTypes, view.bookingAllowed]);
 
   // Saves the draft; returns false when it was refused.
   async function save(quiet = false): Promise<boolean> {
@@ -276,9 +276,22 @@ function Builder({ initial }: { initial: WebsiteView }) {
           <Section number={3} title="Theme & Section Order" hint="Your website’s colours, and the order of its sections.">
             <ThemeAndOrder content={content} update={update} />
           </Section>
-          <Section number={4} title="Homepage" hint="The room booking button text, and which sections your website shows.">
+          <Section number={4} title="Homepage" hint="The booking buttons on your rooms, and which sections your website shows.">
             <div className="wb-grid">
-              <TextField id="wb-cta" label="Main button text" value={content.ctaLabel} max={40} placeholder="Book Now" onChange={(ctaLabel) => update({ ctaLabel })} />
+              <TextField id="wb-cta" label="WhatsApp button text" value={content.ctaLabel === 'Book Now' ? '' : content.ctaLabel} max={40} placeholder="Book on WhatsApp" onChange={(ctaLabel) => update({ ctaLabel })} />
+              {/* Only when the Super Admin allowed the "Book from Website" feature (owner request 2026-12-21). */}
+              {view.bookingAllowed && (
+                <div className="wb-field">
+                  <span className="wb-label">Book from Website</span>
+                  <div className="wb-switches">
+                    <label className="wb-switch-row">
+                      <span>Guests can book rooms on the website</span>
+                      <input type="checkbox" className="wb-switch" checked={content.onlineBooking !== false} onChange={(e) => update({ onlineBooking: e.target.checked })} />
+                    </label>
+                  </div>
+                  <span className="wb-counter">Visitors choose dates and see only the rooms free on them. Bookings are confirmed at once and listed in Reservations. Guests pay at the hotel.</span>
+                </div>
+              )}
               <div className="wb-field">
                 <span className="wb-label">Sections on the website</span>
                 <div className="wb-switches">
@@ -305,12 +318,19 @@ function Builder({ initial }: { initial: WebsiteView }) {
             {view.roomTypes.length === 0 ? (
               <p className="wb-hint">No room types yet. Add them in Property Setup and they appear here.</p>
             ) : (
+              <>
+                <div className="wb-switches" style={{ marginBottom: 12 }}>
+                  <label className="wb-switch-row">
+                    <span>Show room numbers</span>
+                    <input type="checkbox" className="wb-switch" checked={content.showRoomNumbers !== false} onChange={(e) => update({ showRoomNumbers: e.target.checked })} />
+                  </label>
+                </div>
               <div className="wb-rooms">
                 {view.roomTypes.map((room) => {
                   const checked = content.roomTypeIds.includes(room.id);
                   const label = `${room.name}${view.roomTypes.some((r) => r.id !== room.id && r.name === room.name) ? ` (${room.locationName})` : ''}`;
                   const details = websiteRoomDetails(content, room.id);
-                  const edited = Boolean(details.name || details.description || details.rate || details.capacity);
+                  const edited = Boolean(details.name || details.description || details.rate || details.capacity || details.oldRate);
                   return (
                     <div key={room.id} className="wb-room">
                       <label className="wb-room-check">
@@ -349,6 +369,7 @@ function Builder({ initial }: { initial: WebsiteView }) {
                   );
                 })}
               </div>
+              </>
             )}
           </Section>
 
@@ -679,6 +700,7 @@ function RoomEditor(props: {
     name: details.name || room.name,
     rate: details.rate || cloudRate,
     capacity: String(details.capacity ?? room.capacity),
+    oldRate: details.oldRate ?? '',
     description: details.description || (room.description ?? ''),
   });
   const [form, setForm] = useState(filled);
@@ -690,6 +712,7 @@ function RoomEditor(props: {
     set({
       name: next.name.trim() === room.name ? '' : next.name,
       rate: !rate || (Number(rate) === Number(room.rate) && Number.isFinite(Number(rate))) ? '' : rate,
+      oldRate: next.oldRate.trim() || undefined,
       capacity: guests === null || guests === room.capacity || !Number.isFinite(guests) ? null : guests,
       description: next.description.trim() === (room.description ?? '').trim() ? '' : next.description,
     });
@@ -780,6 +803,15 @@ function RoomEditor(props: {
                 Rate per night
               </label>
               <input id={`wb-room-${key}-rate`} className="wb-input" inputMode="decimal" maxLength={13} placeholder={cloudRate} value={form.rate} onChange={(e) => edit({ rate: e.target.value.replace(/[^\d.]/g, '') })} />
+            </div>
+            <div className="wb-field">
+              <label className="wb-label" htmlFor={`wb-room-${key}-old-rate`}>
+                Old price (optional)
+              </label>
+              <input id={`wb-room-${key}-old-rate`} className="wb-input" inputMode="decimal" maxLength={13} aria-describedby={`wb-room-${key}-old-rate-hint`} value={form.oldRate} onChange={(e) => edit({ oldRate: e.target.value.replace(/[^\d.]/g, '') })} />
+              <span id={`wb-room-${key}-old-rate-hint`} className="wb-counter">
+                {form.oldRate && !(Number(form.oldRate) > Number(form.rate || cloudRate)) ? 'Not shown: it must be higher than the rate per night.' : 'Shown crossed out beside the rate.'}
+              </span>
             </div>
             <div className="wb-field">
               <label className="wb-label" htmlFor={`wb-room-${key}-guests`}>

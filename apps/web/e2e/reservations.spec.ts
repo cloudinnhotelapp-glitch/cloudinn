@@ -105,6 +105,35 @@ test.describe.serial('Reservation management', () => {
     await page.screenshot({ path: testInfo.outputPath('reservation-detail.png'), fullPage: true });
   });
 
+  // The guest page in the customer-profile layout (owner request 2026-12-22): a summary with the totals, then the
+  // Overview and Booking History tabs; the new booking shows as a card.
+  test('shows the booking on the guest page', async ({}, testInfo) => {
+    await page.goto('/guests');
+    await page.getByLabel('Search guests').fill(guestName);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByRole('link', { name: guestName }).click();
+    const summary = page.getByRole('region', { name: 'Guest summary' });
+    await expect(summary.getByRole('heading', { name: guestName })).toBeVisible();
+    await expect(summary).toContainText('Total bookings1');
+    await expect(summary).toContainText('Nights stayed');
+    // No average per booking (owner request 2026-12-22 "no need this").
+    await expect(page.getByText('Average per booking')).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('region', { name: 'Personal information' })).toContainText(guestName);
+    await expect(page.getByRole('region', { name: 'Booking summary' })).toContainText('Total bookings1');
+    await page.getByRole('tab', { name: /^Booking History/ }).click();
+    const card = page.getByRole('list', { name: 'Booking history' }).getByRole('listitem');
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText(/Booking #.+-R[1-9]\d*/);
+    await expect(card).toContainText('Confirmed');
+    await expect(card).toContainText(`Room ${bookedRoom}`);
+    await expect(card).toContainText('Advance paid');
+    await expect(card).toContainText('Total amount');
+    await page.screenshot({ path: testInfo.outputPath('guest-booking-history.png'), fullPage: true });
+    await card.getByRole('link', { name: /^Booking #/ }).click();
+    await expect(page).toHaveURL(new RegExp(`${reservationUrl}$`));
+  });
+
   // Proves the list finds the reservation by guest name and shows its room and advance badge.
   test('lists and searches reservations', async ({}, testInfo) => {
     await page.goto('/reservations');
@@ -247,6 +276,16 @@ test.describe.serial('Reservation management', () => {
     await expect(page.getByRole('link', { name: 'Edit reservation' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Payments' }).getByRole('listitem')).toHaveCount(2);
     await page.screenshot({ path: testInfo.outputPath('reservation-cancelled.png'), fullPage: true });
+
+    // The Reservations list shows only reserved bookings, so the cancelled one is found only with the Cancelled filter
+    // (owner request 2026-12-22).
+    await page.goto('/reservations');
+    await page.getByLabel('Search reservations').fill(guestName);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('No reservations match these filters.')).toBeVisible();
+    await expect(page.getByLabel('Status', { exact: true }).locator('option').first()).toHaveText('Reserved');
+    await page.getByLabel('Status', { exact: true }).selectOption('CANCELLED');
+    await expect(page.getByRole('row').filter({ hasText: guestName })).toContainText('Cancelled');
 
     // The room is free again for those dates.
     await page.goto('/reservations/new');

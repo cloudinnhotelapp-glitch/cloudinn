@@ -16,7 +16,7 @@ import { FormErrors } from './fields';
 import { Icon, type IconName } from './icons';
 
 // Dialog widths (reference: max-w-md for confirmations, wider for forms).
-const SIZES = { md: 'max-w-md', lg: 'max-w-xl', xl: 'max-w-3xl' } as const;
+const SIZES = { md: 'max-w-md', lg: 'max-w-xl', xl: 'max-w-3xl', full: 'max-w-[1000px]' } as const;
 
 // Props: visibility, texts, optional extra content (such as a reason field), and the confirm/cancel callbacks.
 export interface ConfirmDialogProps {
@@ -42,6 +42,8 @@ export function ConfirmDialog({ open, title, description, confirmLabel, tone = '
   // Unique per dialog, so pages with several dialogs never share an element id.
   const titleId = useId();
   const [busy, setBusy] = useState(false);
+  // True from Confirm until the action ends, so a second click does nothing even before the busy look shows.
+  const running = useRef(false);
   const [errors, setErrors] = useState<string[]>([]);
   const danger = tone === 'danger';
 
@@ -50,6 +52,8 @@ export function ConfirmDialog({ open, title, description, confirmLabel, tone = '
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) {
+      running.current = false;
+      setBusy(false);
       dialog.showModal();
       // Start focus on the dialog itself rather than its close button (no focus ring on open); Tab reaches every control.
       dialog.focus();
@@ -58,22 +62,29 @@ export function ConfirmDialog({ open, title, description, confirmLabel, tone = '
   }, [open]);
 
   // Runs the confirmed action and closes on success.
+  // The buttons look busy only when the action takes a moment (over 150 ms), and stay as they are while the dialog
+  // slides away after success, so a quick action such as confirming the location does not make them blink (owner report
+  // 2026-12-22 "there 2 buttons shows blink before going checkin page"); they are reset when the dialog opens again.
   async function confirm() {
-    setBusy(true);
+    if (running.current) return;
+    running.current = true;
     setErrors([]);
+    const slow = setTimeout(() => setBusy(true), 150);
     try {
       await onConfirm();
+      clearTimeout(slow);
       onClose();
     } catch (error) {
+      clearTimeout(slow);
       setErrors(errorMessages(error));
-    } finally {
       setBusy(false);
+      running.current = false;
     }
   }
 
   // Clears old errors and tells the parent the dialog closed (also used for the Escape key).
   function close() {
-    if (busy) return;
+    if (busy || running.current) return;
     setErrors([]);
     onClose();
   }

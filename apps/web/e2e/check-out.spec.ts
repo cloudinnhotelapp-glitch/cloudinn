@@ -177,6 +177,15 @@ test.describe.serial('Check-out', () => {
     await expect(bill).toContainText('Paid');
     await expect(bill).toContainText('At checkout');
     await page.screenshot({ path: testInfo.outputPath('bill.png'), fullPage: true });
+    // Printed, the bill fits one A4 sheet with the whole lines table shown, not cut off or scrolling sideways (owner request
+    // 2026-12-22 "all invoices fit in one page").
+    await page.emulateMedia({ media: 'print' });
+    const linesTable = bill.getByRole('table', { name: 'Bill lines' });
+    expect(await linesTable.evaluate((table) => table.scrollWidth <= table.parentElement!.clientWidth + 1)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('bill-print.png'), fullPage: true });
+    const billPdf = await page.pdf({ format: 'A4', printBackground: true, path: testInfo.outputPath('bill.pdf') });
+    expect(billPdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)).toHaveLength(1);
+    await page.emulateMedia({ media: 'screen' });
 
     // The Check-out menu lists the checked-out guest with the bill (owner request 2026-11-29), and the Check-in list no
     // longer shows them.
@@ -186,6 +195,9 @@ test.describe.serial('Check-out', () => {
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     const out = page.getByRole('table', { name: 'Checked-out guests' }).getByRole('row').filter({ hasText: guestName });
     await expect(out).toContainText(room);
+    // Serial number column (owner request 2026-12-22 "add slno to checkin checkout guest table lists").
+    await expect(page.getByRole('table', { name: 'Checked-out guests' }).getByRole('columnheader', { name: 'Sl No' })).toBeVisible();
+    await expect(out.getByRole('cell', { name: '1', exact: true })).toBeVisible();
     await expect(out).toContainText('₹3,472.00');
     await expect(out).toContainText('Paid');
     await expect(out.getByRole('link', { name: new RegExp(`View bill .* of room ${room}`) })).toBeVisible();
@@ -369,6 +381,8 @@ test('bills every guest with GST: no Without GST choice at check-in or checkout'
   await page.getByRole('button', { name: 'New guest' }).click();
   const add = page.getByRole('dialog', { name: 'Add guest' });
   await add.getByLabel('Full name').fill(`GST Guest ${testInfo.workerIndex}${Date.now() % 100000}`);
+  // The address is required (owner request 2026-12-22 "add address is mandatory").
+  await add.getByLabel(/^Address( \*)?$/).fill('12 MG Road, Kochi');
   await add.getByLabel('Mobile number').fill('+91 98470 66666');
   await add.getByLabel('ID type').selectOption('AADHAAR');
   // The ID number is required (owner request 2026-12-18 "make id number required").

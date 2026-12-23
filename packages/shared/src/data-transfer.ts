@@ -6,14 +6,15 @@
 // The same column list names the export's headers and the template, and lets the import recognise old files: each
 // column has other names that older hotel software commonly uses ("Mobile", "Guest Name", "Tariff", ...).
 
-// The kinds of data that can be exported ("in-house" is export only; the others can also be imported).
-export const DATA_TRANSFER_KINDS = ['guests', 'rooms', 'stays', 'in-house'] as const;
+// The kinds of data that can be exported and imported.
+// "reservations" (owner request 2026-12-22 "import and export data to these list tables"): the Reservations list's bookings.
+export const DATA_TRANSFER_KINDS = ['guests', 'rooms', 'stays', 'in-house', 'reservations'] as const;
 
 // One kind of data.
 export type DataTransferKind = (typeof DATA_TRANSFER_KINDS)[number];
 
 // The kinds that can be imported.
-export const DATA_IMPORT_KINDS = ['guests', 'rooms', 'stays'] as const satisfies readonly DataTransferKind[];
+export const DATA_IMPORT_KINDS = ['guests', 'rooms', 'stays', 'in-house', 'reservations'] as const satisfies readonly DataTransferKind[];
 
 // Most rows one import may contain (past stays create several records each, so fewer), and the largest file accepted.
 export const DATA_IMPORT_MAX_ROWS = 5000;
@@ -84,18 +85,40 @@ export const STAY_COLUMNS: readonly DataColumn[] = [
   { field: 'notes', header: 'Notes', aliases: ['remarks', 'comments', 'comment', 'note'], example: '' },
 ];
 
-// Columns of the in-house export (the guests staying now; export only).
+// Reservation columns: one row per booked room. The export lists the bookings on the Reservations page (reserved, not yet
+// checked in); the import adds bookings from an old system for today or later, each as a confirmed reservation.
+export const RESERVATION_COLUMNS: readonly DataColumn[] = [
+  { field: 'bookingNumber', header: 'Booking no.', aliases: ['booking number', 'booking', 'booking id', 'reservation no', 'reservation number', 'reservation id', 'confirmation no', 'confirmation number', 'voucher no'], example: '' },
+  { field: 'fullName', header: 'Guest name', aliases: ['name', 'guest', 'guest full name', 'customer name', 'customer', 'full name'], required: true, example: 'Priya Sharma' },
+  { field: 'phone', header: 'Phone', aliases: ['mobile', 'mobile no', 'mobile number', 'phone no', 'phone number', 'contact', 'contact no', 'contact number', 'whatsapp'], example: '+91 98765 43210' },
+  { field: 'email', header: 'Email', aliases: ['email address', 'e-mail', 'mail', 'email id'], example: '' },
+  { field: 'roomNumber', header: 'Room', aliases: ['room number', 'room no', 'room num', 'room #'], required: true, example: '101' },
+  { field: 'roomType', header: 'Room type', aliases: ['category', 'room category'], example: '' },
+  { field: 'checkInDate', header: 'Check-in date', aliases: ['check in', 'checkin', 'check in date', 'checkin date', 'arrival', 'arrival date', 'from', 'from date'], required: true, example: '2027-01-10' },
+  { field: 'checkOutDate', header: 'Check-out date', aliases: ['check out', 'checkout', 'check out date', 'checkout date', 'departure', 'departure date', 'to', 'to date'], required: true, example: '2027-01-12' },
+  { field: 'adults', header: 'Adults', aliases: ['pax', 'persons', 'no of guests', 'no of adults', 'adult'], example: '2' },
+  { field: 'children', header: 'Children', aliases: ['kids', 'child', 'no of children'], example: '0' },
+  { field: 'rate', header: 'Rate per night', aliases: ['rate', 'tariff', 'room rate', 'room tariff', 'daily rate', 'price per night', 'rate per day'], example: '3000.00' },
+  { field: 'source', header: 'Source', aliases: ['booking source', 'channel', 'booked via', 'booked through', 'mode'], example: 'Phone' },
+  { field: 'advance', header: 'Advance paid', aliases: ['advance', 'advance amount', 'deposit'], example: '' },
+  { field: 'notes', header: 'Notes', aliases: ['remarks', 'comments', 'comment', 'note', 'special request', 'special requests'], example: '' },
+];
+
+// Columns of the in-house list (the guests staying now, on the Check-in page). The export lists them; the import adds guests
+// already staying when the hotel moves from an old system (owner request 2026-12-22 "import and export data to these list
+// tables"). GRC no., Room type, Type, and Status are export-only (ignored on import).
 export const IN_HOUSE_COLUMNS: readonly DataColumn[] = [
-  { field: 'bookingNumber', header: 'Booking no.', aliases: [], example: '' },
-  { field: 'grcNumber', header: 'GRC no.', aliases: [], example: '' },
-  { field: 'fullName', header: 'Guest name', aliases: [], example: '' },
-  { field: 'phone', header: 'Phone', aliases: [], example: '' },
-  { field: 'roomNumber', header: 'Room', aliases: [], example: '' },
-  { field: 'roomType', header: 'Room type', aliases: [], example: '' },
-  { field: 'checkedInAt', header: 'Checked in', aliases: [], example: '' },
-  { field: 'dueOut', header: 'Due out', aliases: [], example: '' },
-  { field: 'adults', header: 'Adults', aliases: [], example: '' },
-  { field: 'children', header: 'Children', aliases: [], example: '' },
+  { field: 'bookingNumber', header: 'Booking no.', aliases: ['booking number', 'booking', 'reservation no', 'reservation number', 'folio', 'folio no'], example: '' },
+  { field: 'grcNumber', header: 'GRC no.', aliases: ['grc', 'grc number'], example: '' },
+  { field: 'fullName', header: 'Guest name', aliases: ['name', 'guest', 'guest full name', 'customer name', 'customer', 'full name'], required: true, example: 'Priya Sharma' },
+  { field: 'phone', header: 'Phone', aliases: ['mobile', 'mobile no', 'mobile number', 'phone no', 'phone number', 'contact', 'contact no', 'contact number', 'whatsapp'], example: '+91 98765 43210' },
+  { field: 'roomNumber', header: 'Room', aliases: ['room number', 'room no', 'room num', 'room #'], required: true, example: '101' },
+  { field: 'roomType', header: 'Room type', aliases: ['category', 'room category'], example: '' },
+  { field: 'checkedInAt', header: 'Checked in', aliases: ['check in', 'checkin', 'check in date', 'checkin date', 'check-in date', 'arrival', 'arrival date', 'date in', 'in date'], required: true, example: '2026-12-20 14:30' },
+  { field: 'dueOut', header: 'Due out', aliases: ['check out', 'checkout', 'check out date', 'checkout date', 'check-out date', 'departure', 'departure date', 'expected check out', 'date out', 'out date'], required: true, example: '2026-12-24' },
+  { field: 'adults', header: 'Adults', aliases: ['pax', 'persons', 'no of guests', 'no of adults', 'adult'], example: '2' },
+  { field: 'children', header: 'Children', aliases: ['kids', 'child', 'no of children'], example: '0' },
+  { field: 'rate', header: 'Rate per night', aliases: ['rate', 'tariff', 'room rate', 'room tariff', 'daily rate', 'price per night', 'rate per day'], example: '3000.00' },
   { field: 'type', header: 'Type', aliases: [], example: '' },
   { field: 'status', header: 'Status', aliases: [], example: '' },
 ];
@@ -143,7 +166,7 @@ export const SALARY_COLUMNS: readonly DataColumn[] = [
 
 // The columns of one kind.
 export function dataColumns(kind: TransferKind): readonly DataColumn[] {
-  return { guests: GUEST_COLUMNS, rooms: ROOM_COLUMNS, stays: STAY_COLUMNS, 'in-house': IN_HOUSE_COLUMNS, attendance: ATTENDANCE_COLUMNS, salary: SALARY_COLUMNS }[kind];
+  return { guests: GUEST_COLUMNS, rooms: ROOM_COLUMNS, stays: STAY_COLUMNS, 'in-house': IN_HOUSE_COLUMNS, reservations: RESERVATION_COLUMNS, attendance: ATTENDANCE_COLUMNS, salary: SALARY_COLUMNS }[kind];
 }
 
 // Turns a header into a comparable key: lower case, letters and digits only ("Mobile No." → "mobileno").
@@ -191,10 +214,11 @@ export const DATA_TRANSFER_TITLES: Readonly<Record<DataTransferKind, string>> = 
   rooms: 'Rooms',
   stays: 'Check-ins',
   'in-house': 'Guests in house',
+  reservations: 'Reservations',
 };
 
 // Fields holding amounts or counts (stored as numbers in Excel and right-aligned in PDF reports).
-export const NUMERIC_FIELDS: ReadonlySet<string> = new Set(['capacity', 'maxExtraBeds', 'standardRate', 'extraBedRate', 'adults', 'children', 'rate', 'tax', 'total', 'paid']);
+export const NUMERIC_FIELDS: ReadonlySet<string> = new Set(['capacity', 'maxExtraBeds', 'standardRate', 'extraBedRate', 'adults', 'children', 'rate', 'tax', 'total', 'paid', 'advance']);
 
 // An export as a table (format "json"): what it is, where from, when, and its rows.
 export interface DataExportTable {

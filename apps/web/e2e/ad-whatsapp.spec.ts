@@ -109,6 +109,8 @@ test.describe.serial('Advertisements on WhatsApp', () => {
     await expect(dialog.getByLabel('Full name')).toHaveValue(agreeing.fullName);
     await expect(dialog.getByText('Agrees to receive offers on WhatsApp')).toHaveCount(0);
     await dialog.getByLabel('Nationality').fill('Indian');
+    // The address is required (owner request 2026-12-22 "add address is mandatory"); this guest was added without one.
+    await dialog.getByLabel(/^Address( \*)?$/).fill('12 MG Road, Kochi');
     // The ID type is required when saving a guest (owner request 2026-12-01); this guest was added without one.
     await dialog.getByLabel('ID type').selectOption('PASSPORT');
     // The ID number is required (owner request 2026-12-18 "make id number required").

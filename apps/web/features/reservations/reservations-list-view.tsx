@@ -130,7 +130,9 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
         <div className="flex flex-wrap items-center gap-2">
           {/* Export every check-in and import past stays from the old system, for Admins and Managers (owner request 2026-11-19). */}
           {/* The guests in house can be exported from the Check-in list; past stays are imported on the Check-out page (owner request 2026-11-29). */}
-          {walkIn && can('data.transfer') && <DataTransferButtons kind="in-house" exportOnly />}
+          {walkIn && can('data.transfer') && <DataTransferButtons kind="in-house" onImported={reservations.reload} />}
+          {/* Export, and import of bookings from an old system, for Admins and Managers (owner request 2026-12-22 "import and export data to these list tables"). */}
+          {!walkIn && can('data.transfer') && <DataTransferButtons kind="reservations" onImported={reservations.reload} />}
           <Link href={kind === 'WALK_IN' ? '/check-in/walk-in' : '/room-reservation'} className="ui-transfer-btn inline-flex shrink-0 items-center gap-2 rounded-xl border border-transparent bg-brand-500 px-4 py-2 text-sm leading-5 font-semibold text-white no-underline transition-colors hover:bg-brand-600">
             <Icon name="plus" className="h-5 w-5" />
             {kind === 'WALK_IN' ? 'New check-in' : 'New reservation'}
@@ -166,10 +168,11 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
               Status
             </label>
             <select id={`${page_.id}-status-filter`} className={`${compactInputClass} w-full`} value={status} onChange={(e) => filter(setStatus)(e.target.value)}>
-              <option value="">{walkIn ? 'Checked in now' : 'All statuses'}</option>
+              <option value="">{walkIn ? 'Checked in now' : 'Reserved'}</option>
               {!walkIn &&
-                // Checked-in and checked-out bookings are on the Check-in and Check-out pages (owner request 2026-12-14).
-                RESERVATION_STATUSES.filter((value) => value !== 'CHECKED_IN' && value !== 'CHECKED_OUT').map((value) => (
+                // Checked-in and checked-out bookings are on the Check-in and Check-out pages (owner request 2026-12-14); the default
+                // "Reserved" shows confirmed bookings only (owner request 2026-12-22).
+                RESERVATION_STATUSES.filter((value) => value !== 'CHECKED_IN' && value !== 'CHECKED_OUT' && value !== 'CONFIRMED').map((value) => (
                   <option key={value} value={value}>
                     {RESERVATION_STATUS_LABELS[value]}
                   </option>

@@ -608,6 +608,21 @@ describe('Staff features (e2e)', () => {
       expect(((await as(manager).get(`/attendance/month?month=${month}`).expect(200)).body as AttendanceMonth).stats.presentDays).toBe(0);
     });
 
+    // Proves today's shift that is still open counts in the month's total hours up to now, matching the Attendance page
+    // (owner report 2026-12-22 "here shows 2 hours but here shows 0").
+    it('counts the open shift of today in the month total', async () => {
+      const tenant = await tenantWithAreas();
+      const staff = tenant.users.RECEPTIONIST;
+      const today = d(0);
+      await pastRow(tenant, staff, today, { checkInAt: new Date(Date.now() - 150 * 60_000), checkOutAt: null });
+      const session = await loginAt(staff, tenant.locations[0]!.id);
+      const month = (await as(session).get(`/attendance/month?month=${today.slice(0, 7)}`).expect(200)).body as AttendanceMonth;
+      expect(month.stats.totalMinutes).toBeGreaterThanOrEqual(149);
+      expect(month.stats.totalMinutes).toBeLessThanOrEqual(151);
+      const day = (await as(session).get('/attendance/today').expect(200)).body as { workingMinutes: number };
+      expect(Math.abs(day.workingMinutes - month.stats.totalMinutes)).toBeLessThanOrEqual(1);
+    });
+
     // Proves a correction changes nothing until a reviewer approves it, and then only through an audited record.
     it('runs the correction workflow', async () => {
       const tenant = await tenantWithAreas();
@@ -705,6 +720,40 @@ describe('Staff features (e2e)', () => {
       await as(manager).del(`/attendance/leave-days/${leaveId}`).expect(204);
     });
 
+    // Proves only Admins and Managers enter attendance by hand, for staff of their location, never for themselves, never
+    // over an existing day, and that the entry is marked manual, keeps its reason, and is audited (owner request 2026-12-22).
+    it('lets only Admins and Managers enter attendance manually', async () => {
+      const tenant = await tenantWithAreas({ assignments: { RECEPTIONIST: [0], MANAGER: [0] } });
+      const staff = tenant.users.RECEPTIONIST;
+      const manager = await login(tenant.users.MANAGER);
+      const base = { userId: staff.id, date: d(-2), checkIn: '09:00', checkOut: '18:00', reason: 'Phone was broken' };
+
+      // Receptionists cannot.
+      await as(await login(staff)).post('/attendance/records/manual', base).expect(403);
+      // Bad input is refused and nothing is saved.
+      const refused: object[] = [{ reason: 'no' }, { date: d(2) }, { date: '2026-02-31' }, { checkIn: '25:00' }, { checkIn: undefined }, { checkOut: '08:00' }, { checkOut: undefined }, { userId: 'nope' }];
+      for (const change of refused) await as(manager).post('/attendance/records/manual', { ...base, ...change }).expect(400);
+      await as(manager).post('/attendance/records/manual', { ...base, userId: randomUUID() }).expect(404);
+      await as(manager).post('/attendance/records/manual', { ...base, userId: tenant.users.MANAGER.id }).expect(403);
+      expect(await prisma.attendanceRecord.count({ where: { userId: staff.id } })).toBe(0);
+
+      // A Manager adds a past day; it is marked manual with the reason and audited.
+      const made = (await as(manager).post('/attendance/records/manual', base).expect(201)).body as AttendanceRecordSummary;
+      expect(made).toMatchObject({ date: d(-2), source: 'MANUAL', locationVerified: false, closeReason: 'Phone was broken', hasCheckInPhoto: false });
+      expect(made.workingMinutes).toBe(540);
+      expect(await prisma.auditLog.count({ where: { entityId: made.id, action: 'attendance.manual_entry', businessUserId: tenant.users.MANAGER.id } })).toBe(1);
+      // The same day cannot be entered twice.
+      await as(manager).post('/attendance/records/manual', base).expect(409);
+
+      // An Admin can too, and another business cannot touch this staff member.
+      const admin = await login(tenant.users.ADMIN);
+      await as(admin).post('/auth/active-location', { locationId: tenant.locations[0]!.id }).expect(200);
+      await as(admin).post('/attendance/records/manual', { ...base, date: d(-3) }).expect(201);
+      const other = await tenantWithAreas();
+      await as(await loginAt(other.users.ADMIN, other.locations[0]!.id)).post('/attendance/records/manual', { ...base, date: d(-4) }).expect(404);
+      expect(await prisma.attendanceRecord.count({ where: { userId: staff.id, source: 'MANUAL' } })).toBe(2);
+    });
+
     // Proves the Super Admin's extra settings are validated and saved.
     it('saves the attendance settings of a location', async () => {
       const tenant = await createTenant(prisma);
@@ -796,7 +845,7 @@ describe('Staff features (e2e)', () => {
       await upload(admin, Buffer.from('%PDF-1.7 content'), 'offer.pdf', 'application/pdf').expect(400);
       await upload(admin, Buffer.from('GIF89a......'), 'offer.gif', 'image/gif').expect(400);
       await upload(admin, Buffer.from('MZ-not-an-image'), 'offer.png', 'image/png').expect(400);
-      await upload(admin, PNG, 'offer.jpg', 'image/jpeg').expect(400);
+      await upload(admin, Buffer.from('%PDF-1.7 content'), 'offer.jpg', 'image/jpeg').expect(400);
       const big = await upload(admin, Buffer.concat([PNG, Buffer.alloc(AD_IMAGE_MAX_BYTES)])).expect(413);
       expect(big.body.message).toBe('The file is larger than 5 MB.');
       await upload(admin, PNG, 'offer.png', 'image/png', 'x').expect(400);
@@ -944,6 +993,50 @@ describe('Staff features (e2e)', () => {
       // Settings saved before this feature (no rule sent) stay per day.
       await as(admin).put(`/salary/staff/${staff.id}`, { ...body, lateDeductionPerDay: '50.00' }).expect(200);
       expect((await rowFor(admin, staff.id, period))!.settings).toMatchObject({ lateDeductionMode: 'PER_DAY', lateDeductionPerDay: '50.00' });
+    });
+
+    // Proves the day's-pay late rule (owner request 2026-12-22 "late days = day's salary"): every N late days after the
+    // allowed ones cut half or a full day's pay, wrong values are refused, defaults are 3 days for half a day, a finalized
+    // month keeps the rule it used, and switching rules later does not change it.
+    it("cuts a share of a day's pay for every N late days when chosen", async () => {
+      const tenant = await tenantWithAreas();
+      const staff = tenant.users.RECEPTIONIST;
+      const period = previousMonth();
+      const admin = await loginAt(tenant.users.ADMIN, tenant.locations[0]!.id);
+      await attended(tenant, staff, 0, [1, 2, 3, 4, 5, 6, 7, 8], period);
+      await prisma.attendanceRecord.updateMany({ where: { userId: staff.id, attendanceDate: { gte: new Date(`${period}-01`), lte: new Date(`${period}-07`) } }, data: { lateMinutes: 10 } });
+      // 8,000 over 8 expected days = 1,000 a day; 7 late days, 1 allowed.
+      const body = { baseSalary: '8000', expectedWorkingDays: 8, paidLeaveDays: 0, deductionMode: 'NONE', lateAllowedDays: 1, lateDeductionMode: 'DAY_SHARE' };
+      await as(admin).put(`/salary/staff/${staff.id}`, { ...body, lateCutEveryDays: 0 }).expect(400);
+      await as(admin).put(`/salary/staff/${staff.id}`, { ...body, lateCutEveryDays: 32 }).expect(400);
+      await as(admin).put(`/salary/staff/${staff.id}`, { ...body, lateCutDayShare: '0.75' }).expect(400);
+      await as(admin).put(`/salary/staff/${staff.id}`, { ...body, lateCutDayShare: 'half' }).expect(400);
+      // Defaults: 3 late days for half a day. 6 chargeable = 2 cuts = 1,000. A per-day amount sent along is not kept.
+      await as(admin).put(`/salary/staff/${staff.id}`, { ...body, lateDeductionPerDay: '999.00' }).expect(200);
+      expect(await rowFor(admin, staff.id, period)).toMatchObject({
+        lateDays: 7,
+        settings: { lateDeductionMode: 'DAY_SHARE', lateCutEveryDays: 3, lateCutDayShare: '0.50', lateDeductionPerDay: null, lateDeductionPerHour: null },
+        calculation: { lateCuts: 2, lateDeduction: '1000.00', finalSalary: '7000.00' },
+      });
+      // A full day for every 2 late days: 6 chargeable = 3 cuts = 3,000.
+      await as(admin).put(`/salary/staff/${staff.id}`, { ...body, lateCutEveryDays: 2, lateCutDayShare: 1 }).expect(200);
+      expect(await rowFor(admin, staff.id, period)).toMatchObject({
+        settings: { lateCutEveryDays: 2, lateCutDayShare: '1.00' },
+        calculation: { lateCuts: 3, lateDeduction: '3000.00', totalDeduction: '3000.00', finalSalary: '5000.00' },
+      });
+      const saved = await prisma.auditLog.findFirstOrThrow({ where: { action: 'salary.settings_saved', businessId: tenant.businessId }, orderBy: { createdAt: 'desc' } });
+      expect(saved.metadata).toMatchObject({ lateDeductionMode: 'DAY_SHARE' });
+
+      await as(admin).post(`/salary/staff/${staff.id}/finalize`, { period }).expect(201);
+      expect((await rowFor(admin, staff.id, period))!.statement).toMatchObject({ lateDays: 7, lateDeductionMode: 'DAY_SHARE', lateCutEveryDays: 2, lateCutDayShare: '1.00', lateDeduction: '3000.00', finalSalary: '5000.00' });
+
+      // Back to per day: 6 chargeable at 100 = 600; the finalized month keeps its rule and figures.
+      await as(admin).put(`/salary/staff/${staff.id}`, { ...body, lateDeductionMode: 'PER_DAY', lateDeductionPerDay: '100.00' }).expect(200);
+      expect(await rowFor(admin, staff.id, period)).toMatchObject({
+        settings: { lateDeductionMode: 'PER_DAY', lateCutEveryDays: 2, lateCutDayShare: '1.00' },
+        calculation: { lateCuts: 0, lateDeduction: '600.00' },
+        statement: { lateDeductionMode: 'DAY_SHARE', lateCutEveryDays: 2, lateCutDayShare: '1.00', lateDeduction: '3000.00', differsFromAttendance: true },
+      });
     });
 
     // Proves a day with a punch-in but no punch-out stays incomplete: no checkout is invented, it is neither paid nor counted absent, it blocks finalizing, and an approved correction makes it count.

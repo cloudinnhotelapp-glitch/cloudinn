@@ -732,16 +732,18 @@ select::picker(select) {
   /* In this rule on its own: the CSS build drops it from a rule shared with the select itself, and the open list is then
      the browser's plain one (unreadable in dark mode). */
   appearance: base-select;
-  margin-block: 6px;
+  /* A small gap below the box (owner requests 2026-12-22 "remove selectbox and dropdown space", then "add small spacing"). */
+  margin-block: 2px;
   max-width: min(32rem, 94vw);
   /* Tall enough for short lists to show whole with room at the bottom; long lists scroll. */
   max-height: min(480px, 70vh);
-  padding: 10px 6px;
+  /* The same space on the left and right (owner request 2026-12-22 "fix left and right side spacing issue"): no room is
+     kept for a scrollbar a short list never shows; a long list's scrollbar takes its room only when it is there. */
+  padding: 8px;
   border: 1px solid var(--select-line);
   border-radius: 20px;
   background: var(--select-bg);
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
-  scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 select option {
@@ -773,11 +775,17 @@ select option:disabled {
 select option:focus-visible {
   box-shadow: inset 0 0 0 1px var(--select-ring);
 }
+/* Classic theme: square rows and the theme's small 3px corners on the panel, with a plainer shadow (owner request
+   2026-12-22 "on classic theme remove border radius to match classic theme style"). */
 :root[data-ui="classic"] :is(.business-app, .console-app) select::picker(select) {
+  padding: 4px;
   border-color: var(--classic-border);
+  border-radius: 3px;
   background: var(--classic-surface);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
 }
 :root[data-ui="classic"] :is(.business-app, .console-app) select option {
+  border-radius: 0;
   color: var(--classic-text);
 }
 :root[data-ui="classic"] :is(.business-app, .console-app) select option:is(:hover, :focus-visible) {
@@ -798,6 +806,27 @@ select option:focus-visible {
 @page {
   margin: 0;
 }
+/* The print preview in the "Adjust ID proofs" popup (owner request 2026-12-22): the card at the printed width with the
+   same small text and spacing as the printed sheet, on white paper in either theme. */
+.grc-preview .grc-card {
+  padding: 5mm 7mm !important;
+  font-size: 10.5px !important;
+  box-shadow: none !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #fff !important;
+  color: #0f172a !important;
+}
+.grc-preview .grc-card section {
+  margin-top: 2.5mm !important;
+}
+.grc-preview .grc-card dl {
+  row-gap: 1mm !important;
+}
+.grc-preview .grc-card footer {
+  margin-top: 4mm !important;
+  padding-top: 6mm !important;
+}
+
 /* Printing a Guest Registration Card (Phase 6.5): only the cards (.print-area) are printed, without the sidebar, header,
    buttons, colours, or shadows; each card starts on its own page. Elements marked .print-hide never print. */
 @media print {
@@ -814,8 +843,67 @@ select option:focus-visible {
     width: 100%;
     padding: 0 10mm;
   }
-  .print-hide {
+  .print-hide,
+  [data-sidebar] {
     display: none !important;
+  }
+  /* A sheet printed on its own from a long page (the guest page's "Print with ID proofs"): the rest of the page takes
+     no room on paper, so no blank pages follow. */
+  body:has(> .print-alone) > *:not(.print-alone) {
+    display: none !important;
+  }
+  /* With ID proofs (owner request 2026-12-22): smaller text and spacing so the card and the photos fit one A4 sheet. */
+  .grc-card[data-proofs] {
+    margin-top: 6mm;
+    padding: 5mm 7mm !important;
+    font-size: 10.5px !important;
+    break-inside: avoid;
+  }
+  .grc-card[data-proofs] section {
+    margin-top: 2.5mm !important;
+  }
+  .grc-card[data-proofs] dl {
+    row-gap: 1mm !important;
+  }
+  .grc-card[data-proofs] footer {
+    margin-top: 4mm !important;
+    padding-top: 6mm !important;
+  }
+  /* Invoices (guest bill, hall bill) print on one A4 sheet (owner request 2026-12-22 "all invoices fit in one page"):
+     smaller text and spacing, and the lines table shown in full instead of scrolling sideways. */
+  .grc-card[data-invoice] {
+    margin-top: 6mm !important;
+    padding: 5mm 7mm !important;
+    font-size: 10px !important;
+    line-height: 1.35;
+    break-inside: avoid;
+    break-after: auto !important;
+  }
+  .grc-card[data-invoice] .text-xl,
+  .grc-card[data-invoice] .text-2xl {
+    font-size: 15px !important;
+  }
+  .grc-card[data-invoice] :is(.text-xs, .text-sm, .text-base) {
+    font-size: 10.5px !important;
+  }
+  .grc-card[data-invoice] img {
+    max-height: 12mm !important;
+  }
+  .grc-card[data-invoice] table,
+  .grc-card[data-invoice] table:is(.text-xs, .text-sm) {
+    font-size: 8.5px !important;
+  }
+  .grc-card[data-invoice] :is(th, td) {
+    padding: 0.6mm 1mm !important;
+  }
+  .grc-card[data-invoice] :is(.mt-5, .mt-6) {
+    margin-top: 3mm !important;
+  }
+  .grc-card[data-invoice] :is(.mt-10, .mt-12) {
+    margin-top: 8mm !important;
+  }
+  .grc-card[data-invoice] dl {
+    row-gap: 0.8mm !important;
   }
   .grc-card {
     margin-top: 10mm;
@@ -2054,6 +2142,16 @@ dialog.ui-drawer[open] {
 dialog.ui-drawer[open]::backdrop {
   animation: ui-drawer-fade 200ms ease-out;
 }
+/* Closing slides out the same way (owner request 2026-12-22); see components/drawer-close-animation.tsx. */
+dialog.ui-drawer.ui-drawer-ghost[open] {
+  z-index: 60;
+  animation: ui-drawer-out 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+@keyframes ui-drawer-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
 @keyframes ui-drawer-in {
   from { transform: translateX(100%); }
   to { transform: translateX(0); }
@@ -2066,6 +2164,9 @@ dialog.ui-drawer[open]::backdrop {
   dialog.ui-drawer[open],
   dialog.ui-drawer[open]::backdrop {
     animation: none;
+  }
+  dialog.ui-drawer.ui-drawer-ghost[open] {
+    display: none;
   }
 }
 

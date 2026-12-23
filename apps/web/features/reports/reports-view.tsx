@@ -6,37 +6,16 @@
 'use client';
 
 import { useState } from 'react';
-import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, REPORT_MAX_DAYS, type ReportSummary } from '@hms/shared';
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type ReportSummary } from '@hms/shared';
 import { Button } from '@/components/ui/button';
-import { compactInputClass } from '@/components/ui/fields';
 import { Icon, type IconName } from '@/components/ui/icons';
 import { Alert, EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
-import { addDays, formatDay, formatMoney, hotelToday } from '@/features/reservations/reservation-format';
+import { formatDay, formatMoney, hotelToday } from '@/features/reservations/reservation-format';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { ChartCard, compactNumber, DayChart, PieChart } from './charts';
+import { type Range, ReportRangePicker } from './report-range';
 import { StaffPerformanceSection } from './staff-performance-section';
-
-// A chosen range of hotel dates (both ends included).
-interface Range {
-  from: string;
-  to: string;
-}
-
-// Days from one hotel date to another, both included.
-const daysIn = (range: Range) => Math.round((Date.parse(`${range.to}T00:00:00Z`) - Date.parse(`${range.from}T00:00:00Z`)) / 86_400_000) + 1;
-
-// The quick ranges, worked out from today at the hotel.
-function presets(today: string): { label: string; range: Range }[] {
-  const monthStart = `${today.slice(0, 7)}-01`;
-  const lastMonthEnd = addDays(monthStart, -1);
-  return [
-    { label: 'This month', range: { from: monthStart, to: today } },
-    { label: 'Last month', range: { from: `${lastMonthEnd.slice(0, 7)}-01`, to: lastMonthEnd } },
-    { label: 'Last 7 days', range: { from: addDays(today, -6), to: today } },
-    { label: 'Last 30 days', range: { from: addDays(today, -29), to: today } },
-  ];
-}
 
 // One key figure.
 function Stat({ icon, label, value, hint, tone }: { icon: IconName; label: string; value: string; hint: string; tone: string }) {
@@ -124,15 +103,6 @@ export function ReportsView() {
 
   if (!allowed) return <EmptyState message="You do not have access to reports." />;
 
-  // Applies a new range when it is valid; otherwise explains why not.
-  function choose(next: Range) {
-    if (!next.from || !next.to) return;
-    if (next.from > next.to) return setRangeError('The first day must not be after the last day.');
-    if (daysIn(next) > REPORT_MAX_DAYS) return setRangeError(`A report can cover at most ${REPORT_MAX_DAYS} days.`);
-    setRangeError('');
-    setRange(next);
-  }
-
   const data = report.data;
   const money = (value: string) => formatMoney(value, data?.location.currencyCode ?? 'INR');
   const amount = (value: number) => money(value.toFixed(2));
@@ -148,35 +118,7 @@ export function ReportsView() {
             {data ? `${data.location.name} · ${formatDay(data.from)} – ${formatDay(data.to)} (${data.days} ${data.days === 1 ? 'day' : 'days'})` : 'Occupancy, revenue, and payments of this location.'}
           </p>
         </div>
-        <div className="flex flex-col gap-2 sm:items-end">
-          <div role="group" aria-label="Quick ranges" className="flex flex-wrap gap-2">
-            {presets(today).map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                className="ui-filter-pill"
-                aria-pressed={preset.range.from === shown.from && preset.range.to === shown.to}
-                onClick={() => choose(preset.range)}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-            <span className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-              <label htmlFor="report-from" className="text-xs font-semibold text-slate-500">
-                From
-              </label>
-              <input id="report-from" type="date" className={`${compactInputClass} min-w-0 sm:w-auto`} value={shown.from} max={shown.to} onChange={(e) => choose({ from: e.target.value, to: shown.to })} />
-            </span>
-            <span className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-              <label htmlFor="report-to" className="text-xs font-semibold text-slate-500">
-                To
-              </label>
-              <input id="report-to" type="date" className={`${compactInputClass} min-w-0 sm:w-auto`} value={shown.to} min={shown.from} onChange={(e) => choose({ from: shown.from, to: e.target.value })} />
-            </span>
-          </div>
-        </div>
+        <ReportRangePicker today={today} shown={shown} onChoose={setRange} onError={setRangeError} />
       </div>
 
       {rangeError && <Alert tone="error">{rangeError}</Alert>}

@@ -125,6 +125,10 @@ describe('Check-in (e2e)', () => {
     expect(done).toMatchObject({ reservationId: made.id, reservationNumber: made.reservationNumber, walkIn: false });
     expect(done.stays).toHaveLength(1);
     expect(done.stays[0]).toMatchObject({ roomNumber: '103', grcNumber: expect.stringMatching(/^[A-Z0-9-]+-\d{4}-\d{4}\/\d+$/) });
+    // The Guests list shows the guest's latest GRC number, and a GRC number finds the guest (owner request 2026-12-22).
+    const byGrc = await as('RECEPTIONIST').get(`/guests?search=${encodeURIComponent(done.stays[0].grcNumber)}`).expect(200);
+    expect(byGrc.body.items).toHaveLength(1);
+    expect(byGrc.body.items[0]).toMatchObject({ latestGrcNumber: done.stays[0].grcNumber });
     expect(done.estimate).toMatchObject({ total: '6720.00', paid: '1000.00', outstanding: '5720.00', advanceStatus: 'PARTIAL' });
     expect(await prisma.payment.count({ where: { reservationId: made.id } })).toBe(1);
 
@@ -340,7 +344,8 @@ describe('Check-in (e2e)', () => {
     await as('RECEPTIONIST').post('/check-in/walk-in', { ...base, noPaymentReceived: undefined }).expect(400);
     await as('RECEPTIONIST').post('/check-in/walk-in', { ...base, adults: 3 }).expect(400);
     await as('RECEPTIONIST').post('/check-in/walk-in', { ...base, room: { roomId: r[9], extraBeds: 1 } }).expect(400);
-    await as('RECEPTIONIST').post('/check-in/walk-in', { ...base, room: { roomId: r[9], nightlyRate: '1000', rateOverrideReason: 'Friend' } }).expect(403);
+    // A Receptionist may give a different rate (owner request 2026-12-22), but only with a reason.
+    await as('RECEPTIONIST').post('/check-in/walk-in', { ...base, room: { roomId: r[9], nightlyRate: '1000' } }).expect(400);
     await as('RECEPTIONIST').post('/check-in/walk-in', { ...base, room: { roomId: r[11] } }).expect(409);
     await as('RECEPTIONIST').post('/check-in/walk-in', { ...base, guestId: other.guestId }).expect(404);
     await as('RECEPTIONIST').post('/check-in/walk-in', { ...base, room: { roomId: other.locations[0]!.roomIds[0] } }).expect(404);
@@ -384,7 +389,7 @@ describe('Check-in (e2e)', () => {
       grcNumber: done.stays[0].grcNumber,
       property: { locationCode: expect.stringMatching(/^L1/), timezone: 'Asia/Kolkata' },
       reservation: { reservationNumber: made.reservationNumber, walkIn: false },
-      guest: { fullName: holder.name, phone: '+91 90000 11111', nationality: 'Indian', address: '12 MG Road, Kochi, India', idDocumentType: 'PASSPORT', idDocumentNumberMasked: `•••• ${idNumber.slice(-4)}` },
+      guest: { id: holder.id, fullName: holder.name, phone: '+91 90000 11111', nationality: 'Indian', address: '12 MG Road, Kochi, India', idDocumentType: 'PASSPORT', idDocumentNumberMasked: `•••• ${idNumber.slice(-4)}` },
       room: { roomNumber: '113', roomTypeName: 'Deluxe', floorName: 'Ground' },
       stay: { expectedCheckOutDate: d(1), adults: 1, children: 0, nights: 1 },
       travel: { goingTo: 'Chennai' },
@@ -393,6 +398,9 @@ describe('Check-in (e2e)', () => {
       payments: [{ method: 'BANK_TRANSFER', amount: '500.00', reference: 'NEFT-1' }],
       roomsOnReservation: 1,
     });
+    // The hotel's email, tax number and logo, printed like the checkout invoice (owner request 2026-12-22).
+    expect(Object.keys(card.property)).toEqual(expect.arrayContaining(['email', 'taxNumber', 'logoUpdatedAt']));
+    expect(card.property.logoUpdatedAt).toBeNull();
     const text = JSON.stringify(card);
     expect(text).not.toContain(idNumber);
     expect(text).not.toMatch(/storageKey|\/documents\//);
@@ -439,8 +447,8 @@ describe('Check-in (e2e)', () => {
     ]);
     const rooms = (rate: object) => [{ reservationRoomId: byRoom[extra[0]!], adults: 1, ...rate }, { reservationRoomId: byRoom[extra[1]!], adults: 1 }];
 
-    // A Receptionist cannot give a different rate; a Manager must give a reason; amounts are checked.
-    await as('RECEPTIONIST').post(`/check-in/reservations/${made.id}`, { noPaymentReceived: true, rooms: rooms({ nightlyRate: '2500', rateOverrideReason: 'Regular guest' }) }).expect(403);
+    // A different rate needs a reason, from a Receptionist (allowed since 2026-12-22) as from a Manager; amounts are checked.
+    await as('RECEPTIONIST').post(`/check-in/reservations/${made.id}`, { noPaymentReceived: true, rooms: rooms({ nightlyRate: '2500' }) }).expect(400);
     const noReason = await as('MANAGER').post(`/check-in/reservations/${made.id}`, { noPaymentReceived: true, rooms: rooms({ nightlyRate: '2500' }) }).expect(400);
     expect(noReason.body.message[0]).toContain('Enter a reason for the changed rate of room 198');
     await as('MANAGER').post(`/check-in/reservations/${made.id}`, { noPaymentReceived: true, rooms: rooms({ nightlyRate: '-5', rateOverrideReason: 'Regular guest' }) }).expect(400);

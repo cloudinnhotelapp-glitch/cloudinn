@@ -16,3 +16,9 @@ export function formatClock(value: string | null | undefined): string {
 export function formatClockRange(start: string | null | undefined, end: string | null | undefined): string {
   return `${formatClock(start)}–${formatClock(end)}`;
 }
+
+// A shift's name with "shift" after it, unless the name already ends with it ("Night shift", not "Night shift shift";
+// owner report 2026-12-22).
+export function shiftLabel(name: string): string {
+  return /\bshift$/i.test(name.trim()) ? name.trim() : `${name.trim()} shift`;
+}

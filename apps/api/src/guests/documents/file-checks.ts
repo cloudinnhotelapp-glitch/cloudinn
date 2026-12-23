@@ -1,6 +1,9 @@
 // Server-side checks for uploaded ID files. Nothing the browser says is trusted on its own: the file's extension, the
 // type the browser reported, and the type found in the file's actual first bytes ("magic numbers") must all agree, and
-// only JPG/JPEG, PNG, and PDF are accepted. The original file name is cleaned up for display only.
+// only JPG/JPEG, PNG, and PDF are accepted. One mix-up is allowed: a real JPG named or typed as a PNG, or the other way
+// round (phones and WhatsApp often save photos like that; owner report 2026-12-22 "3907.png was not uploaded"). The file
+// is then kept as what its content really is. A PDF named as a picture, or a picture named as a PDF, is still refused.
+// The original file name is cleaned up for display only.
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 import { GUEST_DOCUMENT_MAX_BYTES, type GuestDocumentContentType } from '@hms/shared';
 
@@ -17,6 +20,11 @@ const BROWSER_TYPES: Record<GuestDocumentContentType, readonly string[]> = {
   'image/png': ['image/png', 'image/x-png'],
   'application/pdf': ['application/pdf', 'application/x-pdf'],
 };
+
+// The picture kinds, which may be mixed up with each other in a file's name or reported type.
+const isImage = (type: GuestDocumentContentType) => type === 'image/jpeg' || type === 'image/png';
+const IMAGE_EXTENSIONS = [...EXTENSIONS['image/jpeg'], ...EXTENSIONS['image/png']];
+const IMAGE_BROWSER_TYPES = [...BROWSER_TYPES['image/jpeg'], ...BROWSER_TYPES['image/png']];
 
 // Message for any file that is not a JPG, PNG, or PDF.
 export const UNSUPPORTED_FILE = 'Only JPG, PNG, and PDF files can be uploaded.';
@@ -74,8 +82,10 @@ export function verifyUploadedFile(file: UploadedFileInput | undefined, policy: 
   const name = file.originalname.toLowerCase();
   const extension = name.includes('.') ? name.slice(name.lastIndexOf('.')) : '';
   if (!Object.values(EXTENSIONS).some((list) => list.includes(extension))) throw new BadRequestException([policy.unsupported]);
-  if (!EXTENSIONS[detected].includes(extension) || !BROWSER_TYPES[detected].includes(file.mimetype.toLowerCase())) {
-    throw new BadRequestException(['The file’s content does not match its name or type. Upload the original JPG, PNG, or PDF file.']);
+  const browserType = file.mimetype.toLowerCase();
+  if (isImage(detected) && IMAGE_EXTENSIONS.includes(extension) && IMAGE_BROWSER_TYPES.includes(browserType)) return detected;
+  if (!EXTENSIONS[detected].includes(extension) || !BROWSER_TYPES[detected].includes(browserType)) {
+    throw new BadRequestException(['The file’s content does not match its file type. Upload the original JPG, PNG, or PDF file.']);
   }
   return detected;
 }

@@ -80,7 +80,9 @@ export class CalendarService {
         OR: [{ endDate: { gt: dateOnly(from) } }, { status: 'CHECKED_IN' }, { stay: { checkedOutAt: { gte: dateOnly(addDays(from, -1)) } } }],
         ...(search
           ? {
+              // deletedAt kept here too: this key replaces the one above.
               reservation: {
+                deletedAt: null,
                 OR: [{ reservationNumber: { contains: search, mode: 'insensitive' } }, { guest: { fullName: { contains: search, mode: 'insensitive' } } }],
               },
             }
@@ -103,7 +105,6 @@ export class CalendarService {
             adults: true,
             children: true,
             guest: { select: { id: true, fullName: true } },
-            _count: { select: { rooms: true } },
           },
         },
         stay: { select: { id: true, checkedInAt: true, checkedOutAt: true, bill: { select: { id: true, billNumber: true, balanceDue: true } } } },
@@ -111,6 +112,15 @@ export class CalendarService {
       orderBy: [{ startDate: 'asc' }, { id: 'asc' }],
       take: 5000,
     });
+
+    // Rooms per reservation, counted for these reservations only (Prisma's _count here counted every reservation's rooms
+    // in the database first; 2026-12-23 load test).
+    const reservationIds = [...new Set(rows.map((row) => row.reservation.id))];
+    const roomCounts = new Map<string, number>();
+    if (reservationIds.length > 0) {
+      const counted = await this.prisma.reservationRoom.groupBy({ by: ['reservationId'], where: { ...scope, reservationId: { in: reservationIds } }, _count: { _all: true } });
+      for (const row of counted) roomCounts.set(row.reservationId, row._count._all);
+    }
 
     const bookings: CalendarBooking[] = [];
     for (const row of rows) {
@@ -141,7 +151,7 @@ export class CalendarService {
         checkInTime: formatTime(row.reservation.checkInTime),
         checkOutTime: formatTime(row.reservation.checkOutTime) ?? location.standardCheckOutTime,
         walkIn: row.reservation.source === 'WALK_IN',
-        roomsInReservation: row.reservation._count.rooms,
+        roomsInReservation: roomCounts.get(row.reservation.id) ?? 1,
         adults: row.reservation.adults,
         children: row.reservation.children,
         overdue,
