@@ -36,6 +36,7 @@ export * from './subscriptions.js';
 export * from './video-tutorials.js';
 export * from './help-articles.js';
 export * from './ai-assistant.js';
+export * from './login-appearance.js';
 export * from './spin-wheel.js';
 export * from './offers.js';
 export * from './resellers.js';

@@ -1,7 +1,7 @@
 // One role option inside the role-selection popup on /login, styled like the reference popup's option cards: white,
 // 16px radius, 2px slate-200 border (slate-300 on hover; emerald-500 with an emerald-100 ring when focused), a large tinted
-// icon tile (48px on phones, 56px from sm), a bold title, and a small uppercase badge, all left-aligned (owner request
-// 2026-11-19 "section text and icons left align"; centred before that); no description (owner request 2026-11-18: "remove description from the
+// icon tile (48px on phones, 56px from sm), a bold title, and a small uppercase badge, all centred (owner request 2026-12-23,
+// like the reference role picker; left-aligned 2026-11-19 to 2026-12-23); no description (owner request 2026-11-18: "remove description from the
 // boxes and increase icon sizes"). The Staff card (owner request 2026-11-11)
 // looks the same and opens the separate staff sign-in.
 import Link from 'next/link';
@@ -41,15 +41,15 @@ function ChoiceCard({ href, cta, icon, title, look }: { href: string; cta: strin
     <Link
       href={href}
       aria-label={cta}
-      className="block h-full cursor-pointer rounded-2xl border-2 border-slate-200 bg-white p-3 text-left sm:p-4 no-underline transition-all hover:border-slate-300 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-100"
+      className="flex h-full min-h-[120px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-emerald-600 bg-white px-3 py-3 text-center shadow-sm no-underline transition-all hover:-translate-y-0.5 hover:border-emerald-700 hover:shadow-lg focus-visible:border-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-100"
     >
-      <span className={`mb-3 grid h-12 w-12 place-items-center rounded-2xl sm:h-14 sm:w-14 ${look.tile}`}>
-        <Icon name={icon} className="h-7 w-7 sm:h-8 sm:w-8" />
+      <span className={`mb-2 grid h-10 w-10 place-items-center rounded-xl ${look.tile}`}>
+        <Icon name={icon} className="h-6 w-6" />
       </span>
-      <span className="m-0 block text-[15px] font-extrabold leading-tight text-slate-800">
+      <span className="m-0 block text-[15px] font-semibold leading-tight text-slate-800">
         <T>{title}</T>
       </span>
-      <span className={`mt-2 inline-block rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${look.badge}`}>
+      <span className={`mt-1.5 inline-block rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${look.badge}`}>
         <T>{look.label}</T>
       </span>
     </Link>

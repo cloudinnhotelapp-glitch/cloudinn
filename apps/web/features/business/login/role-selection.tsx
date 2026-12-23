@@ -1,6 +1,5 @@
-// Role-selection popup on /login (Admin, Manager, Receptionist, and Staff, which opens the staff sign-in — not a hotel picker), styled like the reference popup
-// ("How do you want to get paid?"): 24px-radius white card with a large shadow over a backdrop drawn like the sign-in brand panel (green gradient, dot texture, soft glows; the "role-popup" class in globals.css); header
-// with the 44px CloudMyHotel logo and an extrabold title; option cards in a grid. No subtitle and no hint line below the
+// Role-selection popup on /login (Admin, Manager, Receptionist, and Staff, which opens the staff sign-in — not a hotel picker), with no white box (owner request
+// 2026-12-23): the logo and title centred on the plain green backdrop (the "role-popup" class in globals.css), option cards in a grid. No subtitle and no hint line below the
 // cards (owner request 2026-11-18 "remove text below welcome to cloudinn and footer text"). Per the
 // owner it has no close button and no footer (no system status or "Maybe later"); Escape still dismisses it and the
 // button behind it reopens it. Choosing a role opens that role's login page and keeps any "?next=" return address; the
@@ -83,28 +82,31 @@ export function RoleSelection({ next }: { next: string | null }) {
           event.preventDefault();
           setOpen(false);
         }}
-        className={`m-auto max-h-[calc(100vh/var(--app-zoom,1)-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-hidden rounded-[24px] border border-slate-100 bg-white p-0 text-slate-900 shadow-2xl outline-none role-popup ${hydrated ? '' : 'fixed inset-0 z-50'}`}
+        // Placed in the upper part of the screen, not centred (owner request 2026-12-23 "section move little bit top").
+        className={`mx-auto mb-auto mt-[min(14vh,9rem)] max-h-[calc(100vh/var(--app-zoom,1)-min(14vh,9rem)-1rem)] w-[calc(100%-2rem)] max-w-3xl overflow-hidden border-0 bg-transparent p-0 text-slate-900 outline-none role-popup ${hydrated ? '' : 'fixed inset-0 z-50'}`}
       >
         <div className="flex max-h-[calc(100vh/var(--app-zoom,1)-2rem)] flex-col">
-          {/* Header (reference: px-6 pt-6 pb-4, bottom hairline), led by the CloudMyHotel logo. */}
-          <div className="relative shrink-0 border-b border-slate-100 px-6 pb-4 pt-6">
-            <div className="flex flex-wrap items-center gap-3">
-              <CloudInnLogo className="h-11 w-11 rounded-2xl!" />
-              <div className="min-w-0 flex-1">
-                <h1 id={titleId} className="m-0 text-lg font-extrabold tracking-tight text-slate-800">
-                  {t('Welcome to CloudMyHotel')}
-                </h1>
+          {/* Header: the logo and the title centred on the green, with no white box (owner request 2026-12-23, like the
+              reference "Which role fits you best?"). */}
+          <div className="shrink-0 px-4 pb-0 pt-4 text-center sm:px-6 sm:pt-6">
+            <CloudInnLogo className="mx-auto h-16 w-16 rounded-[20px]! shadow-lg shadow-black/15" />
+            <h1 id={titleId} className="role-popup-title m-0 mt-5 text-2xl font-extrabold tracking-tight text-slate-800 sm:text-3xl dark:text-white">
+              {t('Welcome to CloudMyHotel')}
+            </h1>
+            {/* The language switch (owner request 2026-12-08), centred under the title. */}
+            <div className="mt-4 flex justify-center">
+              <div className="rounded-full bg-white">
+                <LanguageSwitch />
               </div>
-              {/* The language switch (owner request 2026-12-08). */}
-              <LanguageSwitch />
             </div>
           </div>
 
           {/* Options (reference: p-6, cards in a grid). */}
           {/* Two columns from the smallest phone (owner request 2026-11-17), four on wide screens. The popup is at most
               768px wide (max-w-3xl; owner request 2026-11-18 "reduce outer box width size", was 896px). */}
-          <div className="ui-scroll min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-            <ul aria-label={t('Choose how you sign in')} className="m-0 grid list-none grid-cols-2 gap-2.5 p-0 sm:gap-3 lg:grid-cols-4">
+          {/* Close under the title (owner request 2026-12-23 "reduce space btw welcome text and boxes"). */}
+          <div className="ui-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-1 sm:pb-6 sm:pt-2">
+            <ul aria-label={t('Choose how you sign in')} className="m-0 grid list-none grid-cols-2 justify-center gap-2.5 p-0 sm:gap-3 lg:grid-cols-[repeat(4,172px)]">
               {ROLE_OPTIONS.map((option) => (
                 <li key={option.slug}>
                   <RoleCard option={option} next={next} />

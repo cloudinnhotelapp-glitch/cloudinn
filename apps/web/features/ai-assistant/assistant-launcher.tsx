@@ -31,7 +31,7 @@ export function AssistantLauncher() {
       >
         <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-slate-400 to-slate-600 text-white shadow-xl ring-2 ring-white/70 dark:ring-slate-900/70">
           <Icon name="assistant" className="h-7 w-7 opacity-80" />
-          <span className="absolute -right-1 -top-1 flex h-5 items-center gap-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-1.5 text-[10px] font-extrabold uppercase text-white shadow ring-2 ring-white dark:ring-slate-900" aria-hidden="true">
+          <span className="absolute -right-1 -top-1 flex h-5 items-center gap-0.5 rounded-full border border-[#1d7a2b29] bg-[#d6ebe1] px-1.5 text-[10px] font-bold uppercase text-[#2d7d62] shadow ring-2 ring-white dark:ring-slate-900" aria-hidden="true">
             <Icon name="lock" className="h-3 w-3" />
             Pro
           </span>
@@ -52,7 +52,7 @@ export function AssistantLauncher() {
       <span className="pointer-events-none absolute right-full top-1/2 mr-2 hidden -translate-y-1/2 translate-x-2 whitespace-nowrap rounded-full bg-slate-900/90 px-3 py-1.5 text-xs font-semibold text-white opacity-0 shadow-lg transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100 sm:flex sm:items-center sm:gap-1.5">
         AI Assistant
         {/* PRO beside the name (owner request 2026-12-22 "add pro text beside menus ... ai assistant"). */}
-        <span aria-hidden="true" className="rounded-md bg-gradient-to-r from-amber-400 to-orange-500 px-1.5 py-0.5 text-[9px] font-extrabold uppercase leading-none tracking-wider text-white">Pro</span>
+        <span aria-hidden="true" className="rounded-md border border-[#1d7a2b29] bg-[#d6ebe1] px-1.5 py-[3px] text-[10px] font-bold uppercase leading-none tracking-wider text-[#2d7d62]">Pro</span>
       </span>
       <span className="relative flex h-14 w-14 items-center justify-center">
         <span className="absolute inset-0 rounded-full bg-gradient-to-br from-emerald-400 via-teal-500 to-sky-500 opacity-60 blur-md transition-opacity group-hover:opacity-90 motion-safe:animate-pulse" aria-hidden="true" />

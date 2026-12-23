@@ -42,6 +42,7 @@ import { AssetsModule } from './assets/assets.module.js';
 import { ArrivalRemindersModule } from './arrival-reminders/arrival-reminders.module.js';
 import { BusinessFeaturesModule } from './business-features/business-features.js';
 import { BusinessLogoModule } from './business-logo/business-logo.js';
+import { LoginAppearanceModule } from './login-appearance/login-appearance.js';
 import { BusinessOnboardingModule } from './business-onboarding/business-onboarding.module.js';
 import { ChannelManagerModule } from './channel-manager/channel-manager.module.js';
 import { GrcNumberingModule } from './grc-numbering/grc-numbering.js';
@@ -126,6 +127,7 @@ const ROOT_ENV_FILE = fileURLToPath(new URL('../../../.env', import.meta.url));
     BusinessFeaturesModule,
     GrcNumberingModule,
     BusinessLogoModule,
+    LoginAppearanceModule,
     BusinessOnboardingModule,
     ChannelManagerModule,
     BusinessInvoicesModule,

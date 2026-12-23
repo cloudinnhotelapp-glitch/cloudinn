@@ -129,19 +129,23 @@ export class SubscriptionsService {
     private readonly referrals: ReferralProgramService,
   ) {}
 
-  // Every live business with its subscriptions, after lapsed ones are marked Expired.
-  private async loadBusinesses(): Promise<BusinessRowData[]> {
+  // Every live business with its subscriptions (or only the given ones), after lapsed ones are marked Expired.
+  private async loadBusinesses(onlyIds?: string[], sorted = true): Promise<BusinessRowData[]> {
     await this.access.expireLapsed();
+    if (onlyIds && onlyIds.length === 0) return [];
+    // A search reads only the matching businesses (2026-12-23: with ~96,000 businesses in the test database, reading
+    // all of them for one name took over 5 seconds).
+    const only = onlyIds ? { id: { in: onlyIds } } : {};
     // Four flat reads joined here (found 2026-12-18 with ~80,000 businesses in the test database): one nested query sends
     // a parameter per business and fails past the database's limit of 32,767, and nested reads in batches were too slow.
     const [businesses, subscriptions, payments, invoices] = await Promise.all([
-      this.prisma.business.findMany({ where: LIVE_BUSINESS, select: { id: true, name: true, status: true } }),
-      this.prisma.businessSubscription.findMany({ where: { business: LIVE_BUSINESS }, select: { businessId: true, ...ROW_SELECT.subscriptions.select, payments: false } }),
+      this.prisma.business.findMany({ where: { ...LIVE_BUSINESS, ...only }, select: { id: true, name: true, status: true } }),
+      this.prisma.businessSubscription.findMany({ where: { business: { ...LIVE_BUSINESS, ...only } }, select: { businessId: true, ...ROW_SELECT.subscriptions.select, payments: false } }),
       this.prisma.subscriptionPayment.findMany({
-        where: { subscription: { business: LIVE_BUSINESS } },
+        where: { subscription: { business: { ...LIVE_BUSINESS, ...only } } },
         select: { subscriptionId: true, id: true, amount: true, currency: true, paymentDate: true, createdAt: true, refundedAt: true },
       }),
-      this.prisma.businessInvoice.findMany({ where: { ...LIVE_INVOICE.where, paymentId: { not: null } }, select: { ...LIVE_INVOICE.select, paymentId: true } }),
+      this.prisma.businessInvoice.findMany({ where: { ...LIVE_INVOICE.where, paymentId: { not: null }, ...(onlyIds ? { businessId: { in: onlyIds } } : {}) }, select: { ...LIVE_INVOICE.select, paymentId: true } }),
     ]);
     const invoiceOf = new Map<string, { id: string; invoiceNumber: string }>();
     for (const { paymentId, ...invoice } of invoices) if (paymentId && !invoiceOf.has(paymentId)) invoiceOf.set(paymentId, invoice);
@@ -159,7 +163,7 @@ export class SubscriptionsService {
       subscriptionsOf.set(businessId, list);
     }
     const rows: BusinessRowData[] = businesses.map((business) => ({ ...business, subscriptions: subscriptionsOf.get(business.id) ?? [] }));
-    return rows.sort((x, y) => BY_NAME.compare(x.name, y.name) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+    return sorted ? rows.sort((x, y) => BY_NAME.compare(x.name, y.name) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)) : rows;
   }
 
   // Active subscriptions ending within SUBSCRIPTION_ENDING_NOTIFY_DAYS with no renewal recorded, soonest first (the bell).
@@ -186,7 +190,7 @@ export class SubscriptionsService {
   // The summary cards.
   async summary(): Promise<SubscriptionSummary> {
     const today = subscriptionToday();
-    const businesses = await this.loadBusinesses();
+    const businesses = await this.loadBusinesses(undefined, false);
     const count = (state: SubscriptionState) => businesses.filter((b) => standingOf(b, today).state === state).length;
     const payments = await this.prisma.subscriptionPayment.findMany({ select: { amount: true, currency: true } });
     return {
@@ -209,9 +213,7 @@ export class SubscriptionsService {
     const filter = query.filter ?? 'ALL';
     const within = query.within ?? SUBSCRIPTION_EXPIRY_WARNING_DAYS;
     const search = query.search?.toLowerCase() ?? '';
-    const rows = (await this.loadBusinesses())
-      .filter((b) => !search || b.name.toLowerCase().includes(search) || b.id.startsWith(search))
-      .map((business): BusinessSubscriptionRow => {
+    const toRow = (business: BusinessRowData): BusinessSubscriptionRow => {
         const { state, current, expiringSoon } = standingOf(business, today, filter === 'EXPIRING' ? within : SUBSCRIPTION_EXPIRY_WARNING_DAYS);
         const row = current?.row ?? null;
         return {
@@ -228,12 +230,51 @@ export class SubscriptionsService {
           paid: row ? sumByCurrency(row.payments) : [],
           latestPayment: row ? latestInvoiceablePayment(row.payments) : null,
         };
-      })
+    };
+    // All businesses, no search (the page as it opens): one page is read and sorted in the database, not every business
+    // (2026-12-23: ~97,000 businesses took seconds). The ICU English collation gives the same order as BY_NAME.
+    if (filter === 'ALL' && !search) {
+      const page = await this.namePage(query.page, query.pageSize);
+      if (page) {
+        const loaded = new Map((await this.loadBusinesses(page.ids)).map((business) => [business.id, business]));
+        const items = page.ids.flatMap((id) => (loaded.has(id) ? [toRow(loaded.get(id)!)] : []));
+        return toPage(items, page.total, query);
+      }
+    }
+    const rows = (await this.loadBusinesses(search ? await this.matchingBusinessIds(search) : undefined))
+      .filter((b) => !search || b.name.toLowerCase().includes(search) || b.id.startsWith(search))
+      .map(toRow)
       .filter((row) => filter === 'ALL' || (filter === 'EXPIRING' ? row.expiringSoon : row.state === filter));
     if (filter === 'EXPIRING') rows.sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0) || a.businessName.localeCompare(b.businessName));
     if (filter === 'EXPIRED') rows.sort((a, b) => (b.daysLeft ?? 0) - (a.daysLeft ?? 0) || a.businessName.localeCompare(b.businessName));
     const start = (query.page - 1) * query.pageSize;
     return toPage(rows.slice(start, start + query.pageSize), rows.length, query);
+  }
+
+  // One page of live businesses by name, and how many there are; null if the database lacks the ICU collation (the list
+  // then sorts in the app as before).
+  private async namePage(page: number, pageSize: number): Promise<{ ids: string[]; total: number } | null> {
+    try {
+      const [rows, total] = await Promise.all([
+        this.prisma.$queryRaw<{ id: string }[]>`
+          SELECT "id" FROM "businesses" WHERE "archivedAt" IS NULL
+          ORDER BY "name" COLLATE "en-x-icu", "id" LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+        this.prisma.business.count({ where: LIVE_BUSINESS }),
+      ]);
+      return { ids: rows.map((row) => row.id), total };
+    } catch (error) {
+      this.logger.warn(`Subscription list falls back to sorting in the app: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }
+
+  // Live businesses whose name contains the search, or whose ID begins with it (the same rule as the list filter below).
+  private async matchingBusinessIds(search: string): Promise<string[]> {
+    const like = search.replace(/[\\%_]/g, (c) => `\\${c}`);
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "businesses"
+      WHERE "archivedAt" IS NULL AND (LOWER("name") LIKE '%' || ${like} || '%' OR "id"::text LIKE ${like} || '%')`;
+    return rows.map((row) => row.id);
   }
 
   // One business's subscription page: its details, where it stands, and every subscription and payment.

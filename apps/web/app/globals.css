@@ -597,9 +597,12 @@ body {
   /* Sign-in buttons use the same green (owner request 2026-11-19), a darker shade on hover. */
   --login-background-hover: #236350;
 }
+/* Since 2026-12-23 the role-selection screen uses the left sidebar's background (--color-shell, owner request "use left
+   sidebar bg color"; emerald-600 earlier that day); its cards keep the active-menu green border. The sign-in pages keep
+   --login-background. */
 .role-popup::backdrop,
 .role-popup-backdrop {
-  background: var(--login-background);
+  background: var(--color-shell);
 }
 /* Thin light grey scrollbar for the sidebar's navigation list (4px; owner request 2026-11-27 "scrollbar color change to
    lightgrey", in both themes; it was mint #cbe8d8). It is invisible until the pointer is over the sidebar, or a keyboard

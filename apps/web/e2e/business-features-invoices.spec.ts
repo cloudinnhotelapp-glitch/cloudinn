@@ -81,6 +81,24 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
   const lockedChannels = menu.getByRole('button', { name: 'Channel Manager (Pro feature, locked)' });
   await expect(lockedChannels).toBeVisible();
   await expect(lockedChannels.getByTestId('pro-tag')).toHaveText(/Pro$/);
+  // The lock sits on the menu icon, so the name keeps its room (2026-12-23).
+  await expect(lockedChannels.getByTestId('nav-lock')).toBeVisible();
+  // Pro tag colours (owner request 2026-12-23): background #d6ebe1, text #2d7d62, border #1d7a2b29.
+  await expect(lockedChannels.getByTestId('pro-tag')).toHaveCSS('background-color', 'rgb(214, 235, 225)');
+  await expect(lockedChannels.getByTestId('pro-tag')).toHaveCSS('color', 'rgb(45, 125, 98)');
+  await expect(lockedChannels.getByTestId('pro-tag')).toHaveCSS('border-top-color', 'rgba(29, 122, 43, 0.16)');
+  // Every Pro menu name shows in full on one line, and the PRO tags line up at the right (owner request 2026-12-23 "view
+  // text full align pro text", "not like that single line").
+  const proRows = await menu.getByTestId('pro-tag').evaluateAll((tags) =>
+    tags.map((tag) => {
+      const name = tag.previousElementSibling as HTMLElement;
+      return { name: name.textContent, cut: name.scrollWidth > name.clientWidth, lines: name.getBoundingClientRect().height < parseFloat(getComputedStyle(name).fontSize) * 2 ? 1 : 2, right: Math.round(tag.getBoundingClientRect().right) };
+    }),
+  );
+  await adminPage.getByRole('navigation').screenshot({ path: testInfo.outputPath('pro-menu-names.png') });
+  expect(proRows.length).toBeGreaterThanOrEqual(5);
+  for (const row of proRows) expect(row, row.name ?? '').toMatchObject({ cut: false, lines: 1 });
+  expect(new Set(proRows.map((row) => row.right)).size).toBe(1);
   await adminPage.getByRole('navigation', { name: 'Main' }).screenshot({ path: testInfo.outputPath('pro-locked-menu.png') });
   await lockedChannels.click();
   const upgrade = adminPage.getByRole('dialog', { name: 'Upgrade to Pro' });

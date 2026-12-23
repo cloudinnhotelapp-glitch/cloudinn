@@ -27,12 +27,24 @@ test.describe('role selection and role login pages', () => {
   test('shows the role cards that open the matching login page', async ({ page }, testInfo) => {
     await page.goto('/login');
     await expect(page.getByRole('heading', { name: 'Welcome to CloudMyHotel' })).toBeVisible();
-    // The page behind the popup is plain #2d7d62 (owner request 2026-11-19), with no gradient or texture.
+    // The page behind the popup is the left sidebar's background (owner request 2026-12-23 "use left sidebar bg color"),
+    // with no gradient or texture; the cards have a border of the sidebar's active-menu green.
+    const [sidebarBackground, sidebarGreen] = await page.evaluate(() =>
+      ['bg-shell', 'bg-emerald-600'].map((className) => {
+        const probe = document.createElement('div');
+        probe.className = className;
+        document.body.append(probe);
+        const colour = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return colour;
+      }),
+    );
     const backdrop = await page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' }).evaluate((dialog) => {
       const style = getComputedStyle(dialog, '::backdrop');
       return [style.backgroundColor, style.backgroundImage];
     });
-    expect(backdrop).toEqual(['rgb(45, 125, 98)', 'none']);
+    expect(backdrop).toEqual([sidebarBackground, 'none']);
+    await expect(page.getByRole('link', { name: 'Continue as Admin' })).toHaveCSS('border-top-color', sidebarGreen);
     const cards = page.getByRole('list', { name: 'Choose how you sign in' }).getByRole('link');
     await expect(cards).toHaveCount(4);
     // Role titles keep their dark text (owner 2026-11-19 "dont change text colors").
@@ -55,26 +67,40 @@ test.describe('role selection and role login pages', () => {
     await expect(cards.first()).toHaveText(/^\s*\S*\s*Admin\s*Management\s*$/i);
     await expect(cards.last()).not.toContainText('Sign in to record your attendance');
     const iconTile = async (index: number) => (await cards.nth(index).locator('span').first().boundingBox())!.width;
-    expect(await iconTile(0)).toBeGreaterThanOrEqual(56);
-    // Icon, title, and badge are left-aligned in each card, on one left edge near the card's own (owner request
-    // 2026-11-19 "section text and icons left align"; they were centred).
+    expect(await iconTile(0)).toBeGreaterThanOrEqual(40);
+    // Compact cards in four equal columns, like the reference role picker (owner request 2026-12-23 "same as this column layout").
     for (let index = 0; index < 4; index++) {
-      const lefts = await cards.nth(index).evaluate((card) => {
+      const box = (await cards.nth(index).boundingBox())!;
+      expect(Math.round(box.width)).toBe(172);
+      expect(box.height).toBeLessThanOrEqual(130);
+    }
+    // Icon, title, and badge are centred in each card (owner request 2026-12-23, like the reference role picker; they
+    // were left-aligned from 2026-11-19).
+    for (let index = 0; index < 4; index++) {
+      const offsets = await cards.nth(index).evaluate((card) => {
         const box = card.getBoundingClientRect();
+        const middle = box.left + box.width / 2;
         return [...card.querySelectorAll(':scope > span')].map((part) => {
           const range = document.createRange();
           range.selectNodeContents(part);
-          // The title is a full-width block, so its text is measured; the icon tile and the badge by their own boxes.
-          const rect = getComputedStyle(part).display === 'block' ? range.getBoundingClientRect() : part.getBoundingClientRect();
-          return rect.left - box.left;
+          const rect = range.getBoundingClientRect();
+          return rect.left + rect.width / 2 - middle;
         });
       });
-      expect(lefts).toHaveLength(3);
-      for (const offset of lefts) {
-        expect(Math.abs(offset - lefts[0]!)).toBeLessThan(2);
-        expect(offset).toBeLessThan(24);
-      }
+      expect(offsets).toHaveLength(3);
+      for (const offset of offsets) expect(Math.abs(offset)).toBeLessThan(2);
     }
+    // No white box: the popup itself is transparent, and the logo and title are centred in it.
+    const dialog = page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' });
+    await expect(dialog).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    const dialogBox = (await dialog.boundingBox())!;
+    const titleBox = (await page.getByRole('heading', { name: 'Welcome to CloudMyHotel' }).boundingBox())!;
+    expect(Math.abs(titleBox.x + titleBox.width / 2 - (dialogBox.x + dialogBox.width / 2))).toBeLessThan(2);
+    // The section sits in the upper part of the screen, not centred (owner request 2026-12-23), with the title close to the
+    // cards ("reduce space btw welcome text and boxes").
+    const viewport = page.viewportSize()!;
+    expect(dialogBox.y).toBeLessThan((viewport.height - dialogBox.height) / 2 - 20);
+    expect((await cards.first().boundingBox())!.y - (titleBox.y + titleBox.height)).toBeLessThanOrEqual(24);
     // The popup is at most 768px wide (owner request 2026-11-18), with the four cards still in one row.
     expect((await page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' }).boundingBox())!.width).toBeLessThanOrEqual(768);
     expect(Math.abs((await cards.first().boundingBox())!.y - (await cards.last().boundingBox())!.y)).toBeLessThan(2);
@@ -88,7 +114,7 @@ test.describe('role selection and role login pages', () => {
     expect(boxes[2]!.y).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height - 1);
     expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x + boxes[0]!.width - 1);
     for (let index = 0; index < 4; index++) expect(await cards.nth(index).evaluate((card) => card.scrollWidth <= card.clientWidth)).toBe(true);
-    expect(await iconTile(3)).toBeGreaterThanOrEqual(48);
+    expect(await iconTile(3)).toBeGreaterThanOrEqual(40);
     await page.screenshot({ path: testInfo.outputPath('role-selection-phone.png') });
     await page.setViewportSize({ width: 1280, height: 720 });
 
@@ -551,6 +577,9 @@ test.describe('sidebar and dashboard', () => {
       await expect(nav.getByRole('group', { name: 'Front Desk', exact: true }).getByRole('link', { name: 'Guests', exact: true })).toHaveCount(0);
       await expect(nav.getByRole('link', { name: 'Guests', exact: true })).toHaveCount(1);
       await expect(nav.getByRole('button', { name: 'Unstar Guests', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      // A starred page's star is filled grey, not orange (owner request 2026-12-23); checked with the pointer away.
+      await page.mouse.move(700, 450);
+      await expect(nav.getByRole('button', { name: 'Unstar Guests', exact: true })).toHaveCSS('color', await page.evaluate(() => { const probe = document.createElement('span'); probe.className = 'text-slate-400'; document.body.append(probe); const colour = getComputedStyle(probe).color; probe.remove(); return colour; }));
       await nav.getByRole('link', { name: 'Housekeeping', exact: true }).hover();
       await nav.getByRole('button', { name: 'Star Housekeeping', exact: true }).click();
       await expect(favourites.getByRole('link')).toHaveText([/Guests$/, /Housekeeping$/]);

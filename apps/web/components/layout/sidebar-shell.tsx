@@ -103,6 +103,9 @@ type TipHandler = (label: string | null, target?: HTMLElement) => void;
 const ITEM = 'group relative flex items-center gap-2.5 rounded-xl py-2 font-medium transition-all duration-200';
 
 // The red count beside an entry, or beside a closed group's heading.
+// The name of a Pro menu entry: on one line and in full (owner request 2026-12-23 "view text full align pro text", "not like
+// that single line"), filling the row so every PRO tag lines up at the right edge; the compact tag leaves it the room.
+const PRO_NAME = 'min-w-0 flex-1 truncate whitespace-nowrap text-[13px]';
 const BADGE = 'grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold leading-none text-white tabular-nums';
 
 // Hover/focus handlers that show the rail tooltip while collapsed.
@@ -123,11 +126,12 @@ export function ProTag({ active = false, locked = false }: { active?: boolean; l
     <span
       aria-hidden="true"
       data-testid="pro-tag"
-      className={`inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[9px] font-extrabold uppercase leading-none tracking-wider ${
-        active ? 'bg-white/90 text-emerald-700' : 'bg-gradient-to-r from-amber-400 to-orange-500 text-white shadow-sm shadow-amber-500/30'
+      // Soft green pill with a thin border (owner request 2026-12-23: background #d6ebe1, text #2d7d62, border #1d7a2b29; it was an orange gradient).
+      className={`-ms-1 inline-flex shrink-0 items-center gap-px rounded border px-1 py-[2px] text-[9px] font-bold uppercase leading-none tracking-wide ${
+        active ? 'border-white/60 bg-white/90 text-emerald-700' : 'border-[#1d7a2b29] bg-[#d6ebe1] text-[#2d7d62]'
       }`}
     >
-      {locked ? <Icon name="lock" className="h-2.5 w-2.5 shrink-0 leading-none" /> : null}
+      {locked ? <Icon name="lock" className="h-2.5 w-2.5 shrink-0 text-[10px] leading-none" /> : null}
       Pro
     </span>
   );
@@ -150,15 +154,15 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star, h
         data-testid={`nav-locked-${item.href}`}
         onClick={() => showProUpgrade(item.label)}
         {...tipHandlers(collapsed, `${item.label} (Pro, locked)`, onTip)}
-        className={`${ITEM} ${spacing} w-full border-none bg-transparent text-start font-[inherit] text-slate-700 hover:bg-amber-50 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 dark:text-slate-400 dark:hover:bg-amber-500/10`}
+        className={`${ITEM} ${spacing} ${collapsed ? '' : 'pe-8'} w-full border-none bg-transparent text-start font-[inherit] text-slate-700 hover:bg-amber-50 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 dark:text-slate-400 dark:hover:bg-amber-500/10`}
       >
         <span className="relative flex shrink-0 items-center justify-center">
           <Icon name={item.icon} className="h-[18px] w-[18px] shrink-0" />
-          {collapsed ? <Icon name="lock" className="absolute -bottom-1 -end-1.5 h-3 w-3 rounded-full bg-white text-amber-600 dark:bg-slate-900" /> : null}
+          {/* The lock sits on the menu icon (open and collapsed sidebar), so the name has room on one line. */}
+          <Icon name="lock" data-testid="nav-lock" className="absolute -bottom-1 -end-1.5 h-3 w-3 rounded-full bg-white text-[11px] text-amber-600 dark:bg-slate-900" />
         </span>
-        <span className={collapsed ? 'sr-only' : 'min-w-0 truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
-        {/* The lock sits inside the PRO tag, so long names (Channel Manager) still fit. */}
-        {!collapsed ? <ProTag locked /> : null}
+        <span className={collapsed ? 'sr-only' : PRO_NAME}>{item.label}</span>
+        {!collapsed ? <ProTag /> : null}
       </button>
     );
   }
@@ -184,7 +188,7 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star, h
       aria-description={badgeNote}
       title={collapsed ? undefined : badgeNote}
       {...tipHandlers(collapsed, badgeNote ? `${item.label} (${badgeNote})` : item.label, onTip)}
-      className={`${ITEM} ${spacing} ${collapsed || nested ? '' : 'sidebar-item-flush'} ${showStar ? 'pe-9' : ''} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+      className={`${ITEM} ${spacing} ${collapsed || nested ? '' : 'sidebar-item-flush'} ${showStar || (item.pro && !collapsed) ? 'pe-8' : ''} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
         item.active ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/10' : 'text-slate-700 hover:bg-emerald-100/40 hover:text-slate-900 dark:text-slate-300'
       }`}
     >
@@ -197,7 +201,7 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star, h
           </span>
         </span>
       ) : (
-        <span className={collapsed ? 'sr-only' : 'min-w-0 truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
+        <span className={collapsed ? 'sr-only' : item.pro ? PRO_NAME : 'min-w-0 truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
       )}
       {item.pro && !collapsed ? <ProTag active={item.active} /> : null}
       {badge ? (
@@ -222,8 +226,9 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star, h
         aria-label={star.starred ? `Unstar ${item.label}` : `Star ${item.label}`}
         title={star.starred ? 'Remove from favourites' : 'Add to favourites'}
         onClick={star.onToggle}
-        className={`sidebar-star absolute end-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg border-none bg-transparent p-0 opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 [@media(hover:none)]:opacity-100 ${
-          item.active ? 'text-white' : star.starred ? 'text-amber-500' : 'text-slate-400 hover:text-amber-500'
+        className={`sidebar-star absolute end-1 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg border-none bg-transparent p-0 opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 [@media(hover:none)]:opacity-100 ${
+          // A starred page's star is filled grey (owner request 2026-12-23 "change star color orange to fill this grey color").
+          item.active ? 'text-white' : 'text-slate-400 hover:text-slate-500'
         }`}
       >
         <Icon name="star" filled={star.starred} className="h-[18px] w-[18px]" />

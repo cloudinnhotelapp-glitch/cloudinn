@@ -49,7 +49,7 @@ export function ProUpgradeDialog() {
           <span className="grid h-14 w-14 place-items-center rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-lg shadow-amber-500/30">
             <Icon name="lock" className="h-7 w-7" />
           </span>
-          <span className="rounded-md bg-gradient-to-r from-amber-400 to-orange-500 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">Pro feature</span>
+          <span className="rounded-md border border-[#1d7a2b29] bg-[#d6ebe1] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#2d7d62]">Pro feature</span>
           <h2 id="pro-upgrade-title" className="m-0 text-lg font-bold">
             Upgrade to Pro
           </h2>

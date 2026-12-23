@@ -5244,6 +5244,74 @@ Migration applied to local dev and test only, **not Neon** (needs owner approval
 - Applied with `prisma migrate deploy`: `20261222120000_attendance_manual_entry`, `20261222130000_salary_late_day_share`, `20261223100000_location_report_indexes`. They were the only pending ones and are additive; this replaces the "not Neon" lines in notes 582 and 588.
 - After: 99 migrations, "Database schema is up to date!"; drift check from Neon to `schema.prisma`: empty migration. The code itself is not deployed.
 
+### 590. Role-selection page without the white box (2026-12-23, local only)
+
+- Owner request: "change this page style logo and text center align remove white background", like a reference role picker ("Which role fits you best?").
+- `/login` popup: no white card, border or shadow; the 64px logo and a larger white title are centred on the green; the four role cards (Admin, Manager, Receptionist, Staff) are soft white cards with the icon, title and badge centred, lifting on hover. Language switch (when shown) sits centred under the title.
+- Code: `features/business/login/role-selection.tsx`, `role-card.tsx`. Test `business-ui.spec.ts` now checks centred card content, a transparent popup and a centred title (was left-aligned).
+- Tests: business-ui, listing-ui, branding, language: 33 passed, 3 skipped.
+- Follow-up (owner request "use this green as bg and border color", with the sidebar's active Dashboard item): the role screen's background is now the sidebar's active-menu green (emerald-600, was #2d7d62) and the cards have a 2px border of the same green (darker on hover). Sign-in pages keep #2d7d62. Test compares both with the sidebar green; 33 passed, 3 skipped.
+
+### 591. Super Admin controls the login page background (2026-12-23, local only)
+
+- Owner requests: "use left sidebar bg color" (the /login role page now uses the sidebar's light green, `--color-shell`, with a dark title; cards keep the green border), then "add super admin to control styles change background color or background image to this page".
+- Super Admin console → Settings → **Login Page** (`/super-admin/login-page`): Background = Default (sidebar colour), Colour (colour picker or #rrggbb), or Picture (JPG/PNG up to 5 MB, stored as WebP at most 2400 px; Change / Remove); Dark or White title; live preview. Removing the picture goes back to the colour, or to the default look.
+- Stored in `platform_settings` (key `login.appearance`): **no migration**. API (`src/login-appearance/login-appearance.ts`): public `GET /login-appearance`, `/login-appearance/image` (cached long; the address changes per upload) and `/login-appearance/style.css` (`no-cache`); Super Admin `GET/PUT /super-admin/login-appearance`, `POST/DELETE /super-admin/login-appearance/image`. Audited: `platform.login_appearance_updated`, `platform.login_background_uploaded`, `platform.login_background_removed`.
+- The login page loads the style sheet with `<link rel="stylesheet" precedence>`: the page stays static and the background shows from the first paint. (A server-side read was tried first: it made the page dynamic and the role links briefly lost `?next=`; dropped.)
+- Shared: `packages/shared/src/login-appearance.ts` (types, `loginBackgroundCss`). Web: `features/super-admin/login-appearance/login-appearance-view.tsx`, `app/login/page.tsx`, menu and breadcrumb in `console-nav.ts`, icon `palette`.
+- Tests: API `login-appearance.e2e-spec.ts` (public read, Super Admin only changes, colour check, picture required, WebP, replace, remove, style sheet, audit) passed; browser `login-appearance.spec.ts` (passed twice), with business-ui, listing-ui, super-admin-ui (menu now 23 links): 40 passed. API and web tsc clean; eslint clean.
+
+### 592. Pro tag in soft green (2026-12-23, local only)
+
+- Owner request "pro text change to" (screenshot of a light green PRO pill): the sidebar Pro tag (`ProTag` in `components/layout/sidebar-shell.tsx`), the AI Assistant button's Pro pills and the "Pro feature" pill in the upgrade popup are now emerald-50 with an emerald-200 border and emerald-700 text (were an orange gradient with white text). The lock icon on locked items stays inside the pill.
+- Test: business-features-invoices browser test passed; web tsc clean.
+
+### 593. Pro tag colours and a faster Super Admin subscription list (2026-12-23, local only)
+
+- Owner request "use these styles for pro text": the Pro tag (sidebar, AI Assistant button, upgrade popup) is background #d6ebe1, text #2d7d62, 1px border #1d7a2b29. The business-features browser test now checks these colours.
+- Found while testing: the Super Admin Subscriptions page read every business (about 97,000 in the test database) with all subscriptions and payments on each request and sorted them in the app, so a search waited over 5 seconds behind the page's other requests. Now (`subscriptions.service.ts`): a search reads only the matching businesses first; the opening "All" list reads one page sorted in the database (`ORDER BY name COLLATE "en-x-icu", id`, checked to give the same order as the app on all 97,025 names; falls back to the old way if the collation is missing); the summary no longer sorts. Other filters (Active, Expired, Upcoming Expiry, ...) work as before.
+- Tests: API subscriptions, ending soon, business features: 31 passed; browser business-features-invoices + super-admin: 13 passed; API and web tsc clean.
+
+### 594. Pro menu names on one line, grey star, login section higher (2026-12-23, local only)
+
+- "view text full align pro text" / "not like that single line": Pro menu names show in full on one line and every PRO tag ends at the same right edge. All Pro rows (locked or not, with or without the favourites star) keep the same 32px right space (the star slot, now `end-1`); the tag is more compact (9px, tight padding, pulled 4px closer); on locked items the lock moved from the tag onto the menu icon (as on the collapsed rail). Test: business-features-invoices checks every Pro name is uncut, on one line, and the tags line up.
+- "change star color orange to fill this grey color": a starred page's star is filled slate-400 (was amber); hover slate-500. Test in business-ui.
+- Login role page: "reduce space btw welcome text and boxes" (title to cards now 24px, was about 70) and "section move little bit top not vertically center" (top margin min(14vh, 9rem) instead of centred). Test in business-ui checks both.
+- Tests: business-features-invoices, business-ui, listing-ui, login-appearance passed; web tsc clean.
+
+### 595. Role page — column layout (2026-12-23)
+
+- Role picker now uses 4 equal columns on desktop (`lg:grid-cols-[repeat(4,172px)]`, centred), 2 columns on phone and tablet.
+- Cards are compact: min height 120px, content centred, 40px icon tile with a 24px icon, semibold title, badge below.
+- Files: `apps/web/features/business/login/role-selection.tsx`, `apps/web/features/business/login/role-card.tsx`.
+- Test: `apps/web/e2e/business-ui.spec.ts` checks each card is 172px wide and at most 130px tall, and the icon tile is at least 40px.
+- Ran business-ui + listing-ui browser tests: 29 passed. Local only; not committed or deployed.
+
+### 596. Choose a location page — role-page card layout (2026-12-23)
+
+- `/select-location` now looks like the /login role picker: pin icon tile, centred bold title, and compact centred cards (200px wide on desktop, 2 per row on phone) with the emerald-600 border, a building icon tile, the location name and its code as a small green badge.
+- Each card is still a button named after the location, so existing sign-in helpers keep working; the "Opening …" state is unchanged.
+- File: `apps/web/features/business/select-location-view.tsx`. Test: `apps/web/e2e/location-switcher.spec.ts` checks the green border, cards on one row, height ≤ 140px, cards centred under the title, and saves a screenshot.
+- Ran location-switcher + session-switch + business-ui: 35 passed, 1 failed. The failure is `switching › is keyboard accessible` (header dropdown, ArrowDown); it fails the same way with the old page, so it was already broken before this change. Not fixed here.
+
+### 597. Choose a location page — no sidebar or header (2026-12-23)
+
+- `/select-location` now shows on its own, full screen, with no sidebar, header or phone tab bar, on the sidebar background (`bg-shell`) like the /login role picker. The block sits a little above centre (`pt-[min(14vh,9rem)]`).
+- The pin icon tile is white with a light shadow so it stands out on the green background.
+- A "Sign out" link under the cards replaces the header's log out on this page.
+- Files: `apps/web/features/business/business-shell.tsx` (bare page for this path), `apps/web/features/business/select-location-view.tsx`.
+- Tests: `apps/web/e2e/location-switcher.spec.ts` checks no sidebar/header, the shell background and the Sign out link, plus a new test that Sign out returns to /login and ends the session.
+- Ran location-switcher + session-switch + business + business-ui: 47 passed, 1 failed (`switching › is keyboard accessible`, already failing before; see 596). A later run once had `replaces location data and keeps shared guests` fail; the rerun of location-switcher passed it (18 passed, same 1 old failure).
+
+### 598. Choose a location page — header back, still no sidebar (2026-12-23)
+
+- Owner request "display header on the page": `/select-location` shows the normal top header (business name, page title, user menu) but still no sidebar or phone bottom bar, on the `bg-shell` background.
+- `HeaderBar` / `TopHeader` take a new `noSidebar` prop that hides the phone menu button (there is no sidebar to open).
+- The "Sign out" link under the cards now shows on phones only (the header's user menu is hidden on phones); on wide screens log out from the user menu.
+- Files: `apps/web/features/business/business-shell.tsx`, `apps/web/features/business/layout/top-header.tsx`, `apps/web/components/layout/header-bar.tsx`, `apps/web/features/business/select-location-view.tsx`.
+- Tests: `apps/web/e2e/location-switcher.spec.ts` checks header and user menu visible, no sidebar, no menu button, Sign out hidden on desktop; the phone test signs out with the link.
+- Ran location-switcher + session-switch + business + business-ui: 47 passed, 1 failed (`switching › is keyboard accessible`, already failing before; see 596).
+
 ---
 
 ## 15. Exact next task

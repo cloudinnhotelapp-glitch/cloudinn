@@ -25,23 +25,27 @@ export interface HeaderBarProps {
   subtitle?: string;
   breadcrumbs?: Crumb[];
   children?: ReactNode;
+  // Hides the menu button on pages shown without a sidebar (the location chooser).
+  noSidebar?: boolean;
 }
 
 // Renders the sticky header; the right-hand area (location switcher, profile menu) comes from the app.
-export function HeaderBar({ sidebarId, sidebarExpanded, onToggleSidebar, title, subtitle, breadcrumbs, children }: HeaderBarProps) {
+export function HeaderBar({ sidebarId, sidebarExpanded, onToggleSidebar, title, subtitle, breadcrumbs, children, noSidebar = false }: HeaderBarProps) {
   return (
     <header data-header="app" className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-shell-line/80 bg-shell/90 px-3 backdrop-blur-[16px] sm:px-6 dark:border-slate-800 dark:bg-slate-950/90">
       <div className="flex min-w-0 items-center gap-0 sm:gap-4">
-        <button
-          type="button"
-          onClick={onToggleSidebar}
-          aria-label="Toggle sidebar"
-          aria-controls={sidebarId}
-          aria-expanded={sidebarExpanded}
-          className="-ms-2 flex items-center justify-center rounded-xl border-none bg-transparent p-2 text-slate-500 transition-all hover:bg-emerald-100/40 hover:text-emerald-700 active:scale-95 lg:hidden"
-        >
-          <Icon name="menu" className="h-6 w-6" />
-        </button>
+        {!noSidebar && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            aria-label="Toggle sidebar"
+            aria-controls={sidebarId}
+            aria-expanded={sidebarExpanded}
+            className="-ms-2 flex items-center justify-center rounded-xl border-none bg-transparent p-2 text-slate-500 transition-all hover:bg-emerald-100/40 hover:text-emerald-700 active:scale-95 lg:hidden"
+          >
+            <Icon name="menu" className="h-6 w-6" />
+          </button>
+        )}
         {/* On phones the logo replaces the page title and location name (owner request 2026-11-28). */}
         {/* Right next to the menu button, no gap (owner request 2026-11-28). */}
         <span role="img" aria-label={PRODUCT_NAME} data-testid="header-logo" className="-ms-1.5 flex shrink-0 sm:hidden">

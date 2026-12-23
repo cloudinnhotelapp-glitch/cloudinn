@@ -46,7 +46,7 @@ test.describe.serial('Super Admin console UI', () => {
     await expect(nav.getByRole('link', { name: 'Invoices', exact: true })).toHaveCount(0);
     // Rooms left the menu (owner request 2026-12-11): rooms are set up on each business's page.
     await expect(nav.getByRole('link', { name: 'Rooms', exact: true })).toHaveCount(0);
-    await expect(nav.getByRole('link')).toHaveCount(22);
+    await expect(nav.getByRole('link')).toHaveCount(23);
     await expect(nav.getByRole('link', { name: 'Google Business', exact: true })).toHaveAttribute('href', '/super-admin/google-business');
     await expect(nav.getByRole('link', { name: 'App Feedback', exact: true })).toHaveAttribute('href', '/super-admin/app-feedback');
     const resellerHeading = nav.getByRole('button', { name: 'Reseller Management' });
@@ -62,7 +62,7 @@ test.describe.serial('Super Admin console UI', () => {
       ['Business Management', ['Businesses', 'Onboarding', 'Subscriptions', 'Referral Program']],
       ['Sales & Expenses', ['Enquiry', 'Expenses']],
       ['Monitoring', ['Google Business', 'App Feedback', 'Audit Logs']],
-      ['Settings', ['AI Assistant']],
+      ['Settings', ['AI Assistant', 'Login Page']],
       ['Help', ['Help Center']],
     ];
     for (const [section, links] of sections) {

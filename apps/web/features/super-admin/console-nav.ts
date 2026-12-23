@@ -90,7 +90,11 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
   // Platform settings: the AI Assistant's Gemini key, model and voice (owner request 2026-12-12).
   {
     title: 'Settings',
-    items: [{ label: 'AI Assistant', href: '/super-admin/ai-assistant', icon: 'assistant', matches: under('/super-admin/ai-assistant') }],
+    items: [
+      { label: 'AI Assistant', href: '/super-admin/ai-assistant', icon: 'assistant', matches: under('/super-admin/ai-assistant') },
+      // Background of the /login role page (owner request 2026-12-23).
+      { label: 'Login Page', href: '/super-admin/login-page', icon: 'palette', matches: under('/super-admin/login-page') },
+    ],
   },
   {
     title: 'Help',
@@ -159,6 +163,8 @@ export function consoleBreadcrumbs(pathname: string): Crumb[] {
       return [{ label: 'App Feedback' }];
     case 'ai-assistant':
       return [{ label: 'AI Assistant' }];
+    case 'login-page':
+      return [{ label: 'Login Page' }];
     case 'invoices': {
       // Invoices live under Subscriptions (owner request 2026-12-09).
       const list = { label: 'Subscriptions', href: '/super-admin/subscriptions' };

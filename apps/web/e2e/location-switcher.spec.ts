@@ -323,6 +323,42 @@ test('choosing a location hides the list at once and opens the dashboard', async
   await signIn(page, hotel.users.ADMIN);
   if (page.url().endsWith('/dashboard')) await page.goto('/select-location');
   await expect(page.getByRole('heading', { name: 'Choose a location' })).toBeVisible();
+  // Laid out like the /login role picker (owner request 2026-12-23): compact cards side by side with the sidebar's
+  // active-menu green border, centred under a centred title.
+  const green = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.className = 'bg-emerald-600';
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  });
+  const cards = page.getByTestId('location-card');
+  await expect(cards).toHaveCount(hotel.locations.length);
+  await expect(cards.first()).toHaveCSS('border-top-color', green);
+  const boxes = await cards.evaluateAll((list) => list.map((card) => card.getBoundingClientRect().toJSON() as DOMRect));
+  expect(new Set(boxes.map((box) => Math.round(box.top))).size).toBe(1);
+  for (const box of boxes) expect(box.height).toBeLessThanOrEqual(140);
+  const title = (await page.getByRole('heading', { name: 'Choose a location' }).boundingBox())!;
+  const middle = (boxes[0]!.left + boxes.at(-1)!.right) / 2;
+  expect(Math.abs(middle - (title.x + title.width / 2))).toBeLessThan(4);
+  await page.screenshot({ path: test.info().outputPath('select-location.png') });
+  // The header but no sidebar on this page (owner requests 2026-12-23), on the sidebar's background like the role picker.
+  await expect(page.getByRole('complementary', { name: 'Sidebar' })).toHaveCount(0);
+  await expect(page.getByRole('banner')).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('button', { name: /User/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toHaveCount(0);
+  const shellColour = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.className = 'bg-shell';
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  });
+  await expect(page.getByTestId('bare-location-page')).toHaveCSS('background-color', shellColour);
+  // The extra Sign out link is for phones only; on wide screens the header's user menu logs out.
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route('**/api/v1/auth/active-location', async (route) => {
@@ -337,4 +373,19 @@ test('choosing a location hides the list at once and opens the dashboard', async
   release();
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.unroute('**/api/v1/auth/active-location');
+});
+
+// On phones the location chooser's header has no user menu and there is no bottom bar, so its own "Sign out" link ends
+// the session; there is no menu button either, as the page has no sidebar.
+test('signs out from the location chooser on a phone', async ({ page }) => {
+  const { hotel } = fixture();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, hotel.users.ADMIN);
+  if (page.url().endsWith('/dashboard')) await page.goto('/select-location');
+  await expect(page.getByRole('banner')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/login/);
 });

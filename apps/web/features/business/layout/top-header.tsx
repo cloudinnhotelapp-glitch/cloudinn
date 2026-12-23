@@ -21,10 +21,12 @@ export interface TopHeaderProps {
   sidebarExpanded: boolean;
   ready: boolean;
   onLogout: () => void;
+  // True on pages shown without the sidebar (the location chooser): no menu button.
+  noSidebar?: boolean;
 }
 
 // Renders the header; switching location asks the server, which checks the user's assignment.
-export function TopHeader({ onToggleSidebar, sidebarExpanded, ready, onLogout }: TopHeaderProps) {
+export function TopHeader({ onToggleSidebar, sidebarExpanded, ready, onLogout, noSidebar = false }: TopHeaderProps) {
   const { info, switchLocation } = useBusinessSession();
   const pathname = usePathname();
   const notify = useNotify();
@@ -51,6 +53,7 @@ export function TopHeader({ onToggleSidebar, sidebarExpanded, ready, onLogout }:
       sidebarId="business-sidebar"
       sidebarExpanded={sidebarExpanded}
       onToggleSidebar={onToggleSidebar}
+      noSidebar={noSidebar}
       title={t(pageTitle(pathname))}
       subtitle={info?.business.name ?? t('Checking your session…')}
     >

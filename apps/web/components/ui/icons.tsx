@@ -77,6 +77,8 @@ const SYMBOLS = {
   pdf: 'picture_as_pdf',
   importFile: 'upload_file',
   image: 'image',
+  // Login Page settings in the Super Admin console (2026-12-23).
+  palette: 'palette',
   addPhoto: 'add_photo_alternate',
   file: 'description',
   idCard: 'badge',

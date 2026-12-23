@@ -24,6 +24,11 @@ export default function BusinessLoginPage() {
           <T>Choose your role to open the matching sign-in page.</T>
         </p>
       </div>
+      {/* The Super Admin's background for the role page (owner request 2026-12-23): a small style sheet from the API
+          (empty for the default look). React puts it in the head and the page waits for it, so the background shows
+          from the first paint while the page itself stays static. */}
+      {/* eslint-disable-next-line @next/next/no-css-tags -- the API builds this sheet from the Super Admin setting */}
+      <link rel="stylesheet" href="/api/v1/login-appearance/style.css" precedence="login-appearance" />
       <Suspense fallback={<RoleSelection next={null} />}>
         <RoleSelectionFromAddress />
       </Suspense>

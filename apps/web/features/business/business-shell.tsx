@@ -29,6 +29,21 @@ export function BusinessShell({ children }: { children: ReactNode }) {
     void logout();
   }, [logout]);
 
+  // The location chooser has the header but no sidebar (owner requests 2026-12-23 "remove header and sidebar", then
+  // "display header on the page"), on the sidebar's background like the /login role picker.
+  if (pathname === BUSINESS_PATHS.selectLocation && !noLocations) {
+    return (
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col bg-shell" data-testid="bare-location-page">
+        <TopHeader onToggleSidebar={sidebar.toggle} sidebarExpanded={false} ready={ready} onLogout={onLogout} noSidebar />
+        <main className="min-w-0 flex-1 px-4 pb-8">
+          <InteractiveAfterHydration>
+            <BusinessSessionGate>{children}</BusinessSessionGate>
+          </InteractiveAfterHydration>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-1 bg-background">
       <Sidebar
