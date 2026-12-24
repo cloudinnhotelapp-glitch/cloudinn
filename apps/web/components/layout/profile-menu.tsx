@@ -165,11 +165,12 @@ export function ProfileMenu({ initials, name, subtitle, detailLines, items, vari
         </button>
       )}
       {open && (
+        // White panel (owner request 2026-12-23 "Menu white"; pale green sidebar colour before).
         <div
           id={menuId}
           role="menu"
           aria-label={t('Account')}
-          className={`absolute z-[100] w-64 rounded-2xl border border-shell-line/80 bg-shell p-2 shadow-xl shadow-slate-900/5 dark:border-slate-700 dark:bg-slate-900 ${
+          className={`absolute z-[100] w-64 rounded-2xl border border-shell-line/80 bg-white p-2 shadow-xl shadow-slate-900/5 dark:border-slate-700 dark:bg-slate-900 ${
             tab ? 'bottom-[calc(100%+8px)] end-2' : 'end-0 top-[calc(100%+12px)]'
           }`}
         >

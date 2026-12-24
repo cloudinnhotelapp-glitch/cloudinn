@@ -766,6 +766,11 @@ select option:is(:hover, :focus-visible) {
   background: var(--select-hover);
   outline: none;
 }
+/* A small gap between rows, so a hovered row and the chosen row never touch (owner request 2026-12-23 "just add padding
+   btw two shades"). */
+select option + option {
+  margin-top: 4px;
+}
 select option:checked {
   background: var(--select-on-bg);
   color: var(--select-on-text);

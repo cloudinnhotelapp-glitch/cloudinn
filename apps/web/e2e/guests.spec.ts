@@ -55,6 +55,8 @@ test.describe.serial('Guest management', () => {
     await page.getByRole('button', { name: 'New guest' }).click();
     const popup = page.getByRole('dialog', { name: 'Add guest' });
     await expect(popup).toBeVisible();
+    // Every right side popup is 512px wide (owner request 2026-12-23), this form too (768px before).
+    await expect.poll(async () => Math.round((await popup.boundingBox())!.width)).toBe(512);
     // No help line under the title (owner request 2026-11-19 "remove subheading like this").
     await expect(popup).not.toContainText('are required');
     await popup.getByRole('button', { name: 'Add guest' }).click();

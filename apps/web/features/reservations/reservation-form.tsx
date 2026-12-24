@@ -159,10 +159,13 @@ function ReservationFormBody({
   // Rooms.
   const [roomTypeId, setRoomTypeId] = useState('');
   const [roomsNeeded, setRoomsNeeded] = useState(1);
+  // A single reservation is for one room (owner request 2026-12-24); group reservations (two or more rooms) are made on
+  // the Group Reservation page. Older single reservations that already hold several rooms keep them when edited.
+  const singleOnly = existing ? !existing.group && existing.rooms.length <= 1 : true;
   const [chosen, setChosen] = useState<Map<string, Choice>>(() =>
     existing
       ? new Map(existing.rooms.map((r) => [r.roomId, { extraBeds: r.extraBeds, rate: r.nightlyRate, reason: r.rateOverrideReason ?? '' }]))
-      : new Map((prefill.roomIds ?? []).map((id) => [id, { extraBeds: prefill.roomIds?.length === 1 ? (prefill.extraBeds ?? 0) : 0, rate: '', reason: '' }])),
+      : new Map((prefill.roomIds ?? []).slice(0, 1).map((id) => [id, { extraBeds: prefill.extraBeds ?? 0, rate: '', reason: '' }])),
   );
   // Advance (new reservations only).
   const [advanceAmount, setAdvanceAmount] = useState('');
@@ -241,10 +244,10 @@ function ReservationFormBody({
   if (!info) return <LoadingState />;
   if (!can('reservations.manage')) return <ErrorState error={new Error('You do not have access to reservations.')} />;
 
-  // Selects or deselects one room.
+  // Selects or deselects one room (for a single reservation, choosing a room replaces the one chosen before).
   function toggle(id: string) {
     setChosen((current) => {
-      const next = new Map(current);
+      const next = new Map(singleOnly && !current.has(id) ? [] : current);
       if (next.has(id)) next.delete(id);
       else next.set(id, { extraBeds: 0, rate: byId.get(id)?.standardRate ?? '', reason: '' });
       return next;
@@ -258,8 +261,9 @@ function ReservationFormBody({
 
   // Replaces the selection with the first available rooms of the chosen type.
   function pickRooms() {
-    const picks = rooms.filter((room) => room.available && (!roomTypeId || room.roomTypeId === roomTypeId)).slice(0, roomsNeeded);
-    if (picks.length < roomsNeeded) notify(`Only ${picks.length} room${picks.length === 1 ? ' is' : 's are'} available for these dates.`, 'warning');
+    const needed = singleOnly ? 1 : roomsNeeded;
+    const picks = rooms.filter((room) => room.available && (!roomTypeId || room.roomTypeId === roomTypeId)).slice(0, needed);
+    if (picks.length < needed) notify(picks.length === 0 ? 'No room is available for these dates.' : `Only ${picks.length} room${picks.length === 1 ? ' is' : 's are'} available for these dates.`, 'warning');
     setChosen(new Map(picks.map((room) => [room.id, { extraBeds: 0, rate: room.standardRate, reason: '' }])));
   }
 
@@ -537,6 +541,7 @@ function ReservationFormBody({
                   ))}
                 </select>
               </div>
+              {!singleOnly && (
               <div className="w-28">
                 <label htmlFor="reservation-rooms-needed" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Rooms needed
@@ -551,12 +556,22 @@ function ReservationFormBody({
                   onChange={(e) => setRoomsNeeded(Math.min(RESERVATION_LIMITS.maxRooms, Math.max(1, Number(e.target.value) || 1)))}
                 />
               </div>
+              )}
               <Button variant="secondary" size="sm" onClick={pickRooms} disabled={!availability.data}>
                 <Icon name="checkCircle" className="h-[18px] w-[18px]" />
-                Pick available rooms
+                {singleOnly ? 'Pick an available room' : 'Pick available rooms'}
               </Button>
               <span className="text-sm text-slate-500">{chosen.size} selected</span>
             </div>
+            {singleOnly && (
+              <p className="m-0 mb-3 text-sm text-slate-500 dark:text-slate-400" data-testid="single-room-note">
+                One room per reservation. For more rooms,{' '}
+                <Link href="/group-reservation" className="font-semibold text-brand-700 dark:text-brand-300">
+                  use Group Reservation
+                </Link>
+                .
+              </p>
+            )}
             {!datesValid && <p className="m-0 text-sm text-slate-500">Choose the stay dates to see which rooms are free.</p>}
             {availability.error ? <ErrorState error={availability.error} onRetry={availability.reload} /> : null}
             {datesValid && availability.loading && !availability.data ? <LoadingState label="Checking availability…" /> : null}

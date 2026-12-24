@@ -18,7 +18,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { BOOKING_SOURCES, HOURLY_MAX_HOURS, HOURLY_MIN_HOURS, PAYMENT_METHODS, RESERVATION_LIMITS, RESERVATION_STATUSES, type BookingSource, type PaymentMethod, type ReservationStatus } from '@hms/shared';
+import { BOOKING_SOURCES, GROUP_LIMITS, GROUP_TYPES, type GroupType, HOURLY_MAX_HOURS, HOURLY_MIN_HOURS, PAYMENT_METHODS, RESERVATION_LIMITS, RESERVATION_STATUSES, type BookingSource, type PaymentMethod, type ReservationStatus } from '@hms/shared';
 import { trimOrNull } from '../../businesses/dto/business.dto.js';
 import { PaginationQueryDto } from '../../common/http/pagination.js';
 import { MONEY_MESSAGE, MONEY_PATTERN, moneyInput } from '../../common/http/validation.js';
@@ -99,6 +99,28 @@ export class HourlyBookingDto {
   @Min(HOURLY_MIN_HOURS, { message: `An hourly booking is at least ${HOURLY_MIN_HOURS} hours.` })
   @Max(HOURLY_MAX_HOURS, { message: `An hourly booking is at most ${HOURLY_MAX_HOURS} hours.` })
   hours!: number;
+}
+
+// Group details of a group reservation (owner request 2026-12-24: corporate bookings, tour groups, weddings, events, and
+// family groups).
+export class ReservationGroupDto {
+  @ApiProperty({ maxLength: GROUP_LIMITS.nameMax, example: 'Sharma wedding' })
+  @Transform(trimOrNull)
+  @IsString({ message: 'Enter the group name.' })
+  @MinLength(2, { message: 'The group name needs at least 2 characters.' })
+  @MaxLength(GROUP_LIMITS.nameMax, { message: `The group name can be at most ${GROUP_LIMITS.nameMax} characters.` })
+  name!: string;
+
+  @ApiProperty({ enum: GROUP_TYPES })
+  @IsIn(GROUP_TYPES, { message: 'Choose the group type.' })
+  type!: GroupType;
+
+  @ApiPropertyOptional({ maxLength: GROUP_LIMITS.companyMax, description: 'Company or organisation' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(GROUP_LIMITS.companyMax, { message: `The company name can be at most ${GROUP_LIMITS.companyMax} characters.` })
+  company?: string | null;
 }
 
 // Fields shared by create and edit.
@@ -196,6 +218,12 @@ export class CreateReservationDto extends ReservationFieldsDto {
   @ValidateNested()
   @Type(() => AdvancePaymentDto)
   advance?: AdvancePaymentDto;
+
+  @ApiPropertyOptional({ type: ReservationGroupDto, description: 'Group details: makes this a group reservation (two or more rooms). Leave out for a single reservation (one room).' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ReservationGroupDto)
+  group?: ReservationGroupDto;
 }
 
 // Edit: the full set of stay details (dates, occupancy, rooms) plus an optional guest change.
@@ -204,6 +232,12 @@ export class UpdateReservationDto extends ReservationFieldsDto {
   @IsOptional()
   @IsUUID()
   guestId?: string;
+
+  @ApiPropertyOptional({ type: ReservationGroupDto, description: 'New group details of a group reservation (ignored for a single reservation)' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ReservationGroupDto)
+  group?: ReservationGroupDto;
 }
 
 // Cancellation with a required reason.

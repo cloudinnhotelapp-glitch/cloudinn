@@ -360,7 +360,7 @@ function PreviewDialog({
         event.preventDefault();
         onClose();
       }}
-      className="ui-drawer w-full max-w-4xl overflow-hidden border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
+      className="ui-drawer w-full max-w-lg overflow-hidden border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
     >
       <div className="flex h-full flex-col">
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 p-5 dark:border-slate-800">

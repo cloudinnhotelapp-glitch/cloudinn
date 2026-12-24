@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import {
   BOOKING_SOURCE_LABELS,
+  GROUP_TYPE_LABELS,
   RESERVATION_STATUS_LABELS,
   RESERVATION_STATUSES,
   type Paginated,
@@ -28,6 +29,7 @@ import {
 import { DataTable } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { compactInputClass, searchInputClass } from '@/components/ui/fields';
+import { DateRangeField } from '@/components/ui/date-range-field';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
 import { Pagination } from '@/components/ui/pagination';
@@ -194,14 +196,21 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
             </select>
           </div>
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
-            <label htmlFor={`${page_.id}-from`} className="text-xs font-semibold text-slate-500">
-              From
-            </label>
-            <input id={`${page_.id}-from`} type="date" className={`${compactInputClass} min-w-0 flex-1 pr-4!`} value={from} onChange={(e) => filter(setFrom)(e.target.value)} />
-            <label htmlFor={`${page_.id}-to`} className="text-xs font-semibold text-slate-500">
-              To
-            </label>
-            <input id={`${page_.id}-to`} type="date" className={`${compactInputClass} min-w-0 flex-1 pr-4!`} value={to} onChange={(e) => filter(setTo)(e.target.value)} />
+            {/* One date range field (owner request 2026-12-23; separate From / To dates before). */}
+            <DateRangeField
+              idBase={page_.id}
+              label="Dates"
+              inlineLabel
+              value={{ from, to }}
+              onChange={(range) => {
+                setFrom(range.from);
+                setTo(range.to);
+                setPage(1);
+              }}
+              clearable
+              className="w-full sm:w-auto"
+              buttonClassName="flex-1 sm:w-[16rem] sm:flex-none"
+            />
           </div>
           <div className="w-full shrink-0 sm:w-40">
             <label htmlFor={`${page_.id}-sort`} className="sr-only">
@@ -311,6 +320,13 @@ export function ReservationsListView({ kind = 'BOOKED' }: { kind?: keyof typeof 
                       <td>
                         <div className="font-medium">{r.guest.fullName}</div>
                         <div className="text-xs text-slate-500">{r.guest.phone ?? '—'}</div>
+                        {/* Group reservations are marked with the group's name and type (owner request 2026-12-24). */}
+                        {r.group && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-700 dark:bg-violet-950/50 dark:text-violet-300 mt-1" data-testid="group-badge" title={`${GROUP_TYPE_LABELS[r.group.type]} group`}>
+                            <Icon name="groups" className="h-3.5 w-3.5" />
+                            {r.group.name}
+                          </span>
+                        )}
                       </td>
                       <td>
                         <div className="font-medium">{r.rooms.map((room) => room.roomNumber).join(', ')}</div>

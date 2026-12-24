@@ -16,6 +16,9 @@ import {
   type AccountRole,
   type Paginated,
   type Permission,
+  GROUP_LIMITS,
+  type GroupType,
+  type ReservationGroup,
   type ReservationDetail,
   type ReservationHistoryEntry,
   type ReservationListItem,
@@ -218,6 +221,7 @@ export class ReservationsService {
   // Creates a reservation (and, when asked, the guest and an advance payment) in one transaction.
   async create(access: ReservationAccess, dto: CreateReservationDto, actor: AuditActor): Promise<ReservationDetail> {
     if (Boolean(dto.guestId) === Boolean(dto.guest)) throw new BadRequestException(['Choose an existing guest or enter a new guest (one of the two).']);
+    assertRoomCount(Boolean(dto.group), dto.rooms.length);
     if (dto.advance) {
       requirePermission(access, 'payments.record', 'You do not have permission to record payments.');
       assertPositive(dto.advance.amount, 'The advance amount must be more than 0. Leave the advance out when nothing was received.');
@@ -265,6 +269,9 @@ export class ReservationsService {
             children: dto.children ?? 0,
             source: dto.source ?? null,
             notes: dto.notes ?? null,
+            groupName: dto.group?.name ?? null,
+            groupType: dto.group?.type ?? null,
+            groupCompany: dto.group?.company ?? null,
             createdByUserId: actor.businessUserId!,
           },
         });
@@ -338,6 +345,9 @@ export class ReservationsService {
     const checkOutDate = plan ? plan.checkOutDate : dto.checkOutDate;
     assertStayDates(dto.checkInDate, checkOutDate, today, dto.checkInDate === before.checkInDate);
     if (new Set(dto.rooms.map((r) => r.roomId)).size !== dto.rooms.length) throw new BadRequestException(['Each room can be chosen only once.']);
+    // A group stays a group and a single reservation stays single; older single reservations with several rooms keep them.
+    const isGroup = existing.groupName !== null;
+    assertRoomCount(isGroup, dto.rooms.length, Math.max(1, existing.rooms.length));
 
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -404,6 +414,9 @@ export class ReservationsService {
           children: dto.children ?? 0,
           source: dto.source ?? null,
           notes: dto.notes ?? null,
+          groupName: isGroup && dto.group ? dto.group.name : existing.groupName,
+          groupType: isGroup && dto.group ? dto.group.type : existing.groupType,
+          groupCompany: isGroup && dto.group ? (dto.group.company ?? null) : existing.groupCompany,
         };
         const prior = {
           guestId: existing.guestId,
@@ -414,6 +427,9 @@ export class ReservationsService {
           children: existing.children,
           source: existing.source,
           notes: existing.notes,
+          groupName: existing.groupName,
+          groupType: existing.groupType,
+          groupCompany: existing.groupCompany,
         };
         const fields = (Object.keys(next) as (keyof typeof next)[]).filter((key) => next[key] !== prior[key]);
         const all = [...fields, ...(roomsChanged ? ['rooms'] : []), ...(ratesChanged ? ['rates'] : []), ...(hoursChanged ? ['hours'] : [])];
@@ -431,6 +447,9 @@ export class ReservationsService {
             children: next.children,
             source: next.source,
             notes: next.notes,
+            groupName: next.groupName,
+            groupType: next.groupType,
+            groupCompany: next.groupCompany,
           },
         });
         await this.audit.record(
@@ -841,10 +860,23 @@ function toListItem(row: ListRow): ReservationListItem {
     source: row.source as BookingSource | null,
     guestType: row.guestType as GuestType | null,
     guestTypeName: row.guestTypeName,
+    group: groupOf(row),
     estimate: estimate(billableRooms(row.rooms), nightsBetween(checkInDate, checkOutDate), row.location.taxRatePercent, paidOf(row.payments), row.location.currencyCode),
     createdAt: row.createdAt.toISOString(),
     hourly: hourlyOf(row.rooms),
   };
+}
+
+// A single reservation holds one room; a group reservation two or more (owner request 2026-12-24). `allowed` lets an
+// older single reservation keep the rooms it already has.
+function assertRoomCount(group: boolean, count: number, allowed = 1): void {
+  if (group && count < GROUP_LIMITS.minRooms) throw new BadRequestException(['A group reservation needs at least two rooms. Use Single Reservation for one room.']);
+  if (!group && count > allowed) throw new BadRequestException(['A single reservation is for one room. Use Group Reservation to book more rooms.']);
+}
+
+// The group details of a group reservation, or null for a single reservation.
+function groupOf(row: { groupName: string | null; groupType: string | null; groupCompany: string | null }): ReservationGroup | null {
+  return row.groupName ? { name: row.groupName, type: (row.groupType ?? 'OTHER') as GroupType, company: row.groupCompany } : null;
 }
 
 // Converts a detail row into the detail response, including what the current user may do.
@@ -903,6 +935,7 @@ function toDetail(row: DetailRow, access: ReservationAccess, history: Reservatio
     source: row.source as BookingSource | null,
     guestType: row.guestType as GuestType | null,
     guestTypeName: row.guestTypeName,
+    group: groupOf(row),
     notes: row.notes,
     hourly: hourlyOf(row.rooms),
     estimate: estimate(billableRooms(row.rooms), nights, row.location.taxRatePercent, paidOf(row.payments), row.location.currencyCode),

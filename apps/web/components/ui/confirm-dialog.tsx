@@ -15,8 +15,8 @@ import { Button } from './button';
 import { FormErrors } from './fields';
 import { Icon, type IconName } from './icons';
 
-// Dialog widths (reference: max-w-md for confirmations, wider for forms).
-const SIZES = { md: 'max-w-md', lg: 'max-w-xl', xl: 'max-w-3xl', full: 'max-w-[1000px]' } as const;
+// Dialog widths (reference: max-w-md for confirmations, wider for forms). "narrow" (512px) is the location confirm side popup (owner request 2026-12-23 "reduce side popup width little bit").
+const SIZES = { md: 'max-w-md', narrow: 'max-w-lg', lg: 'max-w-xl', xl: 'max-w-3xl', full: 'max-w-[1000px]' } as const;
 
 // Props: visibility, texts, optional extra content (such as a reason field), and the confirm/cancel callbacks.
 export interface ConfirmDialogProps {
@@ -89,7 +89,10 @@ export function ConfirmDialog({ open, title, description, confirmLabel, tone = '
     onClose();
   }
 
-  const width = SIZES[size ?? (danger ? 'md' : 'lg')];
+  // Every right side popup is 512px wide (owner request 2026-12-23 "all right side popup width reduce same width as
+  // this", the Confirm the location popup); only the ID proof print layout (size full, an A4 preview) stays wide.
+  // Centred danger confirmations keep their own width.
+  const width = danger ? SIZES[size ?? 'md'] : size === 'full' ? SIZES.full : SIZES.narrow;
   return (
     <dialog
       ref={ref}

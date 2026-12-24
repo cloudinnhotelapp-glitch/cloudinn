@@ -10,6 +10,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { CALENDAR_MAX_DAYS, type CalendarBooking, type CalendarRoom, type ReservationCalendar } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { compactInputClass } from '@/components/ui/fields';
+import { DateRangeField } from '@/components/ui/date-range-field';
 import { Icon } from '@/components/ui/icons';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
@@ -139,18 +140,24 @@ function AvailabilityStatus({ today }: { today: string }) {
             ))}
           </fieldset>
           <div className="flex flex-wrap items-end gap-3">
-            <div>
-              <label htmlFor="availability-from" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                {form.mode === 'byDate' ? 'From date' : 'Select date'}
-              </label>
-              <input id="availability-from" type="date" min={today} className={`${compactInputClass} w-44 pr-4!`} value={form.from} onChange={(e) => setForm((current) => ({ ...current, from: e.target.value }))} />
-            </div>
-            {form.mode === 'byDate' && (
+            {form.mode === 'byDate' ? (
+              // One date range field (owner request 2026-12-23; separate From / To dates before).
+              <DateRangeField
+                idBase="availability"
+                label="Dates"
+                fromLabel="From date"
+                toLabel="To date"
+                value={{ from: form.from, to: form.to }}
+                min={today}
+                onChange={(range) => setForm((current) => ({ ...current, from: range.from, to: range.to }))}
+                buttonClassName="w-[17rem]"
+              />
+            ) : (
               <div>
-                <label htmlFor="availability-to" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  To date
+                <label htmlFor="availability-from" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Select date
                 </label>
-                <input id="availability-to" type="date" min={form.from || today} className={`${compactInputClass} w-44 pr-4!`} value={form.to} onChange={(e) => setForm((current) => ({ ...current, to: e.target.value }))} />
+                <input id="availability-from" type="date" min={today} className={`${compactInputClass} w-44 pr-4!`} value={form.from} onChange={(e) => setForm((current) => ({ ...current, from: e.target.value }))} />
               </div>
             )}
             <Button type="submit" busy={data.loading && Boolean(cal)}>

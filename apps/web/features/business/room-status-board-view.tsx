@@ -677,7 +677,9 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
     </>
   );
   // The button covers the whole card (after:inset-0); the action below sits above it.
-  const mainClass = "after:absolute after:inset-0 after:content-[''] block w-full flex-1 cursor-pointer border-0 bg-transparent px-3 pb-2 pt-3.5 text-start no-underline";
+  // A little taller (owner request 2026-12-23 "add little height to these boxes"): 4px more space above, below the text, and
+  // below the button.
+  const mainClass = "after:absolute after:inset-0 after:content-[''] block w-full flex-1 cursor-pointer border-0 bg-transparent px-3 pb-3 pt-4 text-start no-underline";
   const hasAction =
     checkInHere ||
     (row.boardStatus === 'OCCUPIED' && Boolean(row.stay) && abilities.checkInOut) ||
@@ -693,7 +695,7 @@ function RoomCard({ row, timezone, abilities, onOpen, onClean }: { row: RoomBoar
         {body}
       </CardMain>
       {hasAction && (
-      <div className="pointer-events-none relative z-[1] flex items-center gap-1.5 px-3 pb-3 *:pointer-events-auto max-sm:flex-col max-sm:items-stretch">
+      <div className="pointer-events-none relative z-[1] flex items-center gap-1.5 px-3 pb-4 *:pointer-events-auto max-sm:flex-col max-sm:items-stretch">
         {checkInHere && (
           <Link onClick={(e) => checkInClick(e)} href={`/check-in/walk-in?roomId=${row.id}`} className={`${ACTION_CLASS} ${look.action}`}>
             <Icon name="key" className="h-4 w-4" />
@@ -770,7 +772,7 @@ function RoomDetailsDialog({ row, timezone, abilities, onClose, onClean, onChang
         event.preventDefault();
         onClose();
       }}
-      className="ui-drawer w-full max-w-xl overflow-hidden border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
+      className="ui-drawer w-full max-w-lg overflow-hidden border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
     >
       {row && style && (
         <div className="flex h-full flex-col">

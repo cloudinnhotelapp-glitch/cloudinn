@@ -8,8 +8,9 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import type { CheckedOutStay, Paginated } from '@hms/shared';
 import { Button } from '@/components/ui/button';
-import { compactInputClass, searchInputClass } from '@/components/ui/fields';
+import { searchInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
+import { DateRangeField } from '@/components/ui/date-range-field';
 import { RowActions, type RowAction } from '@/components/ui/row-actions';
 import { DEFAULT_PAGE_SIZE, Pagination } from '@/components/ui/pagination';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
@@ -80,19 +81,8 @@ export function CheckOutListView() {
             Search
           </Button>
           <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto" role="group" aria-label="Check-out date">
-            <label htmlFor="checked-out-from" className="text-xs font-semibold text-slate-500">
-              From
-            </label>
-            <input id="checked-out-from" type="date" className={`${compactInputClass} min-w-0 flex-1 pr-4!`} max={wholeDate(to) || undefined} value={from} onChange={(e) => changeDates(e.target.value, to)} />
-            <label htmlFor="checked-out-to" className="text-xs font-semibold text-slate-500">
-              To
-            </label>
-            <input id="checked-out-to" type="date" className={`${compactInputClass} min-w-0 flex-1 pr-4!`} min={wholeDate(from) || undefined} value={to} onChange={(e) => changeDates(from, e.target.value)} />
-            {(from || to) && (
-              <Button variant="ghost" size="sm" onClick={() => changeDates('', '')}>
-                Clear dates
-              </Button>
-            )}
+            {/* One date range field (owner request 2026-12-23; separate From / To dates before); Clear dates is in its popup. */}
+            <DateRangeField idBase="checked-out" label="Check-out date" inlineLabel value={{ from, to }} onChange={(range) => changeDates(range.from, range.to)} clearable placeholder="Any date" align="end" className="w-full sm:w-auto" buttonClassName="flex-1 sm:w-[16rem] sm:flex-none" />
           </div>
         </form>
 

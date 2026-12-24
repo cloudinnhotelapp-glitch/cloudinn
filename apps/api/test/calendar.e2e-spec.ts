@@ -56,7 +56,7 @@ describe('Reservation calendar (e2e)', () => {
 
   // Books rooms through the API.
   async function reserve(rooms: string[], start: number, end: number, extra: object = {}) {
-    const response = await as('MANAGER').post('/reservations', { guestId: await guest(), checkInDate: d(start), checkOutDate: d(end), adults: 1, rooms: rooms.map((roomId) => ({ roomId })), ...extra });
+    const response = await as('MANAGER').post('/reservations', { guestId: await guest(), checkInDate: d(start), checkOutDate: d(end), adults: 1, rooms: rooms.map((roomId) => ({ roomId })), ...(rooms.length > 1 ? { group: { name: 'Test group', type: 'FAMILY' } } : {}), ...extra });
     expect(response.status, JSON.stringify(response.body)).toBe(201);
     return response.body as { id: string; reservationNumber: string; rooms: { id: string; roomId: string }[] };
   }

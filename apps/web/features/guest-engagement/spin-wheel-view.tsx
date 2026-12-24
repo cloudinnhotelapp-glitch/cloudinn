@@ -30,6 +30,7 @@ import {
   type SpinWheelRewardRow,
   type SpinWheelView,
 } from '@hms/shared';
+import { DateRangeField } from '@/components/ui/date-range-field';
 import { DataTable } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -561,12 +562,17 @@ function ReportTab({ today }: { today: string }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="ui-card flex flex-wrap items-end gap-3 p-4">
-        <Field id="report-from" label="From">
-          <input id="report-from" type="date" className={inputClass} value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
-        </Field>
-        <Field id="report-to" label="To">
-          <input id="report-to" type="date" className={inputClass} value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
-        </Field>
+        {/* One date range field (owner request 2026-12-23; separate From / To dates before). */}
+        <DateRangeField
+          idBase="report"
+          label="Dates"
+          value={{ from, to }}
+          onChange={(range) => {
+            setFrom(range.from);
+            setTo(range.to);
+          }}
+          buttonClassName="w-[17rem] py-2.5!"
+        />
         {data && (
           <Button variant="secondary" onClick={() => downloadCsv(data)}>
             <Icon name="download" className="h-[18px] w-[18px]" />

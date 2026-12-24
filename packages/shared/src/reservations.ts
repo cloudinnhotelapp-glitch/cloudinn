@@ -44,6 +44,32 @@ export const BOOKING_SOURCE_LABELS: Readonly<Record<BookingSource, string>> = {
   OTHER: 'Other',
 };
 
+// Group reservations (owner request 2026-12-24): a separate booking for corporate bookings, tour groups, weddings, events,
+// and family groups, with two or more rooms; a single reservation holds one room.
+export const GROUP_TYPES = ['CORPORATE', 'TOUR', 'WEDDING', 'EVENT', 'FAMILY', 'OTHER'] as const;
+export type GroupType = (typeof GROUP_TYPES)[number];
+
+// Display labels for group types.
+export const GROUP_TYPE_LABELS: Readonly<Record<GroupType, string>> = {
+  CORPORATE: 'Corporate',
+  TOUR: 'Tour group',
+  WEDDING: 'Wedding',
+  EVENT: 'Event',
+  FAMILY: 'Family',
+  OTHER: 'Other',
+};
+
+// Limits of the group details.
+export const GROUP_LIMITS = { nameMax: 120, companyMax: 120, minRooms: 2 } as const;
+
+// The group details of a group reservation.
+export interface ReservationGroup {
+  name: string;
+  type: GroupType;
+  /** Company or organisation, when given. */
+  company: string | null;
+}
+
 // Who the guest came through (owner request 2026-12-18, chosen at check-in): direct, a travel agency or booking channel,
 // an agent or guide, or a company. Separate from the booking source (walk-ins keep the source "Walk-in").
 export const GUEST_TYPES = ['DIRECT', 'TRAVEL_AGENCY', 'AGENT', 'COMPANY'] as const;
@@ -131,6 +157,8 @@ export interface ReservationListItem {
   guestType: GuestType | null;
   /** The agency, agent, or company name, when given. */
   guestTypeName: string | null;
+  /** Group details of a group reservation (owner request 2026-12-24); null for a single reservation. */
+  group: ReservationGroup | null;
   estimate: ReservationEstimate;
   createdAt: string;
   /** An hourly booking (owner request 2026-12-10): its hours and exact start and end; null for a nightly booking. */

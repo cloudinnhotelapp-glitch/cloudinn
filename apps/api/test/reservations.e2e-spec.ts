@@ -96,6 +96,7 @@ describe('Reservations (e2e)', () => {
     const response = await as('MANAGER')
       .post('/reservations', {
         ...booking(guestId, [roomA, roomB], 10, 12),
+        group: { name: 'Kumar family', type: 'FAMILY' },
         rooms: [{ roomId: roomA, extraBeds: 1 }, { roomId: roomB }],
         adults: 3,
         children: 1,
@@ -108,7 +109,7 @@ describe('Reservations (e2e)', () => {
       .expect(201);
     const body = response.body;
     expect(body.reservationNumber).toMatch(/^L1[A-Z0-9]{8}-R[1-9]\d*$/);
-    expect(body).toMatchObject({ status: 'CONFIRMED', checkInTime: '14:00', checkOutTime: '11:00', adults: 3, children: 1, source: 'PHONE', notes: 'Late arrival' });
+    expect(body).toMatchObject({ status: 'CONFIRMED', checkInTime: '14:00', checkOutTime: '11:00', adults: 3, children: 1, source: 'PHONE', notes: 'Late arrival', group: { name: 'Kumar family', type: 'FAMILY', company: null } });
     expect(body.rooms.map((r: { roomNumber: string; amount: string }) => [r.roomNumber, r.amount])).toEqual([
       ['101', '7000.00'],
       ['102', '6000.00'],
@@ -254,6 +255,40 @@ describe('Reservations (e2e)', () => {
   });
 
   // Proves edits recheck availability, reassign rooms, keep agreed rates, and are audited with room and date changes.
+  // Proves a single reservation holds one room and a group reservation two or more (owner request 2026-12-24), with the
+  // group's name, type, and company saved, returned, listed, and editable; single reservations have no group.
+  it('keeps single reservations to one room and groups to two or more', async () => {
+    const single = booking(await guest(), [roomA, roomB], 170, 171);
+    const tooMany = await as('MANAGER').post('/reservations', single).expect(400);
+    expect(tooMany.body.message).toContain('A single reservation is for one room. Use Group Reservation to book more rooms.');
+    const one = await as('MANAGER').post('/reservations', booking(await guest(), [roomA], 170, 171)).expect(201);
+    expect(one.body.group).toBeNull();
+
+    const group = { name: 'Infosys offsite', type: 'CORPORATE', company: 'Infosys Ltd' };
+    const tooFew = await as('MANAGER').post('/reservations', { ...booking(await guest(), [roomB], 172, 173), group }).expect(400);
+    expect(tooFew.body.message).toContain('A group reservation needs at least two rooms. Use Single Reservation for one room.');
+    const badType = await as('MANAGER').post('/reservations', { ...booking(await guest(), [roomA, roomB], 172, 173), group: { name: 'X', type: 'PARTY' } }).expect(400);
+    // Nested messages carry the field path, as for the new guest's details.
+    expect(JSON.stringify(badType.body.message)).toContain('The group name needs at least 2 characters.');
+    expect(JSON.stringify(badType.body.message)).toContain('Choose the group type.');
+
+    const made = await as('MANAGER').post('/reservations', { ...booking(await guest(), [roomA, roomB], 172, 173), group }).expect(201);
+    expect(made.body.group).toEqual(group);
+    const listed = await as('MANAGER').get('/reservations').query({ search: made.body.reservationNumber }).expect(200);
+    expect(listed.body.items[0].group).toEqual(group);
+
+    // Editing: a group stays two or more rooms and its details can change; a single reservation cannot gain a room.
+    const base = { checkInDate: d(172), checkOutDate: d(173), adults: 1 };
+    await as('MANAGER').patch(`/reservations/${made.body.id}`, { ...base, rooms: [{ roomId: roomA }] }).expect(400);
+    const renamed = await as('MANAGER').patch(`/reservations/${made.body.id}`, { ...base, rooms: [{ roomId: roomA }, { roomId: roomB }], group: { name: 'Infosys offsite 2027', type: 'EVENT' } }).expect(200);
+    expect(renamed.body.group).toEqual({ name: 'Infosys offsite 2027', type: 'EVENT', company: null });
+    const grow = await as('MANAGER').patch(`/reservations/${one.body.id}`, { checkInDate: d(170), checkOutDate: d(171), adults: 1, rooms: [{ roomId: roomA }, { roomId: roomB }] }).expect(400);
+    expect(grow.body.message).toContain('A single reservation is for one room. Use Group Reservation to book more rooms.');
+    // A group detail sent for a single reservation is ignored: it stays single.
+    const still = await as('MANAGER').patch(`/reservations/${one.body.id}`, { checkInDate: d(170), checkOutDate: d(171), adults: 1, rooms: [{ roomId: roomA }], group }).expect(200);
+    expect(still.body.group).toBeNull();
+  });
+
   it('edits a reservation and reassigns rooms after rechecking availability', async () => {
     const guestId = await guest();
     const made = await as('RECEPTIONIST').post('/reservations', booking(guestId, [roomA], 90, 92)).expect(201);

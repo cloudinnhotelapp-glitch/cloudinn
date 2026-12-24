@@ -6,7 +6,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { BOOKING_SOURCE_LABELS, GUEST_TYPE_LABELS, PAYMENT_ENTRY_TYPE_LABELS, PAYMENT_METHOD_LABELS, RESERVATION_STATUS_LABELS, type ReservationDetail, type ReservationRoomDetail, formatClock } from '@hms/shared';
+import { BOOKING_SOURCE_LABELS, GROUP_TYPE_LABELS, GUEST_TYPE_LABELS, PAYMENT_ENTRY_TYPE_LABELS, PAYMENT_METHOD_LABELS, RESERVATION_STATUS_LABELS, type ReservationDetail, type ReservationRoomDetail, formatClock } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
@@ -85,6 +85,12 @@ export function ReservationDetailView({ from }: { from?: 'check-in' } = {}) {
                 : r.reservationNumber}
             </h1>
             <StatusBadge status={r.status} label={RESERVATION_STATUS_LABELS[r.status]} />
+            {r.group && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-700 dark:bg-violet-950/50 dark:text-violet-300" data-testid="group-badge">
+                <Icon name="groups" className="h-3.5 w-3.5" />
+                Group reservation
+              </span>
+            )}
           </div>
           <p className="m-0 text-sm text-slate-500">
             {r.location.name} · Created by {r.createdBy.name} on {formatDateTime(r.createdAt)}
@@ -151,7 +157,16 @@ export function ReservationDetailView({ from }: { from?: 'check-in' } = {}) {
       )}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Card title="Guest">
+        {/* Group reservations show the group first (owner request 2026-12-24); the guest is the group leader. */}
+        {r.group && (
+          <Card title="Group">
+            <Item label="Group name">{r.group.name}</Item>
+            <Item label="Group type">{GROUP_TYPE_LABELS[r.group.type]}</Item>
+            <Item label="Company / organisation">{r.group.company ?? '—'}</Item>
+            <Item label="Rooms">{r.rooms.length}</Item>
+          </Card>
+        )}
+        <Card title={r.group ? 'Group leader' : 'Guest'}>
           <Item label="Name">
             <Link href={`/guests/${r.guest.id}`} className="underline-offset-2 hover:underline">
               {r.guest.fullName}

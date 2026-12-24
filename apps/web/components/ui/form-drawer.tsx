@@ -7,8 +7,9 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Icon } from './icons';
 
-// Panel widths, like the popups.
-const SIZES = { md: 'max-w-md', lg: 'max-w-xl', xl: 'max-w-3xl' } as const;
+// Panel widths: every right side popup is 512px wide (owner request 2026-12-23 "all right side popup width reduce same
+// width as this"); the sizes are kept so callers need no change.
+const SIZES = { md: 'max-w-lg', lg: 'max-w-lg', xl: 'max-w-lg' } as const;
 
 export interface FormDrawerProps {
   open: boolean;

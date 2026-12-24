@@ -9,8 +9,23 @@ import { useNotify } from '@/components/ui/notifications';
 import { SendOnWhatsApp } from '@/components/whatsapp/send-on-whatsapp';
 import { apiRequest } from '@/lib/api-client';
 
-// The button and its popup. `today` is the hotel's day ("YYYY-MM-DD"), for the next reminder date.
-export function EnquiryWhatsAppButton({ enquiry, hotel, today, onDone }: { enquiry: EnquiryView; hotel: { name: string; phone: string | null; currencyCode?: string }; today: string; onDone: () => void }) {
+// The button and its popup. `today` is the hotel's day ("YYYY-MM-DD"), for the next reminder date. `openNow` shows only
+// the popup, opened straight away (right after a new enquiry is saved, owner request 2026-12-24).
+export function EnquiryWhatsAppButton({
+  enquiry,
+  hotel,
+  today,
+  onDone,
+  openNow = false,
+  onClose,
+}: {
+  enquiry: EnquiryView;
+  hotel: { name: string; phone: string | null; currencyCode?: string };
+  today: string;
+  onDone: () => void;
+  openNow?: boolean;
+  onClose?: () => void;
+}) {
   const uid = useId();
   const notify = useNotify();
   const [again, setAgain] = useState(false);
@@ -25,7 +40,12 @@ export function EnquiryWhatsAppButton({ enquiry, hotel, today, onDone }: { enqui
       message={enquiryFollowUpMessage(enquiry, hotel)}
       idPrefix={`${uid}-phone`}
       messageTestId="enquiry-whatsapp-message"
-      onClose={() => setAgain(false)}
+      initiallyOpen={openNow}
+      noButton={openNow}
+      onClose={() => {
+        setAgain(false);
+        onClose?.();
+      }}
       onOpened={async () => {
         await apiRequest('POST', `/enquiries/${enquiry.id}/follow-up`, { body: { remindAgainOn: again ? next : null } });
         notify(again ? `Follow-up recorded for ${enquiry.customerName}. Next reminder in ${ENQUIRY_REMINDER_DAYS} days.` : `Follow-up recorded for ${enquiry.customerName}.`);

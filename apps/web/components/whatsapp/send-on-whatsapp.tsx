@@ -33,6 +33,8 @@ export interface SendOnWhatsAppProps {
   messageTestId: string;
   /** Opens the popup straight away (the bill right after checkout). */
   initiallyOpen?: boolean;
+  /** Shows only the popup, without its button (opened straight away, for example right after saving an enquiry). */
+  noButton?: boolean;
   onClose?: () => void;
   /** Extra choices shown above the message (the bill's Google review consent). */
   children?: ReactNode;
@@ -47,7 +49,7 @@ export interface SendOnWhatsAppProps {
 }
 
 // The button and its popup.
-export function SendOnWhatsApp({ label, guestName, phone: initialPhone, message, idPrefix, messageTestId, initiallyOpen = false, onClose, children, buttonSize, buttonLabel, onOpened, picture }: SendOnWhatsAppProps) {
+export function SendOnWhatsApp({ label, guestName, phone: initialPhone, message, idPrefix, messageTestId, initiallyOpen = false, noButton = false, onClose, children, buttonSize, buttonLabel, onOpened, picture }: SendOnWhatsAppProps) {
   const [open, setOpen] = useState(initiallyOpen);
   // A saved number without a country code gets the picker's default (+91), so what is shown is what is checked and sent.
   const [phone, setPhone] = useState(() => withCountryCode(initialPhone));
@@ -64,9 +66,11 @@ export function SendOnWhatsApp({ label, guestName, phone: initialPhone, message,
 
   return (
     <>
-      <Button variant="whatsapp" size={buttonSize} aria-label={buttonLabel} onClick={() => setOpen(true)}>
-        {label}
-      </Button>
+      {!noButton && (
+        <Button variant="whatsapp" size={buttonSize} aria-label={buttonLabel} onClick={() => setOpen(true)}>
+          {label}
+        </Button>
+      )}
       <ConfirmDialog
         open={open}
         size="lg"

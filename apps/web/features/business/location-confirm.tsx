@@ -67,8 +67,9 @@ export function LocationCheck({ action, onChoosingOther }: LocationCheckProps) {
     }
   }
 
+  // 24px between the location box and the change dropdown (owner request 2026-12-23 "add spaces").
   return (
-    <div data-testid="location-check" className="flex flex-col gap-3">
+    <div data-testid="location-check" className="flex flex-col gap-6">
       <div className="flex items-center gap-3 rounded-xl border-2 border-brand-200 bg-brand-50 p-4 dark:border-brand-800 dark:bg-brand-950/40">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-brand-600 dark:bg-slate-900 dark:text-brand-300">
           <Icon name="mapPin" className="h-5 w-5" />
@@ -140,7 +141,7 @@ export function useLocationConfirm({ action, confirmLabel }: { action: string; c
   }
 
   const dialog = (
-    <ConfirmDialog open={open} size="lg" title={t('Confirm the location')} confirmLabel={several && active ? t('{action} at {name}', { action: t(confirmLabel), name: active.name }) : t(confirmLabel)} confirmDisabled={choosingOther} onClose={() => finish(false)} onConfirm={async () => finish(true)}>
+    <ConfirmDialog open={open} size="narrow" title={t('Confirm the location')} confirmLabel={several && active ? t('{action} at {name}', { action: t(confirmLabel), name: active.name }) : t(confirmLabel)} confirmDisabled={choosingOther} onClose={() => finish(false)} onConfirm={async () => finish(true)}>
       {/* Kept while the popup slides away, so its buttons do not jump up as it closes (owner report 2026-12-22). */}
       {opening > 0 && <LocationCheck key={opening} action={action} onChoosingOther={setChoosingOther} />}
     </ConfirmDialog>

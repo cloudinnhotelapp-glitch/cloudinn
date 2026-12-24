@@ -5312,6 +5312,137 @@ Migration applied to local dev and test only, **not Neon** (needs owner approval
 - Tests: `apps/web/e2e/location-switcher.spec.ts` checks header and user menu visible, no sidebar, no menu button, Sign out hidden on desktop; the phone test signs out with the link.
 - Ran location-switcher + session-switch + business + business-ui: 47 passed, 1 failed (`switching › is keyboard accessible`, already failing before; see 596).
 
+### 599. Confirm the location side popup — a little narrower (2026-12-23)
+
+- Owner request "reduce side popup width little bit": the "Confirm the location" side popup is 512px wide (was 576px).
+- `ConfirmDialog` has a new size `narrow` (`max-w-lg`), used only by `apps/web/features/business/location-confirm.tsx`; other side popups keep their width.
+- Test: `apps/web/e2e/location-confirm.spec.ts` checks the popup is 512px wide.
+- Ran location-confirm + reservations + room-dashboard: 20 passed.
+
+### 600. Left sidebar — less right padding so menu names show in full (2026-12-23)
+
+- Owner request "adjust full text reduce left sidebar right padding" ("Spin Wheel Offers" was cut to "Spin Wheel O…").
+- The sidebar's menu list, and the pinned Help group, now have 4px right padding (was 12px); the hover star moved 2px nearer the edge and menu rows reserve 30px for it (was 32px).
+- File: `apps/web/components/layout/sidebar-shell.tsx`.
+- Test: `apps/web/e2e/business-features-invoices.spec.ts` now also checks "Spin Wheel Offers" is among the Pro rows that are shown uncut on one line, with all PRO tags aligned.
+- Ran business-features-invoices + business-ui: 18 passed.
+
+### 601. One date range field instead of From / To dates, site wide (2026-12-23)
+
+- Owner request "change these to one field date range selection instead of from and to date selection site wide where these used".
+- New shared component `apps/web/components/ui/date-range-field.tsx` (`DateRangeField`, no new dependency): one field showing the range ("1 Dec 2026 – 23 Dec 2026", or e.g. "Any date" when empty). Clicking opens a popup with a month calendar (first click = first day, second click = last day; picked backwards they swap; the in-between days are shaded), typed From / To date boxes (keep the old ids `<base>-from` / `<base>-to`, for keyboard use), optional quick ranges, and a Clear button where "all dates" is allowed. Closes on Escape or a click outside.
+- The popup is fixed to the screen (not cut off by cards or tables), opens below the field or above it when there is no room, stays inside the screen, and allows for the app zoom.
+- Used on: Reports and Staff Performance (`features/reports/report-range.tsx`; quick range buttons stay beside it), detailed reports (Revenue, GST statement, Guest rates, Salary report), Check-out list, Reservations and Check-in lists, Room Availability (By Date mode; the single-date mode keeps one date box), Expenses (payouts), Conference hall bookings, Staff Attendance, Spin wheel report, and Super Admin Partner expenses.
+- Not changed: form fields that store a record's own dates (subscription start/end, coupon start/expiry, ad and Google post start/end, reservation check-in/check-out).
+- Tests updated: availability, check-out (field text, popup fully on screen and not covered, Clear dates), reports (typed refusal still works; calendar pick backwards swaps and closes with the range shown).
+- Ran availability, check-in, check-out, conference-hall, partner-expenses, payouts, report-charts, reports, reservations, spin-wheel, staff-features, staff-portal, staff-layout: 106 passed, 1 failed, 3 did not run. The failure was a later room-cleaning step in check-out (room 102 taken by another test running at the same time); check-out alone: 5 passed.
+
+### 602. All right side popups 512px wide (2026-12-23)
+
+- Owner request "all right side popup width reduce same width as this" (the Confirm the location popup, 512px).
+- `ConfirmDialog` (non-danger, right side) and `FormDrawer` are now always `max-w-lg` (512px) whatever size the caller asks for; the only exception is the "Adjust ID proofs" print layout (`size="full"`, an A4 preview). Centred danger confirmations keep their width.
+- The panels with their own drawer class are 512px too: asset documents, room status board side panel, guest documents, inventory (were 576–896px).
+- Not changed: the public hotel website's booking popup (its own design).
+- Files: `apps/web/components/ui/confirm-dialog.tsx`, `apps/web/components/ui/form-drawer.tsx`, `features/assets/asset-documents-dialog.tsx`, `features/business/room-status-board-view.tsx`, `features/guests/guest-documents-panel.tsx`, `features/inventory/inventory-view.tsx`.
+- Test: `apps/web/e2e/guests.spec.ts` checks the Add guest popup (768px before) is 512px.
+- Ran guests, guest-documents, enquiries, assets, inventory, data-transfer, location-confirm, staff-portal, room-reservation, room-dashboard, payouts, check-in: 70 passed.
+- The owner's screenshot still showing From / To boxes is most likely a browser tab that had not reloaded: no From / To date pairs are left in the code (see 601).
+
+### 603. Location popup spacing and white dropdown rows (2026-12-23)
+
+- "add spaces": in the Confirm the location popup there is now 24px (was 12px) between the green location box and the "Not the right location? Change it" dropdown (`features/business/location-confirm.tsx`).
+- "change background color to white": the open dropdown list's rows stay white on hover (were pale green #f2faf6), site wide; the hovered row's text turns green (#2d7d62) so pointing still shows. The chosen row keeps its pale green. Dark mode and the Classic theme are unchanged (`app/globals.css`, `--select-hover`, new `--select-hover-text`).
+- Test: `apps/web/e2e/location-confirm.spec.ts` checks the 24px gap and that the hover colour is white.
+- Ran location-confirm, reservations, room-dashboard, dropdowns: 23 passed.
+
+### 604. Dropdown rows — hover back to pale green, gap between rows, chosen row white (2026-12-23)
+
+- Replaces the white-hover part of 603. "do previous style just add padding btw two shades only": hover is pale green #f2faf6 again (the green hover text was removed), and rows have a 4px gap (`select option + option { margin-top: 4px }`) so two shaded rows never touch.
+- "change to white" / "dropdown box green to white": the chosen row's background is white (was #e2f2e9); it keeps bold green text (#2d7d62). Light theme only; dark mode and Classic unchanged. File: `apps/web/app/globals.css`.
+- Test: `apps/web/e2e/location-confirm.spec.ts` checks the hover colour, the 4px row gap, and the chosen row's white background and green text.
+- Ran location-confirm + dropdowns: 8 passed.
+
+### 605. Sidebar Pro names — more room to spare; dev site cache (2026-12-23)
+
+- The owner still saw "Spin Wheel Offe…" and green chosen dropdown rows on their screen. A browser check of a fresh build showed both right ("Spin Wheel Offers" in full, chosen row white), but the name fitted with 0px to spare, so small font or zoom differences could still cut it.
+- Pro menu rows now use an 8px gap (10px on other rows) and reserve 28px for the hover star (star at the very edge); Pro names now have at least 4px to spare (`components/layout/sidebar-shell.tsx`).
+- Test: `apps/web/e2e/business-features-invoices.spec.ts` also checks every Pro name has at least 4px to spare. Ran business-features-invoices + business-ui: 18 passed.
+- The local dev site (:3000) had been serving old styles because the test builds share `apps/web/.next`; fixed by stopping `dev:web`, deleting `.next/dev` (build output only) and starting it again; checked it now serves the new dropdown colours.
+
+### 606. Account menu — white background (2026-12-23)
+
+- Owner request ("change to previous style", then chose "Menu white"): the account menu that opens from the name chip in the header (Mode, Theme, Zoom, Settings, Change password, Rate CloudMyHotel, Log out) has a white background instead of the sidebar's pale green. Shared by the business app and the Super Admin console; dark mode unchanged.
+- File: `apps/web/components/layout/profile-menu.tsx`. Test: `apps/web/e2e/business-ui.spec.ts` checks the menu background is white.
+- Ran business-ui + super-admin-ui: 28 passed. Dev site restarted with a fresh `.next/dev` afterwards.
+
+### 607. Dropdown chosen row — pale green background again (2026-12-23)
+
+- Owner request "this dropdown selection style change to previous one background": the chosen row of open select lists is pale green #e2f2e9 again (white since 604). Bold green text, pale green hover and the 4px gap between rows (604) stay. File: `apps/web/app/globals.css`.
+- Test: `apps/web/e2e/location-confirm.spec.ts` now expects the pale green chosen row. Ran location-confirm + dropdowns: 8 passed. Dev site restarted with a fresh `.next/dev`; checked it serves the pale green.
+
+### 608. Sidebar PRO tag right after the menu name (2026-12-23)
+
+- Owner request "pro text align after text end no need space btw menu and pro text": each PRO tag now sits 4px after its menu name instead of all tags lining up at the right edge (594). Names stay on one line and in full. File: `apps/web/components/layout/sidebar-shell.tsx` (`PRO_NAME` no longer fills the row).
+- Test: `apps/web/e2e/business-features-invoices.spec.ts` checks each tag is 4px after its name's text, names are uncut on one line, and there are at least 4px free after each tag.
+- Ran business-features-invoices + business-ui: 18 passed. Dev site restarted with a fresh `.next/dev`.
+
+### 609. Room Dashboard tiles — a little taller (2026-12-23)
+
+- Owner request "add little height to these boxes": the room tiles on the Room Dashboard have 4px more space above the room number (16px), below the text (12px) and below the action button (16px). File: `apps/web/features/business/room-status-board-view.tsx`.
+- Test: `apps/web/e2e/room-dashboard.spec.ts` checks the 16px above and below on an occupied tile. Ran room-dashboard: 5 passed. Dev site restarted with a fresh `.next/dev`.
+
+### 610. Room / Group Reservation grid — warn while ticking, block wrong days (2026-12-23)
+
+- Owner: the "same dates" error appeared at the top only after Confirm; chose "Warn while ticking", then "when warning shows with not access to select that warned room" and chose "Block wrong days".
+- Warning: while ticking, problems (rooms with different dates, too many rooms) show in amber just above the Confirm button (`room-reservation-tick-warning`); once Confirm is clicked its errors replace the warning. Confirm still checks everything (nothing ticked, group with one room, etc.).
+- Blocking: a day that would leave a gap or give rooms other dates cannot be ticked — it is faded, not clickable, and its tooltip says why. A room can only tick days next to its ticked days and only untick its first or last ticked day; other rooms can only tick days within the first-ticked room's dates; the first room cannot untick a day other rooms still have. A room that only has part of the first room's dates still gets the warning until it matches.
+- File: `apps/web/features/room-reservation/room-reservation-view.tsx` (`lockReason`, `checkTicks`; the cell takes `locked`).
+- Test: `apps/web/e2e/room-reservation.spec.ts` checks the locked and open days, the live warning before Confirm, and the error after it. Ran room-reservation + reservations: 16 passed. Dev site restarted with a fresh `.next/dev`.
+
+### 611. Reservation grid — no wrong rooms while the warning shows (2026-12-23)
+
+- Owner request "after this warning block selected wrong room" (the first room had grown past the dates other rooms had, and a third room was started).
+- Added to 610's rules: while other rooms are ticked, the first-ticked room's dates are fixed (it cannot add days; untick the other rooms to change them); and a new room cannot be started while any ticked room is still short of the first room's dates ("Finish ticking room N's dates first."). So while the "same dates" warning shows, only the days that finish that room can be ticked.
+- File: `apps/web/features/room-reservation/room-reservation-view.tsx` (`lockReason`).
+- Test: `apps/web/e2e/room-reservation.spec.ts` checks that, with the warning showing, a new room and the first room's extra days are locked, the missing day is open, and after finishing it the warning goes and new rooms open within the dates. Ran room-reservation + reservations: 16 passed. Dev site restarted with a fresh `.next/dev`.
+
+### 612. Reservation grid changes undone (2026-12-24)
+
+Owner request "undo all edits to this page". The Room/Group Reservation page and its test (`room-reservation-view.tsx`, `e2e/room-reservation.spec.ts`) are back to the last commit: the warning while ticking, the blocked days and the blocked wrong room (notes 610 and 611) are removed. Gaps and different dates are again only reported when Confirm is clicked. A backup of the removed changes was kept outside the repo.
+
+### 613. Reservation grid: tick any free days, no gap or same-dates message (2026-12-24)
+
+Owner request "change to tick any free days no need warning meassage". On the Room/Group Reservation page any free days can be ticked, and Confirm no longer shows "tick days next to each other" or "All rooms in one reservation need the same dates". One reservation still has one stay for all its rooms, so Confirm uses the earliest ticked day to the latest for every ticked room; the details popup shows those dates before saving, and a room that is booked on a day in between is still refused when saving. "Tick at least one…", the group's two-room rule and the room limit stay. File: `apps/web/features/room-reservation/room-reservation-view.tsx`. Test: `e2e/room-reservation.spec.ts` ticks 101 days 10 and 12 plus 103 day 11, checks no message shows and the popup reads days 10–13, 3 nights, 2 rooms. Local only; 16 browser tests passed.
+
+### 614. Reservation grid: online rooms locked (2026-12-24)
+
+Owner request "online room disable here for booking". While the business has the Channel Manager feature, rooms in the Online sales pool show on the Room/Group Reservation grid as pale purple "Online room" boxes with no tick box (hover: "sold by online channels; an Admin can move it to Direct in Channel Manager"), and the legend shows "Online room" only when such rooms exist. Booked days in online rooms still show as reserved or checked in. The server already refused front-desk bookings of online rooms; now the grid shows it too. Files: `packages/shared/src/calendar.ts` (`CalendarRoom.online`), `apps/api/src/calendar/calendar.service.ts` (uses `onlineRoomsReserved`), `apps/web/features/room-reservation/room-reservation-view.tsx`. Test: `e2e/channel-manager.spec.ts` checks rooms 101 and 105 are "Online room" with no tick box and room 106 can be ticked. No database change. Local only; 18 browser tests passed (channel-manager, room-reservation, reservations).
+
+### 615. Single reservation = one room; Group reservation = its own booking with group details (2026-12-24)
+
+Owner rule: "A single reservation should allow only ONE room per reservation. If a guest needs multiple rooms, they should use Group Reservation", which is "a separate booking workflow designed for corporate bookings, tour groups, weddings, events and family groups".
+- Database (additive, local dev and test only): migration `20261224100000_reservation_group_details` adds nullable `reservations.groupName` (120), `groupType` (20: CORPORATE, TOUR, WEDDING, EVENT, FAMILY, OTHER), `groupCompany` (120). **Neon not migrated yet: needs the owner's approval before deploying.**
+- Shared: `GROUP_TYPES`, `GROUP_TYPE_LABELS`, `GROUP_LIMITS`, `ReservationGroup`; `ReservationListItem.group` (null for single).
+- API `POST /reservations`: optional `group {name, type, company?}`. Without it only one room ("A single reservation is for one room. Use Group Reservation to book more rooms."); with it two or more ("A group reservation needs at least two rooms…"). `PATCH`: a group stays two or more and its details can change; a single reservation cannot gain rooms (older single reservations with several rooms keep them). Check-in walk-ins, website, channel and import bookings are unchanged.
+- Single Reservation grid: once one room is ticked, other rooms are dimmed and locked (hover says why); bar text "Tick the free days of one room. For more rooms, use Group Reservation."
+- Group Reservation popup: "Group details" box first (Group name*, Group type*, Company / organisation optional), then the group leader.
+- `/reservations/new` and the edit form: single reservations pick one room ("Pick an available room", note with a link to Group Reservation).
+- Reservations list: violet group badge with the group name; reservation page: "Group reservation" badge, a Group card (name, type, company, rooms), guest card titled "Group leader".
+- Tests: API `reservations.e2e-spec.ts` new test for the rules; multi-room bookings in calendar, check-in, check-out, phase6-flows, room-dashboard and reservations API tests now send group details (they book several rooms in one reservation, which is now a group). Browser: room-reservation spec (one room, locks, group details required and shown on the reservation and list), four tests use the new "Pick an available room" label. API e2e: 644 passed / 10 failed before the test updates, then the 6 changed files 55/55 passed; browser 34 passed (enquiries, onboarding, room-reservation, reservations, check-in, location-confirm, channel-manager).
+
+### 616. Enquiry form: room type row widened and aligned (2026-12-24)
+
+Owner request "enquiry form increase room type filed and fix alignment issue". In the 512 px New enquiry popup the room type select was squeezed to about 44 px. Each room type line is now a small box: the room type across the full width with the remove button, then Rooms, Rate / night and Amount on one row with small labels. File: `apps/web/features/enquiries/enquiry-form-dialog.tsx`. Test: `e2e/enquiries.spec.ts` checks the room type is over 75% of the line's width and rooms, rate and amount line up below it. Browser tests passed (see 615 run).
+
+### 617. Enquiries: WhatsApp popup opens right after saving a new enquiry (2026-12-24)
+
+Owner request "after add new enquiry show whatsapp send popup". When a new enquiry is saved, the form closes and "Send to <customer> on WhatsApp" opens straight away, with the customer's number and the prepared enquiry message (same popup as the list's WhatsApp button). Open WhatsApp records the follow-up as before (optionally "Remind me again in 3 days"); Cancel closes it and keeps the 3-day reminder. Editing an enquiry does not open it. Files: `components/whatsapp/send-on-whatsapp.tsx` (new `noButton` option: the popup without its button), `features/enquiries/enquiry-whatsapp.tsx` (`openNow`, `onClose`), `features/enquiries/enquiries-view.tsx`. Test: `e2e/enquiries.spec.ts` checks the popup after saving (number, message, Cancel). Browser tests passed: enquiries 2, and the other WhatsApp popup pages (ad-whatsapp, arrival-reminders, check-out, offers, referrals, spin-wheel, website) 24.
+
+### 618. Neon: group reservation migration applied (owner approval 2026-12-24, "yes")
+
+- Applied with `prisma migrate deploy`: `20261224100000_reservation_group_details` (three nullable columns on `reservations`; additive). It was the only pending migration; this replaces the "Neon not migrated yet" line in note 615.
+- After: 100 migrations, "Database schema is up to date!"; drift check from Neon to `schema.prisma`: empty migration. The code itself is not deployed.
+
 ---
 
 ## 15. Exact next task

@@ -18,6 +18,7 @@ import {
   type SubscriptionCurrency,
   type SubscriptionPaymentMethod,
 } from '@hms/shared';
+import { DateRangeField } from '@/components/ui/date-range-field';
 import { DataTable } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -168,17 +169,21 @@ export function PartnerExpensesView() {
 
       {/* The period for the summary and the list. */}
       <div role="group" aria-label="Period" className="flex flex-wrap items-end gap-3">
-        <Field id="pe-from" label="From">
-          <input id="pe-from" type="date" className={inputClass} value={from} max={to || undefined} onChange={(e) => (setFrom(e.target.value), list.firstPage())} />
-        </Field>
-        <Field id="pe-to" label="To">
-          <input id="pe-to" type="date" className={inputClass} value={to} min={from || undefined} onChange={(e) => (setTo(e.target.value), list.firstPage())} />
-        </Field>
-        {(from || to) && (
-          <Button variant="secondary" onClick={() => (setFrom(''), setTo(''), list.firstPage())}>
-            All dates
-          </Button>
-        )}
+        {/* One date range field (owner request 2026-12-23; separate From / To dates before); "All dates" is in its popup. */}
+        <DateRangeField
+          idBase="pe"
+          label="Dates"
+          value={{ from, to }}
+          onChange={(range) => {
+            setFrom(range.from);
+            setTo(range.to);
+            list.firstPage();
+          }}
+          clearable
+          clearLabel="All dates"
+          placeholder="All dates"
+          buttonClassName="w-[17rem] py-2.5!"
+        />
       </div>
 
       {summary.error ? (

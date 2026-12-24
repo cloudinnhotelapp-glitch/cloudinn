@@ -79,7 +79,7 @@ test.describe.serial('Reservation management', () => {
 
     const rooms = page.getByRole('table', { name: 'Room availability' });
     await expect(rooms.getByRole('row')).not.toHaveCount(0);
-    await page.getByRole('button', { name: 'Pick available rooms' }).click();
+    await page.getByRole('button', { name: 'Pick an available room' }).click();
     const picked = rooms.getByRole('checkbox', { checked: true });
     await expect(picked).toHaveCount(1);
     bookedRoom = ((await picked.getAttribute('aria-label')) ?? '').replace('Room ', '');
@@ -199,7 +199,7 @@ test.describe.serial('Reservation management', () => {
       await page.getByLabel('Reservation no.').fill(own);
       await page.getByLabel('Check-in date').fill(day(start));
       await page.getByLabel('Check-out date').fill(day(start + 1));
-      await page.getByRole('button', { name: 'Pick available rooms' }).click();
+      await page.getByRole('button', { name: 'Pick an available room' }).click();
       await expect(page.getByRole('table', { name: 'Room availability' }).getByRole('checkbox', { checked: true })).toHaveCount(1);
     }
 

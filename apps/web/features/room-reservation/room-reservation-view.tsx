@@ -26,7 +26,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 // The state of one room on one day.
-type CellState = 'past' | 'available' | 'reserved' | 'checkedIn' | 'blocked';
+type CellState = 'past' | 'available' | 'reserved' | 'checkedIn' | 'blocked' | 'online';
 
 // Colours and legend labels of each state (light and dark themes).
 const CELL_STYLES: Record<Exclude<CellState, 'past'>, { label: string; cell: string; swatch: string }> = {
@@ -44,6 +44,12 @@ const CELL_STYLES: Record<Exclude<CellState, 'past'>, { label: string; cell: str
     label: 'Maintenance',
     cell: 'border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200',
     swatch: 'border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/50',
+  },
+  // Rooms kept for online channels cannot be booked here (owner request 2026-12-24 "online room disable here for booking").
+  online: {
+    label: 'Online room',
+    cell: 'cursor-not-allowed border border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300',
+    swatch: 'border border-violet-200 bg-violet-50 dark:border-violet-800 dark:bg-violet-950/40',
   },
 };
 
@@ -96,6 +102,7 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
     const booking = byRoom.get(room.id)?.find((b) => (b.status === 'RESERVED' || b.status === 'CHECKED_IN') && b.startDate <= day && day < b.endDate);
     if (booking) return { state: booking.status === 'CHECKED_IN' ? 'checkedIn' : 'reserved', booking };
     if (room.operationalStatus !== 'ACTIVE') return { state: 'blocked' };
+    if (room.online) return { state: 'online' };
     return { state: 'available' };
   }
 
@@ -115,8 +122,14 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
     });
   }
 
-  // Ticks or unticks one free day of a room.
+  // A single reservation is for one room (owner request 2026-12-24): once a room is ticked, the other rooms are locked
+  // until its days are unticked. Group Reservation takes two or more rooms.
+  const singleRoomId = !group && ticked.size > 0 ? ([...ticked][0]!.split('|')[0] as string) : null;
+  const lockReason = (roomId: string) => (singleRoomId && roomId !== singleRoomId ? 'A single reservation is for one room. Use Group Reservation to book more rooms.' : '');
+
+  // Ticks or unticks one free day of a room (a locked room is left as it is).
   function toggle(roomId: string, day: string) {
+    if (lockReason(roomId)) return;
     setErrors([]);
     setTicked((current) => {
       const next = new Set(current);
@@ -127,7 +140,9 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
     });
   }
 
-  // Checks the ticked days (one unbroken stay, the same dates for every room) and opens the new-reservation form.
+  // Opens the new-reservation form for the ticked rooms. Any free days can be ticked with no gap or same-dates message
+  // (owner request 2026-12-24 "tick any free days no need warning message"): one reservation has one stay for all its
+  // rooms, so it runs from the earliest ticked day to the latest, shown at the top of the popup before saving.
   function confirm() {
     const rooms = new Map<string, string[]>();
     for (const key of ticked) {
@@ -137,16 +152,12 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
     const problems: string[] = [];
     if (rooms.size === 0) problems.push('Tick at least one available day of a room.');
     else if (group && rooms.size < 2) problems.push('A group reservation needs at least two rooms. Tick the same days in another room.');
+    else if (!group && rooms.size > 1) problems.push('A single reservation is for one room. Use Group Reservation to book more rooms.');
     if (rooms.size > RESERVATION_LIMITS.maxRooms) problems.push(`One reservation can hold at most ${RESERVATION_LIMITS.maxRooms} rooms.`);
-    const numberOf = (roomId: string) => cal?.rooms.find((r) => r.id === roomId)?.roomNumber ?? '';
-    for (const [roomId, list] of rooms) {
-      if (list.some((day, i) => i > 0 && addDays(list[i - 1]!, 1) !== day)) problems.push(`Room ${numberOf(roomId)}: tick days next to each other (one stay without gaps).`);
-    }
-    const ranges = new Set([...rooms.values()].map((list) => `${list[0]}|${list.at(-1)}`));
-    if (ranges.size > 1) problems.push('All rooms in one reservation need the same dates. Reserve rooms with different dates separately.');
     setErrors(problems);
     if (problems.length > 0) return;
-    const [first, last] = [...ranges][0]!.split('|') as [string, string];
+    const allDays = [...rooms.values()].flat().sort();
+    const [first, last] = [allDays[0]!, allDays.at(-1)!];
     // Rooms in grid order, so the popup lists them as shown.
     const ordered = (cal?.rooms ?? []).map((r) => r.id).filter((id) => rooms.has(id));
     setStay({ roomIds: ordered, checkInDate: first, checkOutDate: addDays(last, 1) });
@@ -225,7 +236,7 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
 
         {/* No p-0 here: the panel gives each row its side padding, so the legend lines up with the filters and the grid. */}
         <ul aria-label="Legend" className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 border-t border-gray-100 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
-          {Object.values(CELL_STYLES).map((style) => (
+          {Object.entries(CELL_STYLES).filter(([state]) => state !== 'online' || cal?.rooms.some((room) => room.online)).map(([, style]) => (
             <li key={style.label} className="flex items-center gap-2">
               <span className={`inline-block h-4 w-4 rounded ${style.swatch}`} aria-hidden="true" />
               {style.label}
@@ -272,7 +283,7 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
                     </th>
                     {days.map((day) => (
                       <td key={day} className="p-0 align-middle">
-                        <Cell room={room} day={day} cell={cellOf(room, day)} checked={ticked.has(keyOf(room.id, day))} onToggle={() => toggle(room.id, day)} />
+                        <Cell room={room} day={day} cell={cellOf(room, day)} checked={ticked.has(keyOf(room.id, day))} locked={lockReason(room.id)} onToggle={() => toggle(room.id, day)} />
                       </td>
                     ))}
                   </tr>
@@ -298,7 +309,7 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
           ) : group ? (
             'Tick the free days of two or more rooms.'
           ) : (
-            'Tick the free days of one or more rooms.'
+            'Tick the free days of one room. For more rooms, use Group Reservation.'
           )}
         </div>
         <Button onClick={confirm}>
@@ -325,7 +336,7 @@ function RoomReservationGrid({ today, group }: { today: string; group: boolean }
 }
 
 // One room day: a tick box when free, a link to the reservation when booked, or a plain block otherwise.
-function Cell({ room, day, cell, checked, onToggle }: { room: CalendarRoom; day: string; cell: { state: CellState; booking?: CalendarBooking }; checked: boolean; onToggle: () => void }) {
+function Cell({ room, day, cell, checked, locked = '', onToggle }: { room: CalendarRoom; day: string; cell: { state: CellState; booking?: CalendarBooking }; checked: boolean; locked?: string; onToggle: () => void }) {
   // Boxes 2.25rem tall (h-9, owner request 2026-12-14 "use h-9 for small box") and as wide as the day column, with even gaps, the whole month across the panel (owner reference
   // 2026-12-14 "same box size spacing everything").
   const base = 'flex h-9 w-full items-center justify-center rounded-lg text-xs transition-colors';
@@ -343,14 +354,15 @@ function Cell({ room, day, cell, checked, onToggle }: { room: CalendarRoom; day:
       />
     );
   }
-  if (cell.state === 'blocked') return <div className={`${base} ${style.cell}`} title={style.label} aria-label={`${name}: ${style.label}`} />;
+  if (cell.state === 'blocked' || cell.state === 'online') return <div className={`${base} ${style.cell}`} title={cell.state === 'online' ? 'Online room: sold by online channels. An Admin can move it to Direct in Channel Manager.' : style.label} aria-label={`${name}: ${style.label}`} />;
   return (
     <label
-      className={`${base} relative has-focus-visible:ring-2 has-focus-visible:ring-brand-400 ${checked ? 'bg-emerald-500 ring-2 ring-emerald-300 ring-offset-1 dark:ring-offset-slate-900' : style.cell} cursor-pointer`}
-      title={`${name}: available`}
+      className={`${base} relative has-focus-visible:ring-2 has-focus-visible:ring-brand-400 ${checked ? 'bg-emerald-500 ring-2 ring-emerald-300 ring-offset-1 dark:ring-offset-slate-900' : style.cell} ${locked ? 'cursor-not-allowed opacity-35' : 'cursor-pointer'}`}
+      title={locked ? `${name}: ${locked}` : `${name}: available`}
+      data-locked={locked ? 'true' : undefined}
     >
       {/* Invisible tick box covering the whole cell, so the cell itself is the control. */}
-      <input type="checkbox" aria-label={`${name}: available`} className="absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0" checked={checked} onChange={onToggle} />
+      <input type="checkbox" aria-label={`${name}: available`} className={`absolute inset-0 m-0 h-full w-full opacity-0 ${locked ? 'cursor-not-allowed' : 'cursor-pointer'}`} checked={checked} disabled={Boolean(locked)} onChange={onToggle} />
       {checked && <Icon name="check" className="h-4 w-4 text-white" />}
     </label>
   );

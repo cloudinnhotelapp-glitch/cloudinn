@@ -1,10 +1,10 @@
 // The date range picker of the report pages (the Reports page and Staff Performance): quick ranges (this month, last
-// month, last 7 or 30 days) and From / To dates, at most REPORT_MAX_DAYS days. `shown` is the range on screen; a valid
+// month, last 7 or 30 days) and one date range field (owner request 2026-12-23; separate From / To dates before), at most REPORT_MAX_DAYS days. `shown` is the range on screen; a valid
 // choice is passed to `onChoose`, an invalid one is explained through `onError`.
 'use client';
 
 import { REPORT_MAX_DAYS } from '@hms/shared';
-import { compactInputClass } from '@/components/ui/fields';
+import { DateRangeField } from '@/components/ui/date-range-field';
 import { addDays } from '@/features/reservations/reservation-format';
 
 // A chosen range of hotel dates (both ends included).
@@ -52,20 +52,7 @@ export function ReportRangePicker({ today, shown, onChoose, onError }: { today: 
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-        <span className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-          <label htmlFor="report-from" className="text-xs font-semibold text-slate-500">
-            From
-          </label>
-          <input id="report-from" type="date" className={`${compactInputClass} min-w-0 sm:w-auto`} value={shown.from} max={shown.to} onChange={(e) => choose({ from: e.target.value, to: shown.to })} />
-        </span>
-        <span className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-          <label htmlFor="report-to" className="text-xs font-semibold text-slate-500">
-            To
-          </label>
-          <input id="report-to" type="date" className={`${compactInputClass} min-w-0 sm:w-auto`} value={shown.to} min={shown.from} onChange={(e) => choose({ from: shown.from, to: e.target.value })} />
-        </span>
-      </div>
+      <DateRangeField idBase="report" label="Dates" inlineLabel value={shown} onChange={choose} align="end" className="w-full sm:w-auto" buttonClassName="flex-1 sm:w-[17rem] sm:flex-none" />
     </div>
   );
 }

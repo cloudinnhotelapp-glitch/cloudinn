@@ -1059,6 +1059,12 @@ model Reservation {
   /// AGENT (guide), or COMPANY; null on bookings checked in before. guestTypeName is the agency, agent, or company name.
   guestType             String?           @db.VarChar(20)
   guestTypeName         String?           @db.VarChar(120)
+  /// Group reservation details (owner request 2026-12-24: corporate bookings, tour groups, weddings, events, family
+  /// groups). Set only on group reservations (two or more rooms); a single reservation holds one room. groupType is one
+  /// of CORPORATE, TOUR, WEDDING, EVENT, FAMILY, OTHER.
+  groupName             String?           @db.VarChar(120)
+  groupType             String?           @db.VarChar(20)
+  groupCompany          String?           @db.VarChar(120)
   notes                 String?           @db.VarChar(1000)
   /// Group check-in discount as given (owner request 2026-11-29): the type, the percentage or fixed amount, and the
   /// reason; each room keeps its own part (ReservationRoom.discountPercent / discountAmount).

@@ -134,6 +134,11 @@ test.describe.serial('Room Dashboard', () => {
     await page.goto('/dashboard');
     await expect(page.getByTestId(`room-tile-${room}`).filter({ visible: true })).toContainText('Occupied');
     await expect(page.getByTestId(`room-tile-${room}`).filter({ visible: true })).toContainText(guestName);
+    // A little taller (owner request 2026-12-23 "add little height to these boxes"): 16px above the room number and below the
+    // Check out button.
+    const occupied = page.getByTestId(`room-tile-${room}`).filter({ visible: true });
+    await expect(occupied.getByRole('button', { name: new RegExp(`^Room ${room}, .*: details$`) })).toHaveCSS('padding-top', '16px');
+    await expect(occupied.getByRole('link', { name: `Check out room ${room}` }).locator('..')).toHaveCSS('padding-bottom', '16px');
   });
 
   // Proves the occupied room's details show the stay (and no WhatsApp feedback section any more), and that Check out opens that stay's checkout; afterwards the room needs cleaning until Mark cleaned.

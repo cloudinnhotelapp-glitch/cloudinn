@@ -205,15 +205,28 @@ test.describe.serial('Check-out', () => {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
     const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
     const dates = page.getByRole('group', { name: 'Check-out date' });
+    // One date range field (owner request 2026-12-23): its popup holds the typed From / To dates.
+    const field = dates.getByTestId('date-range-field');
+    await expect(field).toContainText('Any date');
+    await field.click();
+    // The popup is not cut off by the list card: its last row of days is on screen and nothing covers it.
+    const calendarPopup = page.getByRole('dialog', { name: 'Check-out date' });
+    const lastDay = calendarPopup.getByRole('grid').getByRole('button').last();
+    await expect(lastDay).toBeInViewport({ ratio: 1 });
+    expect(await lastDay.evaluate((button) => { const box = button.getBoundingClientRect(); return button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)); })).toBe(true);
     await dates.getByLabel('From').fill(today);
     await dates.getByLabel('To').fill(today);
     await expect(out).toContainText(room);
+    await expect(field).toContainText(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(Date.parse(`${today}T00:00:00Z`)));
     await page.screenshot({ path: testInfo.outputPath('check-out-dates.png') });
     await dates.getByLabel('From').fill('');
     await dates.getByLabel('To').fill(yesterday);
     await expect(page.getByText('No checked-out guests match this search.')).toBeVisible();
     await dates.getByRole('button', { name: 'Clear dates' }).click();
+    await expect(field).toContainText('Any date');
+    await field.click();
     await expect(dates.getByLabel('To')).toHaveValue('');
+    await page.keyboard.press('Escape');
     await expect(out).toContainText(room);
     // Each row has an actions menu with View details (owner request 2026-12-14), which opens the stay's page.
     await rowAction(page, `Actions for room ${room}, ${guestName}`, 'View details');

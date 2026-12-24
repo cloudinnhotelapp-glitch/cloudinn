@@ -92,13 +92,22 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
   const proRows = await menu.getByTestId('pro-tag').evaluateAll((tags) =>
     tags.map((tag) => {
       const name = tag.previousElementSibling as HTMLElement;
-      return { name: name.textContent, cut: name.scrollWidth > name.clientWidth, lines: name.getBoundingClientRect().height < parseFloat(getComputedStyle(name).fontSize) * 2 ? 1 : 2, right: Math.round(tag.getBoundingClientRect().right) };
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      return { name: name.textContent, free: Math.floor(tag.parentElement!.getBoundingClientRect().right - parseFloat(getComputedStyle(tag.parentElement!).paddingInlineEnd) - tag.getBoundingClientRect().right), cut: name.scrollWidth > name.clientWidth, lines: name.getBoundingClientRect().height < parseFloat(getComputedStyle(name).fontSize) * 2 ? 1 : 2, right: Math.round(tag.getBoundingClientRect().right), gap: Math.round(tag.getBoundingClientRect().left - range.getBoundingClientRect().right) };
     }),
   );
   await adminPage.getByRole('navigation').screenshot({ path: testInfo.outputPath('pro-menu-names.png') });
   expect(proRows.length).toBeGreaterThanOrEqual(5);
   for (const row of proRows) expect(row, row.name ?? '').toMatchObject({ cut: false, lines: 1 });
-  expect(new Set(proRows.map((row) => row.right)).size).toBe(1);
+  // Spin Wheel Offers fits in full (owner request 2026-12-23 "adjust full text reduce left sidebar right padding").
+  expect(proRows.map((row) => row.name)).toContain('Spin Wheel Offers');
+  // With room to spare after the tag, so small font differences on other computers do not cut the name.
+  for (const row of proRows) expect(row.free, row.name ?? '').toBeGreaterThanOrEqual(4);
+  // Each PRO tag sits right after its name, 4px from the text (owner request 2026-12-23 "pro text align after text end no
+  // need space btw menu and pro text"; they lined up at the right edge before).
+  for (const row of proRows) expect(row.gap, row.name ?? '').toBe(4);
+  expect(new Set(proRows.map((row) => row.right)).size).toBeGreaterThan(1);
   await adminPage.getByRole('navigation', { name: 'Main' }).screenshot({ path: testInfo.outputPath('pro-locked-menu.png') });
   await lockedChannels.click();
   const upgrade = adminPage.getByRole('dialog', { name: 'Upgrade to Pro' });

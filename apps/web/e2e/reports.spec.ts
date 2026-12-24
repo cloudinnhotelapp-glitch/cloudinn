@@ -78,11 +78,30 @@ test.describe('Reports', () => {
     expect(file.suggestedFilename()).toMatch(/^report-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/);
 
     // A first day after the last one is refused, and the shown report stays.
+    // One date range field (owner request 2026-12-23): its popup holds the typed From / To dates.
+    const field = page.locator('#report-range');
+    await field.click();
+    const start = await page.locator('#report-from').inputValue();
     const to = await page.locator('#report-to').inputValue();
     const next = new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
     await page.locator('#report-from').fill(next);
     await expect(page.getByText('The first day must not be after the last day.')).toBeVisible();
     await expect(figures).toContainText('4 of 21 room nights');
+    // Picking in the calendar: the first click is one end, the second the other (picked backwards, they swap), and the
+    // popup closes with the range shown in the field.
+    const dayName = (day: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(Date.parse(`${day}T00:00:00Z`));
+    // The calendar opens on the month of the first day shown.
+    const first = `${start.slice(0, 7)}-01`;
+    const second = `${start.slice(0, 7)}-02`;
+    await page.keyboard.press('Escape');
+    await field.click();
+    const popup = page.getByRole('dialog', { name: 'Dates' });
+    await popup.getByRole('button', { name: dayName(second), exact: true }).click();
+    await expect(popup.getByText('Now pick the last day.')).toBeVisible();
+    await popup.getByRole('button', { name: dayName(first), exact: true }).click();
+    await expect(popup).toBeHidden();
+    await expect(field).toContainText(`${dayName(first)} – ${dayName(second)}`);
+    await page.screenshot({ path: testInfo.outputPath('report-date-range.png') });
   });
 
   // Proves Receptionists have no Reports menu item and cannot open the page.

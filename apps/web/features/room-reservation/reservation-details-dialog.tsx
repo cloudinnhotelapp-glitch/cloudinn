@@ -11,9 +11,13 @@ import { useId, useState } from 'react';
 import {
   BOOKING_SOURCE_LABELS,
   BOOKING_SOURCES,
+  GROUP_LIMITS,
+  GROUP_TYPE_LABELS,
+  GROUP_TYPES,
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
   RESERVATION_LIMITS,
+  type GroupType,
   type GuestSummary,
   type Paginated,
   type PaymentMethod,
@@ -82,6 +86,10 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
   const [method, setMethod] = useState<PaymentMethod | ''>('');
   const [given, setGiven] = useState<Record<string, string>>({});
   const [rateReason, setRateReason] = useState('');
+  // Group details (owner request 2026-12-24: corporate bookings, tour groups, weddings, events, family groups).
+  const [groupName, setGroupName] = useState('');
+  const [groupType, setGroupType] = useState<GroupType | ''>('');
+  const [groupCompany, setGroupCompany] = useState('');
 
   // Room details, actual rates, and a fresh availability check for the ticked dates.
   const availability = useApiQuery<RoomAvailability>(stay ? '/reservations/availability' : null, stay ? { checkInDate: stay.checkInDate, checkOutDate: stay.checkOutDate } : undefined);
@@ -100,6 +108,10 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
   async function save() {
     if (!stay) return;
     const problems: string[] = [];
+    if (group) {
+      if (groupName.trim().length < 2) problems.push('Enter the group name (at least 2 characters).');
+      if (!groupType) problems.push('Choose the group type.');
+    }
     if (guestMode === 'new') {
       if (name.trim().length < 2) problems.push('Enter the guest’s name (at least 2 characters).');
       // The mobile number is required (owner request 2026-11-19).
@@ -153,6 +165,7 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
     }
     if (typedNumber) body.reservationNumber = typedNumber;
     if (amount) body.advance = { amount, method };
+    if (group) body.group = { name: groupName.trim(), type: groupType, company: groupCompany.trim() || null };
     onSaved(await apiRequest<ReservationDetail>('POST', '/reservations', { body }));
   }
 
@@ -194,6 +207,29 @@ function DetailsForm({ group = false, stay, standardTimes, canOverrideRate, canR
       onConfirm={save}
     >
       {stay !== null && <LocationCheck action={group ? 'group booking' : 'booking'} onChoosingOther={setOtherLocation} />}
+      {/* A group booking names the group and its type first (owner request 2026-12-24). */}
+      {group && (
+        <fieldset className="m-0 mb-4 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-700 dark:bg-slate-800/40" data-testid="group-fields">
+          <legend className="sr-only">Group details</legend>
+          <p aria-hidden="true" className="m-0 mb-3 text-sm font-bold text-slate-800 dark:text-white">
+            Group details
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {text('group-name', 'Group name', groupName, setGroupName, { required: true, maxLength: GROUP_LIMITS.nameMax })}
+            <Field id={`${uid}-group-type`} label="Group type" required>
+              <select id={`${uid}-group-type`} className={inputClass} value={groupType} onChange={(e) => setGroupType(e.target.value as GroupType | '')}>
+                <option value="">Choose the group type</option>
+                {GROUP_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {GROUP_TYPE_LABELS[type]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="sm:col-span-2">{text('group-company', 'Company / organisation (optional)', groupCompany, setGroupCompany, { maxLength: GROUP_LIMITS.companyMax })}</div>
+          </div>
+        </fieldset>
+      )}
       {/* The required fields come first, together in one box (owner request 2026-12-13 "all form fields required fields at
           top of the form and make it one box"): the guest (new: name and mobile; existing: the search) and the adults. The
           optional guest and stay details follow below. */}

@@ -7,6 +7,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { accountKindFor, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, paymentAccountLabel, paymentAccountNumberProblem, payoutTotals, type PaymentAccount, type PaymentMethod, type PayoutList, type PayoutOption, type PayoutOptions, type PayoutView } from '@hms/shared';
+import { DateRangeField } from '@/components/ui/date-range-field';
 import { DataTable } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -374,14 +375,23 @@ function PayoutsPage() {
           <FilterSelect id="payout-method-filter" label="Payment mode" value={methodFilter} onChange={filter(setMethodFilter)} options={[['', 'All payment modes'], ...PAYMENT_METHODS.map((method) => [method, PAYMENT_METHOD_LABELS[method]] as [string, string])]} />
           <FilterSelect id="payout-expense-filter" label="Expense" value={expenseFilter} onChange={filter(setExpenseFilter)} options={[['', 'All expenses'], ...(o?.expenseTypes ?? []).map((item) => [item.id, item.name] as [string, string])]} />
           <FilterSelect id="payout-payee-filter" label="Paid To" value={payeeFilter} onChange={filter(setPayeeFilter)} options={[['', 'Everyone paid'], ...(o?.payees ?? []).map((item) => [item.id, item.name] as [string, string])]} />
-          <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-            From
-            <input id="payout-from" type="date" aria-label="From date" className={`${compactInputClass} flex-1`} value={from} onChange={(e) => filter(setFrom)(e.target.value)} />
-          </label>
-          <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-            To
-            <input id="payout-to" type="date" aria-label="To date" className={`${compactInputClass} flex-1`} value={to} onChange={(e) => filter(setTo)(e.target.value)} />
-          </label>
+          {/* One date range field (owner request 2026-12-23; separate From / To dates before). */}
+          <DateRangeField
+            idBase="payout"
+            label="Dates"
+            inlineLabel
+            fromLabel="From date"
+            toLabel="To date"
+            value={{ from, to }}
+            onChange={(range) => {
+              setFrom(range.from);
+              setTo(range.to);
+              setPage(1);
+            }}
+            clearable
+            align="end"
+            buttonClassName="w-[16rem]"
+          />
         </div>
 
         {show === 'ARCHIVED' ? (

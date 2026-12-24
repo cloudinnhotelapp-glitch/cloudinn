@@ -45,6 +45,8 @@ async function api<T>(page: Page, method: 'GET' | 'POST', path: string, body?: o
 // Shows a from and to date with "By Date" and searches.
 async function byDate(page: Page, from: string, to: string) {
   await page.getByRole('radio', { name: 'By Date' }).check();
+  // One date range field (owner request 2026-12-23): its popup holds the typed From / To dates.
+  await page.locator('#availability-range').click();
   await page.getByLabel('From date').fill(from);
   await page.getByLabel('To date').fill(to);
   await page.getByRole('button', { name: 'Search' }).click();

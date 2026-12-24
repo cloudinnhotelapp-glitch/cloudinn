@@ -110,6 +110,24 @@ test('the Admin allocates 5 of 15 rooms online and sees them by state; channels 
   await counters.getByRole('button', { name: '15 Total rooms' }).click();
   await expect(page.locator('[data-testid^="room-tile-"]')).toHaveCount(15);
   await expect(counters.getByRole('button', { name: '5 Online rooms' })).toHaveAttribute('aria-pressed', 'false');
+
+  // The reservation grid locks online rooms (owner request 2026-12-24 "online room disable here for booking"): their free
+  // days are "Online room" boxes with no tick box, while direct rooms can still be ticked.
+  await page.goto('/room-reservation');
+  const nextMonth = new Date();
+  nextMonth.setUTCDate(1);
+  nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
+  await page.locator('#room-reservation-year').selectOption(String(nextMonth.getUTCFullYear()));
+  await page.locator('#room-reservation-month').selectOption(String(nextMonth.getUTCMonth()));
+  const day = new Date(Date.UTC(nextMonth.getUTCFullYear(), nextMonth.getUTCMonth(), 10)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const grid = page.getByRole('table', { name: /^Rooms for / });
+  await expect(page.getByRole('list', { name: 'Legend' })).toContainText('Online room');
+  for (const room of ['101', '105']) {
+    await expect(grid.getByLabel(`Room ${room}, ${day}: Online room`)).toBeVisible();
+    await expect(grid.getByLabel(`Room ${room}, ${day}: available`)).toHaveCount(0);
+  }
+  await expect(grid.getByLabel(`Room 106, ${day}: available`)).toBeEnabled();
+  await page.screenshot({ path: `test-results/channel-manager-reservation-grid-${runId}.png` });
 });
 
 test('a Manager sees the dashboard without moving rooms; a Receptionist has no Channel Manager', async ({ page }) => {

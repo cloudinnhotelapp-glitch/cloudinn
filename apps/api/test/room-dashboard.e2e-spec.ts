@@ -143,7 +143,7 @@ describe('Room Dashboard (e2e)', () => {
   // Proves a partly checked-in multi-room reservation shows each room as it is through check-in and checkout.
   it('shows each room of a partly checked-in reservation as it is', async () => {
     const made = await ok<{ id: string; rooms: { id: string; roomId: string }[] }>(
-      as('MANAGER').post('/reservations', { guestId: (await guest()).id, checkInDate: d(0), checkOutDate: d(1), adults: 3, rooms: [{ roomId: r[5] }, { roomId: r[6] }, { roomId: r[7] }] }),
+      as('MANAGER').post('/reservations', { guestId: (await guest()).id, checkInDate: d(0), checkOutDate: d(1), adults: 3, rooms: [{ roomId: r[5] }, { roomId: r[6] }, { roomId: r[7] }], group: { name: 'Test group', type: 'FAMILY' } }),
       201,
     );
     const rr = Object.fromEntries(made.rooms.map((room) => [room.roomId, room.id]));

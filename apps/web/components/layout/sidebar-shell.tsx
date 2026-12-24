@@ -100,12 +100,17 @@ type TipHandler = (label: string | null, target?: HTMLElement) => void;
 // Shared item classes (reference: flex items-center gap-3 px-4 py-2 rounded-xl text-slate-700 font-medium transition-all
 // duration-200 hover:bg-emerald-100/40 hover:text-slate-900).
 // Labels stay on one line; the spacing is tight enough that the menu names fit (owner request 2026-11-27 "single line").
-const ITEM = 'group relative flex items-center gap-2.5 rounded-xl py-2 font-medium transition-all duration-200';
+// The gap between icon, name, and tag: 8px on Pro rows (10px on the others) so Pro names like "Spin Wheel Offers" show in full
+// with room to spare (owner request 2026-12-23).
+const GAP = 'gap-2.5';
+const PRO_GAP = 'gap-2';
+const ITEM = 'group relative flex items-center rounded-xl py-2 font-medium transition-all duration-200';
 
 // The red count beside an entry, or beside a closed group's heading.
 // The name of a Pro menu entry: on one line and in full (owner request 2026-12-23 "view text full align pro text", "not like
-// that single line"), filling the row so every PRO tag lines up at the right edge; the compact tag leaves it the room.
-const PRO_NAME = 'min-w-0 flex-1 truncate whitespace-nowrap text-[13px]';
+// that single line"), with its PRO tag right after the name (owner request 2026-12-23 "pro text align after text end no need
+// space btw menu and pro text"; the tags lined up at the right edge before).
+const PRO_NAME = 'min-w-0 truncate whitespace-nowrap text-[13px]';
 const BADGE = 'grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold leading-none text-white tabular-nums';
 
 // Hover/focus handlers that show the rail tooltip while collapsed.
@@ -154,7 +159,7 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star, h
         data-testid={`nav-locked-${item.href}`}
         onClick={() => showProUpgrade(item.label)}
         {...tipHandlers(collapsed, `${item.label} (Pro, locked)`, onTip)}
-        className={`${ITEM} ${spacing} ${collapsed ? '' : 'pe-8'} w-full border-none bg-transparent text-start font-[inherit] text-slate-700 hover:bg-amber-50 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 dark:text-slate-400 dark:hover:bg-amber-500/10`}
+        className={`${ITEM} ${PRO_GAP} ${spacing} ${collapsed ? '' : 'pe-7'} w-full border-none bg-transparent text-start font-[inherit] text-slate-700 hover:bg-amber-50 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 dark:text-slate-400 dark:hover:bg-amber-500/10`}
       >
         <span className="relative flex shrink-0 items-center justify-center">
           <Icon name={item.icon} className="h-[18px] w-[18px] shrink-0" />
@@ -172,7 +177,7 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star, h
         aria-disabled="true"
         tabIndex={collapsed ? 0 : undefined}
         {...tipHandlers(collapsed, `${item.label} (coming soon)`, onTip)}
-        className={`${ITEM} ${spacing} cursor-not-allowed text-slate-400`}
+        className={`${ITEM} ${GAP} ${spacing} cursor-not-allowed text-slate-400`}
       >
         <Icon name={item.icon} className="h-[18px] w-[18px]" />
         <span className={collapsed ? 'sr-only' : 'min-w-0 flex-1 truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
@@ -188,7 +193,7 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star, h
       aria-description={badgeNote}
       title={collapsed ? undefined : badgeNote}
       {...tipHandlers(collapsed, badgeNote ? `${item.label} (${badgeNote})` : item.label, onTip)}
-      className={`${ITEM} ${spacing} ${collapsed || nested ? '' : 'sidebar-item-flush'} ${showStar || (item.pro && !collapsed) ? 'pe-8' : ''} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+      className={`${ITEM} ${item.pro && !collapsed ? PRO_GAP : GAP} ${spacing} ${collapsed || nested ? '' : 'sidebar-item-flush'} ${showStar || (item.pro && !collapsed) ? 'pe-7' : ''} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
         item.active ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/10' : 'text-slate-700 hover:bg-emerald-100/40 hover:text-slate-900 dark:text-slate-300'
       }`}
     >
@@ -226,7 +231,7 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star, h
         aria-label={star.starred ? `Unstar ${item.label}` : `Star ${item.label}`}
         title={star.starred ? 'Remove from favourites' : 'Add to favourites'}
         onClick={star.onToggle}
-        className={`sidebar-star absolute end-1 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg border-none bg-transparent p-0 opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 [@media(hover:none)]:opacity-100 ${
+        className={`sidebar-star absolute end-0 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg border-none bg-transparent p-0 opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 [@media(hover:none)]:opacity-100 ${
           // A starred page's star is filled grey (owner request 2026-12-23 "change star color orange to fill this grey color").
           item.active ? 'text-white' : 'text-slate-400 hover:text-slate-500'
         }`}
@@ -252,7 +257,7 @@ function SidebarNavMenu({ item, collapsed, onTip, starFor }: { item: ShellNavIte
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setChoice(!open)}
-        className={`${ITEM} w-full border-none bg-transparent px-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+        className={`${ITEM} ${GAP} w-full border-none bg-transparent px-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
           item.active ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-700 hover:bg-emerald-100/40 hover:text-slate-900 dark:text-slate-300'
         }`}
       >
@@ -416,7 +421,7 @@ export function SidebarShell(props: SidebarShellProps) {
                   </label>
                 </div>
               )}
-              <div className="sidebar-scroll flex flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-3 py-4">
+              <div className="sidebar-scroll flex flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden ps-3 pe-1 py-4">
                 {term && !narrow ? (
                   matches.length === 0 ? (
                     <p className="m-0 px-3 py-2 text-[13px] text-slate-500">No menu matches “{query.trim()}”.</p>
@@ -467,7 +472,7 @@ export function SidebarShell(props: SidebarShellProps) {
                 })}
               </div>
               {pinnedGroup && pinnedGroup.items.length > 0 && (
-                <div role="group" aria-label={pinnedGroup.heading ?? pinnedGroup.title} data-testid="sidebar-pinned" className="sidebar-pinned flex shrink-0 flex-col gap-0.5 border-t border-shell-line px-3 py-2 dark:border-slate-800">
+                <div role="group" aria-label={pinnedGroup.heading ?? pinnedGroup.title} data-testid="sidebar-pinned" className="sidebar-pinned flex shrink-0 flex-col gap-0.5 border-t border-shell-line ps-3 pe-1 py-2 dark:border-slate-800">
                   {pinnedGroup.items.map((item) => (
                     <SidebarNavItem key={item.href} item={item} collapsed={narrow} onTip={onTip} star={starFor?.(item)} />
                   ))}
@@ -475,7 +480,7 @@ export function SidebarShell(props: SidebarShellProps) {
               )}
             </nav>
           ) : (
-            <div className="sidebar-scroll flex-1 overflow-y-auto overflow-x-hidden px-3 py-4">
+            <div className="sidebar-scroll flex-1 overflow-y-auto overflow-x-hidden ps-3 pe-1 py-4">
               {!narrow && hint && <p className="m-0 px-4 text-xs leading-relaxed text-slate-500">{hint}</p>}
             </div>
           )}

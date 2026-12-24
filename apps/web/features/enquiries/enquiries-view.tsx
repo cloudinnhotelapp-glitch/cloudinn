@@ -57,6 +57,9 @@ export function EnquiriesView() {
   const list = useApiQuery<EnquiryList>(allowed ? '/enquiries' : null, { view, search: search || undefined, page, pageSize });
   const roomTypes = useApiQuery<EnquiryRoomTypeOption[]>(allowed ? '/enquiries/room-types' : null);
   const [editing, setEditing] = useState<EnquiryView | 'new' | null>(null);
+  // A new enquiry, offered straight away for the WhatsApp follow-up (owner request 2026-12-24 "after add new enquiry
+  // show whatsapp send popup").
+  const [justAdded, setJustAdded] = useState<EnquiryView | null>(null);
   const location = info?.locations.find((l) => l.id === info.activeLocationId);
   const today = hotelToday(location?.timezone ?? 'UTC');
 
@@ -254,6 +257,7 @@ export function EnquiriesView() {
       </div>
 
       {rowDelete.dialog}
+      {justAdded && <EnquiryWhatsAppButton key={justAdded.id} enquiry={justAdded} hotel={hotel} today={today} openNow onDone={list.reload} onClose={() => setJustAdded(null)} />}
       <EnquiryFormDialog
         open={editing !== null}
         enquiry={editing === 'new' ? null : editing}
@@ -262,6 +266,7 @@ export function EnquiriesView() {
         onClose={() => setEditing(null)}
         onSaved={(saved, created) => {
           list.reload();
+          if (created) setJustAdded(saved);
           notify(created ? (saved.remindOn ? `Enquiry saved. Reminder on ${formatDay(saved.remindOn)}.` : 'Enquiry saved.') : 'Enquiry updated.');
         }}
       />

@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, type FormEvent } from 'react';
 import { HALL_BOOKING_STATUS_LABELS, HALL_BOOKING_STATUSES, HALL_RATE_TYPE_LABELS, type ConferenceHallView, type HallBookingList, type HallBookingView, formatClock } from '@hms/shared';
+import { DateRangeField } from '@/components/ui/date-range-field';
 import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/data-table';
@@ -180,14 +181,22 @@ function BookingsList({ halls, today, actions }: ViewProps) {
           </select>
         </div>
         <div className="flex w-full items-center gap-2 sm:w-auto">
-          <label htmlFor="hall-booking-from" className="text-xs font-semibold text-slate-500">
-            From
-          </label>
-          <input id="hall-booking-from" type="date" className={`${compactInputClass} min-w-0 flex-1 pr-4!`} value={from} onChange={(e) => filter(setFrom)(e.target.value)} />
-          <label htmlFor="hall-booking-to" className="text-xs font-semibold text-slate-500">
-            To
-          </label>
-          <input id="hall-booking-to" type="date" className={`${compactInputClass} min-w-0 flex-1 pr-4!`} value={to} onChange={(e) => filter(setTo)(e.target.value)} />
+          {/* One date range field (owner request 2026-12-23; separate From / To dates before). */}
+          <DateRangeField
+            idBase="hall-booking"
+            label="Dates"
+            inlineLabel
+            value={{ from, to }}
+            onChange={(range) => {
+              setFrom(range.from);
+              setTo(range.to);
+              setPage(1);
+            }}
+            clearable
+            align="end"
+            className="w-full sm:w-auto"
+            buttonClassName="flex-1 sm:w-[16rem] sm:flex-none"
+          />
         </div>
       </div>
 

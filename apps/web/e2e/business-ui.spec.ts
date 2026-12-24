@@ -275,6 +275,8 @@ test.describe('sidebar and dashboard', () => {
     await expect(sidebarBox.locator('.sidebar-footer')).toHaveCount(0);
     await expect(page.locator('#business-sidebar').getByRole('link', { name: 'Change Password', exact: true })).toHaveCount(0);
     const accountMenu = await openAccountMenu(page);
+    // A white panel (owner request 2026-12-23; the sidebar's pale green before).
+    await expect(accountMenu).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     // Light | Dark and Modern | Classic switches (owner request 2026-12-04), then zoom out / level / zoom in (owner request 2026-12-14), then the entries.
     await expect(accountMenu.getByRole('menuitemradio')).toHaveText(['light_mode', 'dark_mode', /Modern$/, /Classic$/]);
     await expect(accountMenu.getByRole('menuitem')).toHaveText(['remove', '100%', 'add', /Settings$/, /Change password$/, /Rate CloudMyHotel$/, /Log out$/]);

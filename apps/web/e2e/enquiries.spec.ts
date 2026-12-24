@@ -75,6 +75,19 @@ test('records an enquiry, reminds when it is due, and follows it up on WhatsApp 
   await form.getByLabel('Rate per night, room type 1').fill('2500');
   await expect(form.getByTestId('enquiry-line-amount').first()).toHaveText('₹10,000.00');
   await expect(form.getByTestId('enquiry-calculated')).toContainText('2 rooms × 2 nights');
+  // The room type has its own full-width row, and rooms, rate, and amount line up below it (owner request 2026-12-24
+  // "enquiry form increase room type filed and fix alignment issue").
+  const typeBox = (await form.getByLabel('Room type 1', { exact: true }).boundingBox())!;
+  const lineBox = (await form.getByTestId('enquiry-room-line').first().boundingBox())!;
+  expect(typeBox.width).toBeGreaterThan(lineBox.width * 0.75);
+  const roomsBox = (await form.getByLabel('Rooms, room type 1').boundingBox())!;
+  const rateBox = (await form.getByLabel('Rate per night, room type 1').boundingBox())!;
+  const amountBox = (await form.getByTestId('enquiry-line-amount').first().boundingBox())!;
+  expect(roomsBox.y).toBeGreaterThan(typeBox.y + typeBox.height);
+  expect(Math.abs(roomsBox.y - rateBox.y)).toBeLessThan(1);
+  expect(Math.abs(roomsBox.y + roomsBox.height / 2 - (amountBox.y + amountBox.height / 2))).toBeLessThan(2);
+  expect(amountBox.x + amountBox.width).toBeLessThanOrEqual(lineBox.x + lineBox.width);
+  await form.getByTestId('enquiry-room-line').first().screenshot({ path: test.info().outputPath('enquiry-room-line.png') });
   await expect(form.getByTestId('enquiry-calculated')).toContainText('₹10,000.00');
   await expect(form.getByLabel('Amount quoted')).toHaveValue('10000.00');
   expect(deluxeRate).toBeGreaterThan(0);
@@ -98,6 +111,17 @@ test('records an enquiry, reminds when it is due, and follows it up on WhatsApp 
   await form.getByLabel('Requirement / notes').fill('Two deluxe rooms, early check-in');
   await form.getByRole('button', { name: 'Save enquiry' }).click();
   await expect(page.getByText(`Enquiry saved. Reminder on ${shown(day(3))}.`)).toBeVisible();
+  // The WhatsApp follow-up opens straight after saving a new enquiry (owner request 2026-12-24 "after add new enquiry
+  // show whatsapp send popup"), with the customer's number and the prepared message; Cancel leaves the reminder as it is.
+  const welcome = page.getByRole('dialog', { name: 'Send to Anil Menon on WhatsApp' });
+  await expect(welcome).toBeVisible();
+  await expect(form).toBeHidden();
+  await expect(welcome.getByText('To +919845011223')).toBeVisible();
+  await expect(welcome.getByTestId('enquiry-whatsapp-message')).toContainText('Dear Anil Menon,');
+  await expect(welcome.getByRole('button', { name: 'Open WhatsApp' })).toBeEnabled();
+  await page.screenshot({ path: test.info().outputPath('enquiry-whatsapp-after-save.png') });
+  await welcome.getByRole('button', { name: 'Cancel' }).click();
+  await expect(welcome).toBeHidden();
   const anil = page.getByRole('table', { name: 'Enquiries' }).getByRole('row').filter({ hasText: 'Anil Menon' });
   await expect(anil).toContainText('2 × Deluxe · 4 adults');
   await expect(anil).toContainText('Quoted ₹9,000.00');

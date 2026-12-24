@@ -213,19 +213,15 @@ export function EnquiryFormDialog({
             {v.checkInDate && v.checkOutDate && v.checkOutDate > v.checkInDate ? `${nights} night${nights === 1 ? '' : 's'}` : 'Add the dates to count the nights'}
           </span>
         </legend>
-        <div className="hidden grid-cols-[minmax(0,1fr)_5rem_8rem_8rem_2.25rem] gap-2 px-0.5 pb-1 text-xs font-medium text-slate-500 sm:grid">
-          <span>Room type</span>
-          <span>Rooms</span>
-          <span>Rate / night</span>
-          <span className="text-right">Amount</span>
-          <span />
-        </div>
         <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Room types asked for">
           {lines.map((line, index) => {
             const n = index + 1;
             const cents = line.roomTypeId && MONEY.test(line.rate.trim()) && Number.isInteger(Number(line.rooms)) ? enquiryLineCents({ rooms: Number(line.rooms), rate: line.rate.trim() }, nights) : 0;
             return (
-              <li key={line.key} className="grid grid-cols-[minmax(0,1fr)_5rem] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_8rem_8rem_2.25rem]" data-testid="enquiry-room-line">
+              // Each line is a small box: the room type across the full width with the remove button, then rooms, rate,
+              // and amount in one row (owner request 2026-12-24: the room type was squeezed in the 512 px popup).
+              <li key={line.key} className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-testid="enquiry-room-line">
+                <div className="grid grid-cols-[minmax(0,1fr)_2.25rem] items-center gap-2">
                 <select
                   aria-label={`Room type ${n}`}
                   className={inputClass}
@@ -245,11 +241,6 @@ export function EnquiryFormDialog({
                     </option>
                   ))}
                 </select>
-                <input aria-label={`Rooms, room type ${n}`} type="number" min="1" max="500" className={inputClass} value={line.rooms} onChange={(e) => setLine(line.key, { rooms: e.target.value })} />
-                <input aria-label={`Rate per night, room type ${n}`} inputMode="decimal" maxLength={13} placeholder="3000.00" className={inputClass} value={line.rate} onChange={(e) => setLine(line.key, { rate: cleanMoney(e.target.value) })} />
-                <span className="text-right text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200" data-testid="enquiry-line-amount" aria-label={`Amount, room type ${n}`}>
-                  {cents > 0 ? formatMoney((cents / 100).toFixed(2), currencyCode) : '—'}
-                </span>
                 <button
                   type="button"
                   aria-label={`Remove room type ${n}`}
@@ -260,6 +251,23 @@ export function EnquiryFormDialog({
                 >
                   <Icon name="trash" className="h-5 w-5" />
                 </button>
+                </div>
+                <div className="grid grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)] items-end gap-2">
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-xs font-medium text-slate-500" aria-hidden="true">Rooms</span>
+                <input aria-label={`Rooms, room type ${n}`} type="number" min="1" max="500" className={inputClass} value={line.rooms} onChange={(e) => setLine(line.key, { rooms: e.target.value })} />
+                </label>
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-xs font-medium text-slate-500" aria-hidden="true">Rate / night</span>
+                <input aria-label={`Rate per night, room type ${n}`} inputMode="decimal" maxLength={13} placeholder="3000.00" className={inputClass} value={line.rate} onChange={(e) => setLine(line.key, { rate: cleanMoney(e.target.value) })} />
+                </label>
+                <div className="min-w-0 text-right">
+                  <span className="mb-1 block text-xs font-medium text-slate-500" aria-hidden="true">Amount</span>
+                  <span className="flex h-11 items-center justify-end text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200" data-testid="enquiry-line-amount" aria-label={`Amount, room type ${n}`}>
+                    {cents > 0 ? formatMoney((cents / 100).toFixed(2), currencyCode) : '—'}
+                  </span>
+                </div>
+                </div>
               </li>
             );
           })}

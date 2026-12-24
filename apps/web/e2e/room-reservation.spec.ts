@@ -87,7 +87,7 @@ test.describe.serial('Room reservation grid', () => {
     // Promotion page: it stays in view while the page is scrolled to the top.
     const bar = page.getByRole('region', { name: 'Reservation actions' });
     await expect(bar.getByRole('button', { name: 'Confirm reservation' })).toBeVisible();
-    await expect(bar).toContainText('Tick the free days of one or more rooms.');
+    await expect(bar).toContainText('Tick the free days of one room. For more rooms, use Group Reservation.');
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect(bar).toHaveCSS('position', 'sticky');
     await expect(bar).toHaveCSS('bottom', '0px');
@@ -99,7 +99,9 @@ test.describe.serial('Room reservation grid', () => {
     await page.screenshot({ path: testInfo.outputPath('room-reservation.png'), fullPage: true });
   });
 
-  // Proves the confirm checks: nothing ticked, gaps in a stay, and different dates for different rooms.
+  // Proves the confirm checks: nothing ticked is reported, any free days of the room can be ticked with no gap message
+  // (owner request 2026-12-24 "tick any free days no need warning message"; the stay runs from the earliest ticked day to
+  // the latest), and a single reservation holds one room (owner request 2026-12-24): other rooms lock once one is ticked.
   test('checks the ticked days before confirming', async () => {
     await page.locator('#room-reservation-year').selectOption(String(target.getUTCFullYear()));
     await page.locator('#room-reservation-month').selectOption(String(target.getUTCMonth()));
@@ -109,13 +111,20 @@ test.describe.serial('Room reservation grid', () => {
 
     await grid.getByLabel(`${cellName('101', targetDay(10))}: available`).check();
     await grid.getByLabel(`${cellName('101', targetDay(12))}: available`).check();
+    const other = grid.getByLabel(`${cellName('103', targetDay(11))}: available`);
+    await expect(other).toBeDisabled();
+    await expect(grid.locator(`label[title="${cellName('103', targetDay(11))}: A single reservation is for one room. Use Group Reservation to book more rooms."]`)).toBeVisible();
     await page.getByRole('button', { name: 'Confirm reservation' }).click();
-    await expect(page.getByText('Room 101: tick days next to each other (one stay without gaps).')).toBeVisible();
-
+    for (const text of ['tick days next to each other', 'need the same dates', 'Tick at least one']) await expect(page.getByText(text)).toHaveCount(0);
+    const popup = page.getByRole('dialog', { name: 'Reservation details' });
+    await expect(popup.getByTestId('reservation-details-stay')).toHaveText(`${fmt(targetDay(10))} – ${fmt(targetDay(13))} · 3 nights · 1 room`);
+    await expect(popup.getByTestId('group-fields')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
+    // Unticking the room frees the other rooms again.
+    await grid.getByLabel(`${cellName('101', targetDay(10))}: available`).uncheck();
     await grid.getByLabel(`${cellName('101', targetDay(12))}: available`).uncheck();
-    await grid.getByLabel(`${cellName('103', targetDay(11))}: available`).check();
-    await page.getByRole('button', { name: 'Confirm reservation' }).click();
-    await expect(page.getByText('All rooms in one reservation need the same dates. Reserve rooms with different dates separately.')).toBeVisible();
+    await expect(other).toBeEnabled();
 
     // Changing the filters clears the ticks.
     await page.locator('#room-reservation-type').selectOption({ index: 1 });
@@ -123,29 +132,28 @@ test.describe.serial('Room reservation grid', () => {
     await page.locator('#room-reservation-type').selectOption('');
   });
 
-  // Proves ticked days of two rooms open the Reservation details popup, which checks and saves the reservation (new guest,
+  // Proves ticked days of one room open the Reservation details popup, which checks and saves the reservation (new guest,
   // given rate with a reason, advance), and the booked days then show as reserved and open the reservation.
-  test('reserves ticked days of two rooms through the details popup', async ({}, testInfo) => {
+  test('reserves ticked days of one room through the details popup', async ({}, testInfo) => {
     const grid = page.getByRole('table', { name: /^Rooms for / });
-    for (const room of ['101', '103']) {
-      await grid.getByLabel(`${cellName(room, targetDay(10))}: available`).check();
-      await grid.getByLabel(`${cellName(room, targetDay(11))}: available`).check();
-    }
-    await expect(page.getByTestId('room-reservation-selection')).toHaveText('2 rooms · 4 nights ticked');
+    await grid.getByLabel(`${cellName('101', targetDay(10))}: available`).check();
+    await grid.getByLabel(`${cellName('101', targetDay(11))}: available`).check();
+    await expect(grid.getByLabel(`${cellName('103', targetDay(10))}: available`)).toBeDisabled();
+    await expect(page.getByTestId('room-reservation-selection')).toHaveText('1 room · 2 nights ticked');
     await page.screenshot({ path: testInfo.outputPath('room-reservation-ticked.png'), fullPage: true });
     await page.getByRole('button', { name: 'Confirm reservation' }).click();
 
-    // The popup shows the stay, both rooms with the actual rate read-only, and checks the details before saving.
+    // The popup shows the stay, the room with the actual rate read-only, and checks the details before saving.
     const popup = page.getByRole('dialog', { name: 'Reservation details' });
-    await expect(popup.getByTestId('reservation-details-stay')).toHaveText(`${fmt(targetDay(10))} – ${fmt(targetDay(12))} · 2 nights · 2 rooms`);
+    await expect(popup.getByTestId('reservation-details-stay')).toHaveText(`${fmt(targetDay(10))} – ${fmt(targetDay(12))} · 2 nights · 1 room`);
     // Reservation no.: blank for the next automatic number, or the hotel's own (owner request 2026-11-19).
     await expect(popup.getByLabel('Reservation no.')).toHaveValue('');
     await expect(popup.getByLabel('Reservation no.')).toHaveAttribute('placeholder', 'Automatic');
     const rates = popup.getByRole('table', { name: 'Rooms and rates' });
-    await expect(rates.getByRole('row')).toHaveCount(3);
+    await expect(rates.getByRole('row')).toHaveCount(2);
     await expect(popup.getByLabel('Actual rate for room 101')).toHaveValue('3000.00');
     await expect(popup.getByLabel('Actual rate for room 101')).toHaveAttribute('readonly', '');
-    await expect(popup.getByTestId('reservation-details-charges')).toHaveText('₹12,000.00');
+    await expect(popup.getByTestId('reservation-details-charges')).toHaveText('₹6,000.00');
     await popup.getByRole('button', { name: 'Save reservation' }).click();
     await expect(popup.getByText('Enter the guest’s name (at least 2 characters).')).toBeVisible();
 
@@ -162,7 +170,7 @@ test.describe.serial('Room reservation grid', () => {
     await expect(popup.getByText('The reservation number can use letters, digits, and - / _ . only (at most 30), starting with a letter or digit.')).toBeVisible();
     await popup.getByLabel('Reservation no.').fill(`bk-${runId}`);
     await popup.getByLabel('Given rate for room 101').fill('2500');
-    await expect(popup.getByTestId('reservation-details-charges')).toHaveText('₹11,000.00');
+    await expect(popup.getByTestId('reservation-details-charges')).toHaveText('₹5,000.00');
     await popup.getByLabel(/^Advance/).fill('1000');
     await popup.getByRole('button', { name: 'Save reservation' }).click();
     await expect(popup.getByText('Enter a reason for the given rate (at least 3 characters).')).toBeVisible();
@@ -176,9 +184,10 @@ test.describe.serial('Room reservation grid', () => {
     await expect(page.getByTestId('room-reservation-selection')).toHaveCount(0);
 
     // The booked days now show as reserved and open the reservation, which holds the details and the given rate.
-    const booked = grid.getByRole('link', { name: new RegExp(`^${cellName('103', targetDay(11))}: Reserved, `) });
+    const booked = grid.getByRole('link', { name: new RegExp(`^${cellName('101', targetDay(11))}: Reserved, `) });
     await expect(booked).toBeVisible();
     await expect(grid.getByRole('link', { name: new RegExp(`^${cellName('101', targetDay(10))}: Reserved, `) })).toBeVisible();
+    await expect(grid.getByLabel(`${cellName('103', targetDay(10))}: available`)).toBeEnabled();
     // The departure day is free again.
     await expect(grid.getByLabel(`${cellName('101', targetDay(12))}: available`)).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('room-reservation-booked.png'), fullPage: true });
@@ -188,6 +197,7 @@ test.describe.serial('Room reservation grid', () => {
     await expect(page.getByText(`Grid Guest ${runId}`).first()).toBeVisible();
     await expect(page.getByText('Late arrival').first()).toBeVisible();
     await expect(page.getByText('₹2,500.00').first()).toBeVisible();
+    await expect(page.getByTestId('group-badge')).toHaveCount(0);
   });
 
   // Proves the day cells line up under their day headings with even gaps and stay inside the panel.
@@ -213,7 +223,8 @@ test.describe.serial('Room reservation grid', () => {
     expect(second.x - (first.x + first.width)).toBeGreaterThanOrEqual(3);
   });
 
-  // Proves Group Reservation is the same grid for two or more rooms, saved as one reservation for the group.
+  // Proves Group Reservation books two or more rooms as one reservation for a named group (owner request 2026-12-24:
+  // corporate bookings, tour groups, weddings, events, family groups), shown on the reservation afterwards.
   test('books a group of rooms from the Group Reservation page', async () => {
     // Reservations → New reservation → the Group Reservation button on top (owner request 2026-12-19).
     const nav = page.getByRole('navigation', { name: 'Main' });
@@ -253,12 +264,37 @@ test.describe.serial('Room reservation grid', () => {
     // The mobile number is required (owner request 2026-11-19).
     await popup.getByRole('button', { name: 'Save group reservation' }).click();
     await expect(popup.getByText('Enter the guest’s mobile number.')).toBeVisible();
+    // The group's name and type are required; the company is optional.
+    const groupBox = popup.getByTestId('group-fields');
+    await expect(popup.getByText('Enter the group name (at least 2 characters).')).toBeVisible();
+    await expect(popup.getByText('Choose the group type.')).toBeVisible();
+    const groupBounds = (await groupBox.boundingBox())!;
+    expect(groupBounds.y).toBeLessThan((await required.boundingBox())!.y);
+    await groupBox.getByLabel(/^Group name/).fill(`Sharma Wedding ${runId}`);
+    await groupBox.getByLabel(/^Group type/).selectOption('WEDDING');
+    await groupBox.getByLabel('Company / organisation (optional)').fill('Sharma Family Trust');
+    await groupBox.screenshot({ path: test.info().outputPath('group-fields.png') });
     await popup.getByLabel(/^Mobile no\./).fill('+91 98450 66666');
     await popup.getByRole('button', { name: 'Save group reservation' }).click();
     await expect(popup).toBeHidden();
     await expect(page.getByText(/Group reservation .+-R[1-9]\d* created\./)).toBeVisible();
     await expect(grid.getByRole('link', { name: new RegExp(`^${cellName('102', targetDay(21))}: Reserved, `) })).toBeVisible();
     await expect(grid.getByRole('link', { name: new RegExp(`^${cellName('103', targetDay(20))}: Reserved, `) })).toBeVisible();
+
+    // The reservation shows the group, and the reservations list marks it.
+    await grid.getByRole('link', { name: new RegExp(`^${cellName('102', targetDay(20))}: Reserved, `) }).click();
+    await expect(page).toHaveURL(/\/reservations\/[0-9a-f-]{36}$/);
+    await expect(page.getByTestId('group-badge')).toContainText('Group reservation');
+    const groupCard = page.getByRole('region', { name: 'Group', exact: true });
+    await expect(groupCard).toContainText(`Sharma Wedding ${runId}`);
+    await expect(groupCard).toContainText('Wedding');
+    await expect(groupCard).toContainText('Sharma Family Trust');
+    await expect(page.getByRole('region', { name: 'Group leader', exact: true })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('group-reservation-detail.png'), fullPage: true });
+    await page.goto('/reservations');
+    await page.getByPlaceholder('Number, guest name, or phone').fill(`Group Leader ${runId}`);
+    await page.getByPlaceholder('Number, guest name, or phone').press('Enter');
+    await expect(page.getByTestId('group-badge').filter({ hasText: `Sharma Wedding ${runId}` })).toBeVisible();
   });
 
   // Proves the page fits a phone screen: the grid scrolls inside its panel, not the page.

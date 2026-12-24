@@ -38,7 +38,7 @@ async function fillReservation(page: Page, guestName: string, offset: number) {
   await page.getByLabel('Check-out date').fill(day(offset + 1));
   const rooms = page.getByRole('table', { name: 'Room availability' });
   await expect(rooms.getByRole('row')).not.toHaveCount(0);
-  await page.getByRole('button', { name: 'Pick available rooms' }).click();
+  await page.getByRole('button', { name: 'Pick an available room' }).click();
   await expect(rooms.getByRole('checkbox', { checked: true })).toHaveCount(1);
 }
 
@@ -57,6 +57,38 @@ test.describe.serial('Confirm the location before booking', () => {
     await expect(popup).toBeVisible();
     await expect(popup.getByTestId('location-check')).toContainText('This booking is for');
     await expect(popup.getByTestId('location-check-name')).toHaveText(first!.name);
+    // A little narrower than other side popups (owner request 2026-12-23): 512px instead of 576px.
+    await expect.poll(async () => Math.round((await popup.boundingBox())!.width)).toBe(512);
+    // 24px between the location box and the change dropdown (owner request 2026-12-23).
+    const gap = await popup.getByTestId('location-check').evaluate((box) => { const [card, field] = [...box.children] as HTMLElement[]; return Math.round(field!.getBoundingClientRect().top - card!.getBoundingClientRect().bottom); });
+    expect(gap).toBe(24);
+    // Dropdown rows keep their pale green hover, with a 4px gap between rows so two shaded rows never touch (owner request
+    // 2026-12-23 "do previous style just add padding btw two shades only").
+    const hoverColour = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.background = 'var(--select-hover)';
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return colour;
+    });
+    expect(hoverColour).toBe('rgb(242, 250, 246)');
+    // The chosen row is pale green with bold green text (white for a moment on 2026-12-23, then back: owner request
+    // "this dropdown selection style change to previous one background").
+    const chosenColour = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.background = 'var(--select-on-bg)';
+      probe.style.color = 'var(--select-on-text)';
+      document.body.append(probe);
+      const style = getComputedStyle(probe);
+      const colours = [style.backgroundColor, style.color];
+      probe.remove();
+      return colours;
+    });
+    expect(chosenColour).toEqual(['rgb(226, 242, 233)', 'rgb(45, 125, 98)']);
+    const rowGaps = await popup.locator('select option').evaluateAll((options) => options.map((option) => getComputedStyle(option).marginTop));
+    expect(rowGaps.slice(1).every((gap) => gap === '4px')).toBe(true);
+    expect(rowGaps.length).toBeGreaterThan(1);
     const confirm = popup.getByRole('button', { name: `Yes, create reservation at ${first!.name}` });
     await expect(confirm).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('location-confirm.png') });

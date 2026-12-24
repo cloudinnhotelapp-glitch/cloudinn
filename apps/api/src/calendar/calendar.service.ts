@@ -15,6 +15,7 @@ import type { PropertyScope } from '../common/tenancy/property-scope.js';
 import { dateOnly, formatDateOnly, todayInTimeZone } from '../common/time/location-date.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { addDays, formatTime } from '../reservations/reservation-rules.js';
+import { onlineRoomsReserved } from '../channel-manager/online-rooms.js';
 import type { CalendarQueryDto } from './dto/calendar.dto.js';
 
 // Booked-room states shown by default (cancelled and no-show ones only on request).
@@ -50,7 +51,7 @@ export class CalendarService {
       ...(query.floorId ? { floorId: query.floorId } : {}),
       ...(query.roomTypeId ? { roomTypeId: query.roomTypeId } : {}),
     };
-    const [rooms, floors, roomTypes] = await Promise.all([
+    const [roomRows, floors, roomTypes, keepOnline] = await Promise.all([
       this.prisma.room.findMany({
         where: roomWhere,
         select: {
@@ -59,6 +60,7 @@ export class CalendarService {
           operationalStatus: true,
           occupancyStatus: true,
           housekeepingStatus: true,
+          salesPool: true,
           floor: { select: { id: true, name: true } },
           roomType: { select: { id: true, name: true } },
         },
@@ -66,7 +68,11 @@ export class CalendarService {
       }),
       this.prisma.floor.findMany({ where: { ...scope, archivedAt: null }, select: { id: true, name: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
       this.prisma.roomType.findMany({ where: { ...scope, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      onlineRoomsReserved(this.prisma, scope.businessId),
     ]);
+    // Online rooms are marked so the reservation grid can lock them (owner request 2026-12-24 "online room disable here
+    // for booking"); the server already refuses front-desk bookings of them while the Channel Manager feature is on.
+    const rooms = roomRows.map(({ salesPool, ...room }) => ({ ...room, online: keepOnline && salesPool === 'ONLINE' }));
 
     const statuses: CalendarRoomStatus[] = query.includeInactive ? [...ACTIVE, 'CANCELLED', 'NO_SHOW'] : ACTIVE;
     const rows = await this.prisma.reservationRoom.findMany({

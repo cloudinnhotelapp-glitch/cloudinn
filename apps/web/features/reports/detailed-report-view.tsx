@@ -9,6 +9,7 @@ import { DETAILED_REPORT_INFO, REPORT_MAX_DAYS, type DetailedReport, type Detail
 import { Button } from '@/components/ui/button';
 import { compactInputClass } from '@/components/ui/fields';
 import { Icon } from '@/components/ui/icons';
+import { DateRangeField } from '@/components/ui/date-range-field';
 import { Alert, EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useBusinessSession } from '@/features/business/business-session';
 import { addDays, formatDay, formatMoney, hotelToday } from '@/features/reservations/reservation-format';
@@ -266,20 +267,8 @@ export function DetailedReportView({ kind }: { kind: DetailedReportKind }) {
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-                <span className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-                  <label htmlFor="report-from" className="text-xs font-semibold text-slate-500">
-                    From
-                  </label>
-                  <input id="report-from" type="date" className={`${compactInputClass} min-w-0 sm:w-auto`} value={shownRange.from} max={shownRange.to} onChange={(e) => choose({ from: e.target.value, to: shownRange.to })} />
-                </span>
-                <span className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-                  <label htmlFor="report-to" className="text-xs font-semibold text-slate-500">
-                    To
-                  </label>
-                  <input id="report-to" type="date" className={`${compactInputClass} min-w-0 sm:w-auto`} value={shownRange.to} min={shownRange.from} onChange={(e) => choose({ from: shownRange.from, to: e.target.value })} />
-                </span>
-              </div>
+              {/* One date range field (owner request 2026-12-23; separate From / To dates before). */}
+              <DateRangeField idBase="report" label="Dates" inlineLabel value={shownRange} onChange={choose} align="end" className="w-full sm:w-auto" buttonClassName="flex-1 sm:w-[17rem] sm:flex-none" />
             </>
           )}
           {data && (

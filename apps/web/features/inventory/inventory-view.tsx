@@ -398,7 +398,7 @@ function HistoryDialog({ item, timezone, onClose }: { item: InventoryItemView | 
         event.preventDefault();
         onClose();
       }}
-      className="ui-drawer w-full max-w-3xl overflow-hidden border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
+      className="ui-drawer w-full max-w-lg overflow-hidden border-0 bg-white p-0 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:text-slate-100"
     >
       {item && (
         <div className="flex h-full flex-col">

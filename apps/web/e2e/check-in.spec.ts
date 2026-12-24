@@ -58,7 +58,7 @@ test.describe.serial('Check-in', () => {
     await page.getByRole('radio', { name: 'New guest' }).click();
     await page.getByLabel('Full name').fill(guestName);
     await page.getByLabel('Mobile number').fill('+91 98470 55555');
-    await page.getByRole('button', { name: 'Pick available rooms' }).click();
+    await page.getByRole('button', { name: 'Pick an available room' }).click();
     const picked = page.getByRole('table', { name: 'Room availability' }).getByRole('checkbox', { checked: true });
     await expect(picked).toHaveCount(1);
     checkedInRoom = ((await picked.getAttribute('aria-label')) ?? '').replace('Room ', '');

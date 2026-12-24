@@ -5,6 +5,7 @@
 'use client';
 
 import { useState } from 'react';
+import { DateRangeField } from '@/components/ui/date-range-field';
 import { PagedRows } from '@/components/ui/paged-rows';
 import { ATTENDANCE_CORRECTION_LABELS, type AttendanceCorrectionSummary, type AttendanceManagement, type AttendanceRecordSummary } from '@hms/shared';
 import { Button } from '@/components/ui/button';
@@ -20,7 +21,7 @@ import { Panel } from '@/components/ui/summary-card';
 import { useBusinessSession } from '@/features/business/business-session';
 import { formatDay, hotelToday } from '@/features/reservations/reservation-format';
 import { attendanceRate } from '@/features/staff-portal/attendance-charts';
-import { FilterSelect, HeaderDate, PersonCell, ResetFilters, StaffPageHeader, StatTile } from '@/features/staff-portal/staff-page';
+import { FilterSelect, PersonCell, ResetFilters, StaffPageHeader, StatTile } from '@/features/staff-portal/staff-page';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, FormValidationError } from '@/lib/api-client';
 import { formatClock, formatDuration, RecordCard } from './attendance-parts';
@@ -190,8 +191,22 @@ function Manage({ activeLocationId, timezone }: { activeLocationId: string; time
   return (
     <section className="flex flex-col gap-5">
       <StaffPageHeader title="Staff Attendance" subtitle="Track daily staff attendance">
-        <HeaderDate id="manage-from" label="From" type="date" value={from} onChange={chooseFrom} />
-        <HeaderDate id="manage-to" label="To" type="date" value={to} onChange={chooseTo} />
+        {/* One date range field (owner request 2026-12-23; separate From / To dates before); both ends are always set. */}
+        <DateRangeField
+          idBase="manage"
+          label="Dates"
+          inlineLabel
+          value={{ from, to }}
+          onChange={(range) => {
+            if (range.from && range.to) {
+              setFrom(range.from);
+              setTo(range.to);
+            } else if (range.from) chooseFrom(range.from);
+            else if (range.to) chooseTo(range.to);
+          }}
+          align="end"
+          buttonClassName="w-[16rem]"
+        />
         {canEnter && (
           <Button className="min-h-10" onClick={openManual}>
             <Icon name="plus" className="h-4 w-4" />

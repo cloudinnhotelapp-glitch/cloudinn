@@ -28,6 +28,9 @@ export interface CalendarRoom {
   operationalStatus: 'ACTIVE' | 'OUT_OF_SERVICE' | 'INACTIVE';
   occupancyStatus: 'VACANT' | 'OCCUPIED';
   housekeepingStatus: 'CLEAN' | 'DIRTY' | 'CLEANING';
+  /** In the online sales pool while the Channel Manager feature is on: sold only by the website and connected channels,
+   *  so the front desk cannot book it until an Admin moves it to Direct. */
+  online?: boolean;
 }
 
 // One bar: one booked room of a reservation.

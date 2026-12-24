@@ -152,7 +152,7 @@ describe('Phase 6 workflows (e2e)', () => {
   // Flow 3: a multi-room reservation checked in and out room by room; the other room keeps its state until the end.
   it('runs a multi-room reservation through partial check-in and checkout', async () => {
     const made = await ok<{ id: string; rooms: { id: string; roomId: string }[] }>(
-      as('MANAGER').post('/reservations', { guestId: await guest(), checkInDate: d(0), checkOutDate: d(1), adults: 2, rooms: [{ roomId: r[2] }, { roomId: r[3] }] }),
+      as('MANAGER').post('/reservations', { guestId: await guest(), checkInDate: d(0), checkOutDate: d(1), adults: 2, rooms: [{ roomId: r[2] }, { roomId: r[3] }], group: { name: 'Test group', type: 'FAMILY' } }),
       201,
     );
     const rr = Object.fromEntries(made.rooms.map((room) => [room.roomId, room.id]));
