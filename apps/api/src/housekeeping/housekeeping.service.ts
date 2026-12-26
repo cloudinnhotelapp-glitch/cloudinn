@@ -144,7 +144,7 @@ export class HousekeepingService {
   async staffOptions(scope: PropertyScope): Promise<HousekeepingStaffOption[]> {
     const staff = await this.prisma.businessUser.findMany({
       where: { businessId: scope.businessId, role: 'STAFF', status: 'ACTIVE', archivedAt: null, locationAssignments: { some: { locationId: scope.locationId } } },
-      select: { id: true, name: true, employeeCode: true, loginEnabled: true, username: true, email: true, staffDepartment: { select: { name: true } }, department: true },
+      select: { id: true, name: true, employeeCode: true, loginEnabled: true, username: true, email: true, phone: true, staffDepartment: { select: { name: true } }, department: true },
       orderBy: { name: 'asc' },
     });
     return staff.map((member) => ({
@@ -153,6 +153,7 @@ export class HousekeepingService {
       employeeCode: member.employeeCode,
       department: member.staffDepartment?.name ?? member.department ?? null,
       canSignIn: member.loginEnabled && Boolean(member.username || member.email),
+      phone: member.phone,
     }));
   }
 

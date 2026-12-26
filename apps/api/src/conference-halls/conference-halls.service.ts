@@ -10,6 +10,7 @@
 // - Billing is the booking's own: amount (before tax) + tax at the location's rate when booked = total; paid ≤ total.
 //   It is separate from room bills.
 // - Only confirmed bookings are edited, completed, or cancelled (with a reason); cancelled ones stay listed.
+import { issueCustomNumber } from '../grc-numbering/document-numbering.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   formatHallBookingNumber,
@@ -64,11 +65,16 @@ function toHallView(hall: Prisma.ConferenceHallGetPayload<object>, upcomingBooki
   };
 }
 
+// A booking's number: the business's own format when it was issued with one (owner request 2026-12-24), otherwise CH-0001.
+function hallNumberOf(row: { bookingNumber: number; bookingCode: string | null }): string {
+  return row.bookingCode ?? formatHallBookingNumber(row.bookingNumber);
+}
+
 // The view of one booking.
 function toBookingView(b: BookingRow): HallBookingView {
   return {
     id: b.id,
-    bookingNumber: formatHallBookingNumber(b.bookingNumber),
+    bookingNumber: hallNumberOf(b),
     status: b.status,
     hallId: b.hallId,
     hallName: b.hall.name,
@@ -220,7 +226,8 @@ export class ConferenceHallsService {
         { guestName: { contains: query.search, mode: 'insensitive' } },
         { companyName: { contains: query.search, mode: 'insensitive' } },
         { phone: { contains: query.search } },
-        ...(number ? [{ bookingNumber: Number(number[2]) }] : []),
+        ...(number ? [{ bookingNumber: Number(number[2]), bookingCode: null }] : []),
+        { bookingCode: { equals: query.search.trim(), mode: 'insensitive' } },
       ];
     }
     const rows = await this.prisma.conferenceHallBooking.findMany({ where, include: BOOKING_INCLUDE, orderBy: [{ startsAt: 'asc' }, { bookingNumber: 'asc' }], take: LIST_LIMIT + 1 });
@@ -277,7 +284,7 @@ export class ConferenceHallsService {
       const fields = await this.bookingFields(tx, scope, dto, location, location.taxRatePercent, null);
       const last = await tx.conferenceHallBooking.aggregate({ where: { locationId: scope.locationId }, _max: { bookingNumber: true } });
       const booking = await tx.conferenceHallBooking.create({
-        data: { ...scope, ...fields, bookingNumber: (last._max.bookingNumber ?? 0) + 1, createdByUserId: actor.businessUserId ?? null },
+        data: { ...scope, ...fields, bookingNumber: (last._max.bookingNumber ?? 0) + 1, bookingCode: await issueCustomNumber(tx, scope.businessId, 'HALL_BOOKING'), createdByUserId: actor.businessUserId ?? null },
       });
       await this.audit.record(
         {
@@ -286,7 +293,7 @@ export class ConferenceHallsService {
           action: 'hall_booking.created',
           entityType: 'ConferenceHallBooking',
           entityId: booking.id,
-          metadata: { bookingNumber: formatHallBookingNumber(booking.bookingNumber), hallId: booking.hallId, date: dto.date, startTime: dto.startTime, endTime: dto.endTime, total: booking.total.toFixed(2) },
+          metadata: { bookingNumber: hallNumberOf(booking), hallId: booking.hallId, date: dto.date, startTime: dto.startTime, endTime: dto.endTime, total: booking.total.toFixed(2) },
         },
         tx,
       );
@@ -312,7 +319,7 @@ export class ConferenceHallsService {
           action: 'hall_booking.updated',
           entityType: 'ConferenceHallBooking',
           entityId: bookingId,
-          metadata: { bookingNumber: formatHallBookingNumber(current.bookingNumber), hallId: dto.hallId, date: dto.date, startTime: dto.startTime, endTime: dto.endTime, total: fields.total.toFixed(2) },
+          metadata: { bookingNumber: hallNumberOf(current), hallId: dto.hallId, date: dto.date, startTime: dto.startTime, endTime: dto.endTime, total: fields.total.toFixed(2) },
         },
         tx,
       );
@@ -330,7 +337,7 @@ export class ConferenceHallsService {
       if (paid.greaterThan(current.total)) throw new BadRequestException([`The amount paid cannot be more than the total of ${current.total.toFixed(2)}.`]);
       await tx.conferenceHallBooking.update({ where: { id: bookingId }, data: { status: 'COMPLETED', completedAt: new Date(), paidAmount: paid, updatedByUserId: actor.businessUserId ?? null } });
       await this.audit.record(
-        { ...actor, ...scope, action: 'hall_booking.completed', entityType: 'ConferenceHallBooking', entityId: bookingId, metadata: { bookingNumber: formatHallBookingNumber(current.bookingNumber), paidAmount: paid.toFixed(2), total: current.total.toFixed(2) } },
+        { ...actor, ...scope, action: 'hall_booking.completed', entityType: 'ConferenceHallBooking', entityId: bookingId, metadata: { bookingNumber: hallNumberOf(current), paidAmount: paid.toFixed(2), total: current.total.toFixed(2) } },
         tx,
       );
     });
@@ -348,7 +355,7 @@ export class ConferenceHallsService {
         data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: dto.reason, cancelledByUserId: actor.businessUserId ?? null, updatedByUserId: actor.businessUserId ?? null },
       });
       await this.audit.record(
-        { ...actor, ...scope, action: 'hall_booking.cancelled', entityType: 'ConferenceHallBooking', entityId: bookingId, metadata: { bookingNumber: formatHallBookingNumber(current.bookingNumber), reason: dto.reason } },
+        { ...actor, ...scope, action: 'hall_booking.cancelled', entityType: 'ConferenceHallBooking', entityId: bookingId, metadata: { bookingNumber: hallNumberOf(current), reason: dto.reason } },
         tx,
       );
     });
@@ -379,7 +386,7 @@ export class ConferenceHallsService {
     });
     if (clash) {
       throw new ConflictException(
-        `${hall.name} is already booked from ${formatClock(clash.startTime)} to ${formatClock(clash.endTime)} on this day (${formatHallBookingNumber(clash.bookingNumber)}). Choose another time or hall.`,
+        `${hall.name} is already booked from ${formatClock(clash.startTime)} to ${formatClock(clash.endTime)} on this day (${hallNumberOf(clash)}). Choose another time or hall.`,
       );
     }
     const totals = hallBookingTotals(dto.amount, taxRatePercent);

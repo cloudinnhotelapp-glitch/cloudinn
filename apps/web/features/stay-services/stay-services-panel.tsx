@@ -336,6 +336,8 @@ function ViewDialog({ charge, currencyCode, timezone, onClose }: { charge: StayS
       aria-label={charge ? `Charge: ${chargeName(charge)}` : 'Charge'}
       tabIndex={-1}
       onCancel={(event) => {
+        // A file picker closed without a file sends a "cancel" event that bubbles up here; only Escape on the popup closes it.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         onClose();
       }}

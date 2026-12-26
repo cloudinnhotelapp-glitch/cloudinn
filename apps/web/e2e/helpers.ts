@@ -1,5 +1,6 @@
 // Shared browser-test helpers.
 import { expect, type Page } from '@playwright/test';
+import { fixture } from './fixture';
 
 // Opens the account menu at the top right (or the phone bar's Account tab), which holds the Light/Dark switch, Settings,
 // Change password, and Log out (owner request 2026-12-04, moved from the sidebar footer), and returns it.
@@ -98,4 +99,24 @@ export function darkThemeProblems(scope: string): string[] {
     if ((light + 0.05) / (dark + 0.05) < 3) problems.push(`low contrast: ${describe(element)} "${element.textContent!.trim().slice(0, 30)}"`);
   }
   return [...new Set(problems)];
+}
+
+// Adds something as the Super Admin through the API in a page of its own (only the Super Admin adds rooms and conference
+// halls, owner request 2026-12-24) and returns the API's answer, e.g. superAdminPost(page, `/super-admin/locations/${id}/rooms`, {...}).
+export async function superAdminPost<T>(page: Page, path: string, body: object): Promise<T> {
+  const { consoleAdmin } = fixture();
+  const admin = await page.context().browser()!.newPage();
+  try {
+    await admin.goto('/super-admin/login');
+    await admin.getByLabel('Email').fill(consoleAdmin.email);
+    await admin.getByLabel('Password', { exact: true }).fill(consoleAdmin.password);
+    await admin.getByRole('button', { name: 'Log in' }).click();
+    await expect(admin).toHaveURL(/\/super-admin$/);
+    const csrf = (await admin.context().cookies()).find((cookie) => cookie.name === 'hms_sa_csrf')?.value ?? '';
+    const response = await admin.request.post(`/api/v1${path}`, { data: body, headers: { 'x-csrf-token': csrf, Origin: new URL(admin.url()).origin } });
+    expect(response.ok(), await response.text()).toBe(true);
+    return (await response.json()) as T;
+  } finally {
+    await admin.close();
+  }
 }

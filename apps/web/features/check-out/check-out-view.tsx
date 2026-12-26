@@ -9,7 +9,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { MAX_EXTRA_HOURS, PAYMENT_METHOD_LABELS, rewardDiscountCents, toCents, type CheckOutPreview, type CheckOutResult, type RewardCheck, formatClock } from '@hms/shared';
+import { MAX_EXTRA_HOURS, PAYMENT_METHOD_LABELS, rewardDiscountCents, toCents, type CheckOutPreview, type CheckOutResult, type RewardCheck, formatClock, propertyLabel } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, FormErrors, inputClass } from '@/components/ui/fields';
@@ -53,7 +53,7 @@ interface EnteredDiscount {
 
 function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: () => void }) {
   const uid = useId();
-  const { can, hasFeature } = useBusinessSession();
+  const { info, can, hasFeature } = useBusinessSession();
   // Sections of features that are off for the business are left out, for every role (owner request 2026-12-21).
   const spinWheel = hasFeature('spinWheel');
   const router = useRouter();
@@ -468,7 +468,7 @@ function CheckOutForm({ preview, reload }: { preview: CheckOutPreview; reload: (
           </Button>
           {/* The review and spin wheel link on WhatsApp, before checkout too (owner request 2026-12-06). */}
           {spinWheel && can('billing.manage') && p.allowed.checkOut && (
-            <FeedbackInviteButton stayId={stay.stayId} guestName={stay.guest.fullName} phone={stay.guest.phone} hotelName={p.location.name} googleReviewUrl={p.location.googleReviewUrl} invite={p.feedbackInvite} />
+            <FeedbackInviteButton stayId={stay.stayId} guestName={stay.guest.fullName} phone={stay.guest.phone} hotelName={propertyLabel(info?.business.name, p.location.name)} googleReviewUrl={p.location.googleReviewUrl} invite={p.feedbackInvite} />
           )}
         </aside>
       </div>

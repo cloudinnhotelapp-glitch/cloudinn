@@ -4,9 +4,12 @@
 // "Mobile number"; the longest matching label wins, so "Email address" beats "Address"), and that field gets a red
 // border. A message that names no field on the form (a server message such as "A guest with this ID already exists",
 // or "Could not reach the server") stays in a small box where the form shows its errors, since it has no field to sit under.
+// Typing in a field, or changing it, removes its message and red border at once, without pressing the button again
+// (owner request 2026-12-24 "when entered text on field remove validation without submit do this for site wide"); the
+// form checks again when it is sent.
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 
@@ -30,6 +33,7 @@ function labelForms(label: string): string[] {
 }
 
 interface Placed {
+  field: Element;
   slot: Element;
   messages: string[];
 }
@@ -41,8 +45,17 @@ export function FormErrors({ messages }: { messages: string[] }) {
   const [rest, setRest] = useState<string[]>(messages);
   // Compared by content, so a parent that builds a new list on every render does not cause a loop.
   const key = messages.join('\n');
+  // Set when a message was removed by typing; sending the same messages again then shows them again.
+  const cleared = useRef(false);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (!cleared.current) return;
+    cleared.current = false;
+    setRound((value) => value + 1);
+  }, [messages]);
 
   useLayoutEffect(() => {
+    cleared.current = false;
     const list = key ? key.split('\n') : [];
     const here = anchor.current;
     const root = here?.closest('dialog') ?? here?.closest('form') ?? here?.closest('main') ?? document.body;
@@ -65,7 +78,22 @@ export function FormErrors({ messages }: { messages: string[] }) {
     }
     for (const el of byField.keys()) el.setAttribute('data-invalid', 'true');
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the placement depends on the fields in the page
-    setPlaced([...byField.entries()].map(([el, found]) => ({ slot: el.querySelector(':scope > [data-field-error-slot]') ?? el, messages: found })));
+    setPlaced([...byField.entries()].map(([el, found]) => ({ field: el, slot: el.querySelector(':scope > [data-field-error-slot]') ?? el, messages: found })));
+    // Typing in a field or changing it removes its message.
+    const listeners = [...byField.keys()].map((el) => {
+      const clear = () => {
+        if (!el.hasAttribute('data-invalid')) return;
+        el.removeAttribute('data-invalid');
+        cleared.current = true;
+        setPlaced((current) => current.filter((item) => item.field !== el));
+      };
+      el.addEventListener('input', clear);
+      el.addEventListener('change', clear);
+      return () => {
+        el.removeEventListener('input', clear);
+        el.removeEventListener('change', clear);
+      };
+    });
     setRest(left);
     // Brings the first field with a problem into view and puts the cursor in it.
     const first = [...byField.keys()][0] as HTMLElement | undefined;
@@ -74,9 +102,10 @@ export function FormErrors({ messages }: { messages: string[] }) {
       first.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea')?.focus({ preventScroll: true });
     }
     return () => {
+      for (const stop of listeners) stop();
       for (const el of byField.keys()) el.removeAttribute('data-invalid');
     };
-  }, [key]);
+  }, [key, round]);
 
   return (
     <>

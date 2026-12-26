@@ -48,6 +48,7 @@ export * from './business-invoices.js';
 export * from './stay-timing.js';
 export * from './time-format.js';
 export * from './grc-numbering.js';
+export * from './cms.js';
 // CloudMyHotel Reseller Management System (owner request 2026-12-11).
 export * from './reseller-management.js';
 // Google Business Profile integration (owner request 2026-12-11).
@@ -58,3 +59,7 @@ export * from './demo.js';
 export * from './referrals.js';
 export * from './business-onboarding.js';
 export * from './channel-manager.js';
+// QR room service and food orders (owner request 2026-12-24).
+export * from './room-service.js';
+// The business and location names together (owner request 2026-12-24).
+export * from './property-label.js';

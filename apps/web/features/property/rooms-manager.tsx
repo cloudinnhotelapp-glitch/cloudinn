@@ -59,7 +59,7 @@ function toForm(room: RoomDetail | null): RoomForm {
 }
 
 // Loads rooms, floors, and room types, and renders the filters, table, and add/edit dialog.
-export function RoomsManager({ apiBase, canManage, canDelete = canManage, editButton = false, canTransfer = false }: PropertyManagerProps & { canTransfer?: boolean }) {
+export function RoomsManager({ apiBase, canManage, canDelete = canManage, editButton = false, canTransfer = false, canAdd = canManage }: PropertyManagerProps & { canTransfer?: boolean; canAdd?: boolean }) {
   const notify = useNotify();
   const [floorFilter, setFloorFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
@@ -136,6 +136,46 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
     setPage(1);
   };
 
+  // The small "+" popups beside Floor and Room type in the room form (owner request 2026-12-24 "edit form add plus button
+  // to floor and room type"): a floor needs only its name; a room type its name, capacity and nightly rate (the rest is
+  // filled in later from Room Types). The new one is chosen in the room form at once.
+  const [quick, setQuick] = useState<'floor' | 'type' | null>(null);
+  const [quickName, setQuickName] = useState('');
+  const [quickCapacity, setQuickCapacity] = useState('2');
+  const [quickRate, setQuickRate] = useState('');
+  function openQuick(kind: 'floor' | 'type') {
+    setQuickName('');
+    setQuickCapacity('2');
+    setQuickRate('');
+    setQuick(kind);
+  }
+  async function saveQuick() {
+    const name = quickName.trim();
+    const problems: string[] = [];
+    if (quick === 'floor') {
+      if (!name || name.length > 60) problems.push('Enter a floor name of 1-60 characters.');
+    } else {
+      if (name.length < 2 || name.length > 60) problems.push('Enter a room type name of 2-60 characters.');
+      const capacity = Number(quickCapacity.trim());
+      if (!Number.isInteger(capacity) || capacity < 1 || capacity > 20) problems.push('Capacity must be a whole number from 1 to 20.');
+      if (!/^\d{1,8}(\.\d{1,2})?$/.test(cleanMoney(quickRate).trim())) problems.push('Enter the nightly rate, for example 3500.00.');
+    }
+    if (problems.length > 0) throw new FormValidationError(problems);
+    if (quick === 'floor') {
+      const floor = await apiRequest<FloorDetail>('POST', `${apiBase}/floors`, { body: { name, sortOrder: (floors.data?.length ?? 0) } });
+      floors.reload();
+      setForm((current) => ({ ...current, floorId: floor.id }));
+      notify('Floor added.');
+    } else {
+      const type = await apiRequest<RoomTypeDetail>('POST', `${apiBase}/room-types`, {
+        body: { name, defaultCapacity: Number(quickCapacity.trim()), defaultStandardRate: cleanMoney(quickRate).trim() },
+      });
+      types.reload();
+      setForm((current) => ({ ...current, roomTypeId: type.id }));
+      notify('Room type added.');
+    }
+  }
+
   const activeFloors = floors.data?.filter((floor) => floor.isActive || floor.id === form.floorId) ?? [];
   const activeTypes = types.data?.filter((type) => type.isActive || type.id === form.roomTypeId) ?? [];
 
@@ -199,6 +239,7 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
         {canTransfer && (
           <DataTransferButtons
             kind="rooms"
+            exportOnly={!canAdd}
             onImported={() => {
               rooms.reload();
               floors.reload();
@@ -206,8 +247,8 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
             }}
           />
         )}
-        {/* Right-aligned, also when it wraps to its own line (owner request 2026-12-01). */}
-        {canManage && (
+        {/* Right-aligned, also when it wraps to its own line (owner request 2026-12-01). Only the Super Admin adds rooms (owner request 2026-12-24); business users only edit them. */}
+        {canAdd && (
           <Button
             size="toolbar"
             className="ml-auto shrink-0"
@@ -336,6 +377,31 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
           }} />}
 
       <ConfirmDialog
+        open={quick !== null}
+        title={quick === 'floor' ? 'Add floor' : 'Add room type'}
+        confirmLabel={quick === 'floor' ? 'Add floor' : 'Add room type'}
+        onClose={() => setQuick(null)}
+        onConfirm={saveQuick}
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <div className="col-span-2">
+            <Field id="quick-name" label={quick === 'floor' ? 'Floor name' : 'Room type name'} required>
+              <input id="quick-name" className={inputClass} maxLength={60} value={quickName} onChange={(e) => setQuickName(e.target.value)} />
+            </Field>
+          </div>
+          {quick === 'type' && (
+            <>
+              <Field id="quick-capacity" label="Capacity" required>
+                <input id="quick-capacity" inputMode="numeric" className={inputClass} value={quickCapacity} onChange={(e) => setQuickCapacity(e.target.value)} />
+              </Field>
+              <Field id="quick-rate" label="Nightly rate" required>
+                <input id="quick-rate" inputMode="decimal" className={inputClass} value={quickRate} onChange={(e) => setQuickRate(e.target.value)} />
+              </Field>
+            </>
+          )}
+        </div>
+      </ConfirmDialog>
+      <ConfirmDialog
         open={editing !== null}
         title={editing?.room ? `Edit room ${editing.room.roomNumber}` : 'Add room'}
         confirmLabel={editing?.room ? 'Save room' : 'Add room'}
@@ -347,24 +413,38 @@ export function RoomsManager({ apiBase, canManage, canDelete = canManage, editBu
             <input id="room-number" className={`${inputClass} uppercase`} maxLength={20} value={form.roomNumber} onChange={(e) => set('roomNumber')(e.target.value)} />
           </Field>
           <Field id="room-floor" label="Floor">
-            <select id="room-floor" className={inputClass} value={form.floorId} onChange={(e) => set('floorId')(e.target.value)}>
-              <option value="">No floor</option>
-              {activeFloors.map((floor) => (
-                <option key={floor.id} value={floor.id}>
-                  {floor.name}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-2">
+              <select id="room-floor" className={`${inputClass} min-w-0 flex-1`} value={form.floorId} onChange={(e) => set('floorId')(e.target.value)}>
+                <option value="">No floor</option>
+                {activeFloors.map((floor) => (
+                  <option key={floor.id} value={floor.id}>
+                    {floor.name}
+                  </option>
+                ))}
+              </select>
+              {canManage && (
+                <Button variant="secondary" aria-label="Add floor" title="Add floor" onClick={() => openQuick('floor')} className="h-11 w-11 shrink-0 px-0! py-0!">
+                  <Icon name="plus" className="h-5 w-5" />
+                </Button>
+              )}
+            </div>
           </Field>
           <Field id="room-type" label="Room type" required>
-            <select id="room-type" className={inputClass} value={form.roomTypeId} onChange={(e) => set('roomTypeId')(e.target.value)}>
-              <option value="">Choose…</option>
-              {activeTypes.map((type) => (
-                <option key={type.id} value={type.id}>
-                  {type.name}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-2">
+              <select id="room-type" className={`${inputClass} min-w-0 flex-1`} value={form.roomTypeId} onChange={(e) => set('roomTypeId')(e.target.value)}>
+                <option value="">Choose…</option>
+                {activeTypes.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+              </select>
+              {canManage && (
+                <Button variant="secondary" aria-label="Add room type" title="Add room type" onClick={() => openQuick('type')} className="h-11 w-11 shrink-0 px-0! py-0!">
+                  <Icon name="plus" className="h-5 w-5" />
+                </Button>
+              )}
+            </div>
           </Field>
           <Field id="room-capacity" label="Capacity">
             <input id="room-capacity" inputMode="numeric" className={inputClass} value={form.capacity} onChange={(e) => set('capacity')(e.target.value)} />

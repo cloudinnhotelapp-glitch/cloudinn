@@ -5,7 +5,7 @@
 // link" on the checkout page.
 'use client';
 
-import { PAYMENT_METHOD_LABELS, type BillDetail } from '@hms/shared';
+import { PAYMENT_METHOD_LABELS, type BillDetail, propertyLabel } from '@hms/shared';
 import { SendOnWhatsApp } from '@/components/whatsapp/send-on-whatsapp';
 import { formatDateTimeIn, formatGuests, formatMoney } from '@/features/reservations/reservation-format';
 
@@ -23,7 +23,7 @@ export function buildCheckoutBillMessage(bill: BillDetail): string {
   const paidBy = bill.payments.length > 0 ? ` (${bill.payments.map((p) => `${PAYMENT_METHOD_LABELS[p.method]} ${plain(p.applied)}`).join(', ')})` : '';
   const balanceDue = Number(bill.balance) > 0;
   const lines = [
-    `Hello ${bill.guest.fullName}, thank you for staying at ${bill.property.locationName} (${bill.property.businessName}).`,
+    `Hello ${bill.guest.fullName}, thank you for staying at ${propertyLabel(bill.property.businessName, bill.property.locationName)}.`,
     '',
     '*Checkout details*',
     `Bill: ${bill.billNumber ?? '—'}`,
@@ -50,7 +50,7 @@ export function buildCheckoutBillMessage(bill: BillDetail): string {
   if (bill.property.taxNumber) lines.push(`${bill.currencyCode === 'INR' ? 'GSTIN' : 'Tax No.'}: ${bill.property.taxNumber}`);
   lines.push('');
   lines.push('Thank you for staying with us. We hope to see you again.');
-  if (bill.property.phone) lines.push(`${bill.property.locationName}: ${bill.property.phone}`);
+  if (bill.property.phone) lines.push(`${propertyLabel(bill.property.businessName, bill.property.locationName)}: ${bill.property.phone}`);
   return lines.join('\n');
 }
 

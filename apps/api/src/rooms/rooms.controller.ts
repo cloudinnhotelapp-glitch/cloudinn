@@ -1,7 +1,7 @@
 // Room endpoints for business users (/api/v1/rooms, including the status board) and the Super Admin
 // (/api/v1/super-admin/locations/:locationId/rooms). Viewing needs property.view or roomStatus.view; changes need property.manage (Admin, Manager, Receptionist; owner decision 2026-11-12), and deleting needs
 // property.delete, which no business role holds (Super Admin only).
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { SESSION_COOKIES, type DeletionCheck, type DeletionResult, type Paginated, type RoomDetail, type RoomStatusBoard } from '@hms/shared';
@@ -53,12 +53,14 @@ export class RoomsController {
     return this.rooms.get(businessPropertyScope(auth), roomId);
   }
 
-  // Creates a room (property.manage: Admin, Manager, Receptionist).
+  // Rooms are added only by the Super Admin (owner request 2026-12-24 "only super admin can add"), through
+  // /super-admin/locations/:locationId/rooms; business users keep editing their rooms. The route stays so a business
+  // user gets a clear answer.
   @Post()
   @RequirePermissions('property.manage')
-  @ApiOperation({ summary: 'Create a room' })
-  create(@CurrentBusinessUser() auth: BusinessAuthContext, @Body() body: CreateRoomDto, @Req() req: Request): Promise<RoomDetail> {
-    return this.rooms.create(businessPropertyScope(auth), body, businessUserActor(auth, getClientMeta(req)));
+  @ApiOperation({ summary: 'Create a room (refused: only the Super Admin adds rooms)' })
+  create(@Body() _body: CreateRoomDto): Promise<RoomDetail> {
+    throw new ForbiddenException('Only the Super Admin can add rooms. Contact CloudMyHotel support to add a room.');
   }
 
   // Edits a room, including its operational status (property.manage: Admin, Manager, Receptionist).

@@ -11,7 +11,7 @@
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
-import { offerMessage, type OfferRecipientFilter, type OfferRecipientList, type OfferRecipientRow } from '@hms/shared';
+import { offerMessage, type OfferRecipientFilter, type OfferRecipientList, type OfferRecipientRow, propertyLabel } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
@@ -67,7 +67,7 @@ export function OfferSendView() {
   if (!info) return <LoadingState />;
   if (!allowed) return <EmptyState message="You do not have access to send promotions." />;
   const location = info.locations.find((l) => l.id === info.activeLocationId);
-  const hotelName = location?.name ?? info.business.name;
+  const hotelName = propertyLabel(info.business.name, location?.name);
   const data = list.data;
   const offer = data?.offer;
 

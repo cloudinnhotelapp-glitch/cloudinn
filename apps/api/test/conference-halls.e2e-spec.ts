@@ -24,6 +24,7 @@ describe('Conference halls (e2e)', () => {
   const sessions = {} as Record<BusinessRole, SessionCookies>;
   let secondLocation: SessionCookies;
   let otherAdmin: SessionCookies;
+  let superAdmin: SessionCookies;
 
   // Logs one business user in at the given location of their business.
   async function login(t: TestTenant, role: BusinessRole, locationIndex = 0): Promise<SessionCookies> {
@@ -47,9 +48,14 @@ describe('Conference halls (e2e)', () => {
     };
   }
 
-  // Adds a hall as the Manager (30 seats; 1000 an hour, 3500 a half day, 6000 a full day).
+  // Adds a hall through the Super Admin, who alone adds halls (owner request 2026-12-24), at a location of the business.
+  function addHall(body: object, locationIndex = 0) {
+    return as(superAdmin).post(`/super-admin/locations/${tenant.locations[locationIndex]!.id}/conference-halls`, body);
+  }
+
+  // Adds a hall (30 seats; 1000 an hour, 3500 a half day, 6000 a full day).
   async function hall(name = 'Board Room'): Promise<ConferenceHallView> {
-    return (await as('MANAGER').post('/conference-halls', { name: `${name} ${uniqueSuffix()}`, capacity: 30, hourlyRate: '1000', halfDayRate: '3500', fullDayRate: '6000' }).expect(201)).body;
+    return (await addHall({ name: `${name} ${uniqueSuffix()}`, capacity: 30, hourlyRate: '1000', halfDayRate: '3500', fullDayRate: '6000' }).expect(201)).body;
   }
 
   // A valid booking body for a hall.
@@ -65,6 +71,8 @@ describe('Conference halls (e2e)', () => {
     for (const role of ['ADMIN', 'MANAGER', 'RECEPTIONIST'] as const) sessions[role] = await login(tenant, role);
     secondLocation = await login(tenant, 'ADMIN', 1);
     otherAdmin = await login(other, 'ADMIN');
+    const admin = await createSuperAdmin(prisma, false);
+    superAdmin = captureSession(await request(app.getHttpServer()).post('/api/v1/super-admin/auth/login').send({ email: admin.email, password: admin.password }).expect(200), SESSION_COOKIES.superAdmin);
   });
 
   // Shuts the application down.
@@ -78,7 +86,13 @@ describe('Conference halls (e2e)', () => {
     const hasHalls = async () => ((await as('RECEPTIONIST').get('/auth/me').expect(200)).body.locations as { id: string; hasConferenceHalls: boolean }[]).find((l) => l.id === tenant.locations[0]!.id)!.hasConferenceHalls;
     expect(await hasHalls()).toBe(false);
     const name = `Banquet ${uniqueSuffix()}`;
-    const created = (await as('ADMIN').post('/conference-halls', { name: `  ${name} `, capacity: 120, hourlyRate: 2500, halfDayRate: '8000', fullDayRate: '15000.50', notes: 'Projector' }).expect(201))
+    // Only the Super Admin adds halls (owner request 2026-12-24): business Admins and Managers are refused.
+    for (const role of ['ADMIN', 'MANAGER'] as const) {
+      const refused = await as(role).post('/conference-halls', { name: `Mine ${uniqueSuffix()}`, capacity: 10, hourlyRate: '1', halfDayRate: '1', fullDayRate: '1' }).expect(403);
+      expect(refused.body.message).toBe('Only the Super Admin can add conference halls. Contact CloudMyHotel support to add a hall.');
+    }
+    expect(await hasHalls()).toBe(false);
+    const created = (await addHall({ name: `  ${name} `, capacity: 120, hourlyRate: 2500, halfDayRate: '8000', fullDayRate: '15000.50', notes: 'Projector' }).expect(201))
       .body as ConferenceHallView;
     expect(created).toMatchObject({ name, capacity: 120, hourlyRate: '2500.00', halfDayRate: '8000.00', fullDayRate: '15000.50', notes: 'Projector', isActive: true, upcomingBookings: 0 });
     expect(await hasHalls()).toBe(true);
@@ -87,11 +101,11 @@ describe('Conference halls (e2e)', () => {
     expect(await hasHalls()).toBe(false);
     await as('ADMIN').post(`/conference-halls/${created.id}/activate`, {}).expect(200);
 
-    const invalid = await as('ADMIN').post('/conference-halls', { name: 'X', capacity: 0, hourlyRate: '-1', halfDayRate: 'abc', fullDayRate: '1.234' }).expect(400);
+    const invalid = await addHall({ name: 'X', capacity: 0, hourlyRate: '-1', halfDayRate: 'abc', fullDayRate: '1.234' }).expect(400);
     expect(invalid.body.message).toEqual(
       expect.arrayContaining([expect.stringContaining('hall name'), expect.stringContaining('Seats must be'), expect.stringContaining('Hourly rate'), expect.stringContaining('Half-day rate'), expect.stringContaining('Full-day rate')]),
     );
-    await as('MANAGER').post('/conference-halls', { name, capacity: 10, hourlyRate: '1', halfDayRate: '1', fullDayRate: '1' }).expect(409);
+    await addHall({ name, capacity: 10, hourlyRate: '1', halfDayRate: '1', fullDayRate: '1' }).expect(409);
 
     const edited = (await as('MANAGER').patch(`/conference-halls/${created.id}`, { capacity: 150, notes: '' }).expect(200)).body as ConferenceHallView;
     expect(edited).toMatchObject({ capacity: 150, notes: null });
@@ -181,7 +195,7 @@ describe('Conference halls (e2e)', () => {
     expect(invalid.body.message.length).toBeGreaterThanOrEqual(7);
 
     // A hall of another location cannot be booked here.
-    const elsewhere = (await as(secondLocation).post('/conference-halls', { name: `Far ${uniqueSuffix()}`, capacity: 10, hourlyRate: '1', halfDayRate: '1', fullDayRate: '1' }).expect(201)).body as ConferenceHallView;
+    const elsewhere = (await addHall({ name: `Far ${uniqueSuffix()}`, capacity: 10, hourlyRate: '1', halfDayRate: '1', fullDayRate: '1' }, 1).expect(201)).body as ConferenceHallView;
     await as('RECEPTIONIST').post('/conference-hall-bookings', booking(elsewhere.id)).expect(400);
 
     // A hall with bookings ahead cannot be deactivated; an inactive hall cannot be booked.

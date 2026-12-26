@@ -168,6 +168,8 @@ export function MaintenanceReminderPopup() {
       data-testid="maintenance-reminder-popup"
       // Escape (or the close button) snoozes everything shown for an hour, so the popup does not come straight back.
       onCancel={(event) => {
+        // A file picker closed without a file sends a "cancel" event that bubbles up here; only Escape on the popup closes it.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         snooze(due, Date.now() + HOUR_MS);
       }}

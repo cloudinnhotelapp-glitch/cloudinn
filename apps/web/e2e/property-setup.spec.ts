@@ -123,8 +123,8 @@ test.describe.serial('Super Admin Property Setup', () => {
     await page.getByRole('button', { name: 'Add room', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Room number').fill(roomNumber.toLowerCase());
-    await dialog.getByLabel('Floor').selectOption({ label: floorName });
-    await dialog.getByLabel('Room type').selectOption({ label: typeName });
+    await dialog.getByLabel('Floor', { exact: true }).selectOption({ label: floorName });
+    await dialog.getByLabel(/^Room type/).selectOption({ label: typeName });
     await dialog.getByRole('button', { name: 'Add room', exact: true }).click();
     const row = page.getByRole('row', { name: new RegExp(roomNumber) });
     await expect(page.getByRole('cell', { name: roomNumber, exact: true })).toBeVisible();
@@ -132,8 +132,8 @@ test.describe.serial('Super Admin Property Setup', () => {
 
     await page.getByRole('button', { name: 'Add room', exact: true }).click();
     await dialog.getByLabel('Room number').fill(roomNumber);
-    await dialog.getByLabel('Floor').selectOption({ label: floorName });
-    await dialog.getByLabel('Room type').selectOption({ label: typeName });
+    await dialog.getByLabel('Floor', { exact: true }).selectOption({ label: floorName });
+    await dialog.getByLabel(/^Room type/).selectOption({ label: typeName });
     await dialog.getByRole('button', { name: 'Add room', exact: true }).click();
     await expect(dialog.getByRole('alert')).toContainText('A room with this number already exists in this location.');
     await dialog.getByRole('button', { name: 'Cancel' }).click();

@@ -10,7 +10,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { GUEST_DOCUMENT_TYPE_LABELS, RESERVATION_STATUS_LABELS, type GuestDetail, type Paginated, type ReservationListItem } from '@hms/shared';
+import { GUEST_DOCUMENT_TYPE_LABELS, RESERVATION_STATUS_LABELS, type GuestDetail, type Paginated, type ReservationListItem, propertyLabel } from '@hms/shared';
 import { Button } from '@/components/ui/button';
 import { Icon, type IconName } from '@/components/ui/icons';
 import { useNotify } from '@/components/ui/notifications';
@@ -107,7 +107,7 @@ export function GuestDetailView() {
           <Stat label="Nights stayed" value={totals ? String(totals.nights) : '—'} />
         </dl>
         <div className="flex flex-wrap gap-2 lg:flex-col">
-          {can('guestDocuments.manage') && <GuestIdProofsPrint guest={guest} stayReservationId={bookings.data?.items.find((b) => STAYED.has(b.status))?.id ?? null} hotelName={info.locations.find((l) => l.id === info.activeLocationId)?.name ?? info.business.name} />}
+          {can('guestDocuments.manage') && <GuestIdProofsPrint guest={guest} stayReservationId={bookings.data?.items.find((b) => STAYED.has(b.status))?.id ?? null} hotelName={propertyLabel(info.business.name, info.locations.find((l) => l.id === info.activeLocationId)?.name)} />}
           {canEdit && (
             <Button onClick={() => setEditing(true)}>
               <Icon name="edit" className="h-5 w-5" />

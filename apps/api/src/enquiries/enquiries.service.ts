@@ -20,6 +20,7 @@ import {
   type EnquiryStatus,
   type EnquiryView,
   type EnquiryRoomLine,
+  propertyLabel,
 } from '@hms/shared';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import type { AuditActor, PropertyScope } from '../common/tenancy/property-scope.js';
@@ -109,7 +110,7 @@ export class EnquiriesService {
       this.prisma.enquiry.count({ where: { ...scope, status: 'BOOKED' } }),
       this.prisma.enquiry.count({ where: { ...scope, status: 'CLOSED' } }),
     ]);
-    return { items: rows.map((row) => toView(row, today)), total, page, pageSize, counts: { open, due, followedUp, booked, closed }, currencyCode: location.currencyCode, hotelName: location.name, hotelPhone: location.phone };
+    return { items: rows.map((row) => toView(row, today)), total, page, pageSize, counts: { open, due, followedUp, booked, closed }, currencyCode: location.currencyCode, hotelName: propertyLabel(location.business.name, location.name), hotelPhone: location.phone };
   }
 
   // The enquiries due for a follow-up (the header's reminder bell), oldest reminder first, at most 50.
@@ -121,7 +122,7 @@ export class EnquiriesService {
       this.prisma.enquiry.findMany({ where, include: ENQUIRY_INCLUDE, orderBy: [{ remindOn: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }], take: 50 }),
       this.prisma.enquiry.count({ where }),
     ]);
-    return { items: rows.map((row) => toView(row, today)), total, hotelName: location.name, hotelPhone: location.phone, currencyCode: location.currencyCode };
+    return { items: rows.map((row) => toView(row, today)), total, hotelName: propertyLabel(location.business.name, location.name), hotelPhone: location.phone, currencyCode: location.currencyCode };
   }
 
   // The location's room types the form offers.
@@ -202,7 +203,7 @@ export class EnquiriesService {
 
   // The location's name, phone, time zone, and currency.
   private async location(scope: PropertyScope) {
-    const location = await this.prisma.location.findFirst({ where: { id: scope.locationId, businessId: scope.businessId }, select: { name: true, phone: true, timezone: true, currencyCode: true } });
+    const location = await this.prisma.location.findFirst({ where: { id: scope.locationId, businessId: scope.businessId }, select: { name: true, phone: true, timezone: true, currencyCode: true, business: { select: { name: true } } } });
     if (!location) throw new NotFoundException('Location not found.');
     return location;
   }

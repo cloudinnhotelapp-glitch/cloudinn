@@ -6,7 +6,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { ENQUIRY_SOURCE_LABELS, ENQUIRY_STATUS_LABELS, enquiryCalculatedAmount, enquiryNights, enquiryRoomsSummary, type EnquiryList, type EnquiryRoomTypeOption, type EnquiryStatus, type EnquiryView } from '@hms/shared';
+import { ENQUIRY_SOURCE_LABELS, ENQUIRY_STATUS_LABELS, enquiryCalculatedAmount, enquiryNights, enquiryRoomsSummary, type EnquiryList, type EnquiryRoomTypeOption, type EnquiryStatus, type EnquiryView, propertyLabel } from '@hms/shared';
 import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/data-table';
@@ -97,7 +97,7 @@ export function EnquiriesView() {
 
   const data = list.data;
   const counts = data?.counts;
-  const hotel = { name: data?.hotelName ?? location?.name ?? 'our hotel', phone: data?.hotelPhone ?? null, currencyCode: data?.currencyCode };
+  const hotel = { name: data?.hotelName ?? (propertyLabel(info?.business.name, location?.name) || 'our hotel'), phone: data?.hotelPhone ?? null, currencyCode: data?.currencyCode };
   const tiles: [View, 'blue' | 'peach' | 'lavender' | 'green', 'enquiry' | 'bell' | 'mail' | 'checkCircle', number | undefined, string][] = [
     ['active', 'blue', 'enquiry', counts ? counts.open + counts.followedUp : undefined, 'Active enquiries'],
     ['due', 'peach', 'bell', counts?.due, 'Due for follow-up'],

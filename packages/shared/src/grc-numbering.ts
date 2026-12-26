@@ -42,3 +42,13 @@ export interface UpdateGrcNumberingBody {
   startNumber: number;
   digits: number;
 }
+
+// Reservation, bill, and conference hall booking number formats (owner request 2026-12-24 "business admin can set grc
+// number, reservation no, bill no, conference hall booking no format"): the same choices as the GRC numbers (standard, or a
+// prefix, starting number, and number of digits), one series per business for all its locations. The settings and the
+// save body have the same shape as the GRC ones (nextGrcNumber is the next number of that kind).
+export const DOCUMENT_NUMBER_KINDS = ['RESERVATION', 'BILL', 'HALL_BOOKING'] as const;
+export type DocumentNumberKind = (typeof DOCUMENT_NUMBER_KINDS)[number];
+// The kind in an address, e.g. /number-formats/hall-booking.
+export const DOCUMENT_NUMBER_KIND_PATHS: Readonly<Record<DocumentNumberKind, string>> = { RESERVATION: 'reservation', BILL: 'bill', HALL_BOOKING: 'hall-booking' };
+export type DocumentNumberSettings = GrcNumberingSettings;

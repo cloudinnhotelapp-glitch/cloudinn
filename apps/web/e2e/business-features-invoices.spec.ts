@@ -31,15 +31,17 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
   const features = page.getByRole('list', { name: 'Features' });
   const enquiries = features.getByRole('switch', { name: 'Enquiries' });
   await expect(enquiries).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByTestId('features-summary')).toHaveText('6 features switched off (6 new, not allowed yet).');
+  await expect(page.getByTestId('features-summary')).toHaveText('7 features switched off (7 new, not allowed yet).');
   // New features start hidden until allowed per business (owner request 2026-12-12): Refer & Earn and the AI Assistant
   // (hidden by default, owner "yes" 2026-12-12).
   await expect(page.getByText('New features are hidden from every business until you switch them on here for that business.')).toBeVisible();
-  await expect(features.getByText('New', { exact: true })).toHaveCount(6);
+  await expect(features.getByText('New', { exact: true })).toHaveCount(7);
   // All-in-One QR has its own switch (owner request 2026-12-13), hidden until allowed.
   await expect(features.getByRole('switch', { name: 'All-in-One QR' })).toHaveAttribute('aria-checked', 'false');
   // So does the Channel Manager (added 2026-12-18).
   await expect(features.getByRole('switch', { name: 'Channel Manager' })).toHaveAttribute('aria-checked', 'false');
+  // So does QR Room Service (added 2026-12-24).
+  await expect(features.getByRole('switch', { name: 'QR Room Service' })).toHaveAttribute('aria-checked', 'false');
   // The Offers switch is named Promotions, like its menu item (owner request 2026-12-13).
   await expect(features.getByRole('switch', { name: 'Promotions' })).toHaveAttribute('aria-checked', 'true');
   await expect(features.getByRole('switch', { name: 'Offers', exact: true })).toHaveCount(0);
@@ -51,7 +53,7 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
   await expect(page.getByRole('button', { name: 'Save features' })).toBeDisabled();
   await enquiries.click();
   await expect(enquiries).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByTestId('features-summary')).toHaveText('7 features switched off (6 new, not allowed yet).');
+  await expect(page.getByTestId('features-summary')).toHaveText('8 features switched off (7 new, not allowed yet).');
   await page.getByRole('button', { name: 'Save features' }).click();
   const confirm = page.getByRole('dialog', { name: `Save features for ${featureSwitches.businessName}?` });
   await expect(confirm.getByRole('list', { name: 'Changes' })).toHaveText('Switch off: Enquiries');
@@ -61,7 +63,7 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
   // Saved: still off after a reload.
   await page.reload();
   await expect(page.getByRole('list', { name: 'Features' }).getByRole('switch', { name: 'Enquiries' })).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByTestId('features-summary')).toHaveText('7 features switched off (6 new, not allowed yet).');
+  await expect(page.getByTestId('features-summary')).toHaveText('8 features switched off (7 new, not allowed yet).');
 
   // The business's Admin no longer has Enquiries in the menu; Guests (not switchable) is still there.
   const admin = featureSwitches.users.ADMIN;
@@ -98,10 +100,11 @@ test('Super Admin switches a feature off for one business and invoices it', asyn
     }),
   );
   await adminPage.getByRole('navigation').screenshot({ path: testInfo.outputPath('pro-menu-names.png') });
-  expect(proRows.length).toBeGreaterThanOrEqual(5);
+  // PRO shows only on features that are off (owner request 2026-12-24): each tagged entry is a locked button.
+  expect(proRows.length).toBeGreaterThanOrEqual(3);
+  expect(await menu.getByRole('link').getByTestId('pro-tag').count()).toBe(0);
+  await expect(menu.getByRole('link', { name: 'Spin Wheel Offers' }).first()).toBeVisible();
   for (const row of proRows) expect(row, row.name ?? '').toMatchObject({ cut: false, lines: 1 });
-  // Spin Wheel Offers fits in full (owner request 2026-12-23 "adjust full text reduce left sidebar right padding").
-  expect(proRows.map((row) => row.name)).toContain('Spin Wheel Offers');
   // With room to spare after the tag, so small font differences on other computers do not cut the name.
   for (const row of proRows) expect(row.free, row.name ?? '').toBeGreaterThanOrEqual(4);
   // Each PRO tag sits right after its name, 4px from the text (owner request 2026-12-23 "pro text align after text end no

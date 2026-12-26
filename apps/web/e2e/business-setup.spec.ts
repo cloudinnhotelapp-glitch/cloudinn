@@ -101,9 +101,9 @@ test('sets up a new business on one page, step by step', async ({ page, browser 
   await page.getByRole('button', { name: 'Add room' }).first().click();
   const roomDialog = page.getByRole('dialog', { name: 'Add room' });
   await roomDialog.getByLabel('Room number').fill('101');
-  await roomDialog.getByLabel('Floor').selectOption({ label: 'Ground' });
-  await roomDialog.getByLabel('Room type').selectOption({ label: 'Deluxe' });
-  await roomDialog.getByRole('button', { name: 'Add room' }).click();
+  await roomDialog.getByLabel('Floor', { exact: true }).selectOption({ label: 'Ground' });
+  await roomDialog.getByLabel(/^Room type/).selectOption({ label: 'Deluxe' });
+  await roomDialog.getByRole('button', { name: 'Add room', exact: true }).click();
   await expect(roomDialog).toBeHidden();
   await expect(page.getByRole('cell', { name: '101', exact: true })).toBeVisible();
 

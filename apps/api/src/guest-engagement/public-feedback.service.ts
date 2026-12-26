@@ -5,7 +5,7 @@
 // the configured chances and a secure random number; the browser only shows it. A reward never depends on a public review.
 import { randomInt } from 'node:crypto';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { pickWeighted, toCents, type PublicFeedbackPage, type SpinResult } from '@hms/shared';
+import { pickWeighted, propertyLabel, toCents, type PublicFeedbackPage, type SpinResult } from '@hms/shared';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { dateOnly, formatDateOnly, todayInTimeZone } from '../common/time/location-date.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -51,7 +51,7 @@ export class PublicFeedbackService {
     const spinsLeft = Math.max(0, spinsAllowed - feedback._count.spins);
     const lockedReason = this.lockedReason(feedback, { published, spinsLeft, otherReward: wheel?.rewardLimit === 'PER_GUEST' && Boolean(otherReward) });
     return {
-      hotelName: feedback.location.name,
+      hotelName: propertyLabel(feedback.location.business.name, feedback.location.name),
       businessName: feedback.location.business.name,
       logoUrl,
       guestFirstName: feedback.guest.fullName.split(/\s+/)[0] ?? feedback.guest.fullName,

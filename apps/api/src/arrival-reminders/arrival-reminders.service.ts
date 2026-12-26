@@ -5,7 +5,7 @@
 // - Staff open WhatsApp with the prepared message (they send it; CloudMyHotel sends nothing); the booking is then marked as
 //   reminded (arrivalReminderSentAt), which takes it off the list. Audited without the message.
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ARRIVAL_REMINDER_DAYS, type ArrivalReminder, type ArrivalReminders } from '@hms/shared';
+import { ARRIVAL_REMINDER_DAYS, propertyLabel, type ArrivalReminder, type ArrivalReminders } from '@hms/shared';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import type { AuditActor, PropertyScope } from '../common/tenancy/property-scope.js';
 import { dateOnly, formatDateOnly, todayInTimeZone } from '../common/time/location-date.js';
@@ -42,7 +42,7 @@ export class ArrivalRemindersService {
       this.prisma.reservation.findMany({ where, include: REMINDER_INCLUDE, orderBy: [{ checkInDate: 'asc' }, { checkInTime: 'asc' }, { reservationNumber: 'asc' }], take: 50 }),
       this.prisma.reservation.count({ where }),
     ]);
-    return { items: rows.map((row) => toReminder(row, today)), total, hotelName: location.name, hotelPhone: location.phone };
+    return { items: rows.map((row) => toReminder(row, today)), total, hotelName: propertyLabel(location.business.name, location.name), hotelPhone: location.phone };
   }
 
   // Marks the booking's reminder as sent (WhatsApp was opened with it). 404 for another location's booking; 409 when it
@@ -61,7 +61,7 @@ export class ArrivalRemindersService {
 
   // The active location's name, phone, and time zone.
   private async location(scope: PropertyScope) {
-    const location = await this.prisma.location.findFirst({ where: { id: scope.locationId, businessId: scope.businessId }, select: { name: true, phone: true, timezone: true } });
+    const location = await this.prisma.location.findFirst({ where: { id: scope.locationId, businessId: scope.businessId }, select: { name: true, phone: true, timezone: true, business: { select: { name: true } } } });
     if (!location) throw new NotFoundException('Location not found.');
     return location;
   }

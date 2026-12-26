@@ -4,7 +4,7 @@
 // message; staff check the number and send it themselves from WhatsApp (nothing is sent or stored by CloudMyHotel).
 'use client';
 
-import { PAYMENT_METHOD_LABELS, type RegistrationCard, formatClock } from '@hms/shared';
+import { PAYMENT_METHOD_LABELS, type RegistrationCard, formatClock, propertyLabel } from '@hms/shared';
 import { SendOnWhatsApp } from '@/components/whatsapp/send-on-whatsapp';
 import { formatDateTimeIn, formatDay, formatGuests, formatMoney } from '@/features/reservations/reservation-format';
 
@@ -19,9 +19,9 @@ export function buildCheckInBillMessage(card: RegistrationCard): string {
   const paidBy = card.payments.length > 0 ? ` (${card.payments.map((p) => `${PAYMENT_METHOD_LABELS[p.method]} ${plain(p.amount)}`).join(', ')})` : '';
   const row = (label: string, value: string) => `*${label}:* ${value}`;
   const lines = [
-    `Hello ${card.guest.fullName}, welcome to ${card.property.locationName}.`,
+    `Hello ${card.guest.fullName}, welcome to ${propertyLabel(card.property.businessName, card.property.locationName)}.`,
     '',
-    row('Property Name', `${card.property.locationName} (${card.property.businessName})`),
+    row('Property Name', propertyLabel(card.property.businessName, card.property.locationName)),
     '',
     '*Check-in Details:*',
     '',

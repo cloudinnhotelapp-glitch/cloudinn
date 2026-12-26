@@ -2,7 +2,7 @@
 // Admin's hall setup for any location. Permissions (docs/permissions.md): the hall list needs "property.view" (every
 // front-desk role, to book); adding, editing, activating, and deactivating halls need "conferenceHalls.manage" (Admin,
 // Manager); bookings need "reservations.manage" (Admin, Manager, Receptionist); cancelling also "reservations.cancel".
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { SESSION_COOKIES, type ConferenceHallView, type HallBookingDetail, type HallBookingList, type HallPricing } from '@hms/shared';
@@ -43,12 +43,13 @@ export class ConferenceHallsController {
     return this.halls.listHalls(businessPropertyScope(auth));
   }
 
-  // Adds a hall.
+  // Conference halls are added only by the Super Admin (owner request 2026-12-24 "only super admin can add"), through
+  // /super-admin/locations/:locationId/conference-halls; business users keep editing and booking their halls.
   @Post()
   @RequirePermissions('conferenceHalls.manage')
-  @ApiOperation({ summary: 'Add a conference hall' })
-  create(@CurrentBusinessUser() auth: BusinessAuthContext, @Body() body: CreateConferenceHallDto, @Req() req: Request): Promise<ConferenceHallView> {
-    return this.halls.createHall(businessPropertyScope(auth), body, businessUserActor(auth, getClientMeta(req)));
+  @ApiOperation({ summary: 'Add a conference hall (refused: only the Super Admin adds halls)' })
+  create(@Body() _body: CreateConferenceHallDto): Promise<ConferenceHallView> {
+    throw new ForbiddenException('Only the Super Admin can add conference halls. Contact CloudMyHotel support to add a hall.');
   }
 
   // Edits a hall.

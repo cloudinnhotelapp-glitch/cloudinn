@@ -6,7 +6,7 @@
 'use client';
 
 import { useMemo, useState, type FormEvent } from 'react';
-import type { HousekeepingStaffOption, HousekeepingTaskList, HousekeepingTaskStatus, HousekeepingTaskView, RoomStatusBoard } from '@hms/shared';
+import { housekeepingTaskWhatsAppMessage, propertyLabel, type HousekeepingStaffOption, type HousekeepingTaskList, type HousekeepingTaskStatus, type HousekeepingTaskView, type RoomStatusBoard } from '@hms/shared';
 import { useRowDelete, type BulkDelete } from '@/components/ui/bulk-delete';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -21,6 +21,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useBusinessSession } from '@/features/business/business-session';
 import { formatDateTimeIn } from '@/features/reservations/reservation-format';
+import { SendOnWhatsApp } from '@/components/whatsapp/send-on-whatsapp';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { apiRequest, errorMessages } from '@/lib/api-client';
 
@@ -49,6 +50,9 @@ function taskReason(task: HousekeepingTaskView): string {
 // Renders the page.
 export function HousekeepingView() {
   const { info, can } = useBusinessSession();
+  // The task just assigned, for the WhatsApp reminder popup to its staff member.
+  const [whatsApp, setWhatsApp] = useState<HousekeepingTaskView | null>(null);
+  const hotelName = propertyLabel(info?.business.name, info?.locations.find((location) => location.id === info.activeLocationId)?.name) || 'the hotel';
   const notify = useNotify();
   const allowed = can('housekeeping.manage');
   const [view, setView] = useState<'open' | 'completed'>('open');
@@ -87,6 +91,8 @@ export function HousekeepingView() {
       if (action === 'assign') {
         const updated = await apiRequest<HousekeepingTaskView>('PATCH', `/housekeeping/tasks/${task.id}/assign`, { body: { staffId } });
         notify(updated.assignedStaff ? `Room ${task.room.roomNumber} assigned to ${updated.assignedStaff.name}.` : `Room ${task.room.roomNumber} is no longer assigned.`);
+        // Then offer to tell the staff member on WhatsApp (owner request 2026-12-24).
+        if (updated.assignedStaff) setWhatsApp(updated);
       } else {
         await apiRequest('POST', `/housekeeping/tasks/${task.id}/${action}`);
         notify(action === 'start' ? `Cleaning of room ${task.room.roomNumber} started.` : `Room ${task.room.roomNumber} is done${task.room.occupied ? '' : ' and clean again'}.`);
@@ -295,6 +301,20 @@ export function HousekeepingView() {
       </section>
 
       {rowDelete.dialog}
+      {whatsApp?.assignedStaff && (
+        <SendOnWhatsApp
+          key={whatsApp.id + whatsApp.assignedStaff.id}
+          noButton
+          initiallyOpen
+          label="Send on WhatsApp"
+          guestName={whatsApp.assignedStaff.name}
+          phone={staffOptions.find((member) => member.id === whatsApp.assignedStaff!.id)?.phone ?? null}
+          message={housekeepingTaskWhatsAppMessage(whatsApp, whatsApp.assignedStaff.name, hotelName, `${typeof window === 'undefined' ? '' : window.location.origin}/staff/tasks`)}
+          idPrefix="hk-whatsapp-phone"
+          messageTestId="housekeeping-whatsapp-message"
+          onClose={() => setWhatsApp(null)}
+        />
+      )}
       <AddTaskDialog
         open={adding}
         staff={staffOptions}
@@ -302,6 +322,7 @@ export function HousekeepingView() {
         onClose={() => setAdding(false)}
         onAdded={(task) => {
           setAdding(false);
+          if (task.assignedStaff) setWhatsApp(task);
           notify(`Task added for room ${task.room.roomNumber}.`);
           setView('open');
           setStatusFilter('');

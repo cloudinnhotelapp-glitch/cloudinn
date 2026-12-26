@@ -23,6 +23,7 @@ import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { RoomAvailabilityService } from '../availability/room-availability.service.js';
 import type { RoomAvailabilityQueryDto } from '../availability/dto/availability.dto.js';
 import { nextSequenceValue } from '../common/database/number-sequence.js';
+import { issueCustomNumber } from '../grc-numbering/document-numbering.js';
 import { issueGrcNumber } from '../grc-numbering/grc-numbering.js';
 import { dateOnly, formatDateOnly, timeInTimeZone, todayInTimeZone } from '../common/time/location-date.js';
 import type { AuditActor } from '../common/tenancy/property-scope.js';
@@ -468,7 +469,7 @@ export class CheckInService {
           );
           assertWithinOutstanding(new Prisma.Decimal(money.outstanding), sumPayments(dto.payments), location.currencyCode);
 
-          const reservationNumber = formatReservationNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'RESERVATION'));
+          const reservationNumber = (await issueCustomNumber(tx, scopeOf(access).businessId, 'RESERVATION')) ?? formatReservationNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'RESERVATION'));
           const reservation = await tx.reservation.create({
             data: {
               ...scopeOf(access),

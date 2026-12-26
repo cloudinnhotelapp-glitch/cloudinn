@@ -81,6 +81,9 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Housekeeping', href: '/housekeeping', icon: 'sparkles', permission: 'housekeeping.manage', available: true },
       { label: 'Inventory', href: '/inventory', icon: 'clipboard', permission: 'inventory.view', available: true },
+      // QR room service (owner request 2026-12-24): guests' food orders, and the restaurant menu with its QR code.
+      { label: 'Food Orders', href: '/food-orders', icon: 'concierge', permission: 'foodOrders.manage', available: true, pro: true },
+      { label: 'Restaurant Menu', href: '/restaurant-menu', icon: 'menuBook', permission: 'restaurant.manage', available: true, pro: true },
       // Room complaints and repairs; a room is out of service until fixed (owner request 2026-11-29).
       { label: 'Maintenance', href: '/maintenance', icon: 'build', permission: 'maintenance.manage', available: true },
       // Hotel assets and equipment with purchase, vendor, warranty details, and document scans (owner request 2026-11-30).
@@ -191,6 +194,8 @@ const CLASSIC_LAYOUT: { title: string; hrefs: string[] }[] = [
   // Expenses (the payouts page) moved here from Reports (owner request 2026-12-18 "move to frond desk").
   { title: 'Front Desk', hrefs: ['/reservations', '/walk-ins', '/check-out', '/guests', '/enquiries', '/payouts'] },
   { title: 'Rooms', hrefs: ['/availability', '/conference-hall', '/channel-manager'] },
+  // Named Food Service (owner request 2026-12-24 "change to food service instead of room service").
+  { title: 'Food Service', hrefs: ['/food-orders', '/restaurant-menu'] },
   { title: 'Housekeeping & Inventory', hrefs: ['/housekeeping', '/inventory', '/maintenance', '/assets'] },
   { title: 'Reports', hrefs: ['/reports', '/reports/revenue', '/reports/gst-statement', '/reports/guest-rates', '/reports/staff-performance', '/reports/payouts', '/my-subscription'] },
   { title: 'Staff', hrefs: ['/attendance', '/attendance/history'] },

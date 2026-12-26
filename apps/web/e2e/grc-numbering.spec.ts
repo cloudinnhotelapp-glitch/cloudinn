@@ -50,7 +50,7 @@ test.describe.serial('GRC number configuration', () => {
 
   // Proves the Admin sets a custom format with a live preview, and the next check-in's printed card carries the number.
   test('sets a custom GRC format and prints it on the next card', async ({}, testInfo) => {
-    await admin.goto('/settings');
+    await admin.goto('/settings#numbers');
     // Change Password is no longer on Settings (it stays in the account menu).
     await expect(admin.getByRole('region', { name: 'Change Password' })).toHaveCount(0);
     const card = admin.getByRole('region', { name: 'GRC Number Configuration' });
@@ -70,6 +70,27 @@ test.describe.serial('GRC number configuration', () => {
     await form.getByRole('button', { name: 'Save GRC Numbering' }).click();
     await expect(admin.getByText(`Next GRC: ${prefix}00007.`).first()).toBeVisible();
 
+    // Reservation, bill, and conference hall booking numbers have the same settings (owner request 2026-12-24). Only the
+    // preview is checked here (not saved), so the shared test hotel keeps its standard numbers for the other tests.
+    // Each has its own entry under Number Formats in the Settings menu (owner request 2026-12-24).
+    for (const [title, name, example, custom] of [
+      ['Reservation Number Configuration', 'Reservation', 'CCBLR-R12', 'RES-007'],
+      ['Bill Number Configuration', 'Bill', 'CCBLR-B000012', 'RES-007'],
+      ['Conference Hall Booking Number Configuration', 'Conference Hall Booking', 'CH-0001', 'RES-007'],
+    ] as const) {
+      await admin.getByRole('list', { name: 'Number Formats' }).getByRole('button', { name: `${name} Number`, exact: true }).click();
+      await expect(admin.getByRole('region', { name: 'GRC Number Configuration' })).toHaveCount(0);
+      const numbers = admin.getByRole('region', { name: title }).getByRole('form', { name: `${name} number configuration` });
+      await expect(numbers.getByLabel(`${name} Number Format`)).toHaveValue('STANDARD');
+      await expect(numbers).toContainText(example);
+      await numbers.getByLabel(`${name} Number Format`).selectOption('CUSTOM');
+      await numbers.getByLabel('Prefix').fill('res-');
+      await numbers.getByLabel('Starting Number').fill('7');
+      await numbers.getByLabel('Number of Digits').selectOption('3');
+      await expect(numbers).toContainText(custom);
+      await expect(numbers.getByRole('button', { name: `Save ${name} Numbering` })).toBeVisible();
+    }
+
     // A walk-in now gets the custom number, shown on the printable registration card.
     const free = await api<{ rooms: { id: string }[] }>(admin, 'GET', `/availability/rooms?checkInDate=${day(0)}&checkOutDate=${day(1)}&vacantNow=true&availableOnly=true`);
     expect(free.rooms.length).toBeGreaterThan(0);
@@ -85,7 +106,7 @@ test.describe.serial('GRC number configuration', () => {
     await expect(admin.getByRole('article', { name: `Registration card ${prefix}00007` })).toContainText(`${prefix}00007`);
 
     // Back on Settings, a lower starting number is refused (7 is used).
-    await admin.goto('/settings');
+    await admin.goto('/settings#numbers');
     await expect(form.getByLabel('Starting Number')).toHaveValue('7');
     await expect(form.getByTestId('grc-preview')).toContainText(`${prefix}00008`);
     await form.getByLabel('Starting Number').fill('3');
@@ -100,6 +121,7 @@ test.describe.serial('GRC number configuration', () => {
     await page.goto('/settings');
     await expect(page.getByRole('region', { name: 'Property Setup' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'GRC Number Configuration' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Reservation Number Configuration' })).toHaveCount(0);
     await page.close();
   });
 

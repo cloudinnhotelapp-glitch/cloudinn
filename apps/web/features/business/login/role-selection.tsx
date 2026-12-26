@@ -82,8 +82,9 @@ export function RoleSelection({ next }: { next: string | null }) {
           event.preventDefault();
           setOpen(false);
         }}
-        // Placed in the upper part of the screen, not centred (owner request 2026-12-23 "section move little bit top").
-        className={`mx-auto mb-auto mt-[min(14vh,9rem)] max-h-[calc(100vh/var(--app-zoom,1)-min(14vh,9rem)-1rem)] w-[calc(100%-2rem)] max-w-3xl overflow-hidden border-0 bg-transparent p-0 text-slate-900 outline-none role-popup ${hydrated ? '' : 'fixed inset-0 z-50'}`}
+        // Centred a little above the middle (owner requests 2026-12-24 "make it vertically center", then "move little bit
+        // above"): it is centred in the screen minus 12vh at the bottom, so it sits 6vh above the middle.
+        className={`m-auto bottom-[calc(12vh/var(--app-zoom,1))] max-h-[calc(88vh/var(--app-zoom,1)-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-hidden border-0 bg-transparent p-0 text-slate-900 outline-none role-popup ${hydrated ? '' : 'fixed inset-0 z-50'}`}
       >
         <div className="flex max-h-[calc(100vh/var(--app-zoom,1)-2rem)] flex-col">
           {/* Header: the logo and the title centred on the green, with no white box (owner request 2026-12-23, like the

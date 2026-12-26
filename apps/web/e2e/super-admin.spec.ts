@@ -264,8 +264,8 @@ test.describe.serial('console workflow', () => {
     await page.getByRole('button', { name: 'Add room', exact: true }).click();
     const roomDialog = page.getByRole('dialog');
     await roomDialog.getByLabel('Room number').fill('101');
-    await roomDialog.getByLabel('Floor').selectOption({ label: 'Ground' });
-    await roomDialog.getByLabel('Room type').selectOption({ label: 'Standard' });
+    await roomDialog.getByLabel('Floor', { exact: true }).selectOption({ label: 'Ground' });
+    await roomDialog.getByLabel(/^Room type/).selectOption({ label: 'Standard' });
     await roomDialog.getByRole('button', { name: 'Add room', exact: true }).click();
     await expect(page.getByRole('row', { name: /101/ })).toContainText('2800.00');
 

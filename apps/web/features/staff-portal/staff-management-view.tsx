@@ -55,12 +55,11 @@ interface RegistrationForm {
 
 // The roles that can be given, in the owner's order (2026-12-21 "here add options manager receptionist staff"); only an Admin
 // is offered Manager. Staff use the Staff login; Receptionists and Managers use the business login.
-// The words under each say what the person can do and how they sign in (owner request 2026-12-21 "this radio button little
-// bit confusing").
-const ROLES: Record<ManagedAccountRole, { label: string; icon: IconName; does: string; signsIn: string }> = {
-  MANAGER: { label: 'Manager', icon: 'briefcase', does: 'Runs the hotel: front desk work, plus staff, salary and reports.', signsIn: 'Signs in on the Manager login page with an email.' },
-  RECEPTIONIST: { label: 'Receptionist', icon: 'concierge', does: 'Works at the front desk: bookings, check-in and check-out.', signsIn: 'Signs in on the Receptionist login page with an email.' },
-  STAFF: { label: 'Staff', icon: 'badge', does: 'Marks attendance and sees their own tasks. Cannot open bookings or bills.', signsIn: 'Signs in on the Staff login page with a username or email.' },
+// Each card shows only the icon and the role name: the words under it were removed (owner request 2026-12-24 "remove sub text").
+const ROLES: Record<ManagedAccountRole, { label: string; icon: IconName }> = {
+  MANAGER: { label: 'Manager', icon: 'briefcase' },
+  RECEPTIONIST: { label: 'Receptionist', icon: 'concierge' },
+  STAFF: { label: 'Staff', icon: 'badge' },
 };
 
 // An empty form for the active location.
@@ -304,15 +303,15 @@ function StaffRegistration() {
                   className={`relative flex cursor-pointer flex-col gap-2 rounded-xl border-2 p-3 text-sm transition-colors has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500/40 ${form.role === role ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/40' : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-600'}`}
                 >
                   <input type="radio" name="reg-role" className="absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed" checked={form.role === role} disabled={Boolean(editing?.loginEnabled) && editing?.role !== role} onChange={() => set('role', role)} />
-                  <span className="flex items-center gap-2.5">
-                  <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${form.role === role ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300'}`}>
-                    <Icon name={ROLES[role].icon} className="h-5 w-5" />
-                  </span>
-                  <span className="min-w-0 flex-1 font-bold text-slate-900 dark:text-white">{ROLES[role].label}</span>
-                  <Icon name={form.role === role ? 'checkCircle' : 'radioOff'} className={`h-5 w-5 shrink-0 ${form.role === role ? 'text-brand-600 dark:text-brand-400' : 'text-slate-300 dark:text-slate-600'}`} />
+                  {/* Icon and check on one row, the role name below with the full card width, so a long name such as
+                      "Receptionist" never runs under the check circle in a narrow card. */}
+                  <span className="flex items-start justify-between gap-2">
+                    <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${form.role === role ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300'}`}>
+                      <Icon name={ROLES[role].icon} className="h-5 w-5" />
+                    </span>
+                    <Icon name={form.role === role ? 'checkCircle' : 'radioOff'} className={`h-5 w-5 shrink-0 ${form.role === role ? 'text-brand-600 dark:text-brand-400' : 'text-slate-300 dark:text-slate-600'}`} />
                   </span>{' '}
-                  <span className="text-xs text-slate-600 dark:text-slate-300">{ROLES[role].does}</span>{' '}
-                  <span className="text-xs text-slate-500 dark:text-slate-400">{ROLES[role].signsIn}</span>
+                  <span className="min-w-0 font-bold leading-snug text-slate-900 [overflow-wrap:anywhere] dark:text-white">{ROLES[role].label}</span>
                 </label>
               ))}
             </div>
@@ -368,6 +367,12 @@ function StaffRegistration() {
           </Field>
           <Field id="reg-mobile" label="Mobile no." required>
             <PhoneInput id="reg-mobile" required maxLength={40} value={form.phone} onChange={(value) => set('phone', value)} />
+            {/* Tells the person filling the form to give the WhatsApp number here: housekeeping tasks are sent to staff on
+                WhatsApp (owner request 2026-12-24). */}
+            <p className="m-0 flex items-center gap-1.5 text-[13px] text-slate-700 dark:text-slate-200">
+              <Icon name="checkCircle" className="h-[18px] w-[18px] text-emerald-600 dark:text-emerald-400" />
+              Same as WhatsApp Number
+            </p>
           </Field>
           {form.role !== 'STAFF' && emailField}
           {/* The ID proof (owner request 2026-12-19): required for every employee. */}

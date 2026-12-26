@@ -64,10 +64,22 @@ test.describe.serial('Guest management', () => {
     await expect(popup.getByText('Upload at least one ID file (JPG, PNG, or PDF).')).toBeVisible();
     // The mobile number is required (owner request 2026-11-19).
     await expect(popup.getByText('Enter the guest’s mobile number.')).toBeVisible();
+    // Typing in a field removes its message at once, without sending the form (owner request 2026-12-24, site wide); the
+    // other messages stay, and sending the form again shows it again.
+    await popup.getByLabel('Full name').fill('A');
+    await expect(popup.getByText('Enter the guest’s full name (at least 2 characters).')).toBeHidden();
+    await expect(popup.getByText('Enter the guest’s mobile number.')).toBeVisible();
+    await popup.getByLabel('Full name').fill('');
+    await popup.getByRole('button', { name: 'Add guest' }).click();
+    await expect(popup.getByText('Enter the guest’s full name (at least 2 characters).')).toBeVisible();
 
     // The front and back boxes (owner request 2026-12-21): two files chosen at once fill both, a third is added below, and
     // one can be removed before saving. Removing the front leaves the back in its own box.
     const files = popup.getByLabel(/^ID files/);
+    // Closing the file picker without a file keeps the popup open (owner request 2026-12-24): the browser's "cancel" event
+    // bubbles up from the file box and used to close the popup like Escape.
+    await files.dispatchEvent('cancel', { bubbles: true });
+    await expect(popup).toBeVisible();
     await files.setInputFiles([
       { name: 'passport-front.png', mimeType: 'image/png', buffer: PNG },
       { name: 'passport-back.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from([0])]) },
@@ -80,15 +92,29 @@ test.describe.serial('Guest management', () => {
     await expect(boxes.nth(1)).toContainText('passport-back.png');
     await expect(boxes.nth(0).getByRole('img', { name: /preview$/ })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('id-boxes.png') });
+    await popup.getByLabel('Add more pages').dispatchEvent('cancel', { bubbles: true });
+    await expect(popup).toBeVisible();
     await popup.getByLabel('Add more pages').setInputFiles({ name: 'mistake.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from([0, 0])]) });
     await expect(popup.getByRole('list', { name: 'More files' }).getByRole('listitem')).toHaveCount(1);
+    // The extra page shows in a box like the front and back, with its title, preview and size (owner request 2026-12-24).
+    const page3 = popup.getByRole('list', { name: 'More files' }).getByTestId('document-box');
+    await expect(page3).toContainText('Page 3');
+    await expect(page3).toContainText('mistake.png');
+    await expect(page3.getByRole('img', { name: 'Page 3: preview' })).toBeVisible();
+    expect(Math.abs((await page3.boundingBox())!.width - (await boxes.nth(0).boundingBox())!.width)).toBeLessThan(2);
     await popup.getByRole('button', { name: 'Remove mistake.png' }).click();
     await expect(popup.getByRole('list', { name: 'More files' })).toHaveCount(0);
     await popup.getByRole('button', { name: 'Remove passport-front.png' }).click();
-    await expect(boxes.nth(0)).toContainText('Click to upload or drag and drop');
+    await expect(boxes.nth(0)).toContainText('Click to upload, drag and drop, or paste');
     await expect(boxes.nth(1)).toContainText('passport-back.png');
-    await files.setInputFiles({ name: 'passport-front.png', mimeType: 'image/png', buffer: PNG });
+    // Ctrl+V pastes a copied picture into the first empty box (owner request 2026-12-24 "all this upload paste also work").
+    await page.evaluate((bytes) => {
+      const copied = new DataTransfer();
+      copied.items.add(new File([new Uint8Array(bytes)], 'passport-front.png', { type: 'image/png' }));
+      document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: copied, bubbles: true, cancelable: true }));
+    }, [...PNG]);
     await expect(boxes.nth(0)).toContainText('passport-front.png');
+    await expect(boxes.nth(1)).toContainText('passport-back.png');
 
     await popup.getByLabel('Full name').fill(guestName);
     // The address is required (owner request 2026-12-22 "add address is mandatory").
@@ -131,6 +157,15 @@ test.describe.serial('Guest management', () => {
     await expect(popup.getByTestId('other-id')).toHaveCount(1);
     await popup.getByLabel('ID 2 type').selectOption('AADHAAR');
     await popup.getByLabel('ID 2 number').fill('2345 6789');
+    // + also adds front and back boxes for that ID, named after its type and saved as it (owner request 2026-12-24).
+    await expect(popup.getByTestId('other-id-files')).toHaveCount(1);
+    // Only the boxes: Upload from computer, Scan using printer and Camera upload are not repeated (owner request 2026-12-24).
+    await expect(popup.getByRole('button', { name: 'Upload from computer' })).toHaveCount(1);
+    await expect(popup.getByRole('switch', { name: 'Camera upload' })).toHaveCount(1);
+    const id2Files = popup.getByTestId('other-id-files').getByTestId('document-box');
+    await expect(id2Files).toHaveText([/^Upload Aadhaar front/, /^Upload Aadhaar back/]);
+    await popup.getByLabel('Upload Aadhaar front').setInputFiles({ name: 'aadhaar-front.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from([0, 0, 0])]) });
+    await expect(id2Files.nth(0)).toContainText('aadhaar-front.png');
     await popup.getByRole('button', { name: 'Add guest' }).click();
     await expect(popup.getByText('ID 2 number: an Aadhaar number has 12 digits.')).toBeVisible();
     await popup.getByLabel('ID 2 number').fill('2345 6789 0123');
@@ -155,7 +190,7 @@ test.describe.serial('Guest management', () => {
     await page.getByRole('link', { name: guestName }).click();
     await expect(page).toHaveURL(/\/guests\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { name: guestName, level: 1 })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Identification' })).toContainText('Uploaded ID files2');
+    await expect(page.getByRole('region', { name: 'Identification' })).toContainText('Uploaded ID files3');
     const identification = page.getByRole('region', { name: 'Identification' });
     await expect(identification).toContainText('Passport');
     await expect(identification).toContainText(`ID numberP${runId}`);
@@ -236,7 +271,7 @@ test.describe.serial('Guest management', () => {
     await expect(page.getByText(`Guest ${guestName} saved.`)).toBeVisible();
     await expect(page.getByRole('row').filter({ hasText: guestName })).toContainText('Kozhikode, India');
     await page.getByRole('link', { name: guestName }).click();
-    await expect(page.getByRole('region', { name: 'Identification' })).toContainText('Uploaded ID files3');
+    await expect(page.getByRole('region', { name: 'Identification' })).toContainText('Uploaded ID files4');
   });
 
   // Proves Aadhaar is offered as an ID type (owner request 2026-11-19 "include adhar"), and that the ID type is required

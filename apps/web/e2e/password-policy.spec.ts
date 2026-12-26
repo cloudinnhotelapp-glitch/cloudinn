@@ -68,8 +68,7 @@ test.describe.serial('Business user password policy', () => {
       await openPropertyTab(page, 'Rooms');
 
       // Change Password is optional and reached from the account menu.
-      await page.getByRole('button', { name: new RegExp(account.label) }).first().click();
-      await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Change password' }).click();
+      await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Change password' }).click();
       await expect(page).toHaveURL(/\/change-password$/);
       await page.locator('#current-password').fill(account.initial);
       await page.locator('#new-password').fill(account.changed);

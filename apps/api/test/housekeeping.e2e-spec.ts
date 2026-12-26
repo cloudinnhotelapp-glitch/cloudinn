@@ -96,6 +96,8 @@ describe('Housekeeping (e2e)', () => {
     const options = await ok<HousekeepingStaffOption[]>(as(receptionist).get('/housekeeping/staff'), 200);
     expect(options.map((o) => o.name)).toEqual(['Anita Housekeeping']);
     expect(options[0]).toMatchObject({ id: anita.account.id, canSignIn: true });
+    // The mobile goes with it, for the WhatsApp task reminder (owner request 2026-12-24).
+    expect(options[0]).toHaveProperty('phone');
   });
 
   // Proves a checkout task is listed with its guest and counted, and that the page needs housekeeping.manage.

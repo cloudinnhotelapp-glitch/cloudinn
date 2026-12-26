@@ -17,7 +17,7 @@ async function openSettings(page: Page, user: FixtureUser) {
   await expect(page).toHaveURL(/\/(select-location|dashboard)$/);
   if (page.url().endsWith('/select-location')) await page.getByRole('button', { name: fixture().locationSettings.locations[0]!.name }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await page.goto('/settings');
+  await page.goto('/settings#location');
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
 }
 
@@ -171,4 +171,34 @@ test.describe.serial('Location Details in Settings', () => {
       await expect(page.getByRole('region', { name: 'Location Details' })).toHaveCount(0);
     });
   }
+});
+
+// The Settings menu (owner request 2026-12-24 "business users setting page layout like this to easily acess each ones"):
+// sections on the left with a search box, the chosen one on the right, and the section kept in the address.
+test('Settings opens one section at a time from the menu and its search', async ({ page }) => {
+  await openSettings(page, fixture().locationSettings.users.ADMIN);
+  const menu = page.getByRole('navigation', { name: 'Settings sections' });
+  await expect(menu.getByRole('button', { name: 'Location Details' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('region', { name: 'Location Details' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Business Logo' })).toHaveCount(0);
+
+  await menu.getByRole('button', { name: 'Business Logo' }).click();
+  await expect(page.getByRole('region', { name: 'Business Logo' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Location Details' })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/settings#logo$/);
+
+  // Search finds a section by what is inside it.
+  await menu.getByLabel('Search settings').fill('bill');
+  // Number Formats has one sub-menu entry per number; the search lists only the matching one.
+  await expect(menu.getByRole('button')).toHaveText([/Business Logo$/, /Number Formats/, 'Bill Number']);
+  await menu.getByRole('button', { name: 'Bill Number', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Bill Number Configuration' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'GRC Number Configuration' })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/settings#numbers-bill$/);
+  await menu.getByLabel('Search settings').fill('nothing like this');
+  await expect(menu.getByText('No settings match “nothing like this”.')).toBeVisible();
+
+  // A reload keeps the section.
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Bill Number Configuration' })).toBeVisible();
 });

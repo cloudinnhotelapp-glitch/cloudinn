@@ -13,13 +13,14 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { BOOKING_CHANNEL_KIND_LABELS, CHANNEL_LIMITS, type ChannelWebhookResult, type PublicBookingAvailability } from '@hms/shared';
+import { BOOKING_CHANNEL_KIND_LABELS, propertyLabel, CHANNEL_LIMITS, type ChannelWebhookResult, type PublicBookingAvailability } from '@hms/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import type { BookingChannel } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { RoomAvailabilityService } from '../availability/room-availability.service.js';
 import { isConcurrencyConflict, isReservationOverlapError, isUniqueViolation } from '../common/database/prisma-errors.js';
 import { nextSequenceValue } from '../common/database/number-sequence.js';
+import { issueCustomNumber } from '../grc-numbering/document-numbering.js';
 import { dateOnly, todayInTimeZone } from '../common/time/location-date.js';
 import type { Env } from '../config/env.validation.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -117,7 +118,7 @@ export class ChannelBookingService {
   // Room types with free online rooms for the hotel website's booking form.
   async websiteAvailability(channelId: string, checkInDate: string, checkOutDate: string): Promise<PublicBookingAvailability> {
     const channel = await this.websiteChannel(channelId);
-    const location = await this.prisma.location.findFirstOrThrow({ where: { id: channel.locationId }, select: { name: true, timezone: true, currencyCode: true } });
+    const location = await this.prisma.location.findFirstOrThrow({ where: { id: channel.locationId }, select: { name: true, timezone: true, currencyCode: true, business: { select: { name: true } } } });
     const nights = assertStayDates(checkInDate, checkOutDate, todayInTimeZone(location.timezone));
     const scope = { businessId: channel.businessId, locationId: channel.locationId };
     const [availability, types] = await Promise.all([
@@ -126,7 +127,7 @@ export class ChannelBookingService {
     ]);
     const byId = new Map(types.map((type) => [type.id, type]));
     return {
-      hotelName: location.name,
+      hotelName: propertyLabel(location.business.name, location.name),
       checkInDate,
       checkOutDate,
       nights,
@@ -219,7 +220,7 @@ export class ChannelBookingService {
 
         const guestId = await findOrCreateGuest(tx, scope.businessId, input.guest);
         const createdByUserId = await ownerUserId(tx, scope.businessId);
-        const reservationNumber = formatReservationNumber(location.code, await nextSequenceValue(tx, scope, 'RESERVATION'));
+        const reservationNumber = (await issueCustomNumber(tx, scope.businessId, 'RESERVATION')) ?? formatReservationNumber(location.code, await nextSequenceValue(tx, scope, 'RESERVATION'));
         const label = BOOKING_CHANNEL_KIND_LABELS[channel.kind];
         const reservation = await tx.reservation.create({
           data: {

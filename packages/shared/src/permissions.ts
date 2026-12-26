@@ -56,6 +56,8 @@ export const PERMISSIONS = [
   'data.transfer', // Import and export guests and rooms as CSV files, including old data (owner request 2026-11-19)
   'inventory.view', // See the inventory of the active location and its stock history (owner request 2026-11-20)
   'inventory.manage', // Add and edit inventory items and adjust their stock (owner request 2026-11-20)
+  'restaurant.manage', // Restaurant outlets, menu, and the room service QR code (owner request 2026-12-24)
+  'foodOrders.manage', // See room service food orders and accept, prepare, deliver, reject, or cancel them (owner request 2026-12-24)
   'conferenceHalls.manage', // Add, edit, activate, and deactivate the location's conference halls (owner request 2026-11-27)
   'payouts.manage', // Record, edit, and delete the location's payouts (expenses) (owner request 2026-11-27)
   'website.manage', // Build, publish, and unpublish the business's public hotel website (owner request 2026-11-29)
@@ -165,6 +167,10 @@ export const PERMISSION_MATRIX: Readonly<Record<Permission, readonly AccountRole
   // adjust stock. Recording what a guest used is part of check-in/out ("stays.checkInOut").
   'inventory.view': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   'inventory.manage': ['ADMIN', 'MANAGER'],
+  // QR room service (owner request 2026-12-24): Admins and Managers keep the menu and the QR code; the front desk handles
+  // the orders as they come in.
+  'restaurant.manage': ['ADMIN', 'MANAGER'],
+  'foodOrders.manage': ['ADMIN', 'MANAGER', 'RECEPTIONIST'],
   // Conference halls (owner request 2026-11-27): Admins and Managers set up the halls and their rates. Booking a hall uses
   // "reservations.manage" (every front-desk role) and cancelling a booking "reservations.cancel" (Admins and Managers).
   'conferenceHalls.manage': ['ADMIN', 'MANAGER'],

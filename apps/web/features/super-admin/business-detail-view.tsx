@@ -162,6 +162,21 @@ export function BusinessDetailView() {
             </h3>
             <GrcNumberingForm apiPath={`/super-admin/businesses/${business.id}/grc-numbering`} />
           </section>
+          {/* Reservation, bill, and conference hall booking number formats (owner request 2026-12-24). */}
+          {(
+            [
+              ['RESERVATION', 'reservation', 'Reservation Number Configuration'],
+              ['BILL', 'bill', 'Bill Number Configuration'],
+              ['HALL_BOOKING', 'hall-booking', 'Conference Hall Booking Number Configuration'],
+            ] as const
+          ).map(([kind, path, title]) => (
+            <section key={kind} aria-labelledby={`business-${path}-number-heading`} className="flex flex-col gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <h3 id={`business-${path}-number-heading`} className="m-0 text-base font-extrabold text-slate-800 dark:text-white">
+                {title}
+              </h3>
+              <GrcNumberingForm kind={kind} apiPath={`/super-admin/businesses/${business.id}/number-formats/${path}`} />
+            </section>
+          ))}
         </StepCard>
       )}
       {step === 'locations' && (

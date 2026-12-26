@@ -3,7 +3,7 @@
 // (no business writes), logout, and session expiry. Runs against the test database only.
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { openAccountMenu } from './helpers';
+import { openAccountMenu, superAdminPost } from './helpers';
 import { fixture, type FixtureUser } from './fixture';
 import { openPropertyTab } from './property-tabs';
 
@@ -158,8 +158,9 @@ test.describe.serial('Admin edits property setup', () => {
     await expect(page.getByRole('row').filter({ hasText: `Upper ${runId}` })).toContainText('Inactive');
   });
 
-  // Proves the Admin adds a room type and a room and edits the room with its pencil; rooms have no menu (no Delete).
-  test('adds room types and rooms and edits a room', async ({}, testInfo) => {
+  // Proves the Admin adds a room type and edits a room with its pencil; rooms have no menu (no Delete). Only the Super
+  // Admin adds rooms (owner request 2026-12-24), so the Admin has no Add room and the Super Admin adds room 301.
+  test('adds room types and edits a room the Super Admin added', async ({}, testInfo) => {
     await openPropertyTab(page, 'Room Types');
     await page.getByRole('button', { name: 'Add room type', exact: true }).click();
     const typeDialog = page.getByRole('dialog');
@@ -176,12 +177,12 @@ test.describe.serial('Admin edits property setup', () => {
     await expect(page.getByRole('button', { name: `Edit room type Suite ${runId}` })).toBeVisible();
 
     await openPropertyTab(page, 'Rooms');
-    await page.getByRole('button', { name: 'Add room', exact: true }).click();
-    const roomDialog = page.getByRole('dialog');
-    await roomDialog.getByLabel('Room number').fill('301');
-    await roomDialog.getByLabel('Floor').selectOption({ index: 1 });
-    await roomDialog.getByLabel('Room type').selectOption({ label: `Suite ${runId}` });
-    await roomDialog.getByRole('button', { name: 'Add room', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Add room', exact: true })).toHaveCount(0);
+    const types = (await (await page.request.get('/api/v1/room-types')).json()) as { id: string; locationId: string; name: string }[];
+    const suite = types.find((type) => type.name === `Suite ${runId}`)!;
+    const floors = (await (await page.request.get('/api/v1/floors')).json()) as { id: string }[];
+    await superAdminPost(page, `/super-admin/locations/${suite.locationId}/rooms`, { roomNumber: '301', floorId: floors[0]!.id, roomTypeId: suite.id });
+    await page.reload();
     await expect(page.getByRole('row', { name: /301/ })).toContainText('5200.00');
     // The status columns use the Room Dashboard's card colours (owner request 2026-12-13): a new room is Active, Vacant
     // and Clean, all in the dashboard's Available green, each with its text.
@@ -194,8 +195,26 @@ test.describe.serial('Admin edits property setup', () => {
 
     await expect(page.getByRole('button', { name: 'Actions for room 301' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Edit room 301' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    const roomForm = page.getByRole('dialog', { name: 'Edit room 301' });
+    await expect(roomForm).toBeVisible();
+    // + beside Floor and Room type adds one without leaving the form, and chooses it (owner request 2026-12-24).
+    await roomForm.getByRole('button', { name: 'Add floor' }).click();
+    const floorPopup = page.getByRole('dialog', { name: 'Add floor' });
+    await floorPopup.getByRole('button', { name: 'Add floor' }).click();
+    await expect(floorPopup.getByText('Enter a floor name of 1-60 characters.')).toBeVisible();
+    await floorPopup.getByLabel('Floor name').fill(`Roof ${runId}`);
+    await floorPopup.getByRole('button', { name: 'Add floor' }).click();
+    await expect(floorPopup).toBeHidden();
+    await expect(roomForm).toBeVisible();
+    await expect(roomForm.getByLabel('Floor', { exact: true }).locator('option:checked')).toHaveText(`Roof ${runId}`);
+    await roomForm.getByRole('button', { name: 'Add room type' }).click();
+    const typePopup = page.getByRole('dialog', { name: 'Add room type' });
+    await typePopup.getByLabel('Room type name').fill(`Loft ${runId}`);
+    await typePopup.getByLabel('Nightly rate').fill('6100');
+    await typePopup.getByRole('button', { name: 'Add room type' }).click();
+    await expect(typePopup).toBeHidden();
+    await expect(roomForm.getByLabel(/^Room type/).locator('option:checked')).toHaveText(`Loft ${runId}`);
+    await roomForm.getByRole('button', { name: 'Cancel' }).click();
 
     // The other colours: room 301 shown as in Maintenance, Occupied and Dirty, then as Cleaning (the dashboard's red,
     // violet, orange, and blue for cleaning in progress).

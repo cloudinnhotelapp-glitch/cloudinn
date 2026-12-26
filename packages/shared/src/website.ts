@@ -397,7 +397,7 @@ export const RESERVED_WEBSITE_SLUGS = new Set([
   'conference-hall', 'dashboard', 'favourites', 'floors', 'group-reservation', 'guests', 'housekeeping', 'inventory', 'login', 'maintenance', 'enquiries', 'my-subscription', 'subscription', 'video-tutorials', 'help-center', 'home',
   'feedback', 'guest-feedback', 'spin', 'spin-wheel', 'offer', 'offers', 'reseller', 'resellers', 'google-business',
   'payouts', 'property', 'refer-earn', 'register-business', 'registration-cards', 'reports', 'reservations', 'room-reservation', 'room-status', 'room-types',
-  'rooms', 'salary', 'select-location', 'settings', 'site', 'staff', 'staff-management', 'super-admin', 'walk-ins', 'website',
+  'rooms', 'salary', 'select-location', 'settings', 'site', 'staff', 'staff-management', 'super-admin', 'walk-ins', 'website', 'pages', 'room-service', 'food-orders', 'restaurant-menu',
   // Kept for the platform
   'www', 'app', 'admin', 'register', 'onboarding', 'cloudinn', 'cloudmyhotel', 'static', 'assets', 'help', 'support', 'status', 'blog', 'docs', 'demo', 'icon', 'favicon',
 ]);

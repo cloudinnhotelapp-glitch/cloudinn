@@ -31,6 +31,7 @@ import { RoomAvailabilityService, BOOKABLE_ROOM_SELECT, type BookableRoom, type 
 import { isConcurrencyConflict, isReservationOverlapError, isUniqueViolation } from '../common/database/prisma-errors.js';
 import { assertNotRepeatedPayment, lockReservation } from '../billing/payment-guards.js';
 import { nextSequenceValue } from '../common/database/number-sequence.js';
+import { issueCustomNumber } from '../grc-numbering/document-numbering.js';
 import { pageArgs, toPage } from '../common/http/pagination.js';
 import { dateOnly, formatDateOnly, todayInTimeZone } from '../common/time/location-date.js';
 import type { AuditActor } from '../common/tenancy/property-scope.js';
@@ -254,7 +255,7 @@ export class ReservationsService {
         assertOccupancy(dto.adults, dto.children ?? 0, dto.rooms, rooms);
         const priced = dto.rooms.map((input) => ({ input, ...(plan ? hourlyRoomFields(rooms.get(input.roomId)!, plan) : { ...priceRoom(access, input, rooms.get(input.roomId)!), ...NIGHTLY_FIELDS }) }));
         // The number the hotel typed (for example an OTA or register number), or the location's next automatic number.
-        const reservationNumber = chosenNumber ?? formatReservationNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'RESERVATION'));
+        const reservationNumber = chosenNumber ?? (await issueCustomNumber(tx, scopeOf(access).businessId, 'RESERVATION')) ?? formatReservationNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'RESERVATION'));
 
         const reservation = await tx.reservation.create({
           data: {

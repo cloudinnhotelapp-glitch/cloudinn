@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui/states';
 import { useAppSidebar } from '@/hooks/use-app-sidebar';
 import { BUSINESS_PATHS, BusinessSessionGate, useBusinessSession } from './business-session';
 import { AssistantLauncher } from '@/features/ai-assistant/assistant-launcher';
+import { FoodOrderNotifier } from '@/features/room-service/food-order-live';
 import { ProUpgradeDialog } from './pro-upgrade-dialog';
 import { MobileTabBar } from './layout/mobile-tab-bar';
 import { NotificationDock } from './layout/notification-dock';
@@ -75,6 +76,8 @@ export function BusinessShell({ children }: { children: ReactNode }) {
         </main>
         <MobileTabBar onLogout={onLogout} />
         {ready && !noLocations && <NotificationDock />}
+        {/* New room service orders reach authorised staff on any page (owner request 2026-12-24). */}
+        {ready && !noLocations && <FoodOrderNotifier />}
         {/* The AI Assistant's floating button, bottom right (owner request 2026-12-12). */}
         {ready && !noLocations && <AssistantLauncher />}
         {/* The upgrade message of locked Pro menus (owner request 2026-12-22). */}

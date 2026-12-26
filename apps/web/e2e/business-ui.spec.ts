@@ -96,10 +96,14 @@ test.describe('role selection and role login pages', () => {
     const dialogBox = (await dialog.boundingBox())!;
     const titleBox = (await page.getByRole('heading', { name: 'Welcome to CloudMyHotel' }).boundingBox())!;
     expect(Math.abs(titleBox.x + titleBox.width / 2 - (dialogBox.x + dialogBox.width / 2))).toBeLessThan(2);
-    // The section sits in the upper part of the screen, not centred (owner request 2026-12-23), with the title close to the
-    // cards ("reduce space btw welcome text and boxes").
+    // The section is centred a little above the middle of the screen (owner requests 2026-12-24 "make it vertically
+    // center", then "move little bit above": 6% of the screen height), with the title close to the cards ("reduce
+    // space btw welcome text and boxes").
     const viewport = page.viewportSize()!;
-    expect(dialogBox.y).toBeLessThan((viewport.height - dialogBox.height) / 2 - 20);
+    const above = viewport.height / 2 - (dialogBox.y + dialogBox.height / 2);
+    expect(Math.abs(above - viewport.height * 0.06)).toBeLessThan(4);
+    // The "Learn more" arrow is switched off for now (SHOW_LANDING_LINK in role-selection.tsx).
+    await expect(page.getByTestId('landing-arrow')).toHaveCount(0);
     expect((await cards.first().boundingBox())!.y - (titleBox.y + titleBox.height)).toBeLessThanOrEqual(24);
     // The popup is at most 768px wide (owner request 2026-11-18), with the four cards still in one row.
     expect((await page.getByRole('dialog', { name: 'Welcome to CloudMyHotel' }).boundingBox())!.width).toBeLessThanOrEqual(768);
@@ -299,11 +303,11 @@ test.describe('sidebar and dashboard', () => {
     await expect(page.getByRole('region', { name: 'Change Password' })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('admin-settings.png'), fullPage: true });
     await openPropertyTab(page, 'Floors');
-    // The three sections are tabs of the one page.
-    const tabs = page.getByRole('navigation', { name: 'Property sections' }).filter({ visible: true });
-    await expect(tabs.getByRole('link', { name: 'Floors', exact: true })).toHaveAttribute('aria-current', 'page');
-    await tabs.getByRole('link', { name: 'Room Types', exact: true }).click();
-    await expect(page).toHaveURL(/\/property\/room-types$/);
+    // The lists are sub-menu entries of Property Setup in the Settings menu (owner request 2026-12-24).
+    const tabs = page.getByRole('navigation', { name: 'Settings sections' }).getByRole('list', { name: 'Property Setup' });
+    await expect(tabs.getByRole('button', { name: 'Floors', exact: true })).toHaveAttribute('aria-current', 'page');
+    await tabs.getByRole('button', { name: 'Room Types', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings#property-room-types$/);
     await expect(nav.getByRole('link', { name: 'Dashboard', exact: true })).not.toHaveAttribute('aria-current', 'page');
 
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
@@ -361,9 +365,9 @@ test.describe('sidebar and dashboard', () => {
     // On a phone the card's main action fills the whole line. The info button was removed (owner request 2026-12-18):
     // pressing the card itself opens the details.
     await expect(page.getByRole('button', { name: /^Details of room/ })).toHaveCount(0);
-    const card = page.locator('[data-testid^="room-tile-"]').filter({ has: page.locator('div.px-3.pb-3') }).first();
+    const card = page.locator('[data-testid^="room-tile-"]').filter({ has: page.locator('div.px-3.pb-4') }).first();
     const cardBox = (await card.boundingBox())!;
-    const actions = await card.locator('div.px-3.pb-3 > *').all();
+    const actions = await card.locator('div.px-3.pb-4 > *').all();
     expect(actions).toHaveLength(1);
     for (const action of actions) {
       const box = (await action.boundingBox())!;

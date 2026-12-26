@@ -124,7 +124,8 @@ function tipHandlers(collapsed: boolean, label: string, onTip?: TipHandler) {
   };
 }
 
-// The "PRO" tag beside a premium menu entry (owner request 2026-12-22 "add pro text beside menus"). Screen readers hear
+// The "PRO" tag beside a premium menu entry whose feature is off, with a lock (owner requests 2026-12-22 "add pro text
+// beside menus" and 2026-12-24 "display pro text and lock icon when features turned off"). Screen readers hear
 // Visual only (hidden from screen readers), so each link keeps its plain name; on the active (green) entry the tag turns white.
 export function ProTag({ active = false, locked = false }: { active?: boolean; locked?: boolean }) {
   return (
@@ -193,7 +194,7 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star, h
       aria-description={badgeNote}
       title={collapsed ? undefined : badgeNote}
       {...tipHandlers(collapsed, badgeNote ? `${item.label} (${badgeNote})` : item.label, onTip)}
-      className={`${ITEM} ${item.pro && !collapsed ? PRO_GAP : GAP} ${spacing} ${collapsed || nested ? '' : 'sidebar-item-flush'} ${showStar || (item.pro && !collapsed) ? 'pe-7' : ''} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+      className={`${ITEM} ${GAP} ${spacing} ${collapsed || nested ? '' : 'sidebar-item-flush'} ${showStar ? 'pe-7' : ''} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
         item.active ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/10' : 'text-slate-700 hover:bg-emerald-100/40 hover:text-slate-900 dark:text-slate-300'
       }`}
     >
@@ -206,9 +207,10 @@ export function SidebarNavItem({ item, collapsed, nested = false, onTip, star, h
           </span>
         </span>
       ) : (
-        <span className={collapsed ? 'sr-only' : item.pro ? PRO_NAME : 'min-w-0 truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
+        <span className={collapsed ? 'sr-only' : 'min-w-0 truncate whitespace-nowrap text-[13px]'}>{item.label}</span>
       )}
-      {item.pro && !collapsed ? <ProTag active={item.active} /> : null}
+      {/* PRO shows only while the feature is off (the locked entry above); once the Super Admin turns it on, the entry is an
+          ordinary menu item (owner request 2026-12-24 "when pro features enabled on super admin remove pro text"). */}
       {badge ? (
         <span
           aria-hidden="true"

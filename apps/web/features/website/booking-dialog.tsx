@@ -107,6 +107,8 @@ export function BookingDialog({ site, room, stay, onClose }: { site: PublicWebsi
       aria-labelledby={`${uid}-title`}
       className="ui-drawer light-surface hs-booking"
       onCancel={(event) => {
+        // A file picker closed without a file sends a "cancel" event that bubbles up here; only Escape on the popup closes it.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         onClose();
       }}

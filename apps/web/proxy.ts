@@ -100,6 +100,9 @@ export const config = {
     '/help-center',
     '/help-center/:path*',
     '/inventory',
+    // QR room service (owner request 2026-12-24); the guest pages at /room-service stay public.
+    '/food-orders',
+    '/restaurant-menu',
     '/reports',
     '/property',
     '/property/:path*',

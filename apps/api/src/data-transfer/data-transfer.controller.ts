@@ -3,7 +3,7 @@
 // house (active location) as CSV or Excel (.xlsx), or as a table the web app prints as a PDF report (owner request
 // 2026-11-19: Excel, PDF, and Import buttons); and check or import a CSV or Excel file. The business and location always come from the server-side session; files are sent
 // privately and never cached.
-import { BadRequestException, Controller, Get, HttpCode, Param, Post, Query, Req, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Controller, ForbiddenException, Get, HttpCode, Param, Post, Query, Req, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiBody, ApiConsumes, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { DATA_EXPORT_FORMATS, DATA_IMPORT_MAX_BYTES, DATA_TRANSFER_KINDS, SESSION_COOKIES, type DataExportFormat, type DataExportTable, type DataImportResult, type DataTransferKind } from '@hms/shared';
@@ -118,6 +118,8 @@ export class DataTransferController {
     @UploadedFile() file: ImportFile | undefined,
     @Req() req: Request,
   ): Promise<DataImportResult> {
+    // Importing rooms adds rooms, which only the Super Admin may do (owner request 2026-12-24); guests still import.
+    if (kindOf(kind) === 'rooms') throw new ForbiddenException('Only the Super Admin can add rooms. Contact CloudMyHotel support to import rooms.');
     return this.transfer.import(kindOf(kind), transferAccess(auth), file, dryRun === 'true', businessUserActor(auth, getClientMeta(req)));
   }
 }

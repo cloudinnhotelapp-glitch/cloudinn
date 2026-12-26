@@ -51,7 +51,7 @@ async function signIn(page: Page, user: FixtureUser) {
 test('business logo is set in Settings and printed on the invoice', async ({ browser }, testInfo) => {
   const admin = await (await browser.newContext()).newPage();
   await signIn(admin, fixture().hotel.users.ADMIN);
-  await admin.goto('/settings');
+  await admin.goto('/settings#logo');
   const card = admin.getByRole('region', { name: 'Business Logo' });
   await expect(card).toContainText('Printed at the top of guest invoices.');
 
@@ -87,7 +87,7 @@ test('business logo is set in Settings and printed on the invoice', async ({ bro
   await expect(manager.getByRole('region', { name: 'Business Logo' })).toHaveCount(0);
 
   // Removed again (asks first).
-  await admin.goto('/settings');
+  await admin.goto('/settings#logo');
   await card.getByRole('button', { name: 'Remove logo' }).click();
   await admin.getByRole('dialog', { name: 'Remove the logo?' }).getByRole('button', { name: 'Remove logo' }).click();
   await expect(admin.getByText('Logo removed.')).toBeVisible();

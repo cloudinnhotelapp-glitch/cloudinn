@@ -234,7 +234,7 @@ test.describe.serial('Staff accounts and Staff login', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Enter the email address. Managers sign in with it.')).toBeVisible();
     await roles.screenshot({ path: test.info().outputPath('staff-role-cards.png') });
-    await roles.getByRole('radio', { name: /^Receptionist Works at the front desk/ }).click();
+    await roles.getByRole('radio', { name: 'Receptionist', exact: true }).click();
     await expect(roles.getByRole('radio', { name: /^Receptionist/ })).toBeChecked();
     await expect(roles.getByRole('radio', { name: /^Staff/ })).not.toBeChecked();
     await page.locator('#reg-department').selectOption({ label: positions.department });

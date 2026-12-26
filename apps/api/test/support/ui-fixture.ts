@@ -130,6 +130,10 @@ async function main(): Promise<void> {
   // Channel Manager (owner request 2026-12-18): 15 rooms, 5 moved online and 10 direct by its Admin in the test.
   const channels = await createTenant(prisma, { roomsPerLocation: 15 });
   await prisma.business.update({ where: { id: channels.businessId }, data: { enabledFeatures: ['channelManager'] } });
+  // QR room service (owner request 2026-12-24): its Manager builds the menu, a guest orders from the QR page, and the
+  // Receptionist accepts the order. Hidden until allowed, like every new feature.
+  const roomService = await createTenant(prisma, { roomsPerLocation: 2 });
+  await prisma.business.update({ where: { id: roomService.businessId }, data: { enabledFeatures: ['roomService'] } });
   // Group discount: its Manager checks in a group with a percentage discount and checks one room out (owner request 2026-11-29).
   const groupDiscount = await createTenant(prisma, { roomsPerLocation: 2 });
   // Without GST: its Manager checks a guest in and out without GST (owner request 2026-11-29).
@@ -199,7 +203,7 @@ async function main(): Promise<void> {
   await prisma.userLocationAssignment.create({ data: { businessId: housekeeping.businessId, userId: cleaner.id, locationId: housekeeping.locations[0]!.id } });
   await prisma.room.update({ where: { id: housekeeping.locations[0]!.roomIds[0]! }, data: { housekeepingStatus: 'DIRTY' } });
   await prisma.housekeepingTask.create({ data: { businessId: housekeeping.businessId, locationId: housekeeping.locations[0]!.id, roomId: housekeeping.locations[0]!.roomIds[0]!, source: 'CHECKOUT' } });
-  const extra = (tenant: typeof branches) => ({ businessId: tenant.businessId, guestId: tenant.guestId, users: tenant.users, locations: tenant.locations });
+  const extra = (tenant: typeof branches) => ({ businessId: tenant.businessId, businessName: tenant.businessName, guestId: tenant.guestId, users: tenant.users, locations: tenant.locations });
   // For the subscription tests (owner request 2026-12-04): a business with none, one whose subscription has ended, one the
   // Super Admin activates in the test, and one the test suspends.
   const subscriptionNone = await createTenant(prisma, { subscribed: false });
@@ -324,6 +328,7 @@ async function main(): Promise<void> {
       website: extra(website),
       googleBusiness: extra(googleBusiness),
       channels: extra(channels),
+      roomService: extra(roomService),
       groupDiscount: extra(groupDiscount),
       withoutGst: extra(withoutGst),
       maintenance: extra(maintenance),

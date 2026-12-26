@@ -118,6 +118,8 @@ export function AppFeedbackDialog() {
       aria-labelledby={titleId}
       data-testid="app-feedback-dialog"
       onCancel={(event) => {
+        // A file picker closed without a file sends a "cancel" event that bubbles up here; only Escape on the popup closes it.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         void notNow();
       }}

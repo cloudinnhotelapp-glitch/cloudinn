@@ -49,6 +49,12 @@ test.describe.serial('Housekeeping', () => {
     await expect(row101).toContainText('Waiting');
     await row101.getByLabel('Assign room 101').selectOption({ label: staff.name });
     await expect(page.getByText(`Room 101 assigned to ${staff.name}.`)).toBeVisible();
+    // Then the WhatsApp reminder popup to the staff member (owner request 2026-12-24): the room, no guest name.
+    const reminder = page.getByRole('dialog', { name: `Send to ${staff.name} on WhatsApp` });
+    await expect(reminder.getByTestId('housekeeping-whatsapp-message')).toContainText('Room 101');
+    await expect(reminder.getByTestId('housekeeping-whatsapp-message')).toContainText('/staff/tasks');
+    await reminder.getByRole('button', { name: 'Cancel' }).click();
+    await expect(reminder).toHaveCount(0);
     await expect(row101).toContainText('Assigned');
     await expect(counter(page, 'Assigned')).toHaveAccessibleName('1 Assigned');
     await expect(counter(page, 'Waiting')).toHaveAccessibleName('0 Waiting');
@@ -63,6 +69,9 @@ test.describe.serial('Housekeeping', () => {
     await dialog.getByLabel('Assign to').selectOption({ label: staff.name });
     await dialog.getByRole('button', { name: 'Add task' }).click();
     await expect(page.getByText('Task added for room 102.')).toBeVisible();
+    const addedReminder = page.getByRole('dialog', { name: `Send to ${staff.name} on WhatsApp` });
+    await expect(addedReminder.getByTestId('housekeeping-whatsapp-message')).toContainText('Note: Replace the towels');
+    await addedReminder.getByRole('button', { name: 'Cancel' }).click();
     const row102 = page.getByTestId('hk-task-102');
     await expect(row102).toContainText('Replace the towels');
     await expect(row102).toContainText('Assigned');

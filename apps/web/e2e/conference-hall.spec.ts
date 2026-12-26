@@ -5,7 +5,7 @@
 // bookings, and Receptionists cannot cancel or change halls. Also checked at phone width.
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { openAccountMenu } from './helpers';
+import { openAccountMenu, superAdminPost } from './helpers';
 import { fixture, type FixtureUser } from './fixture';
 
 // A 1 × 1 PNG picture, used as the business logo.
@@ -58,9 +58,10 @@ test.describe.serial('Conference halls', () => {
     await receptionist.close();
   });
 
-  // Halls are optional (owner request 2026-11-27): without one there is no Conference Hall menu. The Manager adds and edits
-  // a hall in Property Setup, and the menu appears at once.
-  test('Manager sets up a hall in Property Setup', async ({}, testInfo) => {
+  // Halls are optional (owner request 2026-11-27): without one there is no Conference Hall menu. Only the Super Admin adds
+  // halls (owner request 2026-12-24): the Manager has no Add hall; once the Super Admin adds one, the menu appears and the
+  // Manager edits the hall in Property Setup.
+  test('Manager edits a hall the Super Admin added', async ({}, testInfo) => {
     const menuItem = manager.locator('#business-sidebar').getByRole('link', { name: 'Conference Hall', exact: true });
     await expect(manager.locator('#business-sidebar').getByRole('link', { name: 'Room Availability', exact: true })).toBeVisible();
     await expect(menuItem).toHaveCount(0);
@@ -69,20 +70,19 @@ test.describe.serial('Conference halls', () => {
     await expect(manager.getByText(/No conference halls yet/)).toBeVisible();
 
     await (await openAccountMenu(manager)).getByRole('menuitem', { name: 'Settings' }).click();
-    await manager.getByRole('region', { name: 'Property Setup' }).filter({ visible: true }).getByRole('link', { name: 'Conference Halls', exact: true }).click();
-    await expect(manager).toHaveURL(/\/property\/conference-halls$/);
-    await manager.getByRole('button', { name: 'Add hall' }).click();
-    const popup = manager.getByRole('dialog', { name: 'Add conference hall' });
-    await popup.getByRole('button', { name: 'Add hall' }).click();
-    await expect(popup.getByText('Enter the hall name (at least 2 characters).')).toBeVisible();
-    await popup.getByLabel('Name').fill(hallName);
-    await popup.getByLabel('Seats').fill('40');
-    await popup.getByLabel('Hourly rate').fill('1000');
-    await popup.getByLabel('Half-day rate').fill('3500');
-    await popup.getByLabel('Full-day rate').fill('6000');
-    await popup.getByLabel('Notes').fill('Projector');
-    await popup.getByRole('button', { name: 'Add hall' }).click();
-    await expect(manager.getByText('Conference hall added.')).toBeVisible();
+    await manager.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Conference Halls', exact: true }).click();
+    await expect(manager).toHaveURL(/\/settings#property-halls$/);
+    await expect(manager.getByText('No conference halls at this location. To add one, contact CloudMyHotel support.')).toBeVisible();
+    await expect(manager.getByRole('button', { name: 'Add hall' })).toHaveCount(0);
+    await superAdminPost(manager, `/super-admin/locations/${fixture().halls.locations[0]!.id}/conference-halls`, {
+      name: hallName,
+      capacity: 40,
+      hourlyRate: '1000',
+      halfDayRate: '3500',
+      fullDayRate: '6000',
+      notes: 'Projector',
+    });
+    await manager.reload();
     const row = manager.getByRole('row').filter({ hasText: hallName });
     await expect(row).toContainText('40');
     await expect(row).toContainText('3500.00');
@@ -147,7 +147,13 @@ test.describe.serial('Conference halls', () => {
     await expect(bill).toContainText(guest);
     await expect(bill).toContainText(`${hallName} · 50 seats`);
     await expect(bill).toContainText('9:00 am–6:00 pm');
-    await expect(bill).toContainText('Tax (12%)');
+    // The same invoice layout as the room bill at check-in and check-out (owner request 2026-12-24): INVOICE heading, GST
+    // split into CGST and SGST, the totals box with the amount in words, and the signature lines.
+    await expect(bill.getByRole('heading', { name: 'CONFERENCE HALL INVOICE' })).toBeVisible();
+    await expect(bill).toContainText('GST 12% = CGST 6% + SGST 6%');
+    await expect(bill.getByRole('columnheader', { name: 'CGST Amt' })).toBeVisible();
+    await expect(bill.getByLabel('Invoice totals')).toContainText('Total Invoice Value (in words)');
+    await expect(bill).toContainText('Receptionist Signature');
     await expect(bill).toContainText('6,160');
     await expect(receptionist.getByTestId('hall-balance')).toContainText('5,160');
 
@@ -156,7 +162,7 @@ test.describe.serial('Conference halls', () => {
     await expect(bill.getByTestId('hall-bill-logo')).toHaveCount(0);
     const admin = await receptionist.context().browser()!.newPage({ viewport: { width: 1440, height: 900 } });
     await signIn(admin, fixture().halls.users.ADMIN);
-    await admin.goto('/settings');
+    await admin.goto('/settings#logo');
     const logoCard = admin.getByRole('region', { name: 'Business Logo' });
     await logoCard.getByLabel('Logo file').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(TINY_PNG, 'base64') });
     await expect(admin.getByText('Logo saved.')).toBeVisible();
@@ -164,7 +170,7 @@ test.describe.serial('Conference halls', () => {
     const logo = admin.getByTestId('hall-bill-logo');
     await expect(logo).toBeVisible();
     await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
-    await admin.goto('/settings');
+    await admin.goto('/settings#logo');
     await logoCard.getByRole('button', { name: 'Remove logo' }).click();
     await admin.getByRole('dialog', { name: 'Remove the logo?' }).getByRole('button', { name: 'Remove logo' }).click();
     await expect(admin.getByText('Logo removed.')).toBeVisible();

@@ -53,12 +53,14 @@ const hallText = (hall: ConferenceHallView) => `${hall.name} ${hall.notes ?? ''}
 export interface HallsManagerProps {
   apiBase: string;
   canManage: boolean;
+  /** Whether Add hall is offered (defaults to canManage; only the Super Admin adds halls, owner request 2026-12-24). */
+  canAdd?: boolean;
   /** Called after a hall is added, edited, activated, or deactivated. */
   onChanged?: () => void | Promise<void>;
 }
 
 // Loads the halls and renders the table plus the add/edit and status dialogs.
-export function HallsManager({ apiBase, canManage, onChanged }: HallsManagerProps) {
+export function HallsManager({ apiBase, canManage, canAdd = canManage, onChanged }: HallsManagerProps) {
   const notify = useNotify();
   const { data, error, loading, reload } = useApiQuery<ConferenceHallView[]>(`${apiBase}/conference-halls`);
   const filters = useListFilter(data, hallText);
@@ -119,7 +121,7 @@ export function HallsManager({ apiBase, canManage, onChanged }: HallsManagerProp
         <h2 id="halls-heading" className="ui-section-title">
           Conference halls
         </h2>
-        {canManage && (
+        {canAdd && (
           <Button onClick={() => open(null)}>
             <Icon name="plus" className="h-5 w-5" />
             Add hall
@@ -132,7 +134,7 @@ export function HallsManager({ apiBase, canManage, onChanged }: HallsManagerProp
         <ListFilters idPrefix="halls" searchLabel="Search halls" search={filters.search} onSearch={filters.setSearch} status={filters.status} onStatus={filters.setStatus} />
       )}
       {data && data.length === 0 && (
-        <EmptyState message={canManage ? 'No conference halls. They are optional: add one only if this hotel has a conference or meeting hall to book.' : 'No conference halls at this location.'} />
+        <EmptyState message={canAdd ? 'No conference halls. They are optional: add one only if this hotel has a conference or meeting hall to book.' : canManage ? 'No conference halls at this location. To add one, contact CloudMyHotel support.' : 'No conference halls at this location.'} />
       )}
       {data && data.length > 0 && filters.visible.length === 0 && <EmptyState message="No halls match these filters." />}
       {filters.visible.length > 0 && (

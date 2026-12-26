@@ -61,6 +61,12 @@ const STATUS_TONES: Record<string, Tone> = {
   REVERSED: 'red',
   DISABLED: 'rose',
   REFUNDED: 'rose',
+  // Room service food orders (owner request 2026-12-24).
+  NEW: 'amber',
+  ACCEPTED: 'blue',
+  PREPARING: 'violet',
+  READY: 'indigo',
+  DELIVERED: 'emerald',
 };
 
 // Returns the tone for a status (case-insensitive; spaces and dashes count as underscores); unknown statuses are slate.

@@ -94,7 +94,7 @@ test.describe.serial('Hourly stays and 24-hour check-in', () => {
 
   // Proves the location settings show the check-in type, refuse a grace over 720 minutes, and save.
   test('chooses the check-in type in Settings', async () => {
-    await admin.goto('/settings');
+    await admin.goto('/settings#location');
     const form = admin.getByRole('form', { name: 'Location details' });
     await expect(form.getByLabel('Default Check-out Type')).toHaveValue('FIXED_TIMES');
     await form.getByLabel('Grace Minutes').fill('800');

@@ -28,8 +28,9 @@ const SECTIONS: { id: PropertySection; label: string }[] = [
   { id: 'conference-halls', label: 'Conference Halls' },
 ];
 
-// Renders the heading, the read-only notice, the section tabs, and the chosen list for the active location.
-export function PropertyPage({ section }: { section: PropertySection }) {
+// The list of one property section for the active location (also shown inside Settings, owner request 2026-12-24 "add sub
+// menus for property setup").
+export function PropertyList({ section }: { section: PropertySection }) {
   const { info, can, setInfo } = useBusinessSession();
   if (!info) return <LoadingState />;
   if (!can('property.view')) return <EmptyState message="You do not have access to property information." />;
@@ -38,9 +39,10 @@ export function PropertyPage({ section }: { section: PropertySection }) {
   const lists: Record<PropertySection, ReactNode> = {
     floors: <FloorsManager apiBase="" canManage={canManage} canDelete={canDelete} editButton />,
     'room-types': <RoomTypesManager apiBase="" canManage={canManage} canDelete={canDelete} editButton />,
-    rooms: <RoomsManager apiBase="" canManage={canManage} canDelete={canDelete} canTransfer={can('data.transfer')} editButton />,
+    rooms: <RoomsManager apiBase="" canManage={canManage} canAdd={false} canDelete={canDelete} canTransfer={can('data.transfer')} editButton />,
+    // Only the Super Admin adds rooms and halls (owner request 2026-12-24); business users edit them.
     // After a hall change the session is read again, so the Conference Hall menu appears or goes at once.
-    'conference-halls': <HallsManager apiBase="" canManage={can('conferenceHalls.manage')} onChanged={async () => setInfo(await apiGet<BusinessSessionInfo>('/auth/me'))} />,
+    'conference-halls': <HallsManager apiBase="" canManage={can('conferenceHalls.manage')} canAdd={false} onChanged={async () => setInfo(await apiGet<BusinessSessionInfo>('/auth/me'))} />,
   };
   return (
     <div className="flex flex-col gap-4">
@@ -55,6 +57,15 @@ export function PropertyPage({ section }: { section: PropertySection }) {
         </div>
       </div>
       )}
+      <div key={`${section}-${info.activeLocationId}`}>{lists[section]}</div>
+    </div>
+  );
+}
+
+// Renders the Back link, the section tabs, and the chosen list (the old /property/... addresses).
+export function PropertyPage({ section }: { section: PropertySection }) {
+  return (
+    <div className="flex flex-col gap-4">
       {/* Property Setup is opened from the Settings page (owner decision 2026-11-16). */}
       <Link href="/settings" className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-brand-600 no-underline hover:underline dark:text-brand-300">
         <Icon name="chevronLeft" className="h-[18px] w-[18px]" />
@@ -67,7 +78,7 @@ export function PropertyPage({ section }: { section: PropertySection }) {
           </Link>
         ))}
       </nav>
-      <div key={`${section}-${info.activeLocationId}`}>{lists[section]}</div>
+      <PropertyList section={section} />
     </div>
   );
 }

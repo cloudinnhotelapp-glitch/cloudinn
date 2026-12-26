@@ -22,6 +22,7 @@ import { addedBedNights, allocate, chargeNights, draftBill, formatBillNumber, la
 import { BillingService } from '../billing/billing.service.js';
 import { lockReservation } from '../billing/payment-guards.js';
 import { nextSequenceValue } from '../common/database/number-sequence.js';
+import { issueCustomNumber } from '../grc-numbering/document-numbering.js';
 import { formatDateOnly, timeInTimeZone, todayInTimeZone, zonedDateTime } from '../common/time/location-date.js';
 import type { AuditActor } from '../common/tenancy/property-scope.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -372,6 +373,12 @@ export class CheckOutService {
         async (tx) => {
           await lockReservation(tx, reservationId);
           await this.availability.lockRooms(tx, [found.reservationRoom.roomId]);
+          // QR room service (owner request 2026-12-24): food orders nobody has accepted or rejected yet would never reach
+          // the bill, so checkout waits for them (read under the reservation lock that placing an order also takes).
+          const waitingOrders = await tx.foodOrder.findMany({ where: { stayId, ...scopeOf(access), status: 'NEW' }, select: { orderCode: true } });
+          if (waitingOrders.length) {
+            throw new ConflictException(`Room ${found.reservationRoom.room.roomNumber} has food orders waiting: ${waitingOrders.map((order) => order.orderCode).join(', ')}. Accept or reject them on the Food Orders page before checkout.`);
+          }
           const now = new Date();
           // Only one checkout can win: a repeated (or double-clicked) request finds the stay no longer in house.
           const moved = await tx.stay.updateMany({
@@ -410,7 +417,7 @@ export class CheckOutService {
           // Or a discount entered by staff: off the room charges, before tax, never more than them.
           const entered: BillRewardInput | undefined = dto.spinDiscount ? enteredDiscount(dto.spinDiscount, location.currencyCode) : undefined;
           const draft = draftBill(roomInput(found, nights, today, charging.hourly), dto.additionalCharges ?? [], taxRate, services, extraHours, reward ? billReward(reward) : entered);
-          const billNumber = formatBillNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'BILL'));
+          const billNumber = (await issueCustomNumber(tx, scopeOf(access).businessId, 'BILL')) ?? formatBillNumber(location.code, await nextSequenceValue(tx, scopeOf(access), 'BILL'));
           const bill = await tx.bill.create({
             data: {
               ...scopeOf(access),

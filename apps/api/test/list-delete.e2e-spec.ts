@@ -181,7 +181,8 @@ describe('Delete on every list (e2e)', () => {
   });
 
   it('deletes only halls that were never booked and only cancelled bookings without payments', async () => {
-    const hall = async () => (await as('MANAGER').post('/conference-halls', { name: `Hall ${uniqueSuffix()}`, capacity: 30, hourlyRate: '1000', halfDayRate: '3500', fullDayRate: '6000' }).expect(201)).body.id as string;
+    // Halls are added by the Super Admin (owner request 2026-12-24).
+    const hall = async () => (await as(superAdmin).post(`/super-admin/locations/${scope.locationId}/conference-halls`, { name: `Hall ${uniqueSuffix()}`, capacity: 30, hourlyRate: '1000', halfDayRate: '3500', fullDayRate: '6000' }).expect(201)).body.id as string;
     const [free, booked] = [await hall(), await hall()];
     const book = async (startTime: string, endTime: string, paidAmount: string) =>
       (await as('RECEPTIONIST').post('/conference-hall-bookings', { hallId: booked, date: d(3), startTime, endTime, rateType: 'HOURLY', guestName: 'Asha Rao', phone: '+91 98450 12345', attendees: 10, amount: '1000', paidAmount }).expect(201)).body.id as string;

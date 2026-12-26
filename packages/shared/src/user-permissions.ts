@@ -120,6 +120,8 @@ export const PERMISSION_GROUPS: readonly { title: string; permissions: readonly 
       { permission: 'maintenance.manage', label: 'Maintenance' },
       { permission: 'inventory.view', label: 'View inventory' },
       { permission: 'inventory.manage', label: 'Add inventory items and adjust stock' },
+      { permission: 'restaurant.manage', label: 'Restaurant menu and room service QR code' },
+      { permission: 'foodOrders.manage', label: 'Room service food orders' },
       { permission: 'assets.manage', label: 'Assets' },
       { permission: 'payouts.manage', label: 'Expenses' },
     ],

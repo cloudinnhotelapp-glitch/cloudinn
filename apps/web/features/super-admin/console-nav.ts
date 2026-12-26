@@ -94,6 +94,8 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
       { label: 'AI Assistant', href: '/super-admin/ai-assistant', icon: 'assistant', matches: under('/super-admin/ai-assistant') },
       // Background of the /login role page (owner request 2026-12-23).
       { label: 'Login Page', href: '/super-admin/login-page', icon: 'palette', matches: under('/super-admin/login-page') },
+      // The page builder for /home, /reseller and added pages (owner request 2026-12-24).
+      { label: 'CMS Pages', href: '/super-admin/cms-pages', icon: 'web', matches: under('/super-admin/cms-pages') },
     ],
   },
   {
@@ -165,6 +167,8 @@ export function consoleBreadcrumbs(pathname: string): Crumb[] {
       return [{ label: 'AI Assistant' }];
     case 'login-page':
       return [{ label: 'Login Page' }];
+    case 'cms-pages':
+      return id ? [{ label: 'CMS Pages', href: '/super-admin/cms-pages' }, { label: 'Page Builder' }] : [{ label: 'CMS Pages' }];
     case 'invoices': {
       // Invoices live under Subscriptions (owner request 2026-12-09).
       const list = { label: 'Subscriptions', href: '/super-admin/subscriptions' };

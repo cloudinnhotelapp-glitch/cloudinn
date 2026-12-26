@@ -704,6 +704,7 @@ aside:hover .sidebar-scroll,
    rows-per-page picker) and full-size fields both keep the same proportions. This rule is outside the cascade layers on
    purpose, so per-field padding utilities cannot push text under the arrow. Behaviour is unchanged. */
 select:not([multiple]):not([size]) {
+  -webkit-appearance: none;
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2364748b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
@@ -719,8 +720,13 @@ select:not([multiple]):not([size]) {
    greens and .light-surface areas stay light; the Classic theme uses its own colours below. Uses the browser's
    styleable select (Chrome/Edge 135+); other browsers ignore these rules and keep their own list. The scrollbar (a thin
    green bar with no arrows) is in lib/select-scrollbar.ts: the CSS build rejects ::picker(select)::-webkit-scrollbar. */
-select:not([multiple]):not([size]) {
-  appearance: base-select;
+/* Only where the styleable list really exists (Chrome/Edge): iPhone Safari accepted "base-select" but drew its own flat
+   box with up/down arrows, dropping our border, fill, padding and chevron (owner screenshot 2026-12-26 "why all select
+   box in mobile shows like this"). Other browsers keep "appearance: none" from the rule above. */
+@supports selector(::picker(select)) {
+  select:not([multiple]):not([size]) {
+    appearance: base-select;
+  }
 }
 /* The closed box stays one line high; a long choice is cut at the arrow, as before. */
 select:not([multiple]):not([size]) {

@@ -14,6 +14,7 @@ import { RoomAvailabilityService } from '../availability/room-availability.servi
 import { findOrCreateGuest, ownerUserId } from '../channel-manager/channel-booking.service.js';
 import { onlineRoomsReserved } from '../channel-manager/online-rooms.js';
 import { nextSequenceValue } from '../common/database/number-sequence.js';
+import { issueCustomNumber } from '../grc-numbering/document-numbering.js';
 import { isConcurrencyConflict, isReservationOverlapError, isUniqueViolation } from '../common/database/prisma-errors.js';
 import type { ClientMeta } from '../common/http/client-meta.js';
 import { dateOnly, formatDateOnly, todayInTimeZone } from '../common/time/location-date.js';
@@ -99,7 +100,7 @@ export class WebsiteBookingService {
         const chosen = free.slice(0, dto.rooms).map((id) => candidates.find((c) => c.id === id)!);
         const guestId = await findOrCreateGuest(tx, scope.businessId, dto);
         const createdByUserId = await ownerUserId(tx, scope.businessId);
-        const number = formatReservationNumber(room.location.code, await nextSequenceValue(tx, scope, 'RESERVATION'));
+        const number = (await issueCustomNumber(tx, scope.businessId, 'RESERVATION')) ?? formatReservationNumber(room.location.code, await nextSequenceValue(tx, scope, 'RESERVATION'));
         await tx.reservation.create({
           data: {
             id: dto.requestId,

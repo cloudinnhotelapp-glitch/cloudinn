@@ -33,6 +33,8 @@ export interface TestLocation {
 // Everything created for one test tenant.
 export interface TestTenant {
   businessId: string;
+  /** The business name ("Test Hotel <suffix>"), so tests can expect "Business – Location" labels. */
+  businessName: string;
   locations: TestLocation[];
   users: Record<BusinessRole, TestUser>;
   guestId: string;
@@ -119,7 +121,7 @@ export async function createTenant(prisma: PrismaClient, options: TenantOptions 
   }
 
   const guest = await prisma.guest.create({ data: { businessId: business.id, fullName: `Guest ${suffix}` } });
-  return { businessId: business.id, locations, users, guestId: guest.id };
+  return { businessId: business.id, businessName: business.name, locations, users, guestId: guest.id };
 }
 
 // A created Super Admin with the plaintext password kept only in test memory.

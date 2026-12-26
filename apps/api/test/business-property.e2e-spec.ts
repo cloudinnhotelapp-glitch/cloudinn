@@ -105,8 +105,9 @@ describe('Business property management (e2e)', () => {
   }
 
   describe('role permissions', () => {
-    // Proves Admin, Manager, and Receptionist all see the same property data, add, edit, activate, and deactivate floors,
-    // room types, and rooms of their location (owner decision 2026-11-12), and none of them may delete (Super Admin only).
+    // Proves Admin, Manager, and Receptionist all see the same property data, add, edit, activate, and deactivate floors
+    // and room types and edit rooms of their location (owner decision 2026-11-12), and none of them may delete (Super
+    // Admin only) or add rooms (Super Admin only, owner request 2026-12-24).
     it('lets all three business roles edit property setup but not delete it', async () => {
       const tenant = await createTenant(prisma, { roomsPerLocation: 3 });
       const locationId = tenant.locations[0]!.id;
@@ -116,7 +117,8 @@ describe('Business property management (e2e)', () => {
       const seen: string[] = [];
 
       for (const role of ['ADMIN', 'MANAGER', 'RECEPTIONIST'] as const) {
-        const user = as(await login(tenant.users[role]));
+        const session = await login(tenant.users[role]);
+        const user = as(session);
         const floors = (await user.get('/floors').expect(200)).body;
         const types = (await user.get('/room-types').expect(200)).body;
         const rooms = (await user.get('/rooms').expect(200)).body;
@@ -134,14 +136,19 @@ describe('Business property management (e2e)', () => {
         await user.patch(`/room-types/${type.id}`, { defaultStandardRate: '4800.00' }).expect(200);
         expect((await user.post(`/room-types/${type.id}/deactivate`)).status).toBeLessThan(300);
         expect((await user.post(`/room-types/${type.id}/activate`)).status).toBeLessThan(300);
-        const created = await user.post('/rooms', { roomNumber: `9${role.length}${seen.length}`, floorId: floor.id, roomTypeId: type.id });
-        expect(created.status, JSON.stringify(created.body)).toBe(201);
+        const refused = await user.post('/rooms', { roomNumber: `9${role.length}${seen.length}`, floorId: floor.id, roomTypeId: type.id }).expect(403);
+        expect(refused.body.message).toBe('Only the Super Admin can add rooms. Contact CloudMyHotel support to add a room.');
+        // Importing rooms from a CSV file adds rooms too, so it is refused the same way; guests still import.
+        const csv = Buffer.from('Room number,Room type\n9X1,Deluxe\n');
+        const imported = await request(app.getHttpServer()).post('/api/v1/data-transfer/rooms/import').set(sessionHeaders(session, true)).attach('file', csv, 'rooms.csv').expect(403);
+        // Receptionists may not import or export at all; Admins and Managers are told why rooms are refused.
+        expect(imported.body.message).toBe(role === 'RECEPTIONIST' ? 'Your role does not allow this action.' : 'Only the Super Admin can add rooms. Contact CloudMyHotel support to import rooms.');
         await user.patch(`/rooms/${roomId}`, { notes: `Sea view (${role})` }).expect(200);
 
         // Deleting stays with the Super Admin.
         await user.del(`/floors/${floorId}`).expect(403);
         await user.del(`/room-types/${roomTypeId}`).expect(403);
-        await user.del(`/rooms/${created.body.id}`).expect(403);
+        await user.del(`/rooms/${roomId}`).expect(403);
       }
 
       // Every role saw the same data before its own changes were made visible to the next one; the changes are audited.
@@ -150,7 +157,9 @@ describe('Business property management (e2e)', () => {
       expect(await prisma.roomType.count({ where: { locationId } })).toBe(4);
       expect((await prisma.room.findUniqueOrThrow({ where: { id: roomId } })).notes).toBe('Sea view (RECEPTIONIST)');
       const writes = await prisma.auditLog.count({ where: { businessId: tenant.businessId, action: { in: ['floor.created', 'room_type.created', 'room.created'] } } });
-      expect(writes).toBe(9);
+      expect(writes).toBe(6);
+      // No room was added by a business user.
+      expect(await prisma.room.count({ where: { locationId } })).toBe(3);
     });
 
     // Proves business-user write attempts are refused even without a CSRF header (403) and anonymous calls are rejected (401).

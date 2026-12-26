@@ -5,7 +5,7 @@
 // Managers, and Receptionists ("reservations.manage") all see the list. Runs only against hotel_management_test.
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { SESSION_COOKIES, arrivalReminderMessage, type ArrivalReminders, type BusinessRole } from '@hms/shared';
+import { SESSION_COOKIES, arrivalReminderMessage, type ArrivalReminders, type BusinessRole, propertyLabel } from '@hms/shared';
 import { todayInTimeZone } from '../src/common/time/location-date.js';
 import { addDays } from '../src/reservations/reservation-rules.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
@@ -64,7 +64,9 @@ describe('Arrival reminders (e2e)', () => {
     expect(due.items[1]).toMatchObject({ daysToCheckIn: 2 });
     expect(due.items[0]!.rooms).toHaveLength(1);
     expect(due.items[0]!.rooms[0]).toMatch(/^\S+ \(.+\)$/);
-    expect(due.hotelName).toBe(tenant.locations[0]!.name);
+    // The business name with the location (owner request 2026-12-24).
+    const business = await prisma.business.findUniqueOrThrow({ where: { id: tenant.businessId }, select: { name: true } });
+    expect(due.hotelName).toBe(propertyLabel(business.name, tenant.locations[0]!.name));
 
     // The prepared message names the guest, the hotel, the booking, and the dates.
     const message = arrivalReminderMessage(due.items[0]!, { name: due.hotelName, phone: '+91 484 2000000' });

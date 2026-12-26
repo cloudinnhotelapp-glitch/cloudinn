@@ -20,6 +20,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { RoomAvailabilityService } from '../availability/room-availability.service.js';
 import { nextSequenceValue } from '../common/database/number-sequence.js';
+import { issueCustomNumber } from '../grc-numbering/document-numbering.js';
 import { isUniqueViolation } from '../common/database/prisma-errors.js';
 import type { AuditActor, PropertyScope } from '../common/tenancy/property-scope.js';
 import { dateOnly, formatDateOnly, todayInTimeZone } from '../common/time/location-date.js';
@@ -265,7 +266,7 @@ export class ReservationTransferService {
             const reservation = await tx.reservation.create({
               data: {
                 ...scope,
-                reservationNumber: formatReservationNumber(location.code, await nextSequenceValue(tx, scope, 'RESERVATION')),
+                reservationNumber: (await issueCustomNumber(tx, scope.businessId, 'RESERVATION')) ?? formatReservationNumber(location.code, await nextSequenceValue(tx, scope, 'RESERVATION')),
                 guestId,
                 checkInDate: dateOnly(row.checkInDate),
                 checkOutDate: dateOnly(row.checkOutDate),

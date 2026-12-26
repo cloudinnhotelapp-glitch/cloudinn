@@ -19,6 +19,8 @@ export interface HousekeepingStaffOption {
   department: string | null;
   /** True when the staff member can sign in to the Staff app (to see the task in My Tasks). */
   canSignIn: boolean;
+  /** The staff member's mobile (their WhatsApp number), for the task reminder on WhatsApp (owner request 2026-12-24). */
+  phone: string | null;
 }
 
 // One task as the front desk sees it.
@@ -77,4 +79,21 @@ export interface MyHousekeepingTasks {
   timezone: string;
   open: MyHousekeepingTask[];
   doneToday: MyHousekeepingTask[];
+}
+
+/** The WhatsApp message telling a staff member about the task just assigned to them (owner request 2026-12-24). Names
+ *  the room, the kind of clean and the note; never the guest. */
+export function housekeepingTaskWhatsAppMessage(task: Pick<HousekeepingTaskView, 'source' | 'notes' | 'room'>, staffName: string, hotelName: string, myTasksUrl: string): string {
+  const where = [task.room.floorName, task.room.roomTypeName].filter(Boolean).join(' · ');
+  const kind = task.source === 'CHECKOUT' ? 'Cleaning after checkout' : task.room.occupied ? 'Cleaning (guest in room)' : 'Cleaning';
+  return [
+    `Hello ${staffName},`,
+    '',
+    `A housekeeping task is assigned to you at ${hotelName}:`,
+    `Room ${task.room.roomNumber}${where ? ` (${where})` : ''}`,
+    kind,
+    ...(task.notes ? [`Note: ${task.notes}`] : []),
+    '',
+    `Open My Tasks to start it: ${myTasksUrl}`,
+  ].join('\n');
 }

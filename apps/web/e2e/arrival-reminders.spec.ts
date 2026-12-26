@@ -4,6 +4,7 @@
 // the two due bookings (not the one 3 days away); from the popup, WhatsApp opens with the prepared message for the guest's
 // number and the booking leaves the list; the popup does not pop open again the same day; it fits a phone.
 import { expect, test, type Page } from '@playwright/test';
+import { propertyLabel } from '@hms/shared';
 import { fixture, type FixtureUser } from './fixture';
 
 async function signIn(page: Page, user: FixtureUser) {
@@ -62,7 +63,7 @@ test('pops up advance bookings 2 days before check-in and sends the guest a What
   const dialog = page.getByRole('dialog', { name: `Send to ${tomorrow.guestName} on WhatsApp` });
   const message = dialog.getByTestId('arrival-reminder-message');
   await expect(message).toContainText(`Dear ${tomorrow.guestName},`);
-  await expect(message).toContainText(`your stay at ${arrivalReminders.locations[0]!.name} tomorrow`);
+  await expect(message).toContainText(`your stay at ${propertyLabel(arrivalReminders.businessName, arrivalReminders.locations[0]!.name)} tomorrow`);
   await expect(message).toContainText(`Booking: ${tomorrow.reservationNumber}`);
   await page.screenshot({ path: testInfo.outputPath('arrival-reminder-whatsapp.png') });
   await dialog.getByRole('button', { name: 'Open WhatsApp' }).click();

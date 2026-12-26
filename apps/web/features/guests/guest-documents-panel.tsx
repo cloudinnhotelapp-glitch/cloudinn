@@ -357,6 +357,8 @@ function PreviewDialog({
       aria-labelledby={titleId}
       tabIndex={-1}
       onCancel={(event) => {
+        // A file picker closed without a file sends a "cancel" event that bubbles up here; only Escape on the popup closes it.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         onClose();
       }}

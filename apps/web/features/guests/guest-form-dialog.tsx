@@ -137,6 +137,8 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
   // Unique per popup, so the Add and Edit popups on one page never share field IDs (labels must point at their own field).
   const uid = useId();
   const [files, setFiles] = useState<DocumentFiles>([]);
+  // The files of each extra ID, in the same order as otherIds (owner request 2026-12-24: "+" adds front and back boxes too).
+  const [otherFiles, setOtherFiles] = useState<DocumentFiles[]>([]);
   // ID files are required when adding a guest (owner decision); when editing, more can be added but none are required.
   const filesRequired = canUpload && !editing;
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
@@ -150,6 +152,7 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
     setOtherIds(guest?.otherIds ?? []);
     setConsent(guest?.whatsappOffersConsent ?? false);
     setFiles([]);
+    setOtherFiles([]);
     setUploadStatus(null);
   }, [open, guest]);
 
@@ -158,7 +161,7 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
 
   // Validates, then creates the guest or sends only the changed fields (empty text clears a field).
   async function save() {
-    const chosen = chosenFiles(files);
+    const chosen = [...chosenFiles(files), ...otherFiles.flatMap((rowFiles) => chosenFiles(rowFiles))];
     const found = problems(values);
     // Owner decision: a new guest needs at least one ID file (when the user may upload).
     if (filesRequired && chosen.length === 0) found.push('Upload at least one ID file (JPG, PNG, or PDF).');
@@ -194,8 +197,12 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
 
     // Uploads the chosen ID files one by one; a failed file is reported but does not undo the saved guest.
     const failed: string[] = [];
-    const documentType = values.idDocumentType || 'OTHER';
-    for (const [index, { file, side }] of filesWithSides(files, true).entries()) {
+    // The first ID's files are saved as its type; each extra ID's files as that ID's type.
+    const uploads = [
+      ...filesWithSides(files, true).map((item) => ({ ...item, documentType: values.idDocumentType || 'OTHER' })),
+      ...otherIds.flatMap((row, rowIndex) => filesWithSides(otherFiles[rowIndex] ?? [], true).map((item) => ({ ...item, documentType: row.type || 'OTHER' }))),
+    ];
+    for (const [index, { file, side, documentType }] of uploads.entries()) {
       const form = new FormData();
       form.append('documentType', documentType);
       if (side) form.append('side', side);
@@ -285,7 +292,10 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
               aria-label="Add another ID"
               title={otherIds.length >= GUEST_OTHER_IDS_MAX ? `At most ${GUEST_OTHER_IDS_MAX} more IDs` : 'Add another ID'}
               disabled={otherIds.length >= GUEST_OTHER_IDS_MAX}
-              onClick={() => setOtherIds((rows) => [...rows, { type: '', number: '' }])}
+              onClick={() => {
+                setOtherIds((rows) => [...rows, { type: '', number: '' }]);
+                setOtherFiles((rows) => [...rows, []]);
+              }}
               className="h-11 w-11 shrink-0 px-0! py-0!"
             >
               <Icon name="plus" className="h-5 w-5" />
@@ -327,7 +337,10 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
                   variant="softDanger"
                   aria-label={`Remove ID ${index + 2}`}
                   title="Remove this ID"
-                  onClick={() => setOtherIds((rows) => rows.filter((_, i) => i !== index))}
+                  onClick={() => {
+                    setOtherIds((rows) => rows.filter((_, i) => i !== index));
+                    setOtherFiles((rows) => rows.filter((_, i) => i !== index));
+                  }}
                   className="h-11 w-11 shrink-0 px-0! py-0!"
                 >
                   <Icon name="minus" className="h-5 w-5" />
@@ -358,6 +371,24 @@ export function GuestFormDialog({ open, guest, canEditNotes, canUpload = false, 
                 {uploadStatus}
               </p>
             )}
+            {/* Front and back boxes for each extra ID, saved as that ID's type (owner request 2026-12-24 "when i click plus
+                button add same frond and bcak box for uploadfiles"). Optional. */}
+            {otherIds.map((row, index) => (
+              <div key={index} className="mt-4" data-testid="other-id-files">
+                <DocumentUpload
+                  id={`${uid}-other-files-${index}`}
+                  label={`ID ${index + 2} files (optional)`}
+                  name={row.type ? GUEST_DOCUMENT_TYPE_LABELS[row.type as GuestDocumentType] : `ID ${index + 2}`}
+                  sides
+                  more
+                  options={false}
+                  active={open}
+                  hint={`JPG, PNG, or PDF, up to 5 MB each, saved as the ID ${index + 2} type above.`}
+                  files={otherFiles[index] ?? []}
+                  onChange={(next) => setOtherFiles((rows) => otherIds.map((_, i) => (i === index ? next : (rows[i] ?? []))))}
+                />
+              </div>
+            ))}
           </div>
         )}
       </RequiredFields>

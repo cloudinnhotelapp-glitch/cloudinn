@@ -5,6 +5,7 @@
 // has come shows in the header bell on any page; from the bell, WhatsApp opens with the prepared message and the
 // follow-up is recorded, so the bell clears; the enquiry is marked booked; the page and bell fit a phone.
 import { expect, test, type Page } from '@playwright/test';
+import { propertyLabel } from '@hms/shared';
 import { fixture, type FixtureUser } from './fixture';
 
 // "YYYY-MM-DD" a number of days from today at the fixture hotel (Asia/Kolkata).
@@ -167,7 +168,7 @@ test('records an enquiry, reminds when it is due, and follows it up on WhatsApp 
   // The popup reads left to right even though it opens from a right-aligned actions cell (owner request 2026-12-01).
   expect(await send.getByTestId('enquiry-whatsapp-message').evaluate((el) => getComputedStyle(el).textAlign)).toMatch(/^(left|start)$/);
   expect(await send.evaluate((el) => getComputedStyle(el).textAlign)).toBe('left');
-  await expect(send.getByTestId('enquiry-whatsapp-message')).toContainText(`Thank you for your enquiry with ${enquiries.locations[0]!.name} for ${shown(day(10))} to ${shown(day(12))}.`);
+  await expect(send.getByTestId('enquiry-whatsapp-message')).toContainText(`Thank you for your enquiry with ${propertyLabel(enquiries.businessName, enquiries.locations[0]!.name)} for ${shown(day(10))} to ${shown(day(12))}.`);
   // The number box has its country code picker in front (owner request 2026-12-01).
   await expect(send.getByLabel('Guest’s WhatsApp number')).toHaveValue('90000 12345');
   await expect(send.getByRole('button', { name: 'International dialling prefix' }).getByTestId('phone-dial')).toHaveText('+91');

@@ -121,6 +121,12 @@ const SYMBOLS = {
   linkOff: 'link_off',
   gift: 'redeem',
   copy: 'content_copy',
+  // QR room service (owner request 2026-12-24).
+  restaurant: 'restaurant',
+  category: 'category',
+  print: 'print',
+  cart: 'shopping_cart',
+  history: 'history',
   // AI Assistant (owner request 2026-12-12).
   assistant: 'smart_toy',
   mic: 'mic',
@@ -144,10 +150,24 @@ const SYMBOLS = {
   // AC / Non-AC room types (owner request 2026-12-22).
   snowflake: 'ac_unit',
   fan: 'mode_fan',
+  // The CMS page builder (owner request 2026-12-24).
+  undo: 'undo',
+  redo: 'redo',
+  desktop: 'desktop_windows',
+  tablet: 'tablet_mac',
+  smartphone: 'smartphone',
+  layers: 'layers',
+  widgets: 'widgets',
+  dragIndicator: 'drag_indicator',
+  web: 'web',
 } as const;
 
 // Every available icon name.
 export type IconName = keyof typeof SYMBOLS;
+
+// Every icon name, and a check for names typed by people (the CMS page builder, owner request 2026-12-24).
+export const ICON_NAMES = Object.keys(SYMBOLS) as IconName[];
+export const isIconName = (name: string): name is IconName => Object.hasOwn(SYMBOLS, name);
 
 // Props: the icon name, an optional filled style (used for the active menu entry, as in the reference), and normal span
 // attributes. The size comes from the h-* class in className (h-5 = 20px), the colour from the text colour.

@@ -4,6 +4,7 @@ import { DM_Sans, Google_Sans } from 'next/font/google';
 import { DrawerCloseAnimation } from '@/components/drawer-close-animation';
 import { FormCapitalize } from '@/components/form-capitalize';
 import { FormKeyboard } from '@/components/form-keyboard';
+import { PasteToUpload } from '@/components/paste-to-upload';
 import { PageScrollbar } from '@/components/layout/page-scrollbar';
 import { TableCardLabels } from '@/components/layout/table-card-labels';
 import { EXTENSION_ATTRIBUTE_SCRIPT } from '@/lib/extension-attributes';
@@ -64,6 +65,8 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         {/* Enter and the arrow keys move to the next field (see components/form-keyboard.tsx). */}
         <FormKeyboard />
         <DrawerCloseAnimation />
+        {/* Ctrl+V pastes a copied picture or file into an upload box (see components/paste-to-upload.tsx). */}
+        <PasteToUpload />
       </body>
     </html>
   );

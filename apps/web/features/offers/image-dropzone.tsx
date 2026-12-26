@@ -78,7 +78,7 @@ export function ImageDropzone({ preview, fileName, error, onChoose }: { preview:
               Browse
             </button>
           </p>
-          <p className="m-0 text-xs text-slate-500">Supported formats: JPG, PNG · up to 5 MB</p>
+          <p className="m-0 text-xs text-slate-500">Supported formats: JPG, PNG · up to 5 MB · or paste with Ctrl+V</p>
         </div>
       )}
       {error && (

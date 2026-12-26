@@ -42,11 +42,14 @@ export interface DocumentUploadProps {
   onChange: (files: DocumentFiles) => void;
   /** Offers "Scan using printer", with its wording. */
   printer?: { subject?: string; owner?: string };
+  /** False hides "Upload from computer", "Scan using printer" and "Camera upload", leaving only the boxes (an extra ID's files
+   *  below the first ID's, owner request 2026-12-24 "no need … option double"). */
+  options?: boolean;
   /** False while the popup holding it is closed: the camera is off and the choices start afresh next time. */
   active?: boolean;
 }
 
-export function DocumentUpload({ id, label, required, hint, error, name = 'ID', sides = false, more = false, files, onChange, printer, active = true }: DocumentUploadProps) {
+export function DocumentUpload({ id, label, required, hint, error, name = 'ID', sides = false, more = false, files, onChange, printer, active = true, options = true }: DocumentUploadProps) {
   const boxes = sides ? ['front', 'back'] : [null];
   const [printing, setPrinting] = useState(false);
   const [camera, setCamera] = useState(false);
@@ -106,6 +109,8 @@ export function DocumentUpload({ id, label, required, hint, error, name = 'ID', 
   }
 
   const title = (side: string | null | undefined) => (side ? `Upload ${name} ${side}` : `Upload ${name}`);
+  // The title of any box, the further pages included ("Page 3").
+  const titleAt = (index: number) => (index < boxes.length ? title(boxes[index]) : `Page ${index + 1}`);
 
   return (
     <div ref={field} data-field="" data-testid="document-upload" className="flex min-w-0 flex-col gap-2">
@@ -117,7 +122,7 @@ export function DocumentUpload({ id, label, required, hint, error, name = 'ID', 
           </span>
         )}
       </label>
-      {printer && (
+      {options && printer && (
         <div role="group" aria-label={`How to add the ${printer.subject ?? 'ID'}`} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {(
             [
@@ -147,6 +152,7 @@ export function DocumentUpload({ id, label, required, hint, error, name = 'ID', 
       {printing ? (
         active && <PrinterScanPick subject={printer?.subject} owner={printer?.owner} onPicked={(scan) => scan && place([scan], null)} />
       ) : (
+        options && (
         <div className="flex items-center justify-end gap-2.5">
           <span id={`${id}-camera`} className="text-sm font-medium text-slate-700 dark:text-slate-200">
             Camera upload
@@ -162,6 +168,7 @@ export function DocumentUpload({ id, label, required, hint, error, name = 'ID', 
             <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${camera ? 'translate-x-5' : ''}`} />
           </button>
         </div>
+        )
       )}
       <div className={sides ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1'}>
         {boxes.map((side, index) => (
@@ -181,8 +188,8 @@ export function DocumentUpload({ id, label, required, hint, error, name = 'ID', 
         ))}
       </div>
       {active && camera && capturing !== null && (
-        <section aria-label={`Camera: ${title(boxes[capturing])}`} className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-          {sides && <p className="m-0 mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{title(boxes[capturing])}</p>}
+        <section aria-label={`Camera: ${titleAt(capturing)}`} className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+          {sides && <p className="m-0 mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{titleAt(capturing)}</p>}
           <IdScanCapture
             key={capturing}
             subject={sides ? 'ID' : 'document'}
@@ -194,15 +201,25 @@ export function DocumentUpload({ id, label, required, hint, error, name = 'ID', 
           />
         </section>
       )}
+      {/* Further pages show in the same boxes as the front and back, with a preview (owner request 2026-12-24 "added more
+          files also same like above box"). Choosing again in a box replaces its file. */}
       {extra.length > 0 && (
-        <ul aria-label="More files" className="m-0 flex list-none flex-col gap-1 p-0">
+        <ul aria-label="More files" className={`m-0 list-none gap-3 p-0 ${sides ? 'grid grid-cols-2' : 'grid grid-cols-1'}`}>
           {extra.map((file, index) =>
             file ? (
-              <li key={`${file.name}-${file.size}`} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-1.5 text-xs dark:bg-slate-800">
-                <span className="truncate">{file.name}</span>
-                <button type="button" aria-label={`Remove ${file.name}`} onClick={() => remove(boxes.length + index)} className="rounded border-0 bg-transparent px-1 font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950">
-                  Remove
-                </button>
+              <li key={`${file.name}-${file.size}`} className="min-w-0">
+                <DocumentBox
+                  id={`${id}-page-${boxes.length + index + 1}`}
+                  title={titleAt(boxes.length + index)}
+                  showTitle
+                  describedBy={hint ? `${id}-hint` : undefined}
+                  multiple={false}
+                  file={file}
+                  camera={camera}
+                  onCamera={() => setCapturing(boxes.length + index)}
+                  onPick={(picked) => place(picked.slice(0, 1), boxes.length + index)}
+                  onRemove={() => remove(boxes.length + index)}
+                />
               </li>
             ) : null,
           )}
@@ -283,7 +300,7 @@ function DocumentBox({ id, title, showTitle, describedBy, multiple, file, camera
   const inside = !file ? (
     <>
       <Icon name={camera ? 'camera' : 'cloudUpload'} className="h-11 w-11 text-slate-600 dark:text-slate-300" />
-      <span className="text-xs font-medium text-slate-600 sm:text-sm dark:text-slate-300">{camera ? 'Click to take a photo' : 'Click to upload or drag and drop'}</span>
+      <span className="text-xs font-medium text-slate-600 sm:text-sm dark:text-slate-300">{camera ? 'Click to take a photo' : 'Click to upload, drag and drop, or paste'}</span>
     </>
   ) : preview ? (
     // eslint-disable-next-line @next/next/no-img-element -- a local preview that exists only in this browser
@@ -293,7 +310,7 @@ function DocumentBox({ id, title, showTitle, describedBy, multiple, file, camera
   );
 
   return (
-    <div data-testid="document-box" className="relative flex min-w-0 flex-col gap-1">
+    <div data-testid="document-box" data-upload-zone="" data-upload-filled={file ? '' : undefined} className="relative flex min-w-0 flex-col gap-1">
       {showTitle && (
         <label htmlFor={id} className="truncate text-xs font-semibold text-slate-700 dark:text-slate-200" title={title}>
           {title}

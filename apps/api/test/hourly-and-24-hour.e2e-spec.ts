@@ -87,7 +87,10 @@ describe('Hourly booking and 24-hour check-in (e2e)', () => {
 
     // A room type without hourly prices.
     const plain = (await as('ADMIN').post('/room-types', { name: `No Hourly ${uniqueSuffix()}`, defaultCapacity: 2, defaultStandardRate: '2000' }).expect(201)).body;
-    const spare = (await as('ADMIN').post('/rooms', { roomNumber: `N${uniqueSuffix().slice(0, 5)}`, roomTypeId: plain.id }).expect(201)).body;
+    // Rooms are added by the Super Admin (owner request 2026-12-24).
+    const admin = await createSuperAdmin(prisma, false);
+    const sa = captureSession(await request(app.getHttpServer()).post('/api/v1/super-admin/auth/login').send({ email: admin.email, password: admin.password }).expect(200), SESSION_COOKIES.superAdmin);
+    const spare = (await request(app.getHttpServer()).post(`/api/v1/super-admin/locations/${tenant.locations[0]!.id}/rooms`).set(sessionHeaders(sa, true)).send({ roomNumber: `N${uniqueSuffix().slice(0, 5)}`, roomTypeId: plain.id }).expect(201)).body;
 
     const search = (await as('RECEPTIONIST').get(`/availability/rooms?checkInDate=${d(1)}&checkOutDate=${d(2)}&hourlyStartTime=14:00&hours=4`).expect(200)).body;
     expect(search).toMatchObject({ nights: 1, checkOutDate: d(2), hourly: { hours: 4, startAt: `${d(1)}T08:30:00.000Z`, endAt: `${d(1)}T12:30:00.000Z` } });

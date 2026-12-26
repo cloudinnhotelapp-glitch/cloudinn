@@ -56,6 +56,8 @@ export const BUSINESS_FEATURES = [
   { key: 'websiteBooking', label: 'Book from Website', description: 'Visitors book a room on the hotel website, and the booking is listed in Reservations.', permissions: ['websiteBooking.manage'] },
   // Channel Manager (owner request 2026-12-18): new, so hidden until the Super Admin allows it for a business.
   { key: 'channelManager', label: 'Channel Manager', description: 'One central room inventory for front desk, website, and OTA bookings, with online and direct allocation and availability sync.', permissions: ['channels.view', 'channels.manage'] },
+  // QR Room Service (owner request 2026-12-24): new, so hidden until the Super Admin allows it for a business.
+  { key: 'roomService', label: 'QR Room Service', description: 'Restaurant menu, one room service QR code, and food orders from guests in house, added to the room bill.', permissions: ['restaurant.manage', 'foodOrders.manage'] },
   { key: 'googleBusiness', label: 'Google Business Profile', description: 'The hotel\'s Google profile, reviews, photos, posts, and performance through its own Google account.', permissions: ['googleBusiness.view', 'googleBusiness.manage'] },
 ] as const satisfies readonly BusinessFeatureDefinition[];
 

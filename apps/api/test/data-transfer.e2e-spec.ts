@@ -229,9 +229,10 @@ describe('Data import and export (e2e)', () => {
     });
   });
 
-  // Proves rooms import into the active location with new floors and room types, skip room numbers already there, and
-  // report mistakes; the export lists them.
-  it('imports and exports rooms of the active location', async () => {
+  // Proves rooms cannot be imported by business users: importing adds rooms, which only the Super Admin may do (owner
+  // request 2026-12-24 "only super admin can add"); nothing is added, also when only checking the file. The export
+  // still lists the location's rooms.
+  it('refuses room imports and exports rooms of the active location', async () => {
     const csv = [
       'Room No,Floor,Category,Max Guests,Extra Beds,Tariff,Extra Bed Price,Room Status',
       '201,Second Floor,Suite,3,1,"₹5,500",800,Active',
@@ -240,65 +241,20 @@ describe('Data import and export (e2e)', () => {
       '203,Second Floor,Suite,30,0,abc,,Haunted',
       '201,Second Floor,Suite,3,1,5500,800,Active',
     ].join('\r\n');
-    const check = (await upload(sessions.ADMIN, 'rooms', csv, true).expect(200)).body as DataImportResult;
-    expect(check).toMatchObject({
-      kind: 'rooms',
-      dryRun: true,
-      total: 5,
-      created: 2,
-      newFloors: ['Second Floor'],
-      newRoomTypes: ['Suite'],
-    });
-    expect(check.skipped.map((p) => [p.row, p.messages[0]])).toEqual([
-      [4, 'Room 101 is already in CloudMyHotel.'],
-      [6, 'Room 201 is already in CloudMyHotel.'],
-    ]);
-    expect(check.failed.map((p) => p.row)).toEqual([5]);
-    expect(check.failed[0]!.messages).toEqual([
-      'Capacity "30" must be a whole number from 1 to 20.',
-      'Rate "abc" must be an amount such as 2500 or 2500.00.',
-      'Status "Haunted" must be Active, Maintenance, or Inactive.',
-    ]);
     const location = tenant.locations[0]!.id;
+    for (const dryRun of [true, false]) {
+      const refused = await upload(sessions.ADMIN, 'rooms', csv, dryRun).expect(403);
+      expect(refused.body.message).toBe('Only the Super Admin can add rooms. Contact CloudMyHotel support to import rooms.');
+    }
     expect(await prisma.room.count({ where: { locationId: location } })).toBe(2);
-
-    await upload(sessions.ADMIN, 'rooms', csv, false).expect(200);
-    const rooms = await prisma.room.findMany({
-      where: { locationId: location },
-      include: { floor: true, roomType: true },
-      orderBy: { roomNumber: 'asc' },
-    });
-    expect(rooms.map((r) => [r.roomNumber, r.floor?.name, r.roomType.name, r.capacity, r.maxExtraBeds, r.standardRate.toFixed(2), r.extraBedRate.toFixed(2), r.operationalStatus])).toEqual([
-      ['101', 'Ground', 'Deluxe', 2, 0, '3000.00', '500.00', 'ACTIVE'],
-      ['102', 'Ground', 'Deluxe', 2, 0, '3000.00', '500.00', 'ACTIVE'],
-      ['201', 'Second Floor', 'Suite', 3, 1, '5500.00', '800.00', 'ACTIVE'],
-      ['202', 'Second Floor', 'Deluxe', 2, 0, '3000.00', '0.00', 'OUT_OF_SERVICE'],
-    ]);
-    // The new floor comes after the existing ones; the new room type takes its first room's values.
-    const floor = await prisma.floor.findFirstOrThrow({
-      where: { locationId: location, name: 'Second Floor' },
-    });
-    expect(floor.sortOrder).toBe(1);
-    const suite = await prisma.roomType.findFirstOrThrow({
-      where: { locationId: location, name: 'Suite' },
-    });
-    expect([suite.defaultCapacity, suite.defaultStandardRate.toFixed(2), suite.defaultExtraBedRate.toFixed(2)]).toEqual([3, '5500.00', '800.00']);
-    expect(
-      await prisma.auditLog.count({
-        where: {
-          locationId: location,
-          action: { in: ['floor.created', 'room_type.created'] },
-        },
-      }),
-    ).toBe(2);
+    expect(await prisma.floor.count({ where: { locationId: location, name: 'Second Floor' } })).toBe(0);
+    expect(await prisma.roomType.count({ where: { locationId: location, name: 'Suite' } })).toBe(0);
 
     const exported = (await get(sessions.MANAGER, '/data-transfer/rooms/export').expect(200)).body as string;
     expect(exported.replace(/^\uFEFF/, '').trim().split('\r\n')).toEqual([
       'Room number,Floor,Room type,Capacity,Max extra beds,Rate,Extra bed rate,Status,Notes',
       '101,Ground,Deluxe,2,0,3000.00,500.00,Active,',
       '102,Ground,Deluxe,2,0,3000.00,500.00,Active,',
-      '201,Second Floor,Suite,3,1,5500.00,800.00,Active,',
-      '202,Second Floor,Deluxe,2,0,3000.00,0.00,Maintenance,',
     ]);
     // The other business's rooms are untouched.
     expect(

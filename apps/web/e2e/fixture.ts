@@ -18,6 +18,8 @@ export interface FixtureLocation {
 // A business kept for one spec, with its rooms and a guest.
 export interface FixtureTenant {
   businessId: string;
+  /** The business name, for "Business – Location" labels (owner request 2026-12-24). */
+  businessName: string;
   guestId: string;
   users: Record<'ADMIN' | 'MANAGER' | 'RECEPTIONIST', FixtureUser>;
   locations: (FixtureLocation & { roomIds: string[] })[];
@@ -74,6 +76,7 @@ export interface UiFixture {
   googleBusiness: FixtureTenant;
   /** Fifteen rooms; its Admin allocates rooms online and direct in the Channel Manager (owner request 2026-12-18). */
   channels: FixtureTenant;
+  roomService: FixtureTenant;
   /** Two rooms; its Manager gives a group check-in a discount (owner request 2026-11-29). */
   groupDiscount: FixtureTenant;
   /** Two rooms; its Manager checks a guest in and out, billed with GST (Without GST removed 2026-12-10). */

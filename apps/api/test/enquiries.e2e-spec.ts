@@ -6,7 +6,7 @@
 // Managers, and Receptionists (not Staff); audited. Runs only against hotel_management_test.
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { PERMISSION_MATRIX, SESSION_COOKIES, hasPermission, type BusinessRole, type EnquiryList, type EnquiryReminders, type EnquiryRoomTypeOption, type EnquiryView, enquiryCalculatedAmount, enquiryFollowUpMessage, enquiryNights } from '@hms/shared';
+import { PERMISSION_MATRIX, SESSION_COOKIES, hasPermission, type BusinessRole, type EnquiryList, type EnquiryReminders, type EnquiryRoomTypeOption, type EnquiryView, enquiryCalculatedAmount, enquiryFollowUpMessage, enquiryNights, propertyLabel } from '@hms/shared';
 import { todayInTimeZone } from '../src/common/time/location-date.js';
 import { addDays } from '../src/reservations/reservation-rules.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
@@ -61,7 +61,9 @@ describe('Customer enquiries (e2e)', () => {
     const due = (await get(reception, '/enquiries/reminders').expect(200)).body as EnquiryReminders;
     expect(due.total).toBe(1);
     expect(due.items[0]).toMatchObject({ id: created.id, reminderDue: true, phone: '+91 98450 11223' });
-    expect(due.hotelName).toBe(tenant.locations[0]!.name);
+    // The business name with the location (owner request 2026-12-24).
+    const business = await prisma.business.findUniqueOrThrow({ where: { id: tenant.businessId }, select: { name: true } });
+    expect(due.hotelName).toBe(propertyLabel(business.name, tenant.locations[0]!.name));
     const list = (await get(reception, '/enquiries?view=due').expect(200)).body as EnquiryList;
     expect(list.items.map((i) => i.id)).toEqual([created.id]);
     expect(list.counts).toMatchObject({ open: 1, due: 1, followedUp: 0 });
